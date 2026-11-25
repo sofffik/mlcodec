@@ -1,0 +1,217 @@
+{
+  "schema": "mlcodec-benchmark/1",
+  "timestamp": "2026-11-24T12:07:08.118257Z",
+  "environment": {
+    "timestamp": "2026-11-24T12:07:08.142684Z",
+    "python": {
+      "version": "3.12.10",
+      "implementation": "CPython",
+      "executable": "C:\\Users\\Sofi Budman\\AppData\\Local\\Programs\\Python\\Python312\\python.exe"
+    },
+    "platform": {
+      "platform": "Windows-11-10.0.26300-SP0",
+      "system": "Windows",
+      "release": "11",
+      "version": "10.0.26300",
+      "machine": "AMD64"
+    },
+    "cpu": {
+      "logical_cores": 12,
+      "model": "Intel64 Family 6 Model 151 Stepping 2, GenuineIntel",
+      "source": "platform.processor()"
+    },
+    "packages": {
+      "mlcodec": "0.2.0",
+      "numpy": "2.5.0",
+      "zstandard": "0.25.0",
+      "zipnn": null,
+      "torch": "2.5.1+cu121",
+      "safetensors": "0.8.0",
+      "openzl": null,
+      "fm_delta": null,
+      "ulpack": null
+    },
+    "environment_variables": {},
+    "argv": [
+      "benchmarks/run_benchmark.py",
+      "--cases",
+      "fp32_single",
+      "--scale",
+      "0.1",
+      "--reps",
+      "1",
+      "--output",
+      "benchmarks/results/smoke.json"
+    ],
+    "script": "C:\\tmp\\mlcodec-pkg\\benchmarks\\run_benchmark.py"
+  },
+  "configuration": {
+    "repetitions": 1,
+    "warmup": 1,
+    "threads": 4,
+    "mlcodec_level": 0,
+    "zstd_level": 3,
+    "scale": 0.1,
+    "base_seed": 20261124,
+    "cases": [
+      "fp32_single"
+    ],
+    "interleave": "codec order is reversed on odd repetitions",
+    "timing": "time.perf_counter around exactly one compress call and one decompress call",
+    "mb_definition": "1 MB = 1,000,000 bytes",
+    "input_preparation": "tensors and their byte views are built before timing; no tensor files are written"
+  },
+  "cases": [
+    {
+      "name": "fp32_single",
+      "description": "Plain fp32 base weights (scale 0.02); no reference tensor.",
+      "kind": "fp32_single",
+      "shape": [
+        200000
+      ],
+      "dtype": "float32",
+      "elements": 200000,
+      "seed": 20261124,
+      "seed_delta": null,
+      "raw_bytes": 800000,
+      "uses_reference": false,
+      "input_digest": "blake2b:200505147d3fae7b696403e7aa70f1c4",
+      "notes": [],
+      "codecs": {
+        "mlcodec": {
+          "status": "ok",
+          "size_ratio": 0.831441,
+          "bytes": {
+            "raw": 800000,
+            "compressed": 665153
+          },
+          "encode_mb_per_s": {
+            "median": 235.29,
+            "best": 235.29
+          },
+          "decode_mb_per_s": {
+            "median": 945.63,
+            "best": 945.63
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.0034,
+              "best": 0.0034
+            },
+            "decode": {
+              "median": 0.000846,
+              "best": 0.000846
+            },
+            "total": {
+              "median": 0.004247,
+              "best": 0.004247
+            }
+          },
+          "exact": true,
+          "repetitions": 1,
+          "version": "0.2.0",
+          "notes": [
+            "Single tensor; no reference tensor used.",
+            "mlcodec level=0; threads=4."
+          ]
+        },
+        "zstd": {
+          "status": "ok",
+          "size_ratio": 0.92615,
+          "bytes": {
+            "raw": 800000,
+            "compressed": 740920
+          },
+          "encode_mb_per_s": {
+            "median": 268.19,
+            "best": 268.19
+          },
+          "decode_mb_per_s": {
+            "median": 646.2,
+            "best": 646.2
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.002983,
+              "best": 0.002983
+            },
+            "decode": {
+              "median": 0.001238,
+              "best": 0.001238
+            },
+            "total": {
+              "median": 0.004221,
+              "best": 0.004221
+            }
+          },
+          "exact": true,
+          "repetitions": 1,
+          "version": "0.25.0",
+          "notes": [
+            "Generic byte codec; level=3, threads=4."
+          ]
+        },
+        "zipnn": {
+          "status": "skipped",
+          "size_ratio": null,
+          "bytes": {
+            "raw": 800000,
+            "compressed": null
+          },
+          "encode_mb_per_s": null,
+          "decode_mb_per_s": null,
+          "seconds": null,
+          "exact": null,
+          "repetitions": 0,
+          "version": null,
+          "notes": [
+            "Optional competitor zipnn is not installed.",
+            "Install locally with 'pip install zipnn' (it pulls torch/safetensors); no download is performed here."
+          ]
+        },
+        "openzl": {
+          "status": "unavailable",
+          "size_ratio": null,
+          "bytes": {
+            "raw": 800000,
+            "compressed": null
+          },
+          "encode_mb_per_s": null,
+          "decode_mb_per_s": null,
+          "seconds": null,
+          "exact": null,
+          "repetitions": 0,
+          "version": null,
+          "notes": [
+            "OpenZL does not currently ship a stable Python codec API/wheel. Install it from upstream when available, then add an adapter here (see benchmarks/README.md).",
+            "No encode/decode was attempted; add an adapter in run_benchmark.py."
+          ]
+        },
+        "fm_delta_ulpack": {
+          "status": "unavailable",
+          "size_ratio": null,
+          "bytes": {
+            "raw": 800000,
+            "compressed": null
+          },
+          "encode_mb_per_s": null,
+          "decode_mb_per_s": null,
+          "seconds": null,
+          "exact": null,
+          "repetitions": 0,
+          "version": null,
+          "notes": [
+            "FM-Delta / ULPack are research implementations without a maintained PyPI package or stable API. Add a local adapter plus install instructions here; not auto-detected.",
+            "No encode/decode was attempted; add an adapter in run_benchmark.py."
+          ]
+        }
+      }
+    }
+  ],
+  "notes": [
+    "No network access: optional codecs are detected with importlib and skipped when absent.",
+    "Synthetic tensors are not a substitute for real checkpoints; see benchmarks/README.md.",
+    "Caller-side input copies (e.g. array.tobytes()) are outside the timed region.",
+    "Median and best are computed from per-repetition seconds; throughput is derived from those seconds."
+  ]
+}

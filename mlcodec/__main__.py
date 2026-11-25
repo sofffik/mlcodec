@@ -1,0 +1,114 @@
+"""Command line:
+    mlcodec compress   model.safetensors [-b base.safetensors] [-o model.fdlt] [--compact] [-t threads]
+    mlcodec decompress model.fdlt        [-b base.safetensors] [-o model.safetensors] [-t threads]
+    mlcodec check      model.safetensors [-b base.safetensors]      compress, decompress, compare byte for byte, print size and speed
+    mlcodec info       file.fdlt|file.fdls|checkpoint             show format, tensor counts and sizes
+    mlcodec tensors    checkpoint                                 list tensor paths in a torch checkpoint
+    mlcodec tensor     checkpoint --path model.w                 decode and hash one tensor (random access)
+    mlcodec stream-compress raw.bin out.fdl4strm --dtype float32 --shape 1000x4096 [--ref base.bin]
+    mlcodec stream-decompress in.fdl4strm raw.bin [--ref base.bin]
+"""
+import argparse, os, sys, time, tempfile
+import numpy as np
+from . import (st, __version__, torch_ckpt, _read_meta as _state_meta,
+               stream_compress, stream_decompress, stream_info, _S_MAGIC)
+
+def _info(path):
+    with open(path, "rb") as f:
+        magic = f.read(8)
+    if magic == st.MAGIC:
+        f, meta, hb = st._read_meta(path); f.close()
+        raw = sum(t["len_raw"] for t in meta["tensors"])
+        coded = sum(t["len"] for t in meta["tensors"])
+        print("format: FDLT0001 (safetensors)")
+        print("tensors: %d, base-relative: %s, raw: %.1f MB, coded: %.1f MB (%.1f%%)" %
+              (len(meta["tensors"]), meta["base"], raw / 1e6, coded / 1e6, 100 * coded / raw if raw else 0))
+    elif magic == b"FDLS0001":
+        meta = _state_meta(path)
+        print("format: FDLS0001 (state)")
+        print("tensors: %d, delta tensors: %d" %
+              (len(meta), sum(1 for e in meta if e.get("ref"))))
+    elif magic == _S_MAGIC:
+        d = stream_info(path)
+        print("format: FDL4STRM version %d (streaming tensor)" % d["version"])
+        print("dtype: %s, values: %d, block size: %d, blocks: %d, level: %d, reference: %s" %
+              (d["dtype"], d["values"], d["block_size"], d["blocks"], d["level"], d["has_reference"]))
+    elif magic == torch_ckpt.MAGIC:
+        d = torch_ckpt.info(path)
+        print("format: FDLT2CKP (torch checkpoint, version %d)" % d["version"])
+        print("tensors: %d, delta tensors: %d, other values: %d" %
+              (d["tensors"], d["delta_tensors"], d["other_values"]))
+        print("raw: %.1f MB, coded: %.1f MB (%.1f%%)" %
+              (d["raw_bytes"] / 1e6, d["coded_bytes"] / 1e6,
+               100 * d["coded_bytes"] / d["raw_bytes"] if d["raw_bytes"] else 0))
+    else:
+        sys.exit("%s is not a recognised mlcodec file" % path)
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="mlcodec", description="lossless codec for machine-learning tensors (version %s)" % __version__)
+    p.add_argument("command", choices=["compress", "decompress", "check", "info", "tensors", "tensor",
+                                       "stream-compress", "stream-decompress"]); p.add_argument("file"); p.add_argument("out", nargs="?")
+    p.add_argument("-b", "--base", help="safetensors file of the base model / previous checkpoint"); p.add_argument("-o", "--output")
+    p.add_argument("--path", help="tensor path for the 'tensor' command, e.g. model.w or optimizer.m.0")
+    p.add_argument("--dtype", help="streaming tensor dtype: float32, float16 or bfloat16")
+    p.add_argument("--shape", help="streaming tensor shape, e.g. 4096x4096 (or a single value)")
+    p.add_argument("--block-values", type=int, help="streaming block size in values (default 1048576)")
+    p.add_argument("--ref", help="raw reference file for streaming delta compression/decompression")
+    p.add_argument("-t", "--threads", type=int); p.add_argument("--compact", action="store_true", help="smaller files, slower decoding")
+    a = p.parse_args(argv); level = 1 if a.compact else 0
+    if a.command == "compress":
+        out = a.output or os.path.splitext(a.file)[0] + ".fdlt"; t0 = time.perf_counter(); size, raw = st.compress_file(a.file, out, a.base, a.threads, level); dt = time.perf_counter() - t0
+        print("%s: %.1f MB -> %.1f MB (%.1f%%) in %.2f s (%.0f MB/s)" % (out, raw / 1e6, size / 1e6, 100 * size / raw, dt, raw / 1e6 / dt))
+    elif a.command == "decompress":
+        out = a.output or os.path.splitext(a.file)[0] + ".safetensors"
+        if os.path.exists(out) and not a.output: sys.exit("%s exists; give -o to choose the output name" % out)
+        t0 = time.perf_counter(); size = st.decompress_file(a.file, out, a.base, a.threads); dt = time.perf_counter() - t0
+        print("%s: %.1f MB in %.2f s (%.0f MB/s)" % (out, size / 1e6, dt, size / 1e6 / dt))
+    elif a.command == "info":
+        _info(a.file)
+    elif a.command == "tensors":
+        for t in torch_ckpt.list_tensors(a.file):
+            print("%s  %s  %s  %s" % (".".join(str(x) for x in t["path"]), t["dtype"],
+                                      "x".join(str(x) for x in t["shape"]),
+                                      "delta" if t["delta"] else "single"))
+    elif a.command == "tensor":
+        if not a.path:
+            sys.exit("tensor needs --path; run 'mlcodec tensors FILE' first")
+        t = torch_ckpt.load_tensor(a.file, a.path)
+        import hashlib
+        a2 = torch_ckpt._as_numpy(t)[0]
+        print("%s: %s %s, %d bytes, blake2b=%s" % (a.path, a2.dtype, a2.shape, a2.nbytes,
+              hashlib.blake2b(memoryview(np.ascontiguousarray(a2)).cast("B"), digest_size=8).hexdigest()))
+    elif a.command == "stream-compress":
+        if not a.dtype or not a.shape:
+            sys.exit("stream-compress needs --dtype and --shape")
+        shape = tuple(int(x) for x in a.shape.replace("x", ",").replace(",", " ").split())
+        if not shape or any(x < 1 for x in shape):
+            sys.exit("--shape must be positive dimensions, e.g. 4096x4096")
+        out = a.output or a.out or a.file + ".fdl4strm"
+        block = a.block_values if a.block_values is not None else None
+        t0 = time.perf_counter()
+        kwargs = {"ref": a.ref, "level": level}
+        if block is not None: kwargs["block_values"] = block
+        coded, raw = stream_compress(a.file, out, a.dtype, shape, **kwargs)
+        dt = time.perf_counter() - t0
+        print("%s: %.1f MB -> %.1f MB (%.1f%%) in %.2f s (%.0f MB/s)" %
+              (out, raw / 1e6, coded / 1e6, 100 * coded / raw, dt, raw / 1e6 / dt))
+    elif a.command == "stream-decompress":
+        info = stream_info(a.file)
+        out = a.output or a.out or os.path.splitext(a.file)[0] + ".bin"
+        if os.path.exists(out) and not a.output:
+            sys.exit("%s exists; give -o to choose the output name" % out)
+        t0 = time.perf_counter()
+        size, coded = stream_decompress(a.file, out, info["dtype"], (info["values"],), a.ref)
+        dt = time.perf_counter() - t0
+        print("%s: %.1f MB in %.2f s (%.0f MB/s)" % (out, size / 1e6, dt, size / 1e6 / dt))
+    else:
+        with tempfile.TemporaryDirectory() as d:
+            c = os.path.join(d, "c.fdlt"); r = os.path.join(d, "r.safetensors")
+            t0 = time.perf_counter(); size, raw = st.compress_file(a.file, c, a.base, a.threads, level); t1 = time.perf_counter(); st.decompress_file(c, r, a.base, a.threads); t2 = time.perf_counter()
+            same = st.sha256(r) == st.sha256(a.file)
+            print("%.1f MB -> %.1f MB (%.1f%%); compress %.0f MB/s, decompress %.0f MB/s; restored file identical: %s" % (raw / 1e6, size / 1e6, 100 * size / raw, raw / 1e6 / (t1 - t0), raw / 1e6 / (t2 - t1), same))
+            if not same: sys.exit(1)
+
+if __name__ == "__main__": main()

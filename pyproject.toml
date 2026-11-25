@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61", "wheel", "ziglang; sys_platform == 'win32'"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mlcodec"
+version = "0.2.9"
+description = "Lossless codec for machine-learning tensors: model weights, checkpoints, fine-tunes stored against their base"
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = ["numpy"]
+authors = [{ name = "Sofia Budman" }]
+
+[project.optional-dependencies]
+torch = ["torch"]
+safetensors = ["safetensors", "torch"]
+lightning = ["pytorch-lightning", "torch"]
+bench = ["zstandard"]
+all = ["torch", "safetensors", "pytorch-lightning", "zstandard"]
+
+[project.scripts]
+mlcodec = "mlcodec.__main__:main"
+
+[tool.setuptools]
+packages = ["mlcodec"]
+
+[tool.setuptools.package-data]
+mlcodec = ["_lib/*"]

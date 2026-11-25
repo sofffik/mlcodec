@@ -1,0 +1,203 @@
+# mlcodec format specification (draft, 0.2.10)
+
+This document freezes the externally visible behaviour of the local formats. It is a draft for review,
+not a public standard. 0.2.7 adds format version 1 of the `fdl4` stream (a checksum per block); version 0 streams stay readable.
+
+## Guarantees
+
+- Every load is bitwise exact: decoded tensor bytes equal the encoded tensor bytes.
+- Integer, boolean and other unsupported-dtype tensors are stored raw and restored exactly.
+- Files are self-describing: dtype, shape, tensor path and coding method are in the footer.
+- Damaged data and a wrong delta reference are never returned as values. Every fdl4 block carries a
+  64-bit checksum of its decoded values (eight lanes of 64x64->128-bit multiply-fold; whole numbers
+  only, the same value on every machine), computed and verified inside the codec's own threads. A damaged payload or a reference with other values fails the check and raises
+  `DecodeError` (a `ValueError`).
+- The C decoder checks its input: on arbitrary bytes it does not read outside the input buffer or write
+  outside the output buffer. This is a robustness property against damaged files. The checksum is not
+  cryptographic: it does not authenticate a file against deliberate tampering.
+- Raw (non-float) tensor payloads keep a 16-byte BLAKE2b digest in the footer. Files written by
+  0.2.1-0.2.6 also carry BLAKE2b digests for coded payloads and references; readers still verify them
+  when present.
+- Public loading does not execute code. Checkpoint metadata is JSON unless `allow_pickle=True` was
+  used when writing and reading a trusted file.
+- The coded bytes depend only on the input and the level, not on the thread count or thread timing
+  (blocks are placed in block order; tested from 1 to 12 threads).
+
+## Common footer convention
+
+All formats end with an 8-byte little-endian unsigned integer giving the byte length of a UTF-8 JSON
+footer immediately before it. Readers should reject impossible lengths, truncated footers and unknown
+magic values with a clear error.
+
+## `FDLS0001` — state dict
+
+```text
+"FDLS0001" | tensor payloads... | JSON footer | uint64 footer_len
+```
+
+Footer entries contain `name`, `dtype`, `shape`, `off`, `len`, `kind` (`fdl4` or `raw`), `ref`
+(bool) and, for `raw` entries, `digest` (BLAKE2b-128 hex). `load_state(path, prev=...)` requires `prev`
+for any entry with `ref=true`.
+
+## `FDLT0001` — safetensors wrapper
+
+```text
+"FDLT0001" | original safetensors header | coded tensor payloads... | JSON footer | uint64 footer_len
+```
+
+Decompression reproduces the original safetensors file byte for byte, including its header.
+`base=` supplies reference tensors by name; dtype and shape must match. Each footer entry also
+of kind `raw` carries the `digest` of its payload.
+
+## `FDLT2CKP` version 2 — full checkpoint
+
+```text
+"FDLT2CKP" | metadata blob | tensor payloads... | JSON footer | uint64 footer_len
+```
+
+The metadata blob is JSON by default (`metadata_codec="json"`) or pickle only when explicitly
+requested (`metadata_codec="pickle"`). The footer contains:
+
+- `version`: 2
+- `schema`: nested node tree; node kinds `d` dict, `l` list, `p` tuple, `t` tensor, `o` other value
+- `tensors`: entries with `id`, `dtype`, `shape`, `kind`, `off`, `len`, `raw`, optional `digest`,
+  and for delta entries `ref` (files from 0.2.0-0.2.6 also `ref_digest`)
+  and optionally `pred` (from 0.2.10): `{"scale": "<float64 as a C99 hex string>"}`. When present, the
+  reference of this float32 tensor is `float32(float64(earlier value) * scale)`, one IEEE multiplication and one
+  rounding per value, so every machine rebuilds the same reference. The writer uses it for optimizer second
+  moments (`exp_avg_sq`, `square_avg`) with scale = decay ** (steps between the two checkpoints), and only when a
+  sample shows it is cheaper than the plain reference. A reader that ignores `pred` fails the block checksum.
+- `others_off`, `others_len`, `other_count`, `metadata_codec`
+
+Tensor paths are JSON arrays of tagged components: `["s", "model"]` or `["i", 0]`. The path key is
+the compact JSON string of that array. Random access uses `list_tensors()` and `load_tensor()`; only
+the selected payload is read.
+
+### Object model
+
+- Dict keys must be `str` or `int`.
+- Tensor leaves may be NumPy arrays, `Bf16Array`, or PyTorch tensors.
+- Other leaves must be JSON-serializable by default; arbitrary objects require `allow_pickle=True`.
+- GPU tensors are moved to CPU for coding. A load with an explicit `map_location` returns torch
+  tensors on that device; without it, ordinary tensors are CPU numpy arrays and bfloat16 is a torch
+  tensor.
+- Gradient flags, storage aliases and shared tensor identity are not preserved; device placement comes
+  from the explicit load option, not from the file.
+
+## `FDL4STRM` version 1 — streaming raw tensor
+
+```text
+header[48] (starts with "FDL4STRM") | index[nblocks * 48] | coded block payloads...
+```
+
+Header fields (little-endian unless single byte):
+
+| bytes | meaning |
+|---|---|
+| 0–7 | magic `FDL4STRM` |
+| 8 | fdl4 width: 16 or 32 |
+| 9 | fdl4 interleaving byte (`NL | NLF << 4`) |
+| 10 | version: 1 |
+| 11 | dtype: 0 `float32`, 1 `float16`, 2 `bfloat16` |
+| 12–19 | value count `n` (uint64) |
+| 20–27 | block size in values (uint64, 1…2^20) |
+| 28–35 | block count (uint64) |
+| 36–39 | fdl4 level (uint32: 0, 1 or 2) |
+| 40–47 | reserved, zero |
+
+Each index entry is:
+
+| bytes | meaning |
+|---|---|
+| +0–+7 | payload offset from file start (uint64) |
+| +8–+11 | payload length (uint32) |
+| +12–+15 | value count in this block (uint32) |
+| +16–+31 | BLAKE2b-128 of the coded payload |
+| +32–+47 | BLAKE2b-128 of the raw reference block, or 16 zero bytes |
+
+A block payload is the payload region of an ordinary one-block fdl4 file: the same bytes the
+in-memory encoder emits for that block. The container does not store the per-block fdl4 header or
+trailer. Readers reconstruct a one-block fdl4 header, verify both digests, and then call the C
+decoder. The total tensor size is `n * (2 for 16-bit dtypes, else 4)` bytes. A non-zero reference
+digest means `stream_decompress` requires a raw reference file of exactly that size; a zero digest
+means no reference may be supplied.
+
+## fdl4 bitstream
+
+Native widths: 16 and 32 bits. Profiles:
+
+| profile | description |
+|---|---|
+| compact | rANS, smallest tested size |
+| fast | length-limited prefix codes, 8 interleaved bit streams, one pass |
+| fast, 16-bit values | planes: one coded byte per value in eight runs, the rest raw; delta keeps large values in a 17-bit side list (block modes 7 single, 8 delta; layout as of 0.2.9) |
+
+The three profiles share one decoder: a reader does not need to know which profile wrote a stream.
+
+Stream layout: 24-byte header (`"FDL4"`, width, interleaving byte, format version, zero byte, value count
+uint64, block size uint64), then one index entry per block, then the block payloads in block order.
+
+| format version | index entry |
+|---|---|
+| 0 (0.1.0-0.2.6) | payload offset uint64, payload length uint32 (12 bytes) |
+| 1 (from 0.2.7) | the same, plus a 64-bit checksum of the block's decoded values (20 bytes) |
+
+Blocks coded without a reference may be wrapped (from 0.2.10; a 0.2.9 reader reports such a block as damaged):
+
+| first byte | layout | used when |
+|---|---|---|
+| 9 | count of non-zero values uint32, bitmap (1 = non-zero) coded as a byte section, then an ordinary block holding only the non-zero values | exact zeros (all bits zero) are at least 1/32 of a 16-bit block or 1/48 of a 32-bit block |
+| 10 | kind (1 = value sits in the high half, 3 = IEEE half), count uint32, bitmap (1 = 16-bit value), length uint32 of the 16-bit part, the 16-bit part as a 16-bit block, the rest as a 32-bit block | a 32-bit block of 256 values or more in which at least 1/26 of the values, but not all, are exactly 16-bit numbers |
+
+Wrappers apply to blocks of 256 values or more. They nest: the block inside a zero wrapper may be a mixed-width
+wrapper or a narrowed block, and the 16-bit part of a mixed-width wrapper may carry a zero wrapper of its own; a
+zero wrapper never sits inside another zero wrapper, nor a mixed-width wrapper inside another. The decoder checks
+that the bitmap's number of set bits equals the stored count. Minus zero is an ordinary value.
+
+A block payload whose first byte is 6 holds the values as they are (stored block): the encoder uses it
+whenever coding would take more than the raw size, so a block never exceeds its raw size plus one byte.
+
+Writers emit version 1. Readers accept both; a version 0 stream is decoded without the checksum check.
+Decoder result codes: 1 not an fdl4 stream of a known version, 2 value count or block size mismatch,
+3 width or index mismatch, 4 a block is damaged, 5 checksum mismatch after decoding.
+
+## Compatibility rules
+
+- Readers must reject unknown `version` values.
+- The `digest` field is an additive footer extension: writers from 0.2.1 emit it, older files may omit
+  it, and readers must accept both.
+- Writers must not change an existing format's byte layout without incrementing the version.
+- `FDL4STRM` is a new container; plain fdl4 files must be rejected by its reader rather than guessed.
+- A delta reference with a different dtype or shape, or with other values, is an error, not a fallback to raw data.
+- Missing reference objects are an error.
+- `allow_pickle=True` is never implied by a file's own metadata.
+
+## Error behaviour
+
+- Wrong magic: `ValueError` naming the file.
+- Invalid or truncated footer: `ValueError` with file name and measured size; never a bare OS error.
+- Inconsistent tensor layout (offset/length outside the payload region, overlap, or bytes removed
+  from the middle of a file): `ValueError` before any decode or copy.
+- Short payload read: `ValueError` naming the tensor and expected/got byte counts.
+- Damaged coded payload: `DecodeError` (a `ValueError`) from the decoder, either code 4 (the block does
+  not parse) or code 5 (checksum mismatch). Damaged raw payload: `ValueError` from the footer digest.
+- Malformed fdl4 bitstream: `ValueError` before calling C; width, value count, block size and minimum
+  length are checked against the requested dtype and shape.
+- Wrong dtype/shape passed to decode: clear exception before writing output; same-width dtype
+  substitutions such as `int32` for `float32` are rejected.
+- Streaming block index outside the payload region, wrong block value count, or a non-zero reference
+  digest without a matching raw reference file: `ValueError` before any C decode.
+- Missing delta reference, or one with the wrong dtype or shape: `ValueError`, never a bare `KeyError`.
+- Delta reference with the right shape but other values: `DecodeError` (checksum mismatch).
+
+## Open items
+
+- Formal alignment/padding rules for very small payloads.
+- Multipart/sharded checkpoint manifest format.
+- Full native framework integration. Duck-typed callback adapters exist for Lightning/Hugging Face
+  save paths; `save_resharded_state` / `load_resharded_state` use PyTorch's official
+  `torch.distributed.checkpoint.state_dict` API for reshardable model and optimizer state, and
+  `save_deepspeed_resharded_model` uses DeepSpeed's ZeRO-to-FP32 converter. None replace framework
+  writers or preserve arbitrary DeepSpeed optimizer shards. CPU `gloo` resharding is tested; GPU/NCCL
+  and FSDP full-state dicts remain unvalidated locally (the latter is broken for CPU in this torch build).
+- Public format registry and stable magic allocation.

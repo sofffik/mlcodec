@@ -1,0 +1,681 @@
+/*
+ * fdl4: lossless tensor coder for machine-learning data (weights, optimizer state, embeddings), library form of fastdelta4.
+ * Lab prototype. Copyright (c) Sofia Budman.
+ *
+ *   size_t fdl4_bound (int W, size_t n);
+ *   size_t fdl4_encode(int W, const void *target, const void *ref, size_t n, void *out, size_t cap, int threads);   0 = error
+ *   int    fdl4_decode(const void *in, size_t inlen, const void *ref, void *out, size_t n, int threads);            0 = ok
+ * W = 16 or 32 (bits per value, IEEE half / bfloat16 / float32 bit patterns). ref = the same tensor in an earlier version (previous
+ * checkpoint, base model) or NULL. n = number of values. No global state: calls may run at the same time from different threads.
+ *
+ * Independent blocks of 2^20 values; each block picks DELTA (bit length of the ordered-number difference to ref, static rANS table per
+ * exponent class of ref, low bits raw) or SINGLE (exponent field rANS-coded, sign + mantissa raw). 32-bit blocks whose values are all
+ * 16-bit numbers (bfloat16 in the high half, or exact IEEE halves) are narrowed first. Whole-number arithmetic only: same bytes everywhere.
+ *
+ * Build: cc -O3 -pthread -shared -fPIC -o libfdl4.so fdl4.c        Windows: zig cc -O3 -shared -o fdl4.dll fdl4.c
+ * Self-test program: cc -O3 -pthread -DFDL4_MAIN -o fdl4 fdl4.c     fdl4 <W> <target> <ref|-> [threads] [reps]
+ */
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#define FDL4_API __declspec(dllexport)
+#define FDL4_YIELD() SwitchToThread()
+#else
+#define _FILE_OFFSET_BITS 64
+#include <pthread.h>
+#include <sched.h>
+#define FDL4_YIELD() sched_yield()
+#include <time.h>
+#define FDL4_API __attribute__((visibility("default")))
+#endif
+#include <stdio.h>
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+#include <immintrin.h>
+#include <cpuid.h>
+#define PL_X86 1             /* AVX2 / BMI2 builds of a few loops, chosen at run time; FDL4_SCALAR=1 in the environment turns them off */
+static int pl_cpu_state = -1;
+/* AVX2 and BMI2 present, and the operating system saves the wide registers (CPUID directly: no run-time library needed) */
+static int pl_detect(void)
+{
+    unsigned a, b, c, d, lo, hi;
+    if (!__get_cpuid(1, &a, &b, &c, &d) || !(c & (1u << 27)) || !(c & (1u << 28))) return 0;      /* OSXSAVE, AVX */
+    __asm__ volatile (".byte 0x0f, 0x01, 0xd0" : "=a"(lo), "=d"(hi) : "c"(0));                      /* xgetbv */
+    (void)hi; if ((lo & 6) != 6) return 0;
+    if (!__get_cpuid_count(7, 0, &a, &b, &c, &d)) return 0;
+    return (b & (1u << 5)) && (b & (1u << 8));                                                      /* AVX2, BMI2 */
+}
+static int pl_cpu(void)
+{
+    int v = __atomic_load_n(&pl_cpu_state, __ATOMIC_RELAXED);
+    if (v < 0) { v = pl_detect() && !getenv("FDL4_SCALAR"); __atomic_store_n(&pl_cpu_state, v, __ATOMIC_RELAXED); }
+    return v;
+}
+#endif
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#define PL_SSE2 1
+#elif defined(__aarch64__)
+#include <arm_neon.h>
+#define PL_NEON 1
+#endif
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifndef NL
+#define NL 8                 /* interleaved rANS states (must be 4 or 8; NL | NLF << 4 goes into the header) */
+#endif
+#ifndef MERGED
+#define MERGED 1             /* one-load decode table in SINGLE mode */
+#endif
+#ifndef NLF
+#define NLF 8                /* independent bit streams in the fast modes */
+#endif
+#define HMAXD 8              /* longest prefix code, DELTA (tables of 256 entries per class) */
+#define HMAXS 11             /* longest prefix code, SINGLE (one table of 2048 entries) */
+#define SCALE 11
+#define TOT (1 << SCALE)
+#define RL (1u << 15)
+#define NS 256
+#define NSD 64
+#define NC 256
+#define MAXOWN 63
+#define BLK ((size_t)1 << 20)
+#define PROF_T0
+#define PROF_ADD(v)
+
+typedef struct { uint32_t xmax, rcp, bias; uint16_t cmpl, shift; } Enc;
+typedef struct { uint32_t fc[NS]; uint8_t slot[TOT]; } Dec;   /* fc = frequency | start << 16 */
+typedef struct { uint32_t hd[4][NC][NSD], hs[4][64][NS], hm[MAXOWN + 1][NSD]; Enc enc[NC][NS]; Dec dec[NC]; uint32_t mt[TOT]; uint64_t t4[1 << HMAXS]; uint16_t hc[MAXOWN + 1][NS], htd[MAXOWN + 1][1 << HMAXD], ht0[1 << HMAXS]; int level; uint8_t *lane[NLF];
+                 uint8_t *sym, *cx, *tmp; uint16_t *words; size_t wcap; uint16_t *n16t, *n16r;
+                 uint8_t *mixA, *mixB, *bmA, *bmB; } Scratch;      /* mix*, bm*: values and bitmaps of the zero / mixed-width wrappers */
+
+static int normalise(const uint32_t *h, int ns, uint16_t *f)
+{
+    uint64_t tot = 0; int s; long sum = 0;
+    for (s = 0; s < ns; s++) tot += h[s];
+    if (!tot) return 0;
+    for (s = 0; s < ns; s++) { f[s] = 0; if (h[s]) { long v = (long)(((uint64_t)h[s] * TOT + tot / 2) / tot); if (v < 1) v = 1; f[s] = (uint16_t)v; sum += v; } }
+    while (sum != TOT) {
+        int best = -1;
+        for (s = 0; s < ns; s++) if (f[s] > (sum > TOT ? 1 : 0) && (best < 0 || f[s] > f[best])) best = s;
+        if (sum > TOT) { long d = sum - TOT; if (d > f[best] - 1) d = f[best] - 1; f[best] -= (uint16_t)d; sum -= d; }
+        else { f[best] += (uint16_t)(TOT - sum); sum = TOT; }
+    }
+    return 1;
+}
+static void build_enc(Scratch *S, int c, const uint16_t *f, int ns)
+{
+    int s, cum = 0;
+    for (s = 0; s < ns; s++) {
+        Enc *e = &S->enc[c][s]; uint32_t fr = f[s];
+        if (fr) {
+            e->xmax = ((RL >> SCALE) << 16) * fr; e->cmpl = (uint16_t)(TOT - fr);
+            if (fr < 2) { e->rcp = ~0u; e->shift = 0; e->bias = (uint32_t)cum + TOT - 1; }
+            else { uint32_t sh = 0; while (fr > (1u << sh)) sh++; e->rcp = (uint32_t)(((1ull << (sh + 31)) + fr - 1) / fr); e->shift = (uint16_t)(sh - 1); e->bias = (uint32_t)cum; }
+        }
+        cum += (int)fr;
+    }
+}
+/* rANS, 31-bit state, 16-bit renormalisation: at most one word per symbol, so no loop and no data-dependent branch */
+static inline uint32_t put16(uint32_t v, uint16_t *restrict *p, const Enc *e)
+{
+    uint32_t m = v >= e->xmax, q;
+    (*p)[-1] = (uint16_t)v; *p -= m; v >>= (m << 4);
+    q = (uint32_t)(((uint64_t)v * e->rcp) >> 32) >> e->shift;
+    return v + e->bias + q * e->cmpl;
+}
+static inline uint32_t get16(uint32_t v, const uint8_t **p, const Dec *t, uint8_t *sym)
+{
+    uint32_t m = v & (TOT - 1), s = t->slot[m], fc = t->fc[s], lt; uint16_t w;
+    v = (fc & 0xFFFF) * (v >> SCALE) + m - (fc >> 16);
+    memcpy(&w, *p, 2); lt = v < RL; v = (v << (lt << 4)) | (w & (0u - lt)); *p += 2 * lt; *sym = (uint8_t)s; return v;
+}
+/* SINGLE mode, one table: symbol | frequency << 8 | (slot - start) << 20 in one entry */
+static inline uint32_t getm(uint32_t v, const uint8_t **p, const uint32_t *mt, uint8_t *sym)
+{
+    uint32_t e = mt[v & (TOT - 1)], lt; uint16_t w;
+    v = ((e >> 8) & 0xFFF) * (v >> SCALE) + (e >> 20);
+    memcpy(&w, *p, 2); lt = v < RL; v = (v << (lt << 4)) | (w & (0u - lt)); *p += 2 * lt; *sym = (uint8_t)e; return v;
+}
+/* log2 in 16.16 fixed point, whole-number arithmetic only, so the mode choice is identical on every machine */
+static uint32_t ilog2q(uint32_t v)
+{
+    int e = 31 - __builtin_clz(v), b; uint64_t x = (uint64_t)v << (31 - e); uint32_t fr = 0;
+    for (b = 0; b < 16; b++) { x = (x * x) >> 31; fr <<= 1; if (x >> 32) { fr |= 1; x >>= 1; } }
+    return ((uint32_t)e << 16) | fr;
+}
+static uint64_t cost_row(const uint32_t *h, int ns)
+{
+    uint64_t t = 0, b = 0; uint32_t lt; int s;
+    for (s = 0; s < ns; s++) t += h[s];
+    if (!t) return 0;
+    lt = ilog2q((uint32_t)t);
+    for (s = 0; s < ns; s++) if (h[s]) b += (uint64_t)h[s] * (lt - ilog2q(h[s]));
+    return b;
+}
+
+/* ---- prefix codes for the fast profile (whole-number arithmetic only) ----
+ * lengths: start from the smallest length with count * 2^len >= total (never over-subscribed), clamp to maxlen, repair if the clamp
+ * over-subscribed, then hand the unused code space to the most frequent symbols. Returns the coded size in bits. */
+typedef struct { uint64_t w; int16_t a, b; } PMItem;       /* b < 0: leaf with symbol a; otherwise a package of items a and b of the level below */
+static void pm_count(PMItem lv[][2 * NS], int level, int idx, uint8_t *len)
+{
+    const PMItem *it = &lv[level][idx];
+    if (it->b < 0) len[it->a]++; else { pm_count(lv, level - 1, it->a, len); pm_count(lv, level - 1, it->b, len); }
+}
+/* optimal code lengths under a length limit (package-merge, Larmore & Hirschberg). Whole numbers only; ties are broken by symbol
+   order, so every machine gets the same lengths. Returns the coded size in bits. */
+static uint64_t huff_lengths(const uint32_t *h, int ns, int maxlen, uint8_t *len)
+{
+    PMItem lv[HMAXS][2 * NS]; int cnt[HMAXS], leaf[NS], n = 0, s, i, j, L; uint64_t bits = 0;
+    for (s = 0; s < ns; s++) { len[s] = 0; if (h[s]) leaf[n++] = s; }
+    if (!n) return 0;
+    if (n == 1) { len[leaf[0]] = 1; return h[leaf[0]]; }
+    for (i = 1; i < n; i++) { int v = leaf[i]; for (j = i; j > 0 && h[leaf[j - 1]] > h[v]; j--) leaf[j] = leaf[j - 1]; leaf[j] = v; }      /* stable sort by count */
+    for (L = 0; L < maxlen; L++) {
+        int np = L ? cnt[L - 1] / 2 : 0, il = 0, ip = 0, k = 0;
+        while (il < n || ip < np) {
+            uint64_t wp = ip < np ? lv[L - 1][2 * ip].w + lv[L - 1][2 * ip + 1].w : 0;
+            if (il < n && (ip >= np || h[leaf[il]] <= wp)) { lv[L][k].w = h[leaf[il]]; lv[L][k].a = (int16_t)leaf[il]; lv[L][k].b = -1; il++; }
+            else { lv[L][k].w = wp; lv[L][k].a = (int16_t)(2 * ip); lv[L][k].b = (int16_t)(2 * ip + 1); ip++; }
+            k++;
+        }
+        cnt[L] = k;
+    }
+    for (i = 0; i < 2 * n - 2; i++) pm_count(lv, maxlen - 1, i, len);
+    for (s = 0; s < ns; s++) bits += (uint64_t)h[s] * len[s];
+    return bits;
+}
+static inline uint32_t bitrev(uint32_t v, int n) { uint32_t r = 0; int i; for (i = 0; i < n; i++) { r = (r << 1) | (v & 1); v >>= 1; } return r; }
+/* canonical codes in (length, symbol) order; stored bit-reversed (streams are read from the low bit) as code | length << 12 */
+static void huff_codes(const uint8_t *len, int ns, uint16_t *hc)
+{
+    uint32_t code = 0; int l, s;
+    for (s = 0; s < ns; s++) hc[s] = 0;
+    for (l = 1; l <= 11; l++) { for (s = 0; s < ns; s++) if (len[s] == l) { hc[s] = (uint16_t)(bitrev(code, l) | (uint32_t)l << 12); code++; } code <<= 1; }
+}
+/* decode table with 2^maxlen entries: symbol | length << 8 */
+static void huff_table(const uint8_t *len, int ns, int maxlen, uint16_t *ht)
+{
+    uint32_t code = 0, k; int l, s;
+    memset(ht, 0, sizeof(uint16_t) << maxlen);
+    for (l = 1; l <= maxlen; l++) { for (s = 0; s < ns; s++) if (len[s] == l) { uint32_t r = bitrev(code, l); for (k = r; k < (1u << maxlen); k += 1u << l) ht[k] = (uint16_t)(s | l << 8); code++; } code <<= 1; }
+}
+#define FD_W 16
+#define NSDW 18
+#include "fdl4_tpl.h"
+#undef NSDW
+#define NSDW 34
+#define FD_W 32
+#include "fdl4_tpl.h"
+
+/* 32-bit values that are really 16-bit: bfloat16 in the high half (kind 1) or exact IEEE half floats (kind 2) */
+static inline int f32_to_f16(uint32_t u, uint16_t *h)
+{
+    uint32_t s = u >> 31, e = (u >> 23) & 0xFF, m = u & 0x7FFFFF;
+    if (e == 0) { if (m) return 0; *h = (uint16_t)(s << 15); return 1; }
+    if (e == 255) { if (m & 0x1FFF) return 0; *h = (uint16_t)((s << 15) | 0x7C00 | (m >> 13)); return 1; }
+    if (e >= 113 && e <= 142) { if (m & 0x1FFF) return 0; *h = (uint16_t)((s << 15) | ((e - 112) << 10) | (m >> 13)); return 1; }
+    if (e >= 103 && e <= 112) { uint32_t sh = 126 - e, v = 0x800000u | m; if (v & ((1u << sh) - 1)) return 0; *h = (uint16_t)((s << 15) | (v >> sh)); return 1; }
+    return 0;
+}
+static inline uint32_t f16_to_f32(uint16_t h)
+{
+    uint32_t s = (uint32_t)(h >> 15), e = (h >> 10) & 0x1F, m = h & 0x3FF;
+    if (e == 0) { int k = 0; if (!m) return s << 31; while (!(m & 0x400)) { m <<= 1; k++; } return (s << 31) | ((uint32_t)(113 - k) << 23) | ((m & 0x3FF) << 13); }
+    if (e == 31) return (s << 31) | (0xFFu << 23) | (m << 13);
+    return (s << 31) | ((e + 112) << 23) | (m << 13);
+}
+
+/* the first error wins; err is read and written by several threads, so only through these two */
+#define ERR_GET(C) __atomic_load_n(&(C)->err, __ATOMIC_RELAXED)
+#define ERR_SET(C, v) do { int z_ = 0; __atomic_compare_exchange_n(&(C)->err, &z_, (v), 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED); } while (0)
+typedef struct {
+    int W, decoding, level; int err; size_t N, B, nblocks; const uint8_t *tg, *rf; uint8_t *back;       /* back: decode output */
+    uint8_t *out; size_t cap; volatile long long pos; uint8_t *index;                        /* encode: append area and block index */
+    const uint8_t *in; size_t inlen; volatile long next; long commit; int idx, solo;                /* solo: one thread codes this tensor */                             /* idx: bytes per index entry */
+} Ctx;
+#define HDR 24
+#define IDX0 12              /* index entry, format version 0: offset u64, length u32 */
+#define IDX1 20              /* format version 1: + 64-bit checksum of the block's decoded values */
+#define PADB 64              /* block decoders may look this many bytes past a block; work() makes sure they are readable */
+
+/* 64-bit checksum of a block's values. Eight lanes; each step folds 16 input bytes into a lane with one 64x64->128-bit
+   multiplication (high half xor low half), and the lane's previous state is part of the product, so the order of the data matters.
+   Whole numbers only, little-endian reads: the same value on every machine. It detects damage; it is not cryptographic. */
+static const uint64_t HXK[8] = { 0x9E3779B185EBCA87ULL, 0xC2B2AE3D27D4EB4FULL, 0x165667B19E3779F9ULL, 0x85EBCA77C2B2AE63ULL,
+                                 0x27D4EB2F165667C5ULL, 0xA0761D6478BD642FULL, 0xE7037ED1A0B428DBULL, 0x8EBC6AF09C88C6E3ULL };
+static inline uint64_t hx_rd(const uint8_t *p) { uint64_t v; memcpy(&v, p, 8); return v; }
+static inline uint64_t hx_fold(uint64_t a, uint64_t b) { __uint128_t x = (__uint128_t)a * b; return (uint64_t)x ^ (uint64_t)(x >> 64); }
+static uint64_t hash64(const uint8_t *p, size_t len)
+{
+    uint64_t s[8], h; size_t left = len; int k;
+    for (k = 0; k < 8; k++) s[k] = HXK[k] + (uint64_t)len * HXK[(k + 3) & 7];
+    for (; left >= 128; p += 128, left -= 128)
+        for (k = 0; k < 8; k++) s[k] = hx_fold(hx_rd(p + 16 * k) ^ HXK[k], hx_rd(p + 16 * k + 8) ^ s[k]);
+    for (k = 0; left >= 16; p += 16, left -= 16, k = (k + 1) & 7) s[k] = hx_fold(hx_rd(p) ^ HXK[(k + 5) & 7], hx_rd(p + 8) ^ s[k]);
+    if (left) { uint8_t t[16]; memset(t, 0, 16); memcpy(t, p, left); s[7] = hx_fold(hx_rd(t) ^ HXK[2] ^ (uint64_t)left, hx_rd(t + 8) ^ s[7]); }
+    h = (uint64_t)len ^ HXK[6];
+    for (k = 0; k < 8; k++) h = hx_fold(h ^ HXK[k], s[k] ^ HXK[(k + 1) & 7]) + s[k];
+    h ^= h >> 32; h *= HXK[1]; h ^= h >> 29;
+    return h;
+}
+/* room one block may need while it is being written: the coded values, the tables of up to three nested parts, two bitmaps */
+static size_t blk_bound(int W, size_t n) { return (W == 32 ? n * 6 : n * 4) + n / 4 + 4 * 70064; }
+
+/* 16-bit values stored as float32. kind 1: bfloat16 in the high half. kind 3: IEEE halves, normal numbers and zeros only
+   (kind 2, with subnormals / infinities, uses the slow per-value functions above). Simple loops on restrict pointers: they vectorise. */
+static uint32_t cv_lowor(const uint8_t *restrict s, size_t n) { uint32_t v = 0, u; size_t i; for (i = 0; i < n; i++) { memcpy(&u, s + 4 * i, 4); v |= u; } return v & 0xFFFFu; }
+static uint32_t cv_bad(const uint8_t *restrict s, size_t n)
+{
+    uint32_t bad = 0, u; size_t i;
+    for (i = 0; i < n; i++) { uint32_t a; memcpy(&u, s + 4 * i, 4); a = u & 0x7FFFFFFFu; bad |= (uint32_t)(a != 0) & ((uint32_t)(((a >> 23) - 113u) > 29u) | (uint32_t)((u & 0x1FFFu) != 0)); }
+    return bad;
+}
+static void cv_hi(const uint8_t *restrict s, uint16_t *restrict d, size_t n) { uint32_t u; size_t i; for (i = 0; i < n; i++) { memcpy(&u, s + 4 * i, 4); d[i] = (uint16_t)(u >> 16); } }
+static void cv_hcv(const uint8_t *restrict s, uint16_t *restrict d, size_t n)
+{
+    uint32_t u; size_t i;
+    for (i = 0; i < n; i++) { uint32_t a, k; memcpy(&u, s + 4 * i, 4); a = u & 0x7FFFFFFFu; k = 0u - (uint32_t)(a != 0); d[i] = (uint16_t)(((u >> 16) & 0x8000u) | (((a >> 13) - 0x1C000u) & k)); }
+}
+static void cv_unhi(const uint16_t *restrict s, uint8_t *restrict d, size_t n) { uint32_t u; size_t i; for (i = 0; i < n; i++) { u = (uint32_t)s[i] << 16; memcpy(d + 4 * i, &u, 4); } }
+static void cv_fcv(const uint16_t *restrict s, uint8_t *restrict d, size_t n)
+{
+    uint32_t u; size_t i;
+    for (i = 0; i < n; i++) { uint32_t h = s[i], a = h & 0x7FFFu, k = 0u - (uint32_t)(a != 0); u = ((h & 0x8000u) << 16) | (((a + 0x1C000u) << 13) & k); memcpy(d + 4 * i, &u, 4); }
+}
+/* ---- blocks coded without a reference: zeros and mixed widths ----
+   first byte 9:  zero wrapper. u32 count of non-zero values, a bitmap (1 = non-zero) as a codes section, then the non-zero
+                  values as a block of their own.
+   first byte 10: 32-bit block with two kinds of values. kind (1 = low 16 bits zero, 3 = exact IEEE half), u32 count of 16-bit
+                  values, a bitmap (1 = 16-bit) as a codes section, u32 size of the 16-bit part, the 16-bit part, the 32-bit part.
+   Each wrapper is used at most once on the way down, and only when it saves about 1.5% of the block or more. */
+#define MIX_MIN 256
+static inline uint32_t hok1(uint32_t u) { uint32_t a = u & 0x7FFFFFFFu; return (uint32_t)(a == 0) | ((uint32_t)(((a >> 23) - 113u) <= 29u) & (uint32_t)((u & 0x1FFFu) == 0)); }
+static inline uint16_t hcv1(uint32_t u) { uint32_t a = u & 0x7FFFFFFFu, k = 0u - (uint32_t)(a != 0); return (uint16_t)(((u >> 16) & 0x8000u) | (((a >> 13) - 0x1C000u) & k)); }
+static inline uint32_t fcv1(uint32_t h) { uint32_t a = h & 0x7FFFu, k = 0u - (uint32_t)(a != 0); return ((h & 0x8000u) << 16) | (((a + 0x1C000u) << 13) & k); }
+/* a byte array as a codes section: prefix codes over the bytes, or 'every byte is this one' */
+static size_t put_bytes(Scratch *S, const uint8_t *restrict b, size_t n, uint8_t *restrict out)
+{
+    uint32_t h[NS]; uint8_t lens[NS]; size_t i, o = 0; int c, used = 0, na = 1;
+    memset(h, 0, sizeof(h));
+    for (i = 0; i < n; i++) h[b[i]]++;
+    for (c = 0; c < NS; c++) if (h[c]) { used++; na = c + 1; }
+    if (used > 1) { huff_lengths(h, NS, HMAXS, lens); huff_codes(lens, NS, S->hc[0]); out[o++] = 0; out[o++] = (uint8_t)(na - 1); memcpy(out + o, lens, (size_t)na); o += (size_t)na; o += pl_put_codes(b, n, S->hc[0], out + o); }
+    else { out[o++] = 1; out[o++] = n ? b[0] : 0; }
+    return o;
+}
+/* reads a bitmap of n bits and checks that exactly `ones` of them are set */
+static int get_bitmap(Scratch *S, const uint8_t *in, size_t blen, size_t *used, uint8_t *restrict bm, size_t n, size_t ones)
+{
+    size_t nb = (n + 7) / 8, i, cnt = 0;
+    if (pl_get_codes(S, in, blen, used, bm, nb)) return 1;
+    if (n & 7) bm[nb - 1] &= (uint8_t)((1u << (n & 7)) - 1);
+    for (i = 0; i < nb; i++) cnt += (size_t)__builtin_popcount(bm[i]);
+    return cnt != ones;
+}
+/* non-zero values of s copied to d in order, bitmap filled; returns their count. d needs room for n values. */
+static size_t take_nz16(const uint8_t *restrict s, size_t n, uint8_t *restrict bm, uint8_t *restrict d)
+{
+    size_t k = 0, i; uint16_t v; memset(bm, 0, (n + 7) / 8);
+    for (i = 0; i < n; i++) { memcpy(&v, s + 2 * i, 2); memcpy(d + 2 * k, &v, 2); bm[i >> 3] |= (uint8_t)((v != 0) << (i & 7)); k += (v != 0); }
+    return k;
+}
+static size_t take_nz32(const uint8_t *restrict s, size_t n, uint8_t *restrict bm, uint8_t *restrict d)
+{
+    size_t k = 0, i; uint32_t v; memset(bm, 0, (n + 7) / 8);
+    for (i = 0; i < n; i++) { memcpy(&v, s + 4 * i, 4); memcpy(d + 4 * k, &v, 4); bm[i >> 3] |= (uint8_t)((v != 0) << (i & 7)); k += (v != 0); }
+    return k;
+}
+/* the inverse: s holds the non-zero values (and one readable value after them) */
+static void put_nz16(const uint8_t *restrict s, const uint8_t *restrict bm, size_t n, uint8_t *restrict d)
+{
+    size_t k = 0, i; uint16_t v;
+    for (i = 0; i < n; i++) { unsigned bit = (bm[i >> 3] >> (i & 7)) & 1u; memcpy(&v, s + 2 * k, 2); v = (uint16_t)(v & (0u - bit)); memcpy(d + 2 * i, &v, 2); k += bit; }
+}
+static void put_nz32(const uint8_t *restrict s, const uint8_t *restrict bm, size_t n, uint8_t *restrict d)
+{
+    size_t k = 0, i; uint32_t v;
+    for (i = 0; i < n; i++) { uint32_t bit = (bm[i >> 3] >> (i & 7)) & 1u; memcpy(&v, s + 4 * k, 4); v &= 0u - bit; memcpy(d + 4 * i, &v, 4); k += bit; }
+}
+static size_t enc_vals16(Scratch *S, const uint8_t *V, size_t n, uint8_t *out, int zdone)
+{
+    if (!zdone && n >= MIX_MIN) {
+        size_t z = 0, i; uint16_t v;
+        for (i = 0; i < n; i++) { memcpy(&v, V + 2 * i, 2); z += (v == 0); }
+        if (z * 32 >= n) {                                                  /* a zero costs about nine bits in the plain coder */
+            size_t n1 = take_nz16(V, n, S->bmA, S->mixA), o = 0; uint32_t n32 = (uint32_t)n1;
+            out[o++] = 9; memcpy(out + o, &n32, 4); o += 4; o += put_bytes(S, S->bmA, (n + 7) / 8, out + o);
+            if (n1) o += enc_vals16(S, S->mixA, n1, out + o, 1);
+            memset(out + o, 0, 8); return o;
+        }
+    }
+    return enc_block16(S, V, NULL, n, out);
+}
+static size_t enc_vals32(Scratch *S, const uint8_t *V, size_t n, uint8_t *out, int zdone)
+{
+    size_t z = 0, l = 0, h = 0, i; uint32_t u; int kind = 0;
+    for (i = 0; i < n; i++) { memcpy(&u, V + 4 * i, 4); z += (u == 0); l += ((u & 0xFFFFu) == 0); h += hok1(u); }
+    if (l == n) { kind = 1; cv_hi(V, S->n16t, n); }
+    else if (h == n) { kind = 3; cv_hcv(V, S->n16t, n); }
+    else { kind = 2; for (i = 0; i < n; i++) { memcpy(&u, V + 4 * i, 4); if (!f32_to_f16(u, &S->n16t[i])) { kind = 0; break; } } }
+    if (kind) { out[0] = (uint8_t)(0x80 | kind); return 1 + enc_vals16(S, (const uint8_t *)S->n16t, n, out + 1, zdone); }
+    if (n >= MIX_MIN) {
+        size_t o = 0;
+        if (!zdone && z * 48 >= n) {                                        /* a zero costs about 26 bits in the plain coder */
+            size_t n1 = take_nz32(V, n, S->bmA, S->mixA); uint32_t n32 = (uint32_t)n1;
+            out[o++] = 9; memcpy(out + o, &n32, 4); o += 4; o += put_bytes(S, S->bmA, (n + 7) / 8, out + o);
+            if (n1) o += enc_vals32(S, S->mixA, n1, out + o, 1);
+            memset(out + o, 0, 8); return o;
+        }
+        kind = l >= h ? 1 : 3;
+        if ((l >= h ? l : h) * 26 >= n) {                                   /* a 16-bit value coded as 32-bit wastes about 13 bits */
+            size_t ka = 0, kb = 0, lp; uint32_t n32, l32; uint8_t *restrict bm = S->bmB, *restrict b32 = S->mixB; uint16_t *restrict a16 = S->n16t;
+            memset(bm, 0, (n + 7) / 8);
+            for (i = 0; i < n; i++) {
+                uint32_t nar; memcpy(&u, V + 4 * i, 4); nar = kind == 1 ? (uint32_t)((u & 0xFFFFu) == 0) : hok1(u);
+                a16[ka] = kind == 1 ? (uint16_t)(u >> 16) : hcv1(u); memcpy(b32 + 4 * kb, &u, 4); bm[i >> 3] |= (uint8_t)(nar << (i & 7)); ka += nar; kb += !nar;
+            }
+            n32 = (uint32_t)ka; out[o++] = 10; out[o++] = (uint8_t)kind; memcpy(out + o, &n32, 4); o += 4; o += put_bytes(S, bm, (n + 7) / 8, out + o);
+            lp = o; o += 4; o += enc_vals16(S, (const uint8_t *)a16, ka, out + o, zdone); l32 = (uint32_t)(o - lp - 4); memcpy(out + lp, &l32, 4);
+            o += enc_block32(S, b32, NULL, kb, out + o);
+            memset(out + o, 0, 8); return o;
+        }
+    }
+    return enc_block32(S, V, NULL, n, out);
+}
+static int dec_vals16(Scratch *S, const uint8_t *in, size_t blen, uint8_t *T, size_t n, int zdone)
+{
+    if (blen >= 1 && in[0] == 9) {
+        uint32_t n1; size_t o = 5, used;
+        if (zdone || blen < 5) return 1;
+        memcpy(&n1, in + 1, 4); if (n1 > n) return 1;
+        if (get_bitmap(S, in + o, blen - o, &used, S->bmA, n, n1)) return 1;
+        o += used;
+        if (n1 && dec_vals16(S, in + o, blen - o, S->mixA, n1, 1)) return 1;
+        put_nz16(S->mixA, S->bmA, n, T); return 0;
+    }
+    return dec_block16(S, in, blen, NULL, T, n);
+}
+static int dec_vals32(Scratch *S, const uint8_t *in, size_t blen, uint8_t *T, size_t n, int zdone, int hdone)
+{
+    size_t i, o, used; uint32_t u;
+    if (blen < 1) return 1;
+    if (in[0] == 9) {
+        uint32_t n1;
+        if (zdone || blen < 5) return 1;
+        memcpy(&n1, in + 1, 4); if (n1 > n) return 1;
+        o = 5; if (get_bitmap(S, in + o, blen - o, &used, S->bmA, n, n1)) return 1;
+        o += used;
+        if (n1 && dec_vals32(S, in + o, blen - o, S->mixA, n1, 1, hdone)) return 1;
+        put_nz32(S->mixA, S->bmA, n, T); return 0;
+    }
+    if (in[0] == 10) {
+        uint32_t na, l16; int kind; size_t ka = 0, kb = 0; const uint8_t *restrict bm = S->bmB, *restrict b32 = S->mixB; const uint16_t *restrict a16 = S->n16t;
+        if (hdone || blen < 6) return 1;
+        kind = in[1]; memcpy(&na, in + 2, 4);
+        if ((kind != 1 && kind != 3) || na < 1 || na >= n) return 1;
+        o = 6; if (get_bitmap(S, in + o, blen - o, &used, S->bmB, n, na)) return 1;
+        o += used; if (blen - o < 4) return 1;
+        memcpy(&l16, in + o, 4); o += 4; if (l16 > blen - o) return 1;
+        if (dec_vals16(S, in + o, l16, (uint8_t *)S->n16t, na, zdone)) return 1;
+        o += l16;
+        if (dec_block32(S, in + o, blen - o, NULL, S->mixB, n - na)) return 1;
+        for (i = 0; i < n; i++) {                                           /* both parts have one readable value after their last */
+            uint32_t bit = (bm[i >> 3] >> (i & 7)) & 1u, hh = a16[ka], w; memcpy(&w, b32 + 4 * kb, 4);
+            u = ((kind == 1 ? hh << 16 : fcv1(hh)) & (0u - bit)) | (w & (bit - 1u)); memcpy(T + 4 * i, &u, 4); ka += bit; kb += !bit;
+        }
+        return 0;
+    }
+    if (in[0] & 0x80) {
+        int kind = in[0] & 0x7F;
+        if (kind < 1 || kind > 3) return 1;
+        if (dec_vals16(S, in + 1, blen - 1, (uint8_t *)S->n16t, n, zdone)) return 1;
+        if (kind == 1) cv_unhi(S->n16t, T, n);
+        else if (kind == 3) cv_fcv(S->n16t, T, n);
+        else for (i = 0; i < n; i++) { u = f16_to_f32(S->n16t[i]); memcpy(T + 4 * i, &u, 4); }
+        return 0;
+    }
+    return dec_block32(S, in, blen, NULL, T, n);
+}
+static size_t enc_coded(const Ctx *C, Scratch *S, size_t off, size_t n, uint8_t *out)
+{
+    if (!C->rf) return C->W == 16 ? enc_vals16(S, C->tg + off * 2, n, out, 0) : enc_vals32(S, C->tg + off * 4, n, out, 0);
+    if (C->W == 16) return enc_block16(S, C->tg + off * 2, C->rf + off * 2, n, out);
+    {
+        const uint8_t *T = C->tg + off * 4, *R = C->rf + off * 4; size_t i; int kind = 0; uint32_t u, r = 0;
+        if (!(cv_lowor(T, n) | cv_lowor(R, n))) { kind = 1; cv_hi(T, S->n16t, n); cv_hi(R, S->n16r, n); }
+        else if (!(cv_bad(T, n) | cv_bad(R, n))) { kind = 3; cv_hcv(T, S->n16t, n); cv_hcv(R, S->n16r, n); }
+        else {
+            kind = 2;
+            for (i = 0; i < n; i++) { memcpy(&u, T + 4 * i, 4); if (!f32_to_f16(u, &S->n16t[i])) { kind = 0; break; } memcpy(&r, R + 4 * i, 4); if (!f32_to_f16(r, &S->n16r[i])) { kind = 0; break; } }
+        }
+        if (kind) { out[0] = (uint8_t)(0x80 | kind); return 1 + enc_block16(S, (const uint8_t *)S->n16t, (const uint8_t *)S->n16r, n, out + 1); }
+        return enc_block32(S, T, R, n, out);
+    }
+}
+/* a block never takes more than its raw size plus one byte: if coding does not pay, the values are stored as they are (first byte 6) */
+static size_t enc_job(const Ctx *C, Scratch *S, size_t off, size_t n, uint8_t *out)
+{
+    size_t wb = (size_t)C->W / 8, raw = n * wb, len = enc_coded(C, S, off, n, out);
+    if (len > raw) { out[0] = 6; memcpy(out + 1, C->tg + off * wb, raw); memset(out + 1 + raw, 0, 8); return raw + 1; }
+    return len;
+}
+static int dec_job(const Ctx *C, Scratch *S, const uint8_t *in, size_t blen, size_t off, size_t n)
+{
+    if (blen >= 1 && in[0] == 6) { size_t raw = n * ((size_t)C->W / 8); if (blen - 1 != raw) return 1; memcpy(C->back + off * ((size_t)C->W / 8), in + 1, raw); return 0; }
+    if (blen < 1) return 1;
+    if (C->W == 16) return (!C->rf || in[0] == 9) ? dec_vals16(S, in, blen, C->back + off * 2, n, 0) : dec_block16(S, in, blen, C->rf + off * 2, C->back + off * 2, n);
+    if (!C->rf || in[0] == 9 || in[0] == 10 || ((in[0] & 0x80) && blen >= 2 && in[1] == 9)) return dec_vals32(S, in, blen, C->back + off * 4, n, 0, 0);
+    if (in[0] & 0x80) {
+        int kind = in[0] & 0x7F; size_t i; const uint8_t *R = C->rf ? C->rf + off * 4 : NULL; uint32_t r, u; uint8_t *B = C->back + off * 4;
+        if (kind < 1 || kind > 3) return 1;
+        if (R) {
+            if (kind == 1) cv_hi(R, S->n16r, n);
+            else if (kind == 3) cv_hcv(R, S->n16r, n);
+            else for (i = 0; i < n; i++) { memcpy(&r, R + 4 * i, 4); S->n16r[i] = 0; f32_to_f16(r, &S->n16r[i]); }
+        }
+        if (dec_block16(S, in + 1, blen - 1, R ? (const uint8_t *)S->n16r : NULL, (uint8_t *)S->n16t, n)) return 1;
+        if (kind == 1) cv_unhi(S->n16t, B, n);
+        else if (kind == 3) cv_fcv(S->n16t, B, n);
+        else for (i = 0; i < n; i++) { u = f16_to_f32(S->n16t[i]); memcpy(B + 4 * i, &u, 4); }
+        return 0;
+    }
+    return dec_block32(S, in, blen, C->rf ? C->rf + off * 4 : NULL, C->back + off * 4, n);
+}
+/* ---- working memory: one Res per running thread, kept in a pool between calls ----
+   A checkpoint is hundreds of tensors, so hundreds of calls; allocating (and page-faulting) megabytes for each one costs more
+   than coding a small tensor. fdl4_trim() releases everything the pool holds. */
+typedef struct Res { struct Res *next; Scratch *S; uint8_t *buf, *pad; size_t B; int enc; } Res;
+static Res *res_pool; static volatile char res_busy;
+static void res_lock(void) { while (__atomic_test_and_set(&res_busy, __ATOMIC_ACQUIRE)) FDL4_YIELD(); }
+static void res_unlock(void) { __atomic_clear(&res_busy, __ATOMIC_RELEASE); }
+static void res_free(Res *r)
+{
+    int q; Scratch *S;
+    if (!r) return;
+    if ((S = r->S) != NULL) { free(S->sym); free(S->cx); free(S->tmp); free(S->words); free(S->n16t); free(S->n16r); free(S->mixA); free(S->mixB); free(S->bmA); free(S->bmB); for (q = 0; q < NLF; q++) free(S->lane[q]); free(S); }
+    free(r->buf); free(r->pad); free(r);
+}
+/* B = values per block the caller will code; enc = it will encode (needs more buffers than decoding) */
+static Res *res_take(size_t B, int enc)
+{
+    Res *r, **pp, *small = NULL; Scratch *S; size_t c = (size_t)1 << 14; int q, ok;
+    while (c < B) c <<= 1;                                                       /* a few size classes, so pooled memory gets reused */
+    res_lock();
+    for (pp = &res_pool; (r = *pp) != NULL; pp = &r->next) if (r->B >= c && (r->enc || !enc)) { *pp = r->next; break; }
+    if (!r && res_pool) { small = res_pool; res_pool = small->next; }           /* nothing fits: replace one that is too small */
+    res_unlock();
+    if (r) return r;
+    res_free(small);
+    r = (Res *)calloc(1, sizeof(Res)); if (!r) return NULL;
+    r->B = c; r->enc = enc; S = r->S = (Scratch *)malloc(sizeof(Scratch)); if (!S) { free(r); return NULL; }
+    S->cx = NULL; S->words = NULL; for (q = 0; q < NLF; q++) S->lane[q] = NULL;
+    S->sym = (uint8_t *)malloc(c + 16); S->n16t = (uint16_t *)malloc((c + 8) * 2); S->n16r = (uint16_t *)malloc((c + 8) * 2); S->wcap = c + 256;
+    S->tmp = (uint8_t *)malloc(c * 5 + 256);                                    /* decoding 16-bit DELTA planes needs it too */
+    S->mixA = (uint8_t *)malloc(c * 4 + 64); S->mixB = (uint8_t *)malloc(c * 4 + 64); S->bmA = (uint8_t *)malloc(c / 8 + 64); S->bmB = (uint8_t *)malloc(c / 8 + 64);
+    ok = S->sym && S->n16t && S->n16r && S->tmp && S->mixA && S->mixB && S->bmA && S->bmB;
+    if (enc) {
+        S->cx = (uint8_t *)malloc(c + 16); S->words = (uint16_t *)malloc(S->wcap * 2); r->buf = (uint8_t *)malloc(blk_bound(32, c));
+        ok = ok && S->cx && S->words && r->buf;
+        for (q = 0; q < NLF; q++) { S->lane[q] = (uint8_t *)malloc((c / NLF + 2) * 6 + 64); ok = ok && S->lane[q]; }
+    }
+    if (!ok) { res_free(r); return NULL; }
+    return r;
+}
+static void res_give(Res *r) { res_lock(); r->next = res_pool; res_pool = r; res_unlock(); }
+
+static void *work(void *arg)
+{
+    Ctx *C = (Ctx *)arg; size_t B = C->B, bb = blk_bound(C->W, B), wb = (size_t)C->W / 8; Res *r = res_take(B, !C->decoding); Scratch *S; uint8_t *buf;
+    if (!r) { ERR_SET(C, 1); return NULL; }
+    S = r->S; buf = r->buf; S->level = C->level;
+    while (!ERR_GET(C)) {
+        size_t j = (size_t)__sync_fetch_and_add(&C->next, 1), off, n;
+        if (j >= C->nblocks) break;
+        off = j * B; n = off + B <= C->N ? B : C->N - off;
+        if (!C->decoding) {
+            size_t len; long long at; uint64_t a64, h64 = hash64(C->tg + off * wb, n * wb); uint32_t l32;
+            if (C->solo && C->cap - (size_t)C->pos >= bb + 16) {                /* blocks come one after another: code straight into the output */
+                at = C->pos; len = enc_job(C, S, off, n, C->out + at); a64 = (uint64_t)at; l32 = (uint32_t)len; C->pos = at + (long long)len; C->commit = (long)j + 1;
+                memcpy(C->index + j * IDX1, &a64, 8); memcpy(C->index + j * IDX1 + 8, &l32, 4); memcpy(C->index + j * IDX1 + 12, &h64, 8);
+                continue;
+            }
+            len = enc_job(C, S, off, n, buf); l32 = (uint32_t)len;
+            /* blocks take their place in the output in block order, so the bytes written do not depend on thread count or timing */
+            while (__atomic_load_n(&C->commit, __ATOMIC_ACQUIRE) != (long)j && !ERR_GET(C)) FDL4_YIELD();
+            if (ERR_GET(C)) break;
+            at = C->pos; a64 = (uint64_t)at;
+            if ((size_t)at + len + 16 > C->cap) { ERR_SET(C, 2); break; }
+            C->pos = at + (long long)len; __atomic_store_n(&C->commit, (long)j + 1, __ATOMIC_RELEASE);
+            memcpy(C->out + at, buf, len); memcpy(C->index + j * IDX1, &a64, 8); memcpy(C->index + j * IDX1 + 8, &l32, 4); memcpy(C->index + j * IDX1 + 12, &h64, 8);
+        } else {
+            uint64_t a64, h64; uint32_t l32; const uint8_t *blk; memcpy(&a64, C->index + j * (size_t)C->idx, 8); memcpy(&l32, C->index + j * (size_t)C->idx + 8, 4);
+            if (a64 > C->inlen || l32 > C->inlen - a64 || l32 > bb) { ERR_SET(C, 3); break; }
+            blk = C->in + a64;
+            if (C->inlen - a64 - l32 < PADB) {                  /* too close to the end of the input: decode from a padded copy */
+                if (!r->pad) r->pad = (uint8_t *)malloc(blk_bound(32, r->B) + PADB);
+                if (!r->pad) { ERR_SET(C, 1); break; }
+                memcpy(r->pad, blk, l32); memset(r->pad + l32, 0, PADB); blk = r->pad;
+            }
+            if (dec_job(C, S, blk, l32, off, n)) { ERR_SET(C, 4); break; }
+            if (C->idx == IDX1) { memcpy(&h64, C->index + j * (size_t)C->idx + 12, 8); if (h64 != hash64(C->back + off * wb, n * wb)) { ERR_SET(C, 5); break; } }
+        }
+    }
+    res_give(r); return NULL;
+}
+#ifdef _WIN32
+static DWORD WINAPI wthread(LPVOID a) { work(a); return 0; }
+static void run(Ctx *C, int threads) { HANDLE h[256]; int i, k = 0; if (threads <= 1) { work(C); return; } for (i = 0; i < threads; i++) { h[k] = CreateThread(NULL, 0, wthread, C, 0, NULL); if (h[k]) k++; } if (!k) work(C); for (i = 0; i < k; i++) { WaitForSingleObject(h[i], INFINITE); CloseHandle(h[i]); } }
+#else
+static void run(Ctx *C, int threads) { pthread_t h[256]; int i, k = 0; if (threads <= 1) { work(C); return; } for (i = 0; i < threads; i++) if (!pthread_create(&h[k], NULL, work, C)) k++; if (!k) work(C); for (i = 0; i < k; i++) pthread_join(h[i], NULL); }
+#endif
+static int nthreads(int threads, size_t nblocks) { if (threads < 1) threads = 1; if (threads > 256) threads = 256; if ((size_t)threads > nblocks) threads = (int)nblocks; return threads < 1 ? 1 : threads; }
+
+FDL4_API size_t fdl4_bound(int W, size_t n)
+{
+    size_t nb = (n + BLK - 1) / BLK; return HDR + nb * IDX1 + (W == 32 ? n * 6 : n * 4) + n / 4 + (nb ? nb : 1) * 4 * 70064 + 64;
+}
+/* level 0 = fast (prefix codes where they cost at most 3% more), 1 = compact (rANS everywhere), 2 = same as 0 (kept for callers) */
+FDL4_API size_t fdl4_encode2(int W, const void *target, const void *ref, size_t n, void *out, size_t cap, int threads, int level)
+{
+    Ctx C; uint8_t *o = (uint8_t *)out; uint64_t n64 = n; size_t B = n < BLK ? (n ? n : 1) : BLK;
+    if ((W != 16 && W != 32) || !o) return 0;
+    memset(&C, 0, sizeof(C)); C.W = W; C.N = n; C.B = B; C.nblocks = (n + B - 1) / B; C.tg = (const uint8_t *)target; C.rf = (const uint8_t *)ref; C.level = level;
+    if ((n && !target) || cap < HDR + C.nblocks * IDX1 + 16) return 0;
+    memcpy(o, "FDL4", 4); o[4] = (uint8_t)W; o[5] = (uint8_t)(NL | NLF << 4); o[6] = 1; o[7] = 0; memcpy(o + 8, &n64, 8); n64 = B; memcpy(o + 16, &n64, 8);   /* o[6]: format version */
+    C.out = o; C.cap = cap; C.index = o + HDR; C.idx = IDX1; C.pos = (long long)(HDR + C.nblocks * IDX1);
+    C.solo = nthreads(threads, C.nblocks) <= 1;
+    run(&C, nthreads(threads, C.nblocks));
+    return C.err ? 0 : (size_t)C.pos;
+}
+FDL4_API size_t fdl4_encode(int W, const void *target, const void *ref, size_t n, void *out, size_t cap, int threads) { return fdl4_encode2(W, target, ref, n, out, cap, threads, 0); }
+/* Decode. W = 16 or 32: the width the caller's output buffer was sized for (0 = take it from the stream, for callers that checked it).
+   Returns 0 = ok, 1 = not an fdl4 stream of a known version, 2 = value count / block size mismatch, 3 = width or index mismatch,
+   4 = a block is damaged, 5 = a block decoded but its checksum does not match (damaged data, or the wrong reference).
+   Safe on arbitrary input bytes: it does not read outside [in, in + inlen) or write outside the n output values. */
+FDL4_API int fdl4_decode2(int W, const void *in, size_t inlen, const void *ref, void *out, size_t n, int threads)
+{
+    Ctx C; const uint8_t *p = (const uint8_t *)in; uint64_t n64, b64;
+    if (!p || inlen < HDR || memcmp(p, "FDL4", 4) || p[5] != (NL | NLF << 4) || p[6] > 1 || p[7]) return 1;
+    memcpy(&n64, p + 8, 8); memcpy(&b64, p + 16, 8);
+    if (n64 != n || !b64 || b64 > BLK || (n && b64 != (n < BLK ? n : BLK)) || (n && !out)) return 2;
+    memset(&C, 0, sizeof(C)); C.W = p[4]; C.N = n; C.B = (size_t)b64; C.nblocks = (n + C.B - 1) / C.B; C.rf = (const uint8_t *)ref; C.back = (uint8_t *)out;
+    C.idx = p[6] ? IDX1 : IDX0;
+    if ((C.W != 16 && C.W != 32) || (W && W != C.W) || (inlen - HDR) / (size_t)C.idx < C.nblocks) return 3;
+    C.in = p; C.inlen = inlen; C.index = (uint8_t *)p + HDR; C.decoding = 1;
+    run(&C, nthreads(threads, C.nblocks));
+    return C.err;
+}
+FDL4_API int fdl4_decode(const void *in, size_t inlen, const void *ref, void *out, size_t n, int threads) { return fdl4_decode2(0, in, inlen, ref, out, n, threads); }
+FDL4_API uint64_t fdl4_hash64(const void *data, size_t len) { return hash64((const uint8_t *)data, len); }
+#if defined(PL_X86)
+FDL4_API int fdl4_cpu_level(void) { return pl_cpu(); }       /* 1 = the AVX2 / BMI2 loops are in use */
+#else
+FDL4_API int fdl4_cpu_level(void) { return 0; }
+#endif
+/* release the working memory kept between calls (call it when a checkpoint has been written or read) */
+FDL4_API void fdl4_trim(void) { Res *r, *n; res_lock(); r = res_pool; res_pool = NULL; res_unlock(); while (r) { n = r->next; res_free(r); r = n; } }
+
+#ifdef FDL4_MAIN
+#ifdef _WIN32
+static double now(void) { LARGE_INTEGER f, c; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c); return (double)c.QuadPart / (double)f.QuadPart; }
+#define FSEEK _fseeki64
+#define FTELL _ftelli64
+#else
+static double now(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
+#define FSEEK fseeko
+#define FTELL ftello
+#endif
+static uint8_t *slurp(const char *fn, size_t *n)
+{
+    FILE *f = fopen(fn, "rb"); uint8_t *b; long long sz;
+    if (!f) return NULL;
+    FSEEK(f, 0, SEEK_END); sz = FTELL(f); FSEEK(f, 0, SEEK_SET);
+    b = (uint8_t *)malloc((size_t)sz + 16); if (b && fread(b, 1, (size_t)sz, f) != (size_t)sz) { free(b); b = NULL; }
+    fclose(f); *n = (size_t)sz; return b;
+}
+static uint64_t code_hash(const uint8_t *p, size_t n)
+{
+    uint64_t h = 1469598103934665603ULL; size_t i;
+    for (i = 0; i < n; i++) { h ^= p[i]; h *= 1099511628211ULL; }
+    return h;
+}
+int main(int argc, char **argv)
+{
+    size_t nb, rn = 0, n, cap, len = 0; int W, threads = 1, reps = 3, rep, level = 0; uint8_t *T, *R = NULL, *out, *back; double te = 1e9, td = 1e9, t0;
+    if (argc < 4) { fprintf(stderr, "usage: fdl4 W target ref|- [threads] [reps] [level 0=fast 1=compact 2=turbo] [damaged-input trials]\n"); return 2; }
+    { uint8_t kat[1000]; int i; for (i = 0; i < 1000; i++) kat[i] = (uint8_t)(i * 131 + 7);      /* known answer: the checksum must be the same on every machine */
+      if (hash64(kat, 1000) != 0xe8cd8b73572c3842ULL || hash64(kat, 0) != 0xff078cf5247aa5ddULL || hash64(kat, 77) != 0x74c49c778fdb75fdULL) { printf("CHECKSUM SELF-CHECK FAILED %016llx %016llx %016llx\n", (unsigned long long)hash64(kat, 1000), (unsigned long long)hash64(kat, 0), (unsigned long long)hash64(kat, 77)); if (!getenv("FDL4_KAT")) return 3; } }
+    W = atoi(argv[1]); T = slurp(argv[2], &nb); if (!T) return 1;
+    if (strcmp(argv[3], "-")) { R = slurp(argv[3], &rn); if (!R || rn != nb) { fprintf(stderr, "bad reference\n"); return 1; } }
+    if (argc > 4) threads = atoi(argv[4]);
+    if (argc > 5) reps = atoi(argv[5]);
+    if (argc > 6) level = atoi(argv[6]);
+    n = nb / (size_t)(W / 8); cap = fdl4_bound(W, n); out = (uint8_t *)malloc(cap); back = (uint8_t *)malloc(nb + 16); memset(out, 1, cap); memset(back, 1, nb);
+    for (rep = 0; rep < reps + 1; rep++) { t0 = now(); len = fdl4_encode2(W, T, R, n, out, cap, threads, level); t0 = now() - t0; if (rep && t0 < te) te = t0; if (!len) { printf("ENCODE FAILED\n"); return 3; } }
+    for (rep = 0; rep < reps + 1; rep++) { t0 = now(); if (fdl4_decode2(W, out, len, R, back, n, threads)) { printf("DECODE FAILED\n"); return 3; } t0 = now() - t0; if (rep && t0 < td) td = t0; }
+    if (memcmp(back, T, n * (size_t)(W / 8))) { printf("MISMATCH\n"); return 3; }
+    printf("bytes=%zu pct=%.2f enc_MBps=%.0f dec_MBps=%.0f threads=%d cpu=%d code_hash=%016llx BIT-EXACT\n",
+           len, 100.0 * len / nb, nb / 1e6 / te, nb / 1e6 / td, threads, fdl4_cpu_level(),
+           (unsigned long long)code_hash(out, len));
+    if (argc > 7) {                 /* damaged-input test: every damaged copy must be rejected or decode to exactly the original */
+        long trials = atol(argv[7]), t, rej = 0, same = 0, wrong = 0, codes[8] = { 0 }; uint64_t rs = 88172645463325252ULL;
+#define RND() (rs ^= rs << 13, rs ^= rs >> 7, rs ^= rs << 17, rs)
+        for (t = 0; t < trials; t++) {
+            size_t l2 = len, k, nmut = 1 + (size_t)(RND() % 3), head = HDR + 96 < len ? HDR + 96 : len; uint8_t *cp; int rc;
+            if (t % 8 == 7) l2 = (size_t)(RND() % len);                                      /* truncation */
+            cp = (uint8_t *)malloc(l2 ? l2 : 1); memcpy(cp, out, l2);                        /* exact size, so a sanitizer sees any over-read */
+            if (t % 8 != 7) for (k = 0; k < nmut; k++) { size_t pos = (size_t)(RND() % (t % 4 == 0 ? head : len)); cp[pos] ^= (uint8_t)(1 + RND() % 255); }
+            memset(back, 0x5A, nb);
+            rc = fdl4_decode2(W, cp, l2, R, back, n, threads); free(cp);
+            if (rc) { rej++; codes[rc & 7]++; } else if (!memcmp(back, T, nb)) same++; else wrong++;
+        }
+        printf("damaged-input test: %ld trials, %ld rejected (codes 1..5: %ld %ld %ld %ld %ld), %ld harmless, %ld SILENTLY WRONG\n", trials, rej, codes[1], codes[2], codes[3], codes[4], codes[5], same, wrong);
+        if (wrong) { fflush(stdout); return 4; }
+    }
+    fflush(stdout); free(T); free(R); free(out); free(back); fdl4_trim();        /* nothing may be left for a leak checker */
+    return 0;
+}
+#endif

@@ -1,0 +1,122 @@
+"""pytest tests/  (or: python tests/test_checkpoint_parts.py)
+
+Two things a real training checkpoint has that plain weights do not:
+  - exact zeros and 16-bit-valued numbers mixed into 32-bit tensors (untouched embedding rows, frozen parts);
+  - optimizer second moments, which decay by a known factor per step.
+"""
+import json, os, struct, sys, tempfile
+import numpy as np
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import mlcodec
+from mlcodec import torch_ckpt as tc
+
+
+def _rt(a, level=0, threads=1):
+    c = mlcodec.compress(a, threads=threads, level=level)
+    b = mlcodec.decompress(c, a.dtype, a.shape, threads=threads)
+    assert np.asarray(b).tobytes() == a.tobytes()
+    return len(c) / a.nbytes
+
+
+def test_zeros_and_mixed_widths():
+    r = np.random.default_rng(3); n = 600_003; row = 512; rows = (n + row - 1) // row
+    f = (r.standard_normal(n) * 0.02).astype(np.float32)
+    h = (r.standard_normal(n) * 0.02).astype(np.float16).astype(np.float32)        # float32 numbers that are exactly 16-bit
+    b = ((r.standard_normal(n) * 0.02).astype(np.float32).view(np.uint32) & 0xFFFF0000).view(np.float32)   # bfloat16 kept in float32
+    def rowmask(p): return np.repeat(r.random(rows) < p, row)[:n]
+    plain = _rt(f)
+    for level in (0, 1):
+        z = f.copy(); z[rowmask(0.3)] = 0; assert _rt(z, level) < 0.75 * plain             # zero rows cost next to nothing
+        s = f.copy(); s[r.random(n) < 0.5] = 0; assert _rt(s, level) < 0.62 * plain        # scattered zeros: about one bit each
+        m = np.where(rowmask(0.4), h, f); assert _rt(m, level) < 0.88 * plain              # half of the rows are 16-bit numbers
+        m2 = np.where(rowmask(0.4), b, f); assert _rt(m2, level) < 0.88 * plain
+        both = m.copy(); both[rowmask(0.2)] = 0; assert _rt(both, level) < 0.75 * plain
+        _rt(np.zeros(5000, np.float32), level); _rt(np.where(r.random(5000) < 0.99, 0, f[:5000]).astype(np.float32), level)
+        z16 = f.astype(np.float16); z16[rowmask(0.3)[:n]] = 0; assert _rt(z16, level) < 0.8 * _rt(f.astype(np.float16), level)
+        neg = f.copy(); neg[::3] = -0.0; _rt(neg, level)                                   # minus zero is not a zero to drop
+    for nn in (255, 256, 257, 1000, (1 << 20) + 7):                                        # sizes around the switch-on point and a block edge
+        x = np.where(np.arange(nn) % 3 == 0, 0, np.resize(f, nn)).astype(np.float32); _rt(x); _rt(x, threads=3)
+        y = np.where(np.arange(nn) % 2 == 0, np.resize(h, nn), np.resize(f, nn)).astype(np.float32); _rt(y)
+
+
+def _adam_state(step, m, v):
+    return {"state": {0: {"step": step, "exp_avg": m, "exp_avg_sq": v}}, "param_groups": [{"lr": 1e-4, "betas": [0.9, 0.999], "eps": 1e-8, "params": [0]}]}
+
+
+def _footer(path):
+    data = open(path, "rb").read(); n = struct.unpack("<Q", data[-8:])[0]
+    return json.loads(data[-8 - n:-8])
+
+
+def test_second_moments_are_predicted():
+    r = np.random.default_rng(4); n = 400_000; K = 20
+    v0 = (r.standard_normal(n) ** 2 * 1e-6).astype(np.float32); m0 = (r.standard_normal(n) * 1e-3).astype(np.float32)
+    g2 = np.where(r.random(n) < 0.2, r.standard_normal(n) ** 2 * 1e-6, 0.0)                # most entries saw no gradient in these K steps
+    v1 = (v0.astype(np.float64) * 0.999 ** K + (1 - 0.999 ** K) * g2).astype(np.float32)
+    old = {"model": {"w": m0}, "optimizer": _adam_state(100, m0, v0)}
+    new = {"model": {"w": m0}, "optimizer": _adam_state(100 + K, (m0 * np.float32(0.5)).astype(np.float32), v1)}
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "a.ckp"); q = os.path.join(d, "b.ckp")
+        size, _ = tc.torch_save(p, new, prev=old)
+        got = tc.torch_load(p, prev=old)
+        assert got["optimizer"]["state"][0]["exp_avg_sq"].tobytes() == v1.tobytes() and got["optimizer"]["state"][0]["step"] == 100 + K
+        ent = {e["id"]: e for e in _footer(p)["tensors"]}
+        predicted = [k for k, e in ent.items() if "pred" in e]
+        assert len(predicted) == 1 and "exp_avg_sq" in predicted[0], predicted
+        keep = tc._decay_plan; tc._decay_plan = lambda a, b: {}                             # the same save without the prediction
+        try: plain, _ = tc.torch_save(q, new, prev=old)
+        finally: tc._decay_plan = keep
+        assert size < 0.9 * plain, (size, plain)
+        assert ent[predicted[0]]["pred"]["kind"] in ("pow", "mul32"), ent[predicted[0]]["pred"]
+        wrong = {"model": {"w": m0}, "optimizer": _adam_state(100, m0, (v0 * np.float32(1.01)).astype(np.float32))}
+        try: tc.torch_load(p, prev=wrong); raise AssertionError("a wrong earlier checkpoint was accepted")
+        except ValueError: pass
+        # when the moments did not decay (a dense, steady gradient), the plain reference must be kept
+        flat = {"model": {"w": m0}, "optimizer": _adam_state(100 + K, m0, (v0 * (1 + 1e-4 * r.standard_normal(n))).astype(np.float32))}
+        tc.torch_save(q, flat, prev=old)
+        assert not any("pred" in e for e in _footer(q)["tensors"])
+        assert tc.torch_load(q, prev=old)["optimizer"]["state"][0]["exp_avg_sq"].tobytes() == flat["optimizer"]["state"][0]["exp_avg_sq"].tobytes()
+
+
+def test_real_torch_optimizer():
+    try:
+        import torch
+    except ImportError:
+        print("torch not installed: skipped"); return
+    torch.manual_seed(0)
+    emb = torch.nn.Embedding(4000, 64); lin = torch.nn.Linear(64, 16)
+    opt = torch.optim.AdamW(list(emb.parameters()) + list(lin.parameters()), lr=1e-3)
+    def steps(k):
+        for _ in range(k):
+            ids = torch.randint(0, 400, (32,))                                             # only a tenth of the rows is ever used
+            loss = lin(emb(ids)).pow(2).mean(); loss.backward(); opt.step(); opt.zero_grad()
+    steps(200); old = {"model": {k: v.clone() for k, v in emb.state_dict().items()}, "optimizer": opt.state_dict()}
+    import copy; old = copy.deepcopy(old)
+    steps(10); new = {"model": {k: v.clone() for k, v in emb.state_dict().items()}, "optimizer": copy.deepcopy(opt.state_dict())}
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "t.ckp"); tc.torch_save(p, new, prev=old)
+        got = tc.torch_load(p, prev=old)
+        for pid in new["optimizer"]["state"]:
+            for name in ("exp_avg", "exp_avg_sq"):
+                assert np.asarray(got["optimizer"]["state"][pid][name]).tobytes() == new["optimizer"]["state"][pid][name].numpy().tobytes()
+        kinds = {e["id"]: e["pred"]["kind"] for e in _footer(p)["tensors"] if "pred" in e}
+        emb_v = [k for k in kinds if "exp_avg_sq" in k and '["i",0]' in k.replace(" ", "")]
+        assert emb_v and kinds[emb_v[0]] == "mul32", kinds     # untouched embedding rows are reproduced exactly by replaying the optimizer's multiplications
+        print("predictions chosen:", sorted(kinds.items()))
+    print("real torch optimizer: second moments predicted and restored exactly")
+
+
+def test_prediction_records_are_checked():
+    ref = (np.random.default_rng(1).standard_normal(1000) * 1e-3).astype(np.float32)
+    for bad in ({"kind": "mul32", "c": (0.999).hex(), "steps": 10 ** 9}, {"kind": "pow", "c": (1.5).hex()}, {"kind": "exec", "c": (0.5).hex()},
+                {"kind": "fma", "c": "zz", "steps": 1}, {"kind": "mul32", "c": (0.5).hex(), "steps": 0}, {"scale": (0.5).hex()}, {"kind": ["pow"], "c": (0.5).hex()}):
+        try: tc._predict(ref, bad); raise AssertionError("accepted %r" % (bad,))
+        except ValueError: pass
+    a = tc._predict(ref, {"kind": "mul32", "c": float(np.float32(0.999)).hex(), "steps": 3}); b = ref * np.float32(0.999) * np.float32(0.999) * np.float32(0.999)
+    assert a.tobytes() == b.astype(np.float32).tobytes()
+    big = np.resize(ref, 200_001); one = tc._predict(big, {"kind": "fma", "c": float(np.float32(0.1)).hex(), "steps": 5})
+    assert one[:1000].tobytes() == tc._predict(ref, {"kind": "fma", "c": float(np.float32(0.1)).hex(), "steps": 5}).tobytes()   # chunking does not change values
+
+
+if __name__ == "__main__":
+    test_zeros_and_mixed_widths(); test_second_moments_are_predicted(); test_prediction_records_are_checked(); test_real_torch_optimizer(); print("checkpoint-part tests passed")

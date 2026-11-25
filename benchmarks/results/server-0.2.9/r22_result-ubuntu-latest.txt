@@ -1,0 +1,50 @@
+system: Linux x86_64
+machine: 4 threads; AMD EPYC 9V74 80-Core Processor; Ubuntu clang version 21.1.8 (6ubuntu1)
+profiling copy written
+[16 x_t16.bin -]
+bytes=118096981 pct=83.84 enc_MBps=1785 dec_MBps=2720 threads=1 BIT-EXACT
+   enc: choose k and mode                     0.00 ns per value   0.0%
+   enc: main pass                             0.36 ns per value  19.6%
+   enc: code lengths                          0.02 ns per value   1.1%
+   enc: write codes                           0.67 ns per value  36.0%
+   dec: build tables                          0.00 ns per value   0.3%
+   dec: codes, four-stream rounds             0.54 ns per value  29.2%
+   dec: codes, stream tails                   0.01 ns per value   0.5%
+   dec single: rebuild values                 0.11 ns per value   6.0%
+   hash                                       0.14 ns per value   7.3%
+[16 bf_t.bin -]
+bytes=92471559 pct=65.65 enc_MBps=1738 dec_MBps=3200 threads=1 BIT-EXACT
+   enc: choose k and mode                     0.00 ns per value   0.0%
+   enc: main pass                             0.42 ns per value  23.4%
+   enc: code lengths                          0.00 ns per value   0.2%
+   enc: write codes                           0.66 ns per value  37.3%
+   dec: build tables                          0.00 ns per value   0.3%
+   dec: codes, four-stream rounds             0.45 ns per value  25.0%
+   dec: codes, stream tails                   0.00 ns per value   0.3%
+   dec single: rebuild values                 0.10 ns per value   5.8%
+   hash                                       0.14 ns per value   7.7%
+[16 x_t16.bin x_r16.bin]
+bytes=85650252 pct=60.81 enc_MBps=612 dec_MBps=817 threads=1 BIT-EXACT
+   enc: take the sample                       0.09 ns per value   1.5%
+   enc: choose k and mode                     0.39 ns per value   6.8%
+   enc: main pass                             2.05 ns per value  35.8%
+   enc: code lengths                          0.01 ns per value   0.2%
+   enc: write codes                           0.66 ns per value  11.6%
+   dec: build tables                          0.01 ns per value   0.1%
+   dec: codes, four-stream rounds             0.45 ns per value   7.9%
+   dec: codes, stream tails                   0.00 ns per value   0.1%
+   dec delta: raw bits, side list, values     1.92 ns per value  33.6%
+   hash                                       0.14 ns per value   2.4%
+[16 bf_t.bin bf_r.bin]
+bytes=60768229 pct=43.14 enc_MBps=437 dec_MBps=657 threads=1 BIT-EXACT
+   enc: take the sample                       0.08 ns per value   1.7%
+   enc: choose k and mode                     0.39 ns per value   8.0%
+   enc: main pass                             1.69 ns per value  35.0%
+   enc: code lengths                          0.01 ns per value   0.2%
+   enc: write codes                           0.54 ns per value  11.1%
+   dec: build tables                          0.00 ns per value   0.1%
+   dec: codes, four-stream rounds             0.36 ns per value   7.5%
+   dec: codes, stream tails                   0.00 ns per value   0.1%
+   dec delta: raw bits, side list, values     1.61 ns per value  33.4%
+   hash                                       0.14 ns per value   2.8%
+ALL DONE

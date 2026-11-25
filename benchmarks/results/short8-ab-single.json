@@ -1,0 +1,190 @@
+{
+  "timestamp": "2026-11-24T14:29:26.330319+00:00",
+  "purpose": "Decoder-only A/B of the SHORT8 switch; no bitstream change is allowed.",
+  "environment": {
+    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.41",
+    "machine": "x86_64",
+    "compiler": "gcc",
+    "compiler_version": "gcc (Debian 14.2.0-19) 14.2.0",
+    "python": "3.11.18"
+  },
+  "inputs": {
+    "source": "/workspace/src_c/fdl4.c",
+    "source_digest": "blake2b:5efd46f153ae9818fd845e4507646805",
+    "target": "/data/t16_big.bin",
+    "target_digest": "blake2b:50c4ba9a03b30c4db228bbe68fa0df64",
+    "ref": "-",
+    "ref_digest": null,
+    "width": 16,
+    "level": 2
+  },
+  "method": {
+    "switch": "SHORT8",
+    "launches_per_threads": 7,
+    "best_of_reps": 20,
+    "order": "alternating/reversed per launch"
+  },
+  "results": {
+    "1": {
+      "threads": 1,
+      "variants": {
+        "0": {
+          "launches": 7,
+          "decode_mb_per_s": {
+            "median": 2375.0,
+            "min": 1972.0,
+            "best": 2567.0
+          },
+          "encode_mb_per_s": {
+            "median": 543.0,
+            "min": 441.0,
+            "best": 553.0
+          },
+          "ns_per_value": {
+            "median": 0.8421,
+            "best": 0.7791
+          },
+          "samples": [
+            {
+              "bytes": 118487471,
+              "pct": 84.63,
+              "encode_mb_per_s": 553.0,
+              "decode_mb_per_s": 2567.0,
+              "code_hash": "dc0b01a4a483c064",
+              "ns_per_value": 0.7791
+            },
+            {
+              "bytes": 118487471,
+              "pct": 84.63,
+              "encode_mb_per_s": 483.0,
+              "decode_mb_per_s": 1997.0,
+              "code_hash": "dc0b01a4a483c064",
+              "ns_per_value": 1.0015
+            },
+            {
+              "bytes": 118487471,
+              "pct": 84.63,
+              "encode_mb_per_s": 493.0,
+              "decode_mb_per_s": 2375.0,
+              "code_hash": "dc0b01a4a483c064",
+              "ns_per_value": 0.8421
+            },
+            {
+              "bytes": 118487471,
+              "pct": 84.63,
+              "encode_mb_per_s": 441.0,
+              "decode_mb_per_s": 2535.0,
+              "code_hash": "dc0b01a4a483c064",
+              "ns_per_value": 0.789
+            },
+            {
+              "bytes": 118487471,
+              "pct": 84.63,
+              "encode_mb_per_s": 543.0,
+              "decode_mb_per_s": 1972.0,
+              "code_hash": "dc0b01a4a483c064",
+              "ns_per_value": 1.0142
+            },
+            {
+              "bytes": 118487471,
+              "pct": 84.63,
+              "encode_mb_per_s": 553.0,
+              "decode_mb_per_s": 2250.0,
+              "code_hash": "dc0b01a4a483c064",
+              "ns_per_value": 0.8889
+            },
+            {
+              "bytes": 118487471,
+              "pct": 84.63,
+              "encode_mb_per_s": 544.0,
+              "decode_mb_per_s": 2483.0,
+              "code_hash": "dc0b01a4a483c064",
+              "ns_per_value": 0.8055
+            }
+          ]
+        },
+        "1": {
+          "launches": 7,
+          "decode_mb_per_s": {
+            "median": 2563.0,
+            "min": 2147.0,
+            "best": 2662.0
+          },
+          "encode_mb_per_s": {
+            "median": 546.0,
+            "min": 516.0,
+            "best": 583.0
+          },
+          "ns_per_value": {
+            "median": 0.7803,
+            "best": 0.7513
+          },
+          "samples": [
+            {
+              "bytes": 118487471,
+              "pct": 84.63,
+              "encode_mb_per_s": 583.0,
+              "decode_mb_per_s": 2662.0,
+              "code_hash": "dc0b01a4a483c064",
+              "ns_per_value": 0.7513
+            },
+            {
+              "bytes": 118487471,
+              "pct": 84.63,
+              "encode_mb_per_s": 554.0,
+              "decode_mb_per_s": 2600.0,
+              "code_hash": "dc0b01a4a483c064",
+              "ns_per_value": 0.7692
+            },
+            {
+              "bytes": 118487471,
+              "pct": 84.63,
+              "encode_mb_per_s": 554.0,
+              "decode_mb_per_s": 2147.0,
+              "code_hash": "dc0b01a4a483c064",
+              "ns_per_value": 0.9315
+            },
+            {
+              "bytes": 118487471,
+              "pct": 84.63,
+              "encode_mb_per_s": 546.0,
+              "decode_mb_per_s": 2592.0,
+              "code_hash": "dc0b01a4a483c064",
+              "ns_per_value": 0.7716
+            },
+            {
+              "bytes": 118487471,
+              "pct": 84.63,
+              "encode_mb_per_s": 522.0,
+              "decode_mb_per_s": 2470.0,
+              "code_hash": "dc0b01a4a483c064",
+              "ns_per_value": 0.8097
+            },
+            {
+              "bytes": 118487471,
+              "pct": 84.63,
+              "encode_mb_per_s": 516.0,
+              "decode_mb_per_s": 2434.0,
+              "code_hash": "dc0b01a4a483c064",
+              "ns_per_value": 0.8217
+            },
+            {
+              "bytes": 118487471,
+              "pct": 84.63,
+              "encode_mb_per_s": 526.0,
+              "decode_mb_per_s": 2563.0,
+              "code_hash": "dc0b01a4a483c064",
+              "ns_per_value": 0.7803
+            }
+          ]
+        }
+      },
+      "identical_code": true,
+      "reference_code": {
+        "bytes": 118487471,
+        "pct": 84.63,
+        "code_hash": "dc0b01a4a483c064"
+      }
+    }
+  }
+}

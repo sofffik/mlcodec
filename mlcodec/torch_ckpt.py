@@ -1,0 +1,598 @@
+"""Full training checkpoints (weights + optimizer state + Python metadata).
+
+    import mlcodec
+    mlcodec.torch_save("step1000.fdls", {
+        "model": model.state_dict(),
+        "optimizer": optimizer.state_dict(),
+        "step": 1000,
+    })
+    ckpt = mlcodec.torch_load("step1000.fdls")
+    # tensor leaves can be decoded straight onto a torch device when requested
+    ckpt = mlcodec.torch_load("step1000.fdls", map_location="cuda:0")
+
+    # later checkpoint, coded against the one still held in memory
+    w = mlcodec.TorchCheckpointWriter()
+    w.save("step1000.fdls", state)
+    w.save("step1001.fdls", next_state)          # delta, no file read
+    state = mlcodec.torch_load("step1001.fdls", prev=previous_state)
+
+Only tensor leaves are coded. Every other Python value is stored as JSON metadata by
+default, so loading an untrusted file cannot execute code. Pass allow_pickle=True only
+for trusted checkpoints that need arbitrary Python objects.
+The result is bitwise exact: decoded tensors have the same bytes as the originals.
+
+File format FDLT2CKP (version 2): magic, JSON (or explicit pickle) metadata blob,
+tensor payloads, JSON footer, footer length. No change to the fdl4 bitstream.
+Copyright (c) 2026 Sofia Budman.
+"""
+import copy
+import hashlib
+import json
+import os
+import pickle
+import struct
+
+import numpy as np
+
+from . import (Bf16Array, THREADS, _SMALL, _W, _as_numpy, _check_blob,
+               _check_payload_digest, _blob_digest, _contig, _decode_into,
+               _decode_stream, _encode_into, _encode_stream, _from_numpy, _read_exact, trim)
+
+MAGIC = b"FDLT2CKP"
+VERSION = 2
+_PICKLE = 5
+
+
+def _is_tensor(v):
+    if isinstance(v, (np.ndarray, Bf16Array)):
+        return True
+    try:
+        import torch
+        return isinstance(v, torch.Tensor)
+    except ImportError:
+        return False
+
+
+def _comp(c):
+    if isinstance(c, str):
+        return ["s", c]
+    if isinstance(c, int):
+        return ["i", c]
+    raise TypeError("torch_checkpoint: dict keys must be str or int, got %r" % (c,))
+
+
+def _uncomp(c):
+    return c[1] if c[0] == "s" else int(c[1])
+
+
+def _key(path):
+    return json.dumps([_comp(c) for c in path], separators=(",", ":"))
+
+
+def _walk(v, path, tensors, others):
+    """Split an object into tensor leaves and everything else; keep its shape in a schema."""
+    if _is_tensor(v):
+        k = _key(path)
+        if k in tensors or k in others:
+            raise ValueError("torch_checkpoint: duplicate path %s" % k)
+        tensors[k] = v
+        return {"k": "t", "id": k}
+
+    if isinstance(v, dict):
+        children = []
+        for key, val in v.items():
+            if not isinstance(key, (str, int)):
+                raise TypeError("torch_checkpoint: dict keys must be str or int, got %r" % (key,))
+            children.append({"key": _comp(key), "node": _walk(val, path + (key,), tensors, others)})
+        return {"k": "d", "c": children}
+
+    if isinstance(v, (list, tuple)):
+        kind = "l" if isinstance(v, list) else "p"
+        return {"k": kind, "c": [_walk(x, path + (i,), tensors, others) for i, x in enumerate(v)]}
+
+    if isinstance(v, np.generic):
+        v = v.item()
+    k = _key(path)
+    if k in tensors or k in others:
+        raise ValueError("torch_checkpoint: duplicate path %s" % k)
+    others[k] = v
+    return {"k": "o", "id": k}
+
+
+def _flatten(obj):
+    tensors, others = {}, {}
+    schema = _walk(obj, (), tensors, others)
+    return tensors, others, schema
+
+
+def _digest(a):
+    a = _contig(a)
+    h = hashlib.blake2b(digest_size=16)
+    h.update(memoryview(a).cast("B"))
+    return h.hexdigest()
+
+
+def _plan_tensor(obj, ref_obj):
+    """-> (footer entry, raw bytes or None, encode job or None)"""
+    a, dt = _as_numpy(obj)
+    a = _contig(a)
+    info = {"dtype": dt, "shape": list(a.shape), "raw": int(a.nbytes)}
+    if dt not in _W:                                   # ints, bools, etc.: store as is
+        raw = a.tobytes()
+        info.update(kind="raw", len=len(raw), digest=_blob_digest(raw))
+        return info, raw, None
+    ref = None
+    if ref_obj is not None:
+        r, rdt = _as_numpy(ref_obj)
+        if rdt == dt and r.shape == a.shape:
+            ref = _contig(r)
+    # No separate digests: the fdl4 stream carries a checksum of every decoded block, which the decoder verifies.
+    # It catches damaged payloads and a wrong reference alike, in the codec's own threads.
+    info.update(kind="fdl4", w=_W[dt], ref=ref is not None)
+    return info, None, (a, _W[dt], ref)
+
+
+_REPLAY_MUL, _REPLAY_FMA = 256, 64        # most optimizer steps replayed one by one, per kind
+
+
+def _decay_plan(obj, prev):
+    """An optimizer's running averages change in a known way where the gradient was zero: `exp_avg_sq` (RMSprop:
+    `square_avg`) is multiplied by beta2 (alpha) every step, `exp_avg` moves towards zero by 1 - beta1 of itself.
+    Looks for optimizer state dicts ({"state": {...}, "param_groups": [...]}) present in both obj and prev and returns
+    {tensor key: [candidate predictions]}, each candidate a dict that goes into the footer as it is:
+      {"kind": "mul32", "c": hex of the float32 factor, "steps": K}   K float32 multiplications, as the optimizer does them
+      {"kind": "fma",   "c": hex of float32(1 - beta1), "steps": K}   K times x - c * x with one rounding (fused form)
+      {"kind": "pow",   "c": hex of the float64 factor ** K}          one multiplication, for long gaps"""
+    out = {}
+
+    def num(x):
+        try:
+            return int(_as_numpy(x)[0].reshape(-1)[0]) if _is_tensor(x) else int(x)
+        except Exception:
+            return None
+
+    def walk(v, p, path):
+        if isinstance(v, dict):
+            if (isinstance(v.get("state"), dict) and isinstance(v.get("param_groups"), (list, tuple))
+                    and isinstance(p, dict) and isinstance(p.get("state"), dict)):
+                for g in v["param_groups"]:
+                    if not isinstance(g, dict):
+                        continue
+                    betas = g.get("betas") if isinstance(g.get("betas"), (list, tuple)) and len(g["betas"]) > 1 else (None, None)
+                    bases = (("exp_avg_sq", betas[1], False), ("square_avg", g.get("alpha"), False), ("exp_avg", betas[0], True))
+                    for pid in g.get("params", []) or []:
+                        st, pst = v["state"].get(pid), p["state"].get(pid)
+                        if not isinstance(st, dict) or not isinstance(pst, dict) or "step" not in st or "step" not in pst:
+                            continue
+                        a, b = num(st["step"]), num(pst["step"])
+                        if a is None or b is None or not 0 < a - b <= 1000000:
+                            continue
+                        K = a - b
+                        for name, base, first in bases:
+                            if base is None or name not in st or name not in pst:
+                                continue
+                            try:
+                                base = float(base)
+                            except (TypeError, ValueError):
+                                continue
+                            if not 0.0 < base < 1.0:
+                                continue
+                            cands = []
+                            if 0.0 < base ** K < 1.0:
+                                cands.append({"kind": "pow", "c": (base ** K).hex()})
+                            c32 = float(np.float32(base))
+                            if K <= _REPLAY_MUL and 0.0 < c32 < 1.0:
+                                cands.append({"kind": "mul32", "c": c32.hex(), "steps": K})
+                            w32 = float(np.float32(1.0 - base))
+                            if first and K <= _REPLAY_FMA and 0.0 < w32 < 1.0:
+                                cands.append({"kind": "fma", "c": w32.hex(), "steps": K})
+                            if cands:
+                                out[_key(path + ("state", pid, name))] = cands
+            for key, val in v.items():
+                if isinstance(key, (str, int)):
+                    walk(val, p.get(key) if isinstance(p, dict) else None, path + (key,))
+        elif isinstance(v, (list, tuple)):
+            for i, x in enumerate(v):
+                walk(x, p[i] if isinstance(p, (list, tuple)) and i < len(p) else None, path + (i,))
+
+    walk(obj, prev, ())
+    return out
+
+
+def _check_pred(pred, tid="?"):
+    """Validates a prediction record read from a file; returns (kind, c, steps)."""
+    try:
+        kind = pred["kind"]
+        c = float.fromhex(pred["c"])
+        steps = int(pred.get("steps", 1))
+    except (TypeError, KeyError, ValueError, AttributeError) as e:
+        raise ValueError("tensor %s has an unreadable prediction record" % tid) from e
+    limit = {"pow": 1, "mul32": _REPLAY_MUL, "fma": _REPLAY_FMA}.get(kind) if isinstance(kind, str) else None
+    if limit is None or not 0.0 < c < 1.0 or not 1 <= steps <= limit:
+        raise ValueError("tensor %s has an invalid prediction record" % tid)
+    return kind, c, steps
+
+
+def _predict(ref, pred):
+    """The reference a prediction record stands for. Only IEEE multiplications, subtractions and float64 -> float32
+    roundings on values taken from the record, so every machine gets the same bits."""
+    kind, c, steps = _check_pred(pred)
+    r = np.ascontiguousarray(ref).reshape(-1)
+    out = np.empty(r.size, np.float32)
+    chunk = 1 << 16                                    # a chunk stays in the cache while its steps are replayed
+    c32 = np.float32(c)
+    for i in range(0, r.size, chunk):
+        x = r[i:i + chunk]
+        if kind == "pow":
+            out[i:i + chunk] = (x.astype(np.float64) * c).astype(np.float32)
+        elif kind == "mul32":
+            o = out[i:i + chunk]
+            np.multiply(x, c32, out=o)
+            for _ in range(steps - 1):
+                np.multiply(o, c32, out=o)
+        else:
+            y = x.astype(np.float64)
+            for _ in range(steps):
+                y -= c * y
+                y = y.astype(np.float32).astype(np.float64)
+            out[i:i + chunk] = y
+    return out.reshape(ref.shape)
+
+
+def _choose_pred(a, ref, cands):
+    """The candidate whose prediction is cheapest on a sample of `a`, or None when the plain reference is as good.
+    A one-pass prediction is preferred unless replaying the steps is clearly better."""
+    step = max(1, a.size // 32768)
+    av = np.ascontiguousarray(a.reshape(-1)[::step])
+    rv = np.ascontiguousarray(ref.reshape(-1)[::step])
+
+    def ints(x):
+        u = x.view(np.uint32).astype(np.int64)
+        return np.where(u >> 31, -(u & 0x7FFFFFFF) - 1, u)
+
+    ai = ints(av)
+
+    def cost(x):
+        return float(np.log2(np.abs(ai - ints(x)) + 1.0).sum())
+
+    best, best_cost = None, 0.98 * cost(rv)
+    for cand in cands:                                  # "pow" comes first
+        c = cost(_predict(rv, cand))
+        if c < (best_cost if best is None else 0.95 * best_cost):
+            best, best_cost = cand, c
+    return best
+
+
+def torch_save(path, obj, prev=None, threads=None, level=0, fsync=False, allow_pickle=False):
+    """Save any checkpoint-like Python object. Returns (file bytes, raw tensor bytes).
+
+    Metadata is JSON by default, so loading a file cannot execute code. Set
+    allow_pickle=True only for checkpoints you trust.
+
+    With prev=, an optimizer's running averages (Adam/AdamW `exp_avg`, `exp_avg_sq`, RMSprop `square_avg`) are coded
+    against a prediction made from the earlier values whenever a sample says that is cheaper; the prediction used is
+    recorded with the tensor, so loading needs nothing but the same earlier checkpoint.
+    """
+    threads = threads or THREADS
+    tensors, others, schema = _flatten(obj)
+    prev_tensors = _flatten(prev)[0] if prev is not None else {}
+    decay = _decay_plan(obj, prev) if prev is not None else {}
+    if allow_pickle:
+        codec = "pickle"
+        try:
+            other_blob = pickle.dumps(others, protocol=_PICKLE)
+        except Exception as e:
+            raise TypeError("torch_checkpoint: non-tensor values must be picklable: %s" % e) from e
+    else:
+        codec = "json"
+        try:
+            other_blob = json.dumps(others, separators=(",", ":"), allow_nan=False).encode()
+        except (TypeError, ValueError) as e:
+            raise TypeError("torch_checkpoint: use allow_pickle=True for non-JSON metadata: %s" % e) from e
+
+    meta = {"version": VERSION, "schema": schema, "tensors": [],
+            "metadata_codec": codec, "other_count": len(others),
+            "others_off": None, "others_len": len(other_blob)}
+    raw_total = 0
+    with open(path, "wb") as f:
+        f.write(MAGIC)
+        meta["others_off"] = f.tell()
+        f.write(other_blob)
+        plan = [(k,) + _plan_tensor(val, prev_tensors.get(k)) for k, val in tensors.items()]
+
+        def jobs():                                     # lazily, so a predicted reference lives only while it is being used
+            for k, m, raw, job in plan:
+                if job is None:
+                    continue
+                cands = decay.get(k)
+                if cands and job[2] is not None and m["dtype"] == "float32":
+                    pred = _choose_pred(job[0], job[2], cands)
+                    if pred is not None:
+                        m["pred"] = pred
+                        job = (job[0], job[1], _predict(job[2], pred))
+                yield job
+        payloads = _encode_stream(jobs(), threads, level)
+        try:
+            for k, m, raw, job in plan:
+                m["id"] = k
+                m["off"] = f.tell()
+                if job is not None:
+                    blob = next(payloads)
+                    m["len"] = len(blob)
+                    f.write(blob)
+                else:
+                    f.write(raw)
+                meta["tensors"].append(m)
+                raw_total += m["raw"]
+        finally:
+            trim()
+        foot = json.dumps(meta, separators=(",", ":")).encode()
+        f.write(foot)
+        f.write(struct.pack("<Q", len(foot)))
+        f.flush()
+        if fsync:
+            os.fsync(f.fileno())
+        size = f.tell()
+    return size, raw_total
+
+
+def _read_meta(path):
+    with open(path, "rb") as f:
+        if f.read(8) != MAGIC:
+            raise ValueError("%s is not an mlcodec torch checkpoint" % path)
+        f.seek(0, 2); size = f.tell()
+        if size < 16: raise ValueError("%s is too short to be an mlcodec torch checkpoint" % path)
+        f.seek(-8, 2)
+        n = struct.unpack("<Q", _read_exact(f, 8, "footer length of %s" % path))[0]
+        if n > size - 16 or n < 1: raise ValueError("%s has an invalid footer length %d (file size %d)" % (path, n, size))
+        footer_start = size - 8 - n
+        f.seek(footer_start)
+        meta = json.loads(_read_exact(f, n, "footer of %s" % path))
+    if meta.get("version") != VERSION:
+        raise ValueError("unsupported torch checkpoint version %r" % meta.get("version"))
+    meta_end = int(meta["others_off"]) + int(meta["others_len"])
+    if meta["others_off"] < 8 or meta_end > footer_start:
+        raise ValueError("%s has an inconsistent metadata layout" % path)
+    end = meta_end
+    for m in meta["tensors"]:
+        off, ln = int(m["off"]), int(m["len"])
+        if off < end or off + ln > footer_start:
+            raise ValueError("%s has an inconsistent tensor layout (entry %s)" % (path, m["id"]))
+        end = off + ln
+    return meta
+
+
+def _ref_for(m, prev_tensors, threads):
+    if not m.get("ref"):
+        return None
+    if prev_tensors is None:
+        raise ValueError("this checkpoint was saved against a previous state; pass prev= to torch_load")
+    if m["id"] not in prev_tensors:
+        raise ValueError("prev is missing tensor %s; cannot decode this delta checkpoint" % m["id"])
+    r, rdt = _as_numpy(prev_tensors[m["id"]])
+    if rdt != m["dtype"] or list(r.shape) != m["shape"]:
+        raise ValueError("wrong prev tensor %s: expected %s %s" % (m["id"], m["dtype"], m["shape"]))
+    if m.get("ref_digest") and _digest(r) != m["ref_digest"]:      # files written by 0.2.0-0.2.6 carry this; newer ones rely on the block checksum
+        raise ValueError("wrong prev tensor %s: reference digest does not match" % m["id"])
+    r = _contig(r)
+    pred = m.get("pred")
+    if pred is not None:                                # the reference is a recorded prediction made from the earlier tensor
+        _check_pred(pred, m["id"])
+        if m["dtype"] != "float32":
+            raise ValueError("tensor %s has an invalid prediction record" % m["id"])
+        r = _predict(r, pred)
+    return r
+
+
+def _to_device(value, dtype, map_location):
+    """Move a decoded leaf to map_location; None keeps the legacy CPU result."""
+    if map_location is None:
+        return value
+    try:
+        import torch
+    except ImportError as e:
+        raise ValueError("map_location=%r requires torch, which is not installed" % map_location) from e
+    try:
+        device = torch.device(map_location)
+    except Exception as e:
+        raise ValueError("invalid map_location %r: %s" % (map_location, e)) from e
+    if isinstance(value, torch.Tensor):
+        return value.to(device)
+    if isinstance(value, np.ndarray):
+        # ascontiguousarray() promotes a 0-d array to shape (1,); _contig keeps scalars scalar.
+        arr = _contig(value)
+        if dtype == "bfloat16" or isinstance(value, Bf16Array):
+            t = torch.from_numpy(arr.view(np.ndarray)).view(torch.bfloat16)
+        else:
+            t = torch.from_numpy(arr)
+        return t.to(device)
+    return value
+
+
+def _decode_job(m, blob, prev_tensors, threads, path):
+    """Checks one coded entry and returns its decode job: (coded bytes, output array, reference or None)."""
+    if len(blob) != m["len"]:
+        raise ValueError("truncated payload for tensor %s: expected %d bytes, got %d" %
+                         (m["id"], m["len"], len(blob)))
+    _check_payload_digest(blob, m, path or "checkpoint")       # only files written by 0.2.1-0.2.6 carry one
+    dt = m["dtype"]
+    dtype = np.dtype("int16") if dt == "bfloat16" else np.dtype(dt)
+    out = np.empty(m["shape"], dtype)
+    ref = _ref_for(m, prev_tensors, threads)
+    _check_blob(blob, dt, m["shape"])
+    return np.frombuffer(blob, np.uint8), out, ref
+
+
+def _decode_entry(m, blob, prev_tensors, threads, path=None, map_location=None):
+    """Decode one tensor entry from its payload."""
+    if m["kind"] == "raw":
+        if len(blob) != m["len"]:
+            raise ValueError("truncated payload for tensor %s: expected %d bytes, got %d" %
+                             (m["id"], m["len"], len(blob)))
+        _check_payload_digest(blob, m, path or "checkpoint")
+        arr = np.frombuffer(blob, np.dtype(m["dtype"])).reshape(m["shape"]).copy()
+        return _to_device(_from_numpy(arr, m["dtype"]), m["dtype"], map_location)
+    buf, out, ref = _decode_job(m, blob, prev_tensors, threads, path)
+    _decode_into(buf, out, ref, threads if out.size >= _SMALL else 1)
+    return _to_device(_from_numpy(out, m["dtype"]), m["dtype"], map_location)
+
+
+def _parse_name(name):
+    """'model.w.0' or ['model', 'w', 0] -> ('model', 'w', 0). Prefer the tuple form."""
+    if isinstance(name, (list, tuple)):
+        return tuple(name)
+    if isinstance(name, str):
+        out = []
+        for part in name.split("."):
+            out.append(int(part) if part.isdigit() else part)
+        return tuple(out)
+    raise TypeError("tensor path must be a string or a tuple of str/int components")
+
+
+def _get_by_path(obj, path):
+    cur = obj
+    for c in path:
+        if isinstance(cur, dict):
+            cur = cur[c]
+        elif isinstance(cur, (list, tuple)):
+            cur = cur[c]
+        else:
+            raise KeyError("cannot follow %r in a %s" % (c, type(cur).__name__))
+    return cur
+
+
+def list_tensors(path):
+    """Return metadata for every tensor without decoding anything."""
+    meta = _read_meta(path)
+    out = []
+    for m in meta["tensors"]:
+        out.append({
+            "path": tuple(_uncomp(c) for c in json.loads(m["id"])),
+            "dtype": m["dtype"],
+            "shape": tuple(m["shape"]),
+            "kind": m["kind"],
+            "delta": bool(m.get("ref")),
+            "raw_bytes": m.get("raw", 0),
+            "coded_bytes": m.get("len", 0),
+        })
+    return out
+
+
+def load_tensor(path, name, prev=None, threads=None, map_location=None):
+    """Decode one tensor by path. Reads only that tensor's payload from disk.
+
+    ``map_location`` is forwarded to torch; ``None`` keeps the usual
+    numpy/Bf16Array CPU result, while an explicit device returns torch tensors.
+    """
+    meta = _read_meta(path)
+    key = _key(_parse_name(name))
+    entry = next((m for m in meta["tensors"] if m["id"] == key), None)
+    if entry is None:
+        raise KeyError("no tensor %r in %s; call list_tensors() to see paths" % (name, path))
+    prev_tensors = _flatten(prev)[0] if prev is not None else None
+    with open(path, "rb") as f:
+        f.seek(entry["off"])
+        blob = _read_exact(f, entry["len"], "payload of %r in %s" % (name, path))
+    return _decode_entry(entry, blob, prev_tensors, threads or THREADS, path, map_location)
+
+
+def _build(node, tensors, others):
+    k = node["k"]
+    if k == "t":
+        return tensors[node["id"]]
+    if k == "o":
+        return others[node["id"]]
+    if k == "d":
+        return {_uncomp(c["key"]): _build(c["node"], tensors, others) for c in node["c"]}
+    if k == "l":
+        return [_build(c, tensors, others) for c in node["c"]]
+    if k == "p":
+        return tuple(_build(c, tensors, others) for c in node["c"])
+    raise ValueError("unknown torch checkpoint node %r" % k)
+
+
+def torch_load(path, prev=None, threads=None, allow_pickle=False, map_location=None):
+    """Rebuild the exact original object. prev is only needed for delta files.
+
+    ``map_location`` is forwarded to torch for tensor leaves. ``None`` keeps
+    the old CPU behaviour (numpy arrays, or torch tensors for bfloat16); an
+    explicit device such as ``'cpu'`` or ``'cuda:0'`` returns torch tensors
+    moved there and requires torch. Metadata leaves are never moved.
+    """
+    threads = threads or THREADS
+    meta = _read_meta(path)
+    prev_tensors = _flatten(prev)[0] if prev is not None else None
+    codec = meta.get("metadata_codec", "pickle")
+    if codec == "pickle" and not allow_pickle:
+        raise ValueError("this checkpoint needs allow_pickle=True; only use it for trusted files")
+    with open(path, "rb") as f:
+        f.seek(meta["others_off"])
+        blob = _read_exact(f, meta["others_len"], "metadata of %s" % path)
+        others = pickle.loads(blob) if codec == "pickle" else json.loads(blob)
+        tensors = {}
+
+        def jobs():
+            for m in meta["tensors"]:
+                if m["kind"] != "raw":
+                    f.seek(m["off"])
+                    payload = _read_exact(f, m["len"], "payload of %s in %s" % (m["id"], path))
+                    yield _decode_job(m, payload, prev_tensors, threads, path)
+        decoded = _decode_stream(jobs(), threads)
+        try:
+            for m in meta["tensors"]:
+                if m["kind"] == "raw":
+                    f.seek(m["off"])
+                    payload = _read_exact(f, m["len"], "payload of %s in %s" % (m["id"], path))
+                    tensors[m["id"]] = _decode_entry(m, payload, prev_tensors, threads, path, map_location)
+                else:
+                    tensors[m["id"]] = _to_device(_from_numpy(next(decoded), m["dtype"]), m["dtype"], map_location)
+        finally:
+            trim()
+    return _build(meta["schema"], tensors, others)
+
+
+def _clone(v):
+    if _is_tensor(v):
+        a, dt = _as_numpy(v)
+        return _from_numpy(a.copy(), dt)
+    if isinstance(v, dict):
+        return {k: _clone(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_clone(x) for x in v]
+    if isinstance(v, tuple):
+        return tuple(_clone(x) for x in v)
+    try:
+        return copy.deepcopy(v)
+    except Exception:
+        return v
+
+
+class TorchCheckpointWriter:
+    """Keeps the last checkpoint in memory; each save is coded against it."""
+
+    def __init__(self, threads=None, level=0, allow_pickle=False):
+        self.prev = None
+        self.threads = threads
+        self.level = level
+        self.allow_pickle = allow_pickle
+
+    def save(self, path, obj, fsync=False):
+        r = torch_save(path, obj, prev=self.prev, threads=self.threads, level=self.level,
+                       fsync=fsync, allow_pickle=self.allow_pickle)
+        self.prev = _clone(obj)
+        return r
+
+
+def info(path):
+    """Small summary for the CLI; does not decode tensors or unpickle metadata."""
+    meta = _read_meta(path)
+    ts = meta["tensors"]
+    return {
+        "version": meta["version"],
+        "tensors": len(ts),
+        "delta_tensors": sum(1 for t in ts if t.get("ref")),
+        "raw_bytes": sum(t.get("raw", 0) for t in ts),
+        "coded_bytes": sum(t.get("len", 0) for t in ts),
+        "other_values": meta.get("other_count", 0),
+        "metadata_codec": meta.get("metadata_codec", "pickle"),
+    }

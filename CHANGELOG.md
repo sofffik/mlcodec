@@ -1,0 +1,473 @@
+# Changelog
+
+All notable changes to `mlcodec` are recorded here.
+
+## 0.2.9 — 2026-11-25
+
+Second version of the 16-bit planes layout: the size lost in 0.2.8 comes back, and both directions get faster.
+The 16-bit block modes 7 and 8 changed their byte layout (nothing was published with the 0.2.8 form).
+
+### Changed
+- **Size of delta blocks.** The loss in 0.2.8 was traced to the 11-bit code-length limit on an alphabet with a long
+  tail (231 symbols in use), not to the shared table as such. Quotients of 64 and above now go to a side list of
+  17 bits per value, and every class is fitted to the shared table: starting from the mean bit length minus one, each
+  class moves its `k` by -1 / 0 / +1 to whatever is cheapest under the current table, twice, on a sample of 1 in 32.
+- **Layout.** The raw plane comes first and is written straight into the output; eight code streams (two groups of
+  four); the code-length table lists only the symbols up to the highest one used.
+- **Encoder.** The sample is copied out so the choice of `k` and of delta or single runs on a few kilobytes; the delta
+  passes work in chunks of 4096 values so the 32-bit scratch stays in the first-level cache; a block coded by one
+  thread is written straight into the output buffer.
+- **Vector loops.** The four plain loops (split and join for single, difference and its inverse for delta) are written
+  with SSE2 and NEON, with a scalar form for the tail and other machines. All three forms give the same bytes.
+- **Decoder.** Up to four symbols per table lookup when the codes are short (at least 1.5 symbols per lookup on
+  average and a block of 32768 values or more), otherwise a one-symbol loop with fixed output steps.
+- Package version 0.2.8 → 0.2.9.
+
+### Measured and rejected
+- Eight code streams in flight instead of two groups of four: no gain on Neoverse-N2 (2819 vs 2897 MB/s), slower on
+  Xeon 8573C (1582 vs 1847). Removed.
+- A code table per `k` instead of one shared table: 0.3 to 0.8 points smaller in a prototype, but it rules out
+  multi-symbol lookups. Not built.
+
+### Verified (public GitHub runners, rounds 22 to 24; reports in `benchmarks/results/server-0.2.9/`)
+- Address + undefined-behaviour sanitizers: 40 runs of 700 damaged inputs on Linux x86-64 and on aarch64, no report,
+  no silently wrong result. Thread sanitizer: 6 runs on each, no report.
+- Coded bytes identical on Linux x86-64, Linux aarch64, macOS arm64 and Windows x86-64 (SSE2 and NEON builds), and
+  identical between the vector and the scalar build. All six test files pass.
+- Phase timings on the servers found the Neoverse-N2 regression of 0.2.8: rebuilding values took 0.38 ns per value
+  there against 0.11 on EPYC, because the compiler had not vectorised that loop on ARM.
+- One thread, encode / decode MB/s (size). 0.2.8 → 0.2.9 on the machines where both were run:
+  - Neoverse-N2, float16 single: 1129 / 2137 → 1390 / 2960 (the removed turbo mode of 0.2.7 gave 550 / 2845);
+    bfloat16 single decode 2286 → 4697; float16 delta 506 / 864 → 604 / 1096.
+  - float16 delta size 61.44% → 60.81% (0.2.7 fast profile: 60.60%); SmolLM2 fine-tune against its base
+    46.87% → 46.04% (0.2.7: 45.19%, ZipNN 54.38%).
+- Against ZipNN 0.5.4 on Xeon 6975P-C, same files, one thread: float16 delta 639 / 1010 vs 436 / 786; float16 single
+  1553 / 2331 vs 651 / 1602; bfloat16 delta 473 / 781 vs 395 / 640; bfloat16 single 1396 / 3455 vs 699 / 1747.
+  Four threads: 1334 / 2654 vs 592 / 1120; 3068 / 5810 vs 1040 / 4712; 977 / 1931 vs 569 / 1036; 3044 / 8306 vs
+  1102 / 5076.
+- Whole models through the module, ZipNN called once per tensor, same machine, in memory:
+  - Pythia-70m, four threads: single 1828 / 3917 vs 1405 / 4824; against the previous step 1097 / 1809 vs 641 / 1146.
+  - SmolLM2-360M-Instruct (bfloat16), one thread: single 1038 / 2226 vs 1036 / 2534; against its base 560 / 924 vs
+    681 / 894. Four threads: 1937 / 5363 vs 1742 / 5630; 821 / 1760 vs 1000 / 1679.
+
+### Known gaps
+- Whole bfloat16 models through the module: decode of a single file is at x0.88 to x0.95 of ZipNN and encode against
+  the base at x0.82; the other six figures are level or ahead. Pythia-70m single decode at four threads is x0.81.
+- Delta files at the default profile are still 0.2 to 0.9 points larger than the 0.2.7 fast profile.
+- In delta mode the two scalar passes (coded byte and raw bits in the encoder, raw bits back to values in the decoder)
+  take about 70% of the time. Variable shifts cost three micro-operations each on Intel without BMI2; a run-time
+  switch to a BMI2 build of these loops has not been tried.
+
+## 0.2.8 — 2026-11-25
+
+A new layout for 16-bit values (float16, bfloat16, and float32 files whose values are 16-bit) at the
+default profile. The compact profile and the 32-bit paths are unchanged.
+
+### Changed
+- **16-bit "planes" layout (block modes 7 and 8)** replaces the interleaved fast modes and the turbo
+  modes for 16-bit values. One prefix table codes one byte per value; everything else is a raw plane.
+  - Single: the coded byte is the exponent field (bits 7..14), the raw byte is the low 7 bits and the sign.
+  - Delta: `z = zigzag(ord(t) - ord(r))`, `k` comes from a per-class table (class = bits 7..14 of the
+    reference, `k` = mean bit length of `z` in the class minus 1 or 2, estimated from every 16th value),
+    the coded byte is `min(z >> k, 255)`, the low `k` bits are packed raw, rare large values keep their
+    whole `z` in a side list.
+  - The coded bytes are cut into four runs, each its own bit stream. The decoder keeps four streams in
+    flight and takes up to two symbols per table lookup; the encoder puts four codes into the bit buffer
+    per store. In delta mode `k` depends on the reference only, so the raw bit positions do not wait for
+    the code streams, and the last step (difference back to a value) is a plain vectorisable loop.
+- Level 2 ("turbo") is now the same as level 0 for 16-bit values. 16-bit block modes 2 to 5 are no longer
+  written or read (nothing was published with them).
+- Package version 0.2.7 → 0.2.8.
+
+### Verified (public GitHub runners, round 19; reports in `benchmarks/results/server-0.2.8/`)
+- Address + undefined-behaviour sanitizers: 36 runs of 700 damaged inputs on Linux x86-64 and on aarch64,
+  no report, no silently wrong result. Thread sanitizer: 6 runs on each, no report.
+- Coded bytes of four generated cases identical on Linux x86-64, Linux aarch64, macOS arm64 and Windows.
+  All six test files pass on the four systems.
+- One thread, Xeon 6975P-C, encode / decode MB/s (size), Pythia-70m in 16-bit form:
+  - single: 0.2.7 fast 625 / 1284 (83.85%), 0.2.7 turbo 665 / 2174 (83.87%), **0.2.8 1249 / 2341 (83.85%)**,
+    ZipNN 665 / 1635 (83.78%).
+  - against the previous step: 0.2.7 fast 366 / 595 (60.60%), 0.2.7 turbo 538 / 1006 (65.37%),
+    **0.2.8 498 / 909 (61.44%)**, compact 312 / 398 (60.32%), ZipNN 442 / 794 (67.92%).
+- Four threads, same machine: single 2627 / 5828 vs ZipNN 1077 / 4761; delta 1026 / 2063 vs 608 / 1148.
+- Whole models through the module, ZipNN called once per tensor, four threads, in memory:
+  - Pythia-70m (16-bit values in float32): single 1831 / 3819 vs 1052 / 4127; delta 974 / 1660 vs 649 / 1167.
+  - SmolLM2-360M-Instruct (bfloat16): single 1579 / 4326 vs 1712 / 5615 (66.55% vs 67.19%); against its
+    base 724 / 1553 vs 1124 / 1692 (46.87% vs 54.38%). In 0.2.7 these were 630 / 1737 and 334 / 797 on
+    another machine, against ZipNN 1863 / 4383 and 1210 / 1752.
+
+### Costs and known gaps
+- Delta files at the default profile are larger than in 0.2.7: 61.44% vs 60.60% on Pythia-70m and
+  46.87% vs 45.19% on the SmolLM2 fine-tune. The reason is one shared code table instead of one per
+  class. The compact profile is unchanged (60.32% on Pythia-70m).
+- bfloat16 whole models are still behind ZipNN in three places: single decode x0.77, delta encode
+  x0.64-0.72, delta decode x0.92. Encode of a single file is about even.
+- On Neoverse-N2 single decode is slower than the removed turbo mode was (2144 vs 2845 MB/s on one
+  thread); encode doubled (1132 vs 550).
+- 16-bit single files: ZipNN's file is 0.07 points smaller (83.78% vs 83.85%); compact gives 83.70%.
+
+## 0.2.7 — 2026-11-25
+
+Review pass over 0.2.0–0.2.6, then fixes in the codec itself. The fdl4 stream gets format version 1;
+version 0 streams and all wrapper files written by earlier versions stay readable.
+
+### Fixed
+- **Wrong data from the `SHORT8` decoder shortcut (0.2.5).** In turbo single mode it read the last
+  values of a block from stream 0 instead of stream `i mod 8`, so a block whose size is not a multiple
+  of 8 decoded to different values (first seen on a float16 tensor of 1,048,581 values). No test covered
+  such sizes. On the servers the shortcut gave +1% (Intel Xeon 8370C) and 0% (Neoverse-N2), so it was
+  removed rather than repaired; the rejected `READ8` experiment was removed with it.
+- **Load speed lost to BLAKE2b digests (0.2.1).** On one 67 MB tensor: `decompress` 3854 MB/s,
+  `load_state` 464 MB/s, `torch_load` 329 MB/s. Coded payloads and references are no longer hashed in
+  Python (see the block checksum below). Raw (non-float) payloads keep their digest.
+- **`torch.load` without `weights_only`** in the safetensors fallback of `integrations.py`.
+- **`SPEC.md` said the thread count does not change the output bytes; it could.** Blocks were written
+  in completion order. The encoder now places blocks in block order.
+- A `.tobytes()` copy of every payload in `torch_save`; a `KeyError` for a tensor missing from the base
+  model in `st.py` is now a `ValueError`.
+
+### Added
+- **Checked decoder.** `fdl4_decode2(W, ...)` takes the width the caller's buffer was sized for, checks
+  everything it parses and where every stream ends, and returns an error code on bad input. It does not
+  read outside the input or write outside the output. Bounds checks run once per stretch, not per value:
+  each decoder works out how many groups every stream can serve at the longest code, decodes those
+  unchecked, and repeats.
+- **Block checksum, fdl4 format version 1.** The index entry grows from 12 to 20 bytes and carries a
+  64-bit checksum of the block's decoded values (eight lanes of 64x64->128-bit multiply-fold, about
+  18 GB/s on one laptop core). The decoder verifies it in its own threads. It catches damaged payloads
+  and a delta reference with other values. `DecodeError` (a `ValueError`) reports both.
+- **Stored blocks.** A block that would code to more than its raw size is stored as is (first byte 6):
+  random bytes now come out at 100.00% instead of expanding.
+- **Whole checkpoints in parallel.** A real checkpoint is hundreds of tensors smaller than one codec
+  block, so block threads had nothing to share. `save_state`, `load_state`, `torch_save`, `torch_load`,
+  `compress_file` and `decompress_file` now code tensors of at most one block one per pool thread (the
+  C calls release the GIL) and larger tensors with the codec's block threads; payloads are written in
+  order. Working memory is pooled inside the library and released by `mlcodec.trim()` (called
+  automatically after every save and load).
+- Self-test: a known-answer check of the checksum and a damaged-input mode
+  (`fdl4 W target ref threads reps level trials`).
+- Tests: every size from 1 to 40 and around 2^20 at every profile, width and mode; the coded bytes do
+  not depend on the thread count; a reference with the right shape but other values is refused in all
+  three formats; byte flips must raise or return exactly the original data.
+
+### Changed
+- Package version 0.2.6 → 0.2.7. `SPEC.md`, `README.md`, `PERFORMANCE.md` and `benchmarks/README.md`
+  updated; the `SHORT8` / `READ8` sections are marked as withdrawn.
+- New files no longer carry `digest` for coded payloads or `ref_digest`; readers verify them when an
+  older file has them. A file without `ref_digest` is no longer an error.
+
+### Verified (public GitHub runners, rounds 15, 16 and 18; reports in `benchmarks/results/server-0.2.7/`)
+- Address + undefined-behaviour sanitizers, Linux x86-64 and aarch64: 21,800 damaged inputs per system
+  in round 15 and 9,000 in round 16; no report, no silently wrong result, identical counts on both.
+- Thread sanitizer: round 15 reported one race, the shared error flag written by several threads on
+  damaged input; it is atomic now. Round 16: 12 runs (4 threads, 5 blocks, encode, decode, 150 damaged
+  inputs each) on each Linux system, no report.
+- The coded bytes of three generated cases have the same hash on Linux x86-64, Linux aarch64, macOS
+  arm64, Windows x86-64 and the development laptop (clang 18, 20 and 21, Apple clang 21, zig), and at
+  1 and 4 threads.
+- `pip install .` from source and all six test files pass on the four systems (129 robustness checks
+  with torch, 122 without).
+- Cost of the checks against the unchecked round-12 source, one thread, decode MB/s: fp32 delta
+  997 → 953 (EPYC 7763) and 1205 → 1131 (Neoverse-N2); fp32 single 2132 → 2006 and 1778 → 1637;
+  16-bit turbo delta 921 → 839 and 921 → 779. Encode loses 2–5%.
+- Against ZipNN 0.5.4, EPYC 7763, 4 threads, encode / decode MB/s, separate files per data set:
+  fp32 delta 895 / 2054 vs 368 / 721; fp32 single 1600 / 4067 vs 754 / 4002; 16-bit turbo delta
+  767 / 1838 vs 420 / 901; 16-bit turbo single 1041 / 4147 vs 2149 / 5842.
+- Whole checkpoints through the module, ZipNN called once per tensor, EPYC 7763 (round 15) and Xeon
+  8370C (round 18), 4 threads, in memory:
+  - Pythia-70m (76 tensors), single 893 / 2070 vs 878 / 3202 (41.9% vs 42.2%); against the previous
+    step 579 / 1009 vs 480 / 806 (30.3% vs 35.1%).
+  - SmolLM2-360M-Instruct, bfloat16 (290 tensors), single 630 / 1737 vs 1863 / 4383 (66.6% vs 67.2%);
+    against its base 334 / 797 vs 1210 / 1752 (45.2% vs 54.4%).
+  - The same model at the turbo profile: single 627 / 2571 vs 1394 / 4472 (67.2% vs 67.2%); against
+    its base 448 / 1408 vs 839 / 1341, but 57.8% vs 54.4%. Turbo is the wrong profile for a fine-tune
+    against its base.
+- Laptop, Sofi's world-model checkpoint (448 float32 tensors, 49.8 MB, every tensor smaller than one
+  block), in memory, 12 threads: 205 / 436 MB/s before, 885 / 1636 after (single); 166 / 428 before,
+  871 / 1959 after (against the previous epoch).
+
+### Known gaps
+- 16-bit models: ZipNN is 2.2–3.6x faster through the module on bfloat16 data; mlcodec is 1–17%
+  smaller. Not closed.
+- The checksum does not authenticate a file. Do not treat it as protection against deliberate tampering.
+- The streaming container (`FDL4STRM`) still hashes with BLAKE2b in Python and codes one block at a
+  time on one thread.
+- One local run of the damaged-input test printed no result line; 60 repeats and all sanitizer runs
+  were clean. Unexplained.
+- Nothing was measured on more than 4 server threads, on a GPU, or with real FSDP / DeepSpeed.
+
+### Not changed
+- `FDLS0001`, `FDLT0001`, `FDLT2CKP` and `FDL4STRM` wrapper layouts; the three profiles' block coding.
+
+## 0.2.6 — 2026-11-24
+
+### Added
+- Resharded state helpers in `mlcodec.hooks`: `save_resharded_state()` / `load_resharded_state()`
+  use PyTorch's official `torch.distributed.checkpoint.state_dict` API so model and optimizer state
+  use canonical fully qualified names and a reader may use a different parallel layout. Delta coding
+  against a previous mlcodec file and payload digests work as usual.
+- `save_deepspeed_resharded_model()` / `load_deepspeed_resharded_model()` use DeepSpeed's official
+  `get_fp32_state_dict_from_zero_checkpoint` to recover ZeRO-1/2/3 FP32 master weights and write them
+  with mlcodec. They do not preserve optimizer moments, scheduler state or DeepSpeed metadata.
+- The four helpers are exported from `mlcodec` as well as `mlcodec.hooks`.
+
+### Fixed
+- An explicit `map_location` promoted 0-D tensors to shape `(1,)` because `np.ascontiguousarray`
+  was used when converting numpy leaves to torch. Adam's `step` now round trips through
+  `torch_load(..., map_location=...)` and the resharded loader with its original scalar shape.
+- The same 0-D promotion was fixed for `Bf16Array` leaves converted by `integrations._as_torch_tree`.
+
+### Changed
+- Package version 0.2.5 → 0.2.6 (`mlcodec.__version__`, `pyproject.toml`, docs).
+- `README.md` documents the resharded-state and DeepSpeed helpers; `SPEC.md` narrows the open item
+  to native writer replacement, arbitrary DeepSpeed optimizer shards and GPU/FSDP validation.
+- Resharded saves are rank-0-only when `full_state_dict=True` and `cpu_offload=True`; other ranks
+  return `(0, 0)` instead of racing to write empty files. Broadcast loads keep a real state mapping
+  on every rank because DCP treats an empty model dict as optimizer-only.
+- `tests/test_hooks.py` now checks a CPU model + optimizer resharded round trip, including delta
+  coding and simulated rank-0 gating, and duck-types the DeepSpeed converter without installing it.
+- `tests/test_torch_ckpt.py` and `tests/test_integrations.py` now check that float32 and bfloat16
+  scalar tensors keep shape `()` with and without `map_location`, including `_as_torch_tree`.
+- New `tests/test_distributed_resharded.py` exercises real gloo collectives with two DDP writers,
+  a one-rank plain reader and a two-rank broadcast reader.
+
+### Verified
+- All direct test files pass locally: `test_roundtrip.py`, `test_torch_ckpt.py`,
+  `test_integrations.py`, `test_robustness.py` (126 PASS), `test_streaming.py` (30 checks),
+  `test_hooks.py` and `test_distributed_resharded.py`.
+- `python tests/test_distributed_resharded.py` passes on CPU gloo (`USE_LIBUV=0` is required by
+  this local torch build). Two DDP ranks write; only rank 0 produces a file; one plain rank restores
+  model and optimizer exactly; two ranks restore through `broadcast_from_rank0=True`.
+- DCP normalises tuple-valued optimizer fields such as `betas` to lists on restore, so tests compare
+  their values rather than the container type.
+- CPU FSDP full-state dicts fail inside this torch build (`setStorage ... storage of size 0`), and
+  its DCP broadcast path leaves DDP canonical keys alongside prefixed keys; the distributed test
+  therefore uses DDP writers and plain readers. No GPU/NCCL or real DeepSpeed validation was possible.
+
+### Not changed
+- File formats, fdl4 bitstream, payload/reference digests, CLI, random-access index and streaming
+  container.
+- Lightning and Hugging Face callbacks still add an mlcodec copy rather than replacing trainer
+  writers.
+
+## 0.2.5 — 2026-11-24
+
+### Added
+- Decoder-only `SHORT8` fast path for 16-bit single decode: when all effective Huffman codes fit
+  in 8 bits, `read_codes` uses a direct 256-entry table lookup. Delta decode remains on the shipped
+  path because its A/B showed no reliable gain. Default `SHORT8=1`; `-DSHORT8=0` keeps the old path.
+- `benchmarks/run_decode_ab.py --switch SHORT8` and reports
+  `benchmarks/results/short8-ab-single.json` / `short8-ab-delta.json`. The harness now passes the
+  requested thread count to the C self-test instead of stringifying the whole list.
+
+### Changed
+- Package version 0.2.4 → 0.2.5 (`mlcodec.__version__`, `pyproject.toml`, docs).
+- `PERFORMANCE.md` records the accepted A/B, GCC's existing `wr16` vectorisation and the
+  multithreaded encoder block-order caveat.
+
+### Verified
+- 1-thread A/B on 70 M float16 values, 7 launches x 20 reps, interleaved: `bytes`, `pct` and
+  `code_hash` identical between `SHORT8=0/1`, every run `BIT-EXACT`. Single decode median improved
+  2375 -> 2563 MB/s (0.842 -> 0.780 ns/value), best 2567 -> 2662 MB/s. Delta decode code was
+  identical.
+- Width 16/32 x level 0/1/2 x single/delta code-hash matrix at 1 thread: all `SHORT8=0/1` pairs
+  identical.
+- Rebuilt `fdl4.dll` with zig and re-ran direct tests: `test_roundtrip.py`, `test_torch_ckpt.py`,
+  `test_integrations.py`, `test_robustness.py` (126 PASS), `test_streaming.py` (30 checks) and
+  `test_hooks.py`.
+
+### Not changed
+- Encoder, fdl4 bitstream, file formats, digests, CLI, random-access index and streaming container.
+- 4-thread `code_hash` can still vary because block payloads are written in completion order; decode
+  remains bit-exact. This does not affect 1-thread byte-identity checks; canonicalising block order
+  is a separate encoder task.
+
+## 0.2.4 — 2026-11-24
+
+### Added
+- `mlcodec.hooks` with duck-typed `LightningMLCodecCallback`, `HuggingFaceMLCodecCallback`,
+  `save_fsdp_model()` and `load_fsdp_model()`. Heavy framework modules are imported lazily, and the
+  callbacks write additional mlcodec files rather than replacing native trainers.
+- Callback path control: `path_fn(trainer, module, checkpoint)` for Lightning and
+  `path_fn(args, state)` for Hugging Face. The Hugging Face default writes
+  `checkpoint-<step>/model.fdls` under `args.output_dir`, avoiding one-file overwrites.
+- Successive Hugging Face saves update the delta reference from the state just written by default;
+  `update_base=False` keeps one fixed base. Lightning saves already used an in-memory previous state.
+- `tests/test_hooks.py`: fixed and dynamic paths, delta-write size comparison, opt-in Lightning
+  restore, invalid inputs, Hugging Face default step directories and fixed/update base behaviour.
+  It uses torch when available but needs no Lightning or Transformers installation.
+- `run_checkpoint_benchmark.py --pt-pair TARGET[=BASE]`: loads local `.pt` checkpoints with
+  `torch.load(..., weights_only=True)`, compares mlcodec delta coding across checkpoint spacings, and
+  generates Adam-like optimizer states from the same model.
+
+### Changed
+- Package version 0.2.3 → 0.2.4 (`mlcodec.__version__`, `pyproject.toml`, docs).
+- `README.md` documents the hook adapters; `SPEC.md` narrows the open framework item to full native
+  integration and resharded optimizer state.
+- Checkpoint benchmark: fixed the ZipNN adapter to use `zipnn.ZipNN(...)` rather than module-level
+  functions, isolated byte-codec inputs because ZipNN 0.5.4 mutates them, and added one untimed
+  warmup per codec. Both changes are reported in each JSON row's `notes`.
+
+### Verified
+- `python tests/test_hooks.py` passes, including torch state-dict save/load paths on CPU.
+- Direct tests were re-run sequentially after these changes: `test_roundtrip.py`,
+  `test_torch_ckpt.py`, `test_integrations.py`, `test_robustness.py`, `test_streaming.py` and
+  `test_hooks.py`.
+- `benchmarks/results/checkpoints-pt-multi.json`: clean Linux container, four real `.pt` checkpoints
+  from two model families, spacings 1/5/8 epochs, 3 repetitions, all mlcodec/zstd/ZipNN rows and
+  generated optimizer cases bit-exact. Delta sizes: mlcodec 75.6–83.5%, zstd 91.9–92.6%, ZipNN
+  82.8–83.4%; generated optimizer single 93.6–94.1%, delta 71.5–71.8%.
+
+### Not changed
+- File formats, digests, fdl4 bitstream, CLI, random-access index and streaming container.
+- No framework package was installed or vendored; FSDP helpers were not exercised in a distributed
+  process locally.
+
+## 0.2.3 — 2026-11-24
+
+### Added
+- `map_location` on `torch_load()` and `load_tensor()`. `None` keeps the previous CPU result; an
+  explicit torch device returns torch tensors moved there. Saving from GPU tensors already worked by
+  moving them to CPU for coding.
+- `map_location` on `load_pretrained()` and `load_lightning_checkpoint()`; these adapters no longer
+  reject non-CPU placement. `model.load_state_dict` still copies into the parameters wherever the
+  model already lives.
+- Tests for explicit CPU placement in `test_torch_ckpt.py` and `test_integrations.py`, including
+  bfloat16 dtype, random access and invalid device handling.
+
+### Changed
+- Package version 0.2.2 → 0.2.3 (`mlcodec.__version__`, `pyproject.toml`, docs).
+- `README.md` and `SPEC.md` describe the new load behaviour and keep the no-native-hook limitation.
+
+### Verified
+- `python tests/test_torch_ckpt.py` and `python tests/test_integrations.py` pass with the new
+  `map_location` tests.
+- CPU-only local environment: non-CPU device placement is implemented but cannot be exercised here.
+
+### Not changed
+- File formats, digests, fdl4 bitstream and save-side tensor encoding.
+
+## 0.2.2 — 2026-11-24
+
+### Added
+- `stream_compress`, `stream_decompress` and `stream_info`: raw single-tensor files can be coded and
+  restored one independent block at a time, so tensor size is no longer limited by RAM.
+- New `FDL4STRM` version-1 container (draft): 48-byte header and 48-byte index entry per block.
+  Each entry stores offset, length, value count, a BLAKE2b-128 digest of the coded payload and a
+  BLAKE2b-128 digest of the raw reference block. Corrupted blocks and wrong references are rejected
+  before the C decoder is called.
+- CLI: `mlcodec stream-compress FILE OUT --dtype ... --shape ... [--ref ...] [--block-values N]`,
+  `mlcodec stream-decompress FILE OUT [--ref ...]`, and `FDL4STRM` support in `mlcodec info`.
+- `tests/test_streaming.py`: float32/float16/bfloat16 round trips, multi-block and delta streams,
+  comparison of streaming payloads with the in-memory encoder, metadata, and rejection of wrong
+  dtype/shape, bad paths, truncated files, corrupt index/payload/digest/reference and plain fdl4 files.
+
+### Changed
+- Package version 0.2.1 → 0.2.2 (`mlcodec.__version__`, `pyproject.toml`, `README.md`, `SPEC.md`,
+  `PERFORMANCE.md`).
+- `SPEC.md` now documents `FDL4STRM` and removes streaming decode from the open-items list.
+- `README.md` documents the streaming Python API and CLI; the roadmap no longer lists large-tensor
+  streaming as missing.
+- `PERFORMANCE.md` marks the 8-state `read_codes` experiment as tested and rejected.
+
+### Verified
+- `python tests/test_streaming.py` — 30 PASS, 0 failures (all direct-run checks).
+- Direct tests were re-run sequentially after the streaming work: `test_roundtrip.py`,
+  `test_torch_ckpt.py`, `test_integrations.py`, `test_robustness.py` (126 PASS) and `test_streaming.py`.
+- CLI smoke test: `stream-compress` → `info` → `stream-decompress` restored the raw file byte for byte.
+
+### Not changed
+- Default `fdl4` decode path, bitstream and file magics of `FDLS0001`, `FDLT0001` and `FDLT2CKP`.
+- `FDL4STRM` reuses ordinary fdl4 block payloads; it does not alter the fdl4 bitstream itself.
+
+## 0.2.1 — 2026-11-24
+
+### Added
+- 16-byte BLAKE2b digest for every tensor payload in `FDLS0001`, `FDLT0001` and `FDLT2CKP`.
+  A flipped or corrupted byte now raises `ValueError` before the fdl4 decoder is called.
+- `tests/test_robustness.py` now flips bytes at four positions in both coded and raw payloads for all
+  three file formats, and checks that files written before digests existed still load.
+- `benchmarks/Dockerfile`: clean Linux x86-64 runner with gcc, CPU-only torch and a locally built
+  ZipNN wheel, so a real ZipNN comparison can be run without publishing anything.
+- `benchmarks/run_decode_ab.py`: interleaved A/B runner for the decoder-only `READ8` experiment.
+  It compiles variants from one source, checks `BIT-EXACT` and compares compressed bytes with a
+  `code_hash` printed by the self-test.
+- `-DREAD8=0/1/2` source switch in `src_c/fdl4.c`/`fdl4_tpl.h` for the 8-state decode experiment.
+  Default remains `0`, so the shipped decoder and bitstream are unchanged.
+
+### Changed
+- Package version 0.2.0 → 0.2.1 (`mlcodec.__version__`, `pyproject.toml`, docs).
+- The `digest` footer field is additive and backwards compatible; older files without it remain readable.
+- `benchmarks/run_benchmark.py` now gives every codec its own input buffers. ZipNN 0.5.4 writes into the
+  bytes object passed to `compress`, which previously made later exactness checks meaningless.
+- The bf16 synthetic row now decodes as real `bfloat16` and compares its `int16` bit view, instead of
+  allocating an `int16` output that did not exercise the 16-bit decode path.
+
+### Fixed
+- ZipNN benchmark rows now stay bit-exact across repetitions; private fresh input buffers are prepared
+  outside the timed region and handed out per call.
+
+### Verified
+- `python tests/test_robustness.py` — 126 PASS, 0 BUG/FAIL, 0 WARN.
+- `python tests/test_roundtrip.py` — all tests passed.
+- `python tests/test_torch_ckpt.py` — torch checkpoint tests passed.
+- `python tests/test_integrations.py` — integrations tests passed.
+- Clean Docker/ZipNN smoke benchmark (`--scale 0.1`, 3 repetitions, all five synthetic cases, all rows
+  `exact=true`): `benchmarks/results/docker-zipnn.json`. Same five cases on the host without ZipNN:
+  `benchmarks/results/host-after-fixes.json`.
+- `READ8` A/B on `t16.bin` (`benchmarks/results/decode-ab.json`): all variants `BIT-EXACT` with identical
+  compressed bytes and `code_hash`. Eight states were a regression, so `READ8=0` was kept.
+- A fresh shared library compiled from the modified C source still passed `test_roundtrip.py` and
+  `test_robustness.py` (126 PASS) in the clean Docker runner.
+
+### Not changed
+- Default `fdl4` decode path and bitstream; only self-test output and a compile-time A/B switch were added.
+- File magics and the meaning of existing footer fields.
+
+## 0.2.0 — 2026-11-24
+
+### Added
+- `torch_save`, `torch_load` and `TorchCheckpointWriter`: full training checkpoints with model weights, optimizer/scheduler state, step counters and arbitrary JSON/picklable Python metadata. Tensor leaves are coded; other values survive the round trip.
+- New `FDLT2CKP` version-2 file wrapper: JSON metadata by default (explicit pickle for trusted files), tensor payloads, JSON footer, footer length. No change to the `fdl4` bitstream.
+- 16-byte BLAKE2b digest of each reference tensor. Loading a delta file with a missing or wrong `prev` now fails with a clear error instead of decoding garbage.
+- Safe metadata default: `torch_save`/`torch_load` use JSON unless `allow_pickle=True` is given; `info` never unpickles.
+- `mlcodec info` CLI command. Reads only the footer and reports format, tensor count, delta count and raw/coded sizes for `FDLT2CKP`, `FDLT0001` and `FDLS0001`.
+- Random access for full checkpoints: `list_tensors()` and `load_tensor()` read only the selected tensor payload, with tuple or dotted paths. CLI: `mlcodec tensors FILE` and `mlcodec tensor FILE --path ...`.
+- `SPEC.md`: draft external format specification covering all three formats, footer layout, object model, error behaviour and compatibility rules.
+- `mlcodec/integrations.py`: lazy framework adapters for `save_pretrained`/`load_pretrained`, safetensors model save/load, Lightning-style checkpoint dicts, and generic sharded-directory compression with a size/checksum manifest. No heavy dependency is imported at module import time.
+- Optional dependency groups in `pyproject.toml`: `torch`, `safetensors`, `lightning`, `bench`, `all`.
+- `tests/test_torch_ckpt.py`: nested object round trip, delta round trip, single vs delta size check, wrong/missing reference checks, writer chain, `info`, random access, and optional PyTorch float32/bfloat16 tensors.
+- `tests/test_integrations.py`: round trips for the pretrained, safetensors and Lightning-style adapters plus the sharded-directory adapter.
+- `tests/test_robustness.py`: direct-run/pytest-compatible failure-mode suite (wrong magic, truncation, empty/scalar tensors, wrong dtype/shape/prev, pickle policy, digest corruption, nested optimizer-like objects, 24 MB shard, aliasing, CLI info).
+- `PERFORMANCE.md`: analysis of the 16-bit single-decode gap, ranked format-neutral fixes and a verification protocol.
+- `benchmarks/run_benchmark.py` and `benchmarks/README.md`: offline synthetic benchmark harness with interleaved A/B repetitions, bit-exact checks, environment capture, JSON reports, and optional zstd/ZipNN adapters with placeholders for OpenZL and FM-Delta/ULPack.
+- `benchmarks/run_checkpoint_benchmark.py`: real safetensors/delta benchmark plus generated Adam-like optimizer-state cases, with SHA-256 verification and JSON reports.
+- `README.md`, `SPEC.md`, `PERFORMANCE.md`, `benchmarks/README.md` and this changelog.
+
+### Changed
+- Package version 0.1.0 → 0.2.0.
+- `mlcodec.__version__` now 0.2.0.
+
+### Fixed
+- Fuzz-found native crash: `decompress` now validates the fdl4 header width, value count, block size and minimum payload length before calling C. Wrong dtype/shape can no longer reach the decoder with a mismatched output buffer.
+- Fuzz-found silent corruption: all three formats now validate footer length and the contiguous tensor layout against the footer position. Mid-file cuts and truncated payloads raise clear `ValueError`s instead of returning wrong bytes or causing access violations.
+- Short reads are checked explicitly in `load_state`, `st._decode_tensors`, `torch_load` and `load_tensor`.
+- 0-d scalar tensors keep their shape `()` in `save_state` and `torch_save`/`torch_load` (`np.ascontiguousarray` used to promote them to `(1,)`).
+- Missing or wrong delta references and missing `ref_digest` now raise clear `ValueError`s instead of bare `KeyError`s.
+
+### Verified
+- `python tests/test_roundtrip.py` — all tests passed.
+- `python tests/test_torch_ckpt.py` — torch checkpoint tests passed.
+- `python tests/test_integrations.py` — framework adapters passed.
+- `python tests/test_robustness.py` — 101 PASS, 0 BUG/FAIL, 0 WARN.
+
+### Not changed
+- `fdl4` C library and bitstream.
+- `FDLS0001` and `FDLT0001` file formats.
+
+## 0.1.0 — 2026-11-24
+
+- Initial local package: `fdl4` C library, fast/compact profiles, tensor/state/safetensors APIs,
+  `mlcodec` CLI, Windows wheel build, round-trip tests.
+- Measured against ZipNN on public x86 and ARM runners; exact decoding on all tested fingerprints.
+- Not published, not in Git, licence and name undecided.
