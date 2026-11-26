@@ -60,16 +60,16 @@ wrapper (kind 4) and one new optional field of the prediction record (`floor`); 
 - Share of optimizer state that training does not touch (second moments equal to the exact replay), same fine-tune:
   39.9 / 37.3 / 35.2% of the whole state over 1 / 10 / 100 steps; the input embedding (37% of the parameters)
   99.8 / 98.9 / 94.8%, all other tensors 5.3 / 1.9 / 0.8%.
-- Single encode of 16-bit-valued float32 against 0.2.9, one thread, round 33: fast x1.10 (EPYC 9V74) and x1.15
-  (Neoverse-N2), compact x1.03 and x1.07 (0.2.10: x0.85-0.92).
+- Single encode against 0.2.9, one thread, fast profile, round 34 (EPYC 7763 / Neoverse-N2; sanitizers 52 runs
+  clean on each, bytes equal to round 30 on four systems): 16-bit-valued float32 x1.19 / x1.15 (0.2.10: x0.85-0.92);
+  bfloat16 kept in float32 x1.02 / x0.98 (round 33, before zero low halves were tested at once: x0.93 / x0.88);
+  true float32 x1.03 / x1.12; float16 x1.02 / x0.97.
 
 ### Known gaps
 - **Cost of prediction.** Save 0.86 s → 1.21 / 1.33 / 1.51 s and load 0.59 s → 0.78 / 0.93 / 1.13 s at 1 / 10 / 100
   steps (845 MB, Xeon 6975P-C): the prediction runs in NumPy on one thread.
 - Exact replay stops at 256 steps (64 for the fused form); beyond that only the one-multiplication prediction is
   used. SGD stores no step count, so its momentum buffer gets the one-multiplication form only.
-- bfloat16 kept in float32, single encode: x0.89-0.95 of 0.2.9 in round 33; the change that tests zero low halves at
-  once is in the source and gives the same bytes, its timing is round 34.
 - Zeroed low mantissa bits are still paid for in four places (16 kept bits: 4 bits lost per value; 8: 2; 4: 3; 0: 7),
   because raw parts are stored as they are. One change would cover them (code a raw part by its statistics when a
   sample shows it is not random); it matters only for truncated or quantized data.
