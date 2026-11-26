@@ -34,6 +34,10 @@ def compress_file(src, dst, base=None, threads=None, level=0):
             dt, wb = _DT[v["dtype"]]; vt = "<u2" if wb == 2 else "<u4"; arr = np.frombuffer(mm, np.uint8, e - a, a).view(vt); ref = None
             if bh is not None and name in bh and bh[name]["dtype"] == v["dtype"] and bh[name]["shape"] == v["shape"]:
                 ba, be = bh[name]["data_offsets"]; ref = np.ascontiguousarray(np.frombuffer(bmm, np.uint8, be - ba, ba + bd0).view(vt))
+            elif bh is not None and name in bh and bh[name]["dtype"] in _DT and bh[name]["shape"] == v["shape"]:      # the base holds this tensor in another float type
+                from . import _cast_bits
+                bdt, bwb = _DT[bh[name]["dtype"]]; ba, be = bh[name]["data_offsets"]
+                ref = np.ascontiguousarray(_cast_bits(np.ascontiguousarray(np.frombuffer(bmm, np.uint8, be - ba, ba + bd0).view("<u2" if bwb == 2 else "<u4")), bdt, dt)); t["ref_cast"] = bh[name]["dtype"]
             job = (np.ascontiguousarray(arr), wb * 8, ref)
         plan.append((t, a, e, job)); pos = e
     if pos != mm.size: raise ValueError("unexpected bytes after the last tensor")
@@ -95,6 +99,11 @@ def _decode_tensors(path, base, threads):
             if t["ref"]:
                 if t["name"] not in bh: raise ValueError("the base model has no tensor %s" % t["name"])
                 ba, be = bh[t["name"]]["data_offsets"]; ref = np.ascontiguousarray(np.frombuffer(bmm, np.uint8, be - ba, ba + bd0))
+                if t.get("ref_cast"):                          # the base holds this tensor in another float type
+                    from . import _cast_bits
+                    if bh[t["name"]]["dtype"] != t["ref_cast"] or t["ref_cast"] not in _DT or h[t["name"]]["dtype"] not in _DT or ref.nbytes % _DT[t["ref_cast"]][1]:
+                        raise ValueError("the base model holds tensor %s in another type than this file was compressed against" % t["name"])
+                    ref = np.ascontiguousarray(_cast_bits(ref.view("<u2" if _DT[t["ref_cast"]][1] == 2 else "<u4"), _DT[t["ref_cast"]][0], _DT[h[t["name"]]["dtype"]][0])).view(np.uint8)
             hv = h[t["name"]]
             _check_blob(buf, _DT[hv["dtype"]][0], hv["shape"])
             if ref is not None and ref.nbytes != out.nbytes:

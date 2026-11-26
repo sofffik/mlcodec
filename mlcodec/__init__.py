@@ -92,6 +92,30 @@ def _from_numpy(a, dtype):
     return a
 def _np_dtype(dtype): return np.dtype("int16") if dtype == "bfloat16" else np.dtype(dtype)
 
+def _cast_bits(u, src, dst):
+    """Bit patterns (uint16 / uint32) of a float tensor of type `src`, converted to type `dst`: float32, float16 or
+    bfloat16. Used for references only: a tensor is coded against an earlier version stored in another float type.
+    Widening is exact; narrowing rounds to nearest, ties to even, by IEEE conversion (float16) or by integer arithmetic
+    on the bits (bfloat16), so every machine gets the same reference."""
+    if src == dst: return u
+    flat = np.ascontiguousarray(u).reshape(-1); out = np.empty(flat.size, np.uint16 if _W[dst] == 16 else np.uint32)
+    for i in range(0, flat.size, 1 << 22):
+        x = flat[i:i + (1 << 22)]
+        f = x.view(np.float32) if src == "float32" else x.view(np.float16).astype(np.float32) if src == "float16" else (x.astype(np.uint32) << 16).view(np.float32)
+        if dst == "float32": o = f.view(np.uint32)
+        elif dst == "float16":
+            with np.errstate(over="ignore", invalid="ignore"): o = f.astype(np.float16).view(np.uint16)
+        else:
+            b = f.view(np.uint32).astype(np.uint64)
+            o = np.where((b & 0x7F800000) == 0x7F800000, b >> 16, (b + 0x7FFF + ((b >> 16) & 1)) >> 16).astype(np.uint16)   # infinities and NaNs keep their top half
+        out[i:i + x.size] = o
+    return out.reshape(u.shape)
+
+def _cast_ref(r, src, dst):
+    """A reference array of float type `src` as an array laid out like type `dst` (see _cast_bits)."""
+    u = np.ascontiguousarray(r).view(np.uint16 if _W[src] == 16 else np.uint32)
+    return _cast_bits(u, src, dst).view(_np_dtype(dst))
+
 import threading
 _tls = threading.local()
 def _scratch(cap):
@@ -460,6 +484,7 @@ def save_state(path, state, prev=None, threads=None, level=0, fsync=False):
             if prev is not None and name in prev:
                 r, rdt = _as_numpy(prev[name])
                 if rdt == dt and r.shape == a.shape: ref = r
+                elif rdt in _W and r.shape == a.shape: ref = _cast_ref(r, rdt, dt); e["ref_cast"] = rdt     # a reference of another float type
             job = (a, _W[dt], ref)
         plan.append((e, a, job)); meta.append(e)
     payloads = _encode_stream((job for _, _, job in plan if job is not None), threads, level)
@@ -490,9 +515,10 @@ def load_state(path, prev=None, threads=None):
                 buf = np.frombuffer(payload, np.uint8); ref = None
                 if e["ref"]:
                     if prev is None or e["name"] not in prev: raise ValueError("tensor %s was saved against a previous state; pass prev=" % e["name"])
-                    ref, rdt = _as_numpy(prev[e["name"]])
-                    if rdt != dt or ref.shape != shape:
-                        raise ValueError("wrong prev tensor %s: expected %s %s" % (e["name"], dt, shape))
+                    ref, rdt = _as_numpy(prev[e["name"]]); want = e.get("ref_cast", dt)
+                    if rdt != want or want not in _W or ref.shape != shape:
+                        raise ValueError("wrong prev tensor %s: expected %s %s" % (e["name"], want, shape))
+                    if want != dt: ref = _cast_ref(ref, want, dt)
                 _check_blob(buf, dt, shape)
                 yield buf, np.empty(shape, _np_dtype(dt)), ref
         decoded = _decode_stream(jobs(), threads)

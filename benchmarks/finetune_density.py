@@ -81,7 +81,7 @@ def measure(name, base, ft, with_zipnn):
     """base, ft: dicts from open_st. Prints one block; returns served-view cost as a share of the 16-bit size."""
     kind = next(iter(base.values()))[0]; serve = kind if kind in ("BF16", "F16") else "BF16"
     stored_raw = stored_alone = stored_delta = 0; srv_jobs_a = []; srv_jobs_d = []; st_jobs_a = []; st_jobs_d = []; pairs = []
-    same = total = newt = 0; exact16 = n32 = 0; skipped = 0
+    same = total = newt = 0; exact16 = n32 = 0; crossed = 0
     for k, t in ft.items():
         a = arr(t); total += a.size; b = base.get(k)
         if b is not None and b[1] != t[1]: b = None                       # resized (new tokens): no reference for this tensor
@@ -92,8 +92,9 @@ def measure(name, base, ft, with_zipnn):
             ref = None if b is None else (rb if bk == "F32" else widen(rb, bk)); st_jobs_a.append((a, 32, None)); st_jobs_d.append((a, 32, ref))
             s16 = to_16(a, serve); n32 += a.size; exact16 += int((widen(s16, serve).view(np.uint32) == a.view(np.uint32)).sum())
         else:
-            ref = None if b is None else (rb if bk == t[0] else None if bk != "F32" else to_16(rb, t[0]))
-            if b is not None and ref is None: skipped += a.size
+            NAME = {"F32": "float32", "F16": "float16", "BF16": "bfloat16"}
+            ref = None if b is None else (rb if bk == t[0] else mlcodec._cast_bits(np.ascontiguousarray(rb).view(np.uint32 if bk == "F32" else np.uint16), NAME[bk], NAME[t[0]]))   # the package converts a reference of another float type
+            if b is not None and bk != t[0]: crossed += a.size
             st_jobs_a.append((a, 16, None)); st_jobs_d.append((a, 16, ref)); s16 = a if t[0] == serve else to_16(widen(a, t[0]), serve)
         # as served: both in the base's 16-bit type
         r16 = None if b is None else (rb if bk == serve else to_16(rb if bk == "F32" else widen(rb, bk), serve))
@@ -105,7 +106,7 @@ def measure(name, base, ft, with_zipnn):
     print("  %s" % name)
     print("      %.0f M values, stored as %s (%.0f MB)%s; new or resized tensors %.1f%%, identical to the base after casting %.1f%%%s" % (
         total / 1e6, "+".join(ftk), stored_raw / 1e6, "; float32 values that are exact %s numbers: %.1f%%" % (serve, 100.0 * exact16 / n32) if n32 else "", 100.0 * newt / total, 100.0 * same / total,
-        "; %.1f%% not comparable (16-bit types differ)" % (100.0 * skipped / total) if skipped else ""))
+        "; %.1f%% coded against a base tensor of another 16-bit type" % (100.0 * crossed / total) if crossed else ""))
     print("      as stored:  alone %6.2f%%   against the base %6.2f%%   of its own %.0f MB  -> %.0f MB" % (100.0 * sa / stored_raw, 100.0 * sd / stored_raw, stored_raw / 1e6, sd / 1e6))
     line = "      as served (%s, %.0f MB): alone %6.2f%%   against the base: fast %6.2f%% -> %.0f MB, decoded in %.2f s (%.0f MB/s); compact %6.2f%%, decoded in %.2f s (%.0f MB/s); %d threads" % (
         serve, srv_raw / 1e6, 100.0 * va / srv_raw, 100.0 * vd / srv_raw, vd / 1e6, td, srv_raw / 1e6 / td, 100.0 * vd1 / srv_raw, td1, srv_raw / 1e6 / td1, NP)

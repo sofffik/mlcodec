@@ -37,7 +37,7 @@ import numpy as np
 
 from concurrent.futures import ThreadPoolExecutor
 
-from . import (Bf16Array, THREADS, _SMALL, _W, _as_numpy, _check_blob, _lib,
+from . import (Bf16Array, THREADS, _SMALL, _W, _as_numpy, _cast_ref, _check_blob, _lib,
                _check_payload_digest, _blob_digest, _contig, _decode_into,
                _decode_stream, _encode_into, _encode_stream, _from_numpy, _read_exact, trim)
 
@@ -129,6 +129,9 @@ def _plan_tensor(obj, ref_obj):
         r, rdt = _as_numpy(ref_obj)
         if rdt == dt and r.shape == a.shape:
             ref = _contig(r)
+        elif rdt in _W and r.shape == a.shape:         # a reference of another float type: converted, and its type recorded
+            ref = _contig(_cast_ref(_contig(r), rdt, dt))
+            info["ref_cast"] = rdt
     # No separate digests: the fdl4 stream carries a checksum of every decoded block, which the decoder verifies.
     # It catches damaged payloads and a wrong reference alike, in the codec's own threads.
     info.update(kind="fdl4", w=_W[dt], ref=ref is not None)
@@ -543,11 +546,14 @@ def _ref_for(m, prev_tensors, threads):
     if m["id"] not in prev_tensors:
         raise ValueError("prev is missing tensor %s; cannot decode this delta checkpoint" % m["id"])
     r, rdt = _as_numpy(prev_tensors[m["id"]])
-    if rdt != m["dtype"] or list(r.shape) != m["shape"]:
-        raise ValueError("wrong prev tensor %s: expected %s %s" % (m["id"], m["dtype"], m["shape"]))
+    want = m.get("ref_cast", m["dtype"])
+    if rdt != want or want not in _W or list(r.shape) != m["shape"]:
+        raise ValueError("wrong prev tensor %s: expected %s %s" % (m["id"], want, m["shape"]))
     if m.get("ref_digest") and _digest(r) != m["ref_digest"]:      # files written by 0.2.0-0.2.6 carry this; newer ones rely on the block checksum
         raise ValueError("wrong prev tensor %s: reference digest does not match" % m["id"])
     r = _contig(r)
+    if want != m["dtype"]:
+        r = _contig(_cast_ref(r, want, m["dtype"]))
     pred = m.get("pred")
     if pred is not None:                                # the reference is a recorded prediction made from the earlier tensor
         _check_pred(pred, m["id"])
