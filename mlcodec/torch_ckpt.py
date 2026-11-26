@@ -144,6 +144,18 @@ def _plan_tensor(obj, ref_obj):
 _REPLAY_MUL, _REPLAY_FMA = 256, 64        # most optimizer steps replayed one by one, per kind
 
 
+def _group_of(p, g):
+    """the param group of the earlier optimizer state p that holds the same parameters as group g, or None"""
+    try:
+        want = list(g.get("params", []) or [])
+        for pg in p.get("param_groups", []) or []:
+            if isinstance(pg, dict) and list(pg.get("params", []) or []) == want:
+                return pg
+    except Exception:
+        pass
+    return None
+
+
 def _decay_plan(obj, prev):
     """An optimizer's running averages change in a known way where the gradient was zero: `exp_avg_sq` (RMSprop:
     `square_avg`) is multiplied by beta2 (alpha) every step, `exp_avg` moves towards zero by 1 - beta1 of itself.
@@ -169,11 +181,17 @@ def _decay_plan(obj, prev):
                         continue
                     betas = g.get("betas") if isinstance(g.get("betas"), (list, tuple)) and len(g["betas"]) > 1 else (None, None)
                     bases = (("exp_avg_sq", betas[1], False), ("square_avg", g.get("alpha"), False), ("exp_avg", betas[0], True))
+                    pg = _group_of(p, g)
                     for pid in g.get("params", []) or []:
                         st, pst = v["state"].get(pid), p["state"].get(pid)
-                        if not isinstance(st, dict) or not isinstance(pst, dict) or "step" not in st or "step" not in pst:
+                        if not isinstance(st, dict) or not isinstance(pst, dict):
                             continue
-                        a, b = num(st["step"]), num(pst["step"])
+                        # the step count of each parameter, or of its group (DeepSpeed keeps it in param_groups)
+                        sa = st["step"] if "step" in st else g.get("step")
+                        sb = pst["step"] if "step" in pst else (pg.get("step") if isinstance(pg, dict) else None)
+                        if sa is None or sb is None:
+                            continue
+                        a, b = num(sa), num(sb)
                         if a is None or b is None or not 0 < a - b <= 1000000:
                             continue
                         K = a - b
@@ -231,6 +249,10 @@ def _step_gap(obj, prev):
                     pst = p["state"].get(pid)
                     if isinstance(st, dict) and isinstance(pst, dict) and "step" in st and "step" in pst:
                         add(st["step"], pst["step"])
+                if isinstance(v.get("param_groups"), (list, tuple)) and isinstance(p.get("param_groups"), (list, tuple)):
+                    for g, pg in zip(v["param_groups"], p["param_groups"]):        # DeepSpeed: the step count of a group
+                        if isinstance(g, dict) and isinstance(pg, dict) and "step" in g and "step" in pg:
+                            add(g["step"], pg["step"])
             for key, val in v.items():
                 if isinstance(val, (dict, list, tuple)) and depth < 4:
                     walk(val, p.get(key), depth + 1)

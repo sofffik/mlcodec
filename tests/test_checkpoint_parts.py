@@ -205,5 +205,18 @@ def test_prediction_records_are_checked():
     assert one[:1000].tobytes() == tc._predict(ref, {"kind": "fma", "c": float(np.float32(0.1)).hex(), "steps": 5}).tobytes()   # chunking does not change values
 
 
+
+def test_group_step():
+    """DeepSpeed keeps the step count in param_groups, not in each parameter's state: the gap is still found."""
+    from mlcodec import torch_ckpt as tc
+    r = np.random.default_rng(3); v = np.abs(r.standard_normal(70000)).astype(np.float32)
+    def st(step, vv):
+        return {"optimizer": {"state": {0: {"exp_avg_sq": vv}}, "param_groups": [{"betas": (0.9, 0.95), "step": step, "params": [0]}]}}
+    old, new = st(100, v), st(109, (v * np.float32(0.95) ** 9).astype(np.float32))
+    assert tc._step_gap(new, old) == 9
+    plan = tc._decay_plan(new, old)
+    assert any(c.get("steps") == 9 for cs in plan.values() for c in cs), plan
+
 if __name__ == "__main__":
+    test_group_step()
     test_zeros_and_mixed_widths(); test_low_halves_from_a_dictionary(); test_second_moments_are_predicted(); test_rule_is_found_without_names(); test_library_prediction_equals_numpy(); test_prediction_records_are_checked(); test_real_torch_optimizer(); print("checkpoint-part tests passed")
