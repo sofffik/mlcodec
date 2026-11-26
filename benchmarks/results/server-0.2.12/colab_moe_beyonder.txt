@@ -1,0 +1,22 @@
+machine: 8 CPU threads; mlcodec 0.2.11
+
+######## mlabonne/Beyonder-4x7B-v3 (F16, 611 tensors) against mistralai/Mistral-7B-v0.1 (BF16, 291 tensors); downloads 227 s ########
+experts per layer: 4; 3192 s
+  experts          22549 M values (93.4% of the model): alone fast 66.3% compact 66.1% | against the base fast 38.9% compact 37.1%, card ladder 4-8-16 52.9% | against the base or expert 0, whichever is smaller: compact 36.8%, ladder 52.3%
+                  steps to the base: unchanged 6.5%, within 1 17.1%, within 7 53.6%, within 127 95.3%
+  shared            1605 M values ( 6.6% of the model): alone fast 66.7% compact 66.4% | against the base fast 41.0% compact 39.0%, card ladder 4-8-16 55.3% | against the base or expert 0, whichever is smaller: compact 39.0%, ladder 55.3%
+                  steps to the base: unchanged 8.9%, within 1 19.5%, within 7 52.2%, within 127 93.6%
+  router and new       1 M values ( 0.0% of the model): alone fast 67.4% compact 66.9% | against the base fast 67.4% compact 66.9%, card ladder 16 100.0% | against the base or expert 0, whichever is smaller: compact 66.9%, ladder 100.0%
+                  steps to the base: unchanged 0.0%, within 1 0.0%, within 7 0.0%, within 127 0.0%
+  == whole MoE (48.3 GB as bfloat16): alone compact 66.1%; with the base already present: compact 37.2% (best of base / expert 0: 36.9%); on a card without a decoder, ladder 53.0% (best 52.5%)
+     in units of one base model (14.5 GB): MoE as it is 3.34; base + MoE stored against it, compact 2.23, card ladder 2.75
+ALL DONE (3192 s)
+machine: 8 CPU threads; mlcodec 0.2.11
+
+######## mlabonne/phixtral-4x2_8 (F16, 741 tensors) against microsoft/phi-2 (F16, 453 tensors); downloads 77 s ########
+experts per layer: 0; 345 s
+  router and new    7814 M values (100.0% of the model): alone fast 66.5% compact 66.3% | against the base fast 66.5% compact 66.3%, card ladder 16 100.0% | against the base or expert 0, whichever is smaller: compact 66.3%, ladder 100.0%
+                  steps to the base: unchanged 0.0%, within 1 0.0%, within 7 0.0%, within 127 0.0%
+  == whole MoE (15.6 GB as bfloat16): alone compact 66.3%; with the base already present: compact 66.3% (best of base / expert 0: 66.3%); on a card without a decoder, ladder 100.0% (best 100.0%)
+     in units of one base model (2.8 GB): MoE as it is 5.62; base + MoE stored against it, compact 4.73, card ladder 6.62
+ALL DONE (345 s)
