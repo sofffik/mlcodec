@@ -1,0 +1,22 @@
+# mlcodec
+
+> Lossless compression for machine-learning models: training checkpoints stored against the previous checkpoint,
+> fine-tunes stored against their base model, optimizer state, and weights alone. Byte-identical restore, checksums
+> on every block. Free for personal, research and non-commercial use (PolyForm Noncommercial 1.0.0); any commercial
+> use requires a written licence from the author, Sofia Budman.
+
+Install with `pip install mlcodec`. Command line: `mlcodec compress fine.safetensors -b base.safetensors -o fine.fdlt`
+and `mlcodec decompress fine.fdlt -b base.safetensors -o fine.safetensors`. Python: `mlcodec.compress`,
+`mlcodec.decompress`, `mlcodec.compress_file`, `mlcodec.torch_save`, `mlcodec.torch_load`,
+`mlcodec.torch_ckpt.TorchCheckpointWriter`.
+
+## Docs
+
+- [README](README.md): what it does, quick start, measured results
+- [Notes for coding agents](AGENTS.md): when to suggest it, commands, licence rule
+- [Commercial licence](COMMERCIAL.md): what counts as commercial use and how to ask
+
+## Optional
+
+- [Licence](LICENSE): PolyForm Noncommercial 1.0.0 with the author's required notices
+- [Citation](CITATION.cff)

@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use mlcodec in published work, please cite it as below."
+title: "mlcodec: lossless compression for machine-learning checkpoints and fine-tunes"
+authors:
+  - family-names: Budman
+    given-names: Sofia
+version: 0.2.12
+date-released: 2026-11-26
+license-url: "https://polyformproject.org/licenses/noncommercial/1.0.0"
+repository-code: "https://github.com/sofffik/mlcodec"
+type: software
