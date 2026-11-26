@@ -1,5 +1,5 @@
 """Command line:
-    mlcodec compress   model.safetensors [-b base.safetensors] [-o model.fdlt] [--compact] [-t threads]
+    mlcodec compress   model.safetensors [-b base.safetensors] [-o model.fdlt] [--compact | --storage MB/s] [-t threads]
     mlcodec decompress model.fdlt        [-b base.safetensors] [-o model.safetensors] [-t threads]
     mlcodec check      model.safetensors [-b base.safetensors]      compress, decompress, compare byte for byte, print size and speed
     mlcodec info       file.fdlt|file.fdls|checkpoint             show format, tensor counts and sizes
@@ -55,7 +55,12 @@ def main(argv=None):
     p.add_argument("--block-values", type=int, help="streaming block size in values (default 1048576)")
     p.add_argument("--ref", help="raw reference file for streaming delta compression/decompression")
     p.add_argument("-t", "--threads", type=int); p.add_argument("--compact", action="store_true", help="smaller files, slower decoding")
+    p.add_argument("--storage", type=float, metavar="MB_PER_S", help="profile auto: per block, whichever of fast / compact loads faster from storage of this speed")
     a = p.parse_args(argv); level = 1 if a.compact else 0
+    if a.storage is not None:
+        if a.compact: p.error("--storage and --compact exclude each other")
+        if a.command.startswith("stream"): p.error("--storage is not available for stream-compress")
+        level = "auto:%g" % a.storage
     if a.command == "compress":
         out = a.output or os.path.splitext(a.file)[0] + ".fdlt"; t0 = time.perf_counter(); size, raw = st.compress_file(a.file, out, a.base, a.threads, level); dt = time.perf_counter() - t0
         print("%s: %.1f MB -> %.1f MB (%.1f%%) in %.2f s (%.0f MB/s)" % (out, raw / 1e6, size / 1e6, 100 * size / raw, dt, raw / 1e6 / dt))

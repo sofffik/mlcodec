@@ -1,0 +1,11 @@
+card: NVIDIA L4, 23.7 GB; torch 2.14.1+cu130; mlcodec 0.2.11; CPU threads 12
+
+######## base Qwen/Qwen2.5-7B (BF16): 7616 M values, 15.23 GB as bfloat16, 339 tensors; on the card 10.55 GB (243 tensors) ########
+  Qwen/Qwen2.5-7B-Instruct (stored as BF16): tensors identical to the base 0.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      changed tensors hold 7616 M values: unchanged 10.2%, one step 17.5%, 2-7 steps 44.3%, 8-127 26.1%, more 1.94%
+      on the card: ladder 4-8-16 = 40.9% of a full copy (6236 MB); version exact: True, base restored: True; working memory on the card during a switch 3171 MB [card test on the first 69% of the values, the part that fits; switch times scaled to the whole model]
+      switch to this version: on the card 2765 ms (back 2765 ms) | full copy uploaded from pinned memory 1348 ms (11.3 GB/s) | mlcodec in RAM (fast 31.2%, compact 30.1%): CPU decode 4546 ms on 12 threads + upload = 5894 ms, exact True   [562 s]
+  Qwen/Qwen2.5-Coder-7B (stored as BF16): tensors identical to the base 0.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      changed tensors hold 7616 M values: unchanged 0.2%, one step 0.3%, 2-7 steps 1.6%, 8-127 26.7%, more 71.21%
+      on the card: ladder 16 = 100.0% of a full copy (15231 MB); version exact: True, base restored: True; working memory on the card during a switch 101 MB [card test on the first 69% of the values, the part that fits; switch times scaled to the whole model]
+      switch to this version: on the card 990 ms (back 991 ms) | full copy uploaded from pinned memory 1292 ms (11.8 GB/s) | mlcodec in RAM (fast 66.7%, compact 66.4%): CPU decode 1826 ms on 12 threads + upload = 3118 ms, exact True   [547 s]
