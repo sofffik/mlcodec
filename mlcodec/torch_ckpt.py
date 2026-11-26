@@ -25,6 +25,7 @@ File format FDLT2CKP (version 2): magic, JSON (or explicit pickle) metadata blob
 tensor payloads, JSON footer, footer length. No change to the fdl4 bitstream.
 Copyright (c) 2026 Sofia Budman.
 """
+import collections
 import copy
 import ctypes
 import hashlib
@@ -32,6 +33,8 @@ import json
 import os
 import pickle
 import struct
+import tempfile
+import weakref
 
 import numpy as np
 
@@ -39,7 +42,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import (Bf16Array, THREADS, _SMALL, _W, _as_numpy, _cast_ref, _check_blob, _lib,
                _check_payload_digest, _blob_digest, _contig, _decode_into,
-               _decode_stream, _encode_into, _encode_stream, _from_numpy, _read_exact, trim)
+               _decode_stream, _encode_into, _encode_stream, _from_numpy, _np_dtype, _read_exact, trim)
 
 MAGIC = b"FDLT2CKP"
 VERSION = 2
@@ -472,10 +475,14 @@ def torch_save(path, obj, prev=None, threads=None, level=0, fsync=False, allow_p
         f.write(MAGIC)
         meta["others_off"] = f.tell()
         f.write(other_blob)
-        plan = [(k,) + _plan_tensor(val, prev_tensors.get(k)) for k, val in tensors.items()]
+        pending = collections.deque()                   # entries in tensor order: (key, footer entry, raw bytes or None)
 
-        def jobs():                                     # lazily, so a predicted reference lives only while it is being used
-            for k, m, raw, job in plan:
+        def jobs():
+            # Lazily, one tensor at a time: a tensor on a GPU is brought to the CPU only when its turn comes, and a
+            # predicted reference lives only while it is being used. Nothing of the checkpoint's size is held here.
+            for k, val in tensors.items():
+                m, raw, job = _plan_tensor(val, prev_tensors.get(k))
+                pending.append((k, m, raw))
                 if job is None:
                     continue
                 cands = list(decay.get(k) or ())
@@ -487,19 +494,29 @@ def torch_save(path, obj, prev=None, threads=None, level=0, fsync=False, allow_p
                         m["pred"] = pred
                         job = (job[0], job[1], _predict(job[2], pred))
                 yield job
-        payloads = _encode_stream(jobs(), threads, level)
-        try:
-            for k, m, raw, job in plan:
+        def put(blob):                                  # writes the entries that are stored as they are, then one coded payload
+            nonlocal raw_total
+            while pending:
+                k, m, raw = pending.popleft()
                 m["id"] = k
                 m["off"] = f.tell()
-                if job is not None:
-                    blob = next(payloads)
-                    m["len"] = len(blob)
-                    f.write(blob)
-                else:
-                    f.write(raw)
                 meta["tensors"].append(m)
                 raw_total += m["raw"]
+                if raw is not None:
+                    f.write(raw)
+                    continue
+                if blob is None:
+                    raise RuntimeError("mlcodec: a coded tensor has no payload")
+                m["len"] = len(blob)
+                f.write(blob)
+                return
+            if blob is not None:
+                raise RuntimeError("mlcodec: a payload has no tensor")
+
+        try:
+            for blob in _encode_stream(jobs(), threads, level):
+                put(blob)
+            put(None)                                   # entries stored as they are after the last coded tensor
         finally:
             trim()
         foot = json.dumps(meta, separators=(",", ":")).encode()
@@ -746,25 +763,154 @@ def _clone(v):
         return v
 
 
+def _tensor_meta(v):
+    """(dtype name, shape, byte count) of a tensor leaf without copying it"""
+    if isinstance(v, Bf16Array):
+        return "bfloat16", tuple(v.shape), int(v.size) * 2
+    if isinstance(v, np.ndarray):
+        return str(v.dtype), tuple(v.shape), int(v.nbytes)
+    return str(v.dtype).replace("torch.", ""), tuple(v.shape), int(v.numel()) * int(v.element_size())
+
+
+def _drop_ref_file(h):
+    mm, h["mm"] = h.get("mm"), None
+    if mm is not None:
+        try:
+            mm._mmap.close()
+        except Exception:                        # views of the file are still alive somewhere: leave the mapping to them
+            pass
+        del mm
+    path, h["path"] = h.get("path"), None
+    if path:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+class _DiskRef:
+    """A checkpoint kept as a raw scratch file on local disk and memory-mapped, in place of a copy in memory.
+
+    ``store(obj)`` writes every tensor of ``obj`` into the file, one tensor at a time, and returns an object of the
+    same shape whose tensor leaves are views of the file (bfloat16 as ``Bf16Array``). When the next object has the
+    same tensors (types, shapes, order) the file is rewritten in place, so the disk holds one raw checkpoint. The
+    pages belong to the file cache: the system writes them out and takes them back when memory is short. The file is
+    removed by ``close()``, when the object is collected, or at interpreter exit."""
+
+    def __init__(self, directory):
+        self.dir = os.fspath(directory)
+        self.layout = None
+        self.tree = None
+        self._h = {"mm": None, "path": None}
+        self._fin = weakref.finalize(self, _drop_ref_file, self._h)
+
+    @property
+    def path(self):
+        return self._h["path"]
+
+    def close(self):
+        self.tree = None
+        self.layout = None
+        _drop_ref_file(self._h)
+
+    def store(self, obj):
+        metas = []
+
+        def scan(v):
+            if _is_tensor(v):
+                metas.append(_tensor_meta(v))
+            elif isinstance(v, dict):
+                for x in v.values():
+                    scan(x)
+            elif isinstance(v, (list, tuple)):
+                for x in v:
+                    scan(x)
+
+        scan(obj)
+        offs, pos = [], 0
+        for _, _, nb in metas:
+            offs.append(pos)
+            pos += (nb + 63) & ~63               # every tensor starts on a 64-byte boundary
+        layout = (tuple(metas), pos)
+        self.tree = None                         # the views of the old contents go first; a failure below leaves no reference
+        if layout != self.layout or self._h["mm"] is None:
+            self.close()
+            os.makedirs(self.dir, exist_ok=True)
+            fd, path = tempfile.mkstemp(prefix="mlcodec-ref-", suffix=".raw", dir=self.dir)
+            os.close(fd)
+            self._h["path"] = path
+            self._h["mm"] = np.memmap(path, np.uint8, "w+", shape=(max(pos, 1),))
+            self.layout = layout
+        mm = self._h["mm"]
+        it = iter(zip(metas, offs))
+
+        def build(v):
+            if _is_tensor(v):
+                (dt, shape, nb), off = next(it)
+                dst = mm[off:off + nb]
+                if nb:
+                    a, _ = _as_numpy(v)          # a tensor on a GPU is brought to the CPU here, one tensor at a time
+                    dst[:] = a.reshape(-1).view(np.uint8)
+                    del a
+                leaf = dst.view(_np_dtype(dt)).reshape(shape)
+                return leaf.view(Bf16Array) if dt == "bfloat16" else leaf
+            if isinstance(v, dict):
+                return {k: build(x) for k, x in v.items()}
+            if isinstance(v, list):
+                return [build(x) for x in v]
+            if isinstance(v, tuple):
+                return tuple(build(x) for x in v)
+            try:
+                return copy.deepcopy(v)
+            except Exception:
+                return v
+
+        try:
+            tree = build(obj)
+        except BaseException:
+            self.close()
+            raise
+        self.tree = tree
+        return tree
+
+
 class TorchCheckpointWriter:
-    """Keeps the last checkpoint in memory; each save is coded against it.
+    """Keeps the last checkpoint as the reference; each save is coded against it.
 
-    Memory: one copy of the checkpoint is held between saves (the reference for the next save). The old reference is
-    released before the new copy is taken, so a save does not hold two copies at once. If taking the copy fails, the
-    next save is a full one."""
+    Where the reference lives:
 
-    def __init__(self, threads=None, level=0, allow_pickle=False):
+    - by default in memory: one copy of the checkpoint is held between saves. The old reference is released before
+      the new copy is taken, so a save does not hold two copies at once;
+    - with ``ref_dir=`` (a directory on a local disk) in a raw scratch file there, memory-mapped: nothing of the
+      checkpoint's size stays in the process between saves; the disk holds one raw checkpoint. The file is removed
+      by ``close()`` or when the writer is collected.
+
+    If keeping the reference fails, the next save is a full one."""
+
+    def __init__(self, threads=None, level=0, allow_pickle=False, ref_dir=None):
         self.prev = None
         self.threads = threads
         self.level = level
         self.allow_pickle = allow_pickle
+        self._disk = _DiskRef(ref_dir) if ref_dir is not None else None
 
     def save(self, path, obj, fsync=False):
         r = torch_save(path, obj, prev=self.prev, threads=self.threads, level=self.level,
                        fsync=fsync, allow_pickle=self.allow_pickle)
         self.prev = None                         # release the old reference first: never two copies at once
-        self.prev = _clone(obj)
+        self.prev = self._disk.store(obj) if self._disk is not None else _clone(obj)
         return r
+
+    def close(self):
+        self.prev = None
+        if self._disk is not None:
+            self._disk.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
 
 
 def info(path):

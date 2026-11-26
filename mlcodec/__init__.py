@@ -169,8 +169,10 @@ def _pool(threads):
     if p is None: p = _pools[threads] = ThreadPoolExecutor(max_workers=threads, thread_name_prefix="mlcodec")
     return p
 def trim():
-    """Release the working memory the codec keeps between calls (done automatically after every save_* / load_*)."""
+    """Release the working memory the codec keeps between calls (done automatically after every save_* / load_*):
+    the library's per-thread scratch and this thread's output buffer (as large as the largest tensor coded)."""
     _lib.fdl4_trim()
+    _tls.buf = None
 def _run_window(fn, win, threads):
     if threads > 1 and len(win) > 1: return list(_pool(threads).map(fn, win))
     return [fn(j) for j in win]

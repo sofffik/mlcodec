@@ -43,16 +43,20 @@ class LightningMLCodecCallback:
     read. With ``restore=True`` the reference and path used by the most recent
     save are kept separately for ``on_load_checkpoint``, which merges the
     compressed copy back into the dict Lightning supplies. Memory held between
-    saves: one copy of the checkpoint, two with ``restore=True``.
+    saves: one copy of the checkpoint, two with ``restore=True``. With
+    ``ref_dir=`` (a directory on a local disk) the copies are raw scratch files
+    there, memory-mapped, and nothing of the checkpoint's size stays in memory.
 
     Set ``allow_pickle=True`` only for trusted checkpoints: real Lightning dicts
     often contain callback/scheduler objects that JSON cannot represent.
     """
 
     def __init__(self, path=None, path_fn=None, prev=None, threads=None, level=0,
-                 fsync=False, allow_pickle=False, restore=False, map_location=None):
+                 fsync=False, allow_pickle=False, restore=False, map_location=None, ref_dir=None):
         if path is None and path_fn is None:
             raise ValueError("LightningMLCodecCallback needs path or path_fn")
+        # ref_dir: keep the reference(s) as raw scratch files in that local directory, memory-mapped, not in memory
+        self._disk = [torch_ckpt._DiskRef(ref_dir), torch_ckpt._DiskRef(ref_dir)] if ref_dir is not None else None
         self.path = os.fspath(path) if path is not None else None
         self.path_fn = path_fn
         self.prev = prev
@@ -91,8 +95,19 @@ class LightningMLCodecCallback:
         self.last_prev = ref if self.restore else None
         self._ref_released = ref is not None and not self.restore
         self.prev = ref = None
-        self.prev = torch_ckpt._clone(checkpoint)
+        if self._disk is None:
+            self.prev = torch_ckpt._clone(checkpoint)
+        else:
+            if self.restore:                     # the file that holds the reference of this save is kept; the other one is rewritten
+                self._disk.reverse()
+            self.prev = self._disk[0].store(checkpoint)
         return self.last_result
+
+    def close(self):
+        """Drop the references; with ref_dir, remove the scratch files."""
+        self.prev = self.last_prev = None
+        for d in self._disk or ():
+            d.close()
 
     def on_load_checkpoint(self, trainer, pl_module, checkpoint):
         if not self.restore:
@@ -162,6 +177,7 @@ class HuggingFaceMLCodecCallback:
             out, state_dict, prev=integrations._prev(self.base, self.allow_pickle),
             threads=self.threads, level=self.level, allow_pickle=self.allow_pickle)
         if self.update_base:
+            self.base = None                     # release the old base first: never two copies at once
             self.base = torch_ckpt._clone(state_dict)
         return self.last_result
 

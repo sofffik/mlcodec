@@ -146,6 +146,41 @@ def _run():
             pass
 
 
+def test_reference_on_disk():
+    """ref_dir=: the reference lives in a raw scratch file; the files written are the same bytes as with the reference in memory."""
+    import glob, gc
+    import numpy as np
+    from mlcodec import torch_ckpt, as_bf16
+    r = np.random.default_rng(5)
+    def state(k):
+        g = np.random.default_rng(100 + k)
+        return {"model": {"w": (base_w + k * 1e-4 * g.standard_normal(base_w.shape)).astype(np.float32),
+                          "h": as_bf16((base_h.astype(np.int32) + (g.random(base_h.shape) < 0.3 * k)).astype(np.int16)),
+                          "i": np.arange(7, dtype=np.int64) + k, "e": np.zeros((0, 3), np.float32), "s": np.float32(k)},
+                "opt": [{"v": np.abs(base_w[:1000]) * (0.999 ** k)}, ("tag", k)], "step": k}
+    base_w = (r.standard_normal(70000) * 0.02).astype(np.float32); base_h = r.integers(-3000, 3000, 5000).astype(np.int16)
+    with tempfile.TemporaryDirectory() as d:
+        ref_dir = os.path.join(d, "scratch")
+        wm = torch_ckpt.TorchCheckpointWriter(level=1); wd = torch_ckpt.TorchCheckpointWriter(level=1, ref_dir=ref_dir)
+        prev = None
+        for k in range(4):
+            st = state(k) if k < 3 else {"model": {"w": state(3)["model"]["w"][:100]}, "step": 3}      # the last one changes the layout
+            pm, pd = os.path.join(d, "m%d.fdls" % k), os.path.join(d, "d%d.fdls" % k)
+            wm.save(pm, st); wd.save(pd, st)
+            assert open(pm, "rb").read() == open(pd, "rb").read(), "save %d: bytes differ from the in-memory reference" % k
+            assert len(glob.glob(os.path.join(ref_dir, "mlcodec-ref-*.raw"))) == 1      # one scratch file, rewritten in place or replaced
+            got = torch_ckpt.torch_load(pd, prev=prev if k < 3 else None) if k != 3 else torch_ckpt.torch_load(pd, prev=prev)
+            assert np.array_equal(np.asarray(got["model"]["w"]), st["model"]["w"]) and got["step"] == st["step"]
+            prev = got
+        assert torch_ckpt.info(os.path.join(d, "d1.fdls"))["delta_tensors"] >= 2
+        wd.close(); gc.collect()
+        assert glob.glob(os.path.join(ref_dir, "mlcodec-ref-*.raw")) == [], "scratch file left behind"
+        # a writer that is simply dropped also removes its file
+        w2 = torch_ckpt.TorchCheckpointWriter(ref_dir=ref_dir); w2.save(os.path.join(d, "x.fdls"), state(0)); del w2; gc.collect()
+        assert glob.glob(os.path.join(ref_dir, "mlcodec-ref-*.raw")) == []
+
+
 if __name__ == "__main__":
     _run()
+    test_reference_on_disk()
     print("torch checkpoint tests passed")

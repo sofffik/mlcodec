@@ -69,6 +69,22 @@ def run():
         cb2r.on_load_checkpoint(None, None, restored)
         _assert_state(restored, new)
 
+        # references on disk: same files as with references in memory; with restore two scratch files, without one
+        import glob
+        for rs in (False, True):
+            sd = os.path.join(d, "scratch%d" % rs); pa, pb = os.path.join(d, "a%d.fdls" % rs), os.path.join(d, "b%d.fdls" % rs)
+            ca = hooks.LightningMLCodecCallback(pa, restore=rs); cd = hooks.LightningMLCodecCallback(pb, restore=rs, ref_dir=sd)
+            for st in (old, new, old):
+                ca.on_save_checkpoint(None, None, st); cd.on_save_checkpoint(None, None, st)
+                assert open(pa, "rb").read() == open(pb, "rb").read()
+            assert len(glob.glob(os.path.join(sd, "*.raw"))) == (2 if rs else 1)
+            if rs:
+                restored = {}
+                cd.on_load_checkpoint(None, None, restored)
+                _assert_state(restored, old)
+            cd.close()
+            assert glob.glob(os.path.join(sd, "*.raw")) == []
+
         named = os.path.join(d, "named")
         cb3 = hooks.LightningMLCodecCallback(
             path_fn=lambda t, p, c: os.path.join(named, "step%d.fdls" % c["step"]))

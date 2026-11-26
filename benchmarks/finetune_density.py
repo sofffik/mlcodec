@@ -10,7 +10,7 @@ import json, os, struct, subprocess, sys, time, urllib.request, urllib.parse, st
 import numpy as np
 import mlcodec
 NP = os.cpu_count() or 1
-LAD = []
+LAD = []; LADB = []
 ZipNN = None
 try:
     from zipnn import ZipNN
@@ -82,7 +82,7 @@ def measure(name, base, ft, with_zipnn):
     """base, ft: dicts from open_st. Prints one block; returns served-view cost as a share of the 16-bit size."""
     kind = next(iter(base.values()))[0]; serve = kind if kind in ("BF16", "F16") else "BF16"
     stored_raw = stored_alone = stored_delta = 0; srv_jobs_a = []; srv_jobs_d = []; st_jobs_a = []; st_jobs_d = []; pairs = []
-    same = total = newt = 0; exact16 = n32 = 0; crossed = 0; st = [0, 0, 0, 0, 0, 0]
+    same = total = newt = 0; exact16 = n32 = 0; crossed = 0; st = [0, 0, 0, 0, 0, 0]; PB = [0.0, np.zeros(6)]
     for k, t in ft.items():
         a = arr(t); total += a.size; b = base.get(k)
         if b is not None and b[1] != t[1]: b = None                       # resized (new tokens): no reference for this tensor
@@ -103,6 +103,14 @@ def measure(name, base, ft, with_zipnn):
         if r16 is not None:                                              # steps between version and base, as ordered integers (what a card would add to the base)
             oa = (s16 ^ np.where(s16 >> 15, 0x7FFF, 0).astype(np.uint16)).astype(np.int32); ob = (r16 ^ np.where(r16 >> 15, 0x7FFF, 0).astype(np.uint16)).astype(np.int32)
             ad = np.abs((oa - ob).astype(np.int16).astype(np.int32)); st[0] += int((ad == 0).sum()); st[1] += int((ad <= 7).sum()); st[2] += int((ad <= 127).sum()); st[3] += ad.size; st[5] += int((ad <= 1).sum())
+            # the same ladder with the first width chosen per block of 4096 values: 0 bits (block unchanged), 1 (changed or not), 2, 4, 8 or 16;
+            # 17 bytes of header per block (a width byte and where its four streams start, so that blocks unpack independently)
+            BL = 4096; nb = (ad.size + BL - 1) // BL; edges = np.arange(0, ad.size, BL); m = np.diff(np.append(edges, ad.size)).astype(np.float64)
+            c0 = np.add.reduceat((ad > 0).astype(np.int32), edges).astype(np.float64); g1 = np.add.reduceat((ad > 1).astype(np.int32), edges).astype(np.float64)
+            g7 = np.add.reduceat((ad > 7).astype(np.int32), edges).astype(np.float64); g127 = np.add.reduceat((ad > 127).astype(np.int32), edges).astype(np.float64)
+            tail = g7 + 2 * g127
+            opts = np.stack((np.where(c0 == 0, 0.0, 1e18), m / 8 + c0 / 4 + g1 / 2 + tail, m / 4 + g1 / 2 + tail, m / 2 + tail, m + 2 * g127, 2 * m))
+            pick = opts.argmin(0); PB[0] += float(opts.min(0).sum()) + 17.0 * nb; PB[1] += np.bincount(pick, weights=m, minlength=6)
         else: st[4] += a.size
         if r16 is not None and s16.tobytes() == r16.tobytes(): same += a.size
     stored_raw = sum(a.nbytes for a, _, _ in st_jobs_a); srv_raw = sum(a.nbytes for a, _, _ in srv_jobs_a)
@@ -121,7 +129,9 @@ def measure(name, base, ft, with_zipnn):
         best = min(lad, key=lad.get); fixed = lad[best] + st[4] * 2
         print("      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged %.1f%%, within 1 step %.1f%%, within 7 %.1f%%, within 127 %.1f%% -> ladder %s = %.1f%% of a full copy" % (
             100.0 * st[0] / n, 100.0 * st[5] / n, 100.0 * st[1] / n, 100.0 * st[2] / n, best, 100.0 * fixed / srv_raw))
-        LAD.append(fixed / srv_raw)
+        LAD.append(fixed / srv_raw); pbc = PB[0] + st[4] * 2; LADB.append(pbc / srv_raw)
+        print("      the same with the first width chosen per block of 4096 values (0 / 1 / 2 / 4 / 8 / 16 bits, 17 bytes of header per block): %.1f%% of a full copy; share of values in blocks starting at 0 bits %.1f%%, 1 bit %.1f%%, 2 bits %.1f%%, 4 bits %.1f%%, 8 bits %.1f%%, 16 bits %.1f%%" % (
+            (100.0 * pbc / srv_raw,) + tuple(100.0 * x / n for x in PB[1])))
     if with_zipnn:
         z = zipnn_16(pairs)
         if z: line += "   | ZipNN alone %6.2f%%, against the base %6.2f%%" % (100.0 * z[0] / srv_raw, 100.0 * z[1] / srv_raw)
@@ -167,4 +177,5 @@ if allres:
     d = sorted(x[0] for x in allres)
     print("\nALL %d fine-tunes: one more version against its base, as served: median %.1f%% of the 16-bit size (quartiles %.1f%% .. %.1f%%); stored alone it is %.1f%% (median)" % (
         len(d), 100 * statistics.median(d), 100 * d[len(d) // 4], 100 * d[(3 * len(d)) // 4], 100 * statistics.median(x[1] for x in allres)))
-    print("for scale: a GPU decompressor that codes each model alone keeps it at about 65-70% of the 16-bit size")
+    if LAD: print("on a card without a decoder, the fine-tunes that share tensors with their base (%d): one ladder per model, median %.1f%% of a full copy; first width per block of 4096 values, median %.1f%%" % (len(LAD), 100 * float(np.median(LAD)), 100 * float(np.median(LADB))))
+print("for scale: a GPU decompressor that codes each model alone keeps it at about 65-70% of the 16-bit size")
