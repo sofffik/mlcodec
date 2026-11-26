@@ -81,7 +81,7 @@ def measure(name, base, ft, with_zipnn):
     """base, ft: dicts from open_st. Prints one block; returns served-view cost as a share of the 16-bit size."""
     kind = next(iter(base.values()))[0]; serve = kind if kind in ("BF16", "F16") else "BF16"
     stored_raw = stored_alone = stored_delta = 0; srv_jobs_a = []; srv_jobs_d = []; st_jobs_a = []; st_jobs_d = []; pairs = []
-    same = total = newt = 0; exact16 = n32 = 0; crossed = 0
+    same = total = newt = 0; exact16 = n32 = 0; crossed = 0; st = [0, 0, 0, 0, 0]
     for k, t in ft.items():
         a = arr(t); total += a.size; b = base.get(k)
         if b is not None and b[1] != t[1]: b = None                       # resized (new tokens): no reference for this tensor
@@ -99,6 +99,10 @@ def measure(name, base, ft, with_zipnn):
         # as served: both in the base's 16-bit type
         r16 = None if b is None else (rb if bk == serve else to_16(rb if bk == "F32" else widen(rb, bk), serve))
         srv_jobs_a.append((s16, 16, None)); srv_jobs_d.append((s16, 16, r16)); pairs.append((s16, r16))
+        if r16 is not None:                                              # steps between version and base, as ordered integers (what a card would add to the base)
+            oa = (s16 ^ np.where(s16 >> 15, 0x7FFF, 0).astype(np.uint16)).astype(np.int32); ob = (r16 ^ np.where(r16 >> 15, 0x7FFF, 0).astype(np.uint16)).astype(np.int32)
+            ad = np.abs((oa - ob).astype(np.int16).astype(np.int32)); st[0] += int((ad == 0).sum()); st[1] += int((ad <= 7).sum()); st[2] += int((ad <= 127).sum()); st[3] += ad.size
+        else: st[4] += a.size
         if r16 is not None and s16.tobytes() == r16.tobytes(): same += a.size
     stored_raw = sum(a.nbytes for a, _, _ in st_jobs_a); srv_raw = sum(a.nbytes for a, _, _ in srv_jobs_a)
     sa, _ = code(st_jobs_a); sd, _ = code(st_jobs_d); va, _ = code(srv_jobs_a); vd, td = code(srv_jobs_d); vd1, td1 = code(srv_jobs_d, 1)
@@ -110,6 +114,10 @@ def measure(name, base, ft, with_zipnn):
     print("      as stored:  alone %6.2f%%   against the base %6.2f%%   of its own %.0f MB  -> %.0f MB" % (100.0 * sa / stored_raw, 100.0 * sd / stored_raw, stored_raw / 1e6, sd / 1e6))
     line = "      as served (%s, %.0f MB): alone %6.2f%%   against the base: fast %6.2f%% -> %.0f MB, decoded in %.2f s (%.0f MB/s); compact %6.2f%%, decoded in %.2f s (%.0f MB/s); %d threads" % (
         serve, srv_raw / 1e6, 100.0 * va / srv_raw, 100.0 * vd / srv_raw, vd / 1e6, td, srv_raw / 1e6 / td, 100.0 * vd1 / srv_raw, td1, srv_raw / 1e6 / td1, NP)
+    if st[3]:
+        n = st[3]; c4 = n / 2 + (n - st[1]) * 10; c8 = n + (n - st[2]) * 10; fixed = min(c4, c8, 2 * n) + st[4] * 2; kind = '4 bits' if c4 <= min(c8, 2 * n) else '8 bits' if c8 < 2 * n else 'no gain'
+        print("      on a card without any decoder (fixed-width steps added to the base): unchanged %.1f%%, within 7 steps %.1f%%, within 127 steps %.1f%% -> %s per value, %.1f%% of a full copy" % (
+            100.0 * st[0] / n, 100.0 * st[1] / n, 100.0 * st[2] / n, kind, 100.0 * fixed / srv_raw))
     if with_zipnn:
         z = zipnn_16(pairs)
         if z: line += "   | ZipNN alone %6.2f%%, against the base %6.2f%%" % (100.0 * z[0] / srv_raw, 100.0 * z[1] / srv_raw)
