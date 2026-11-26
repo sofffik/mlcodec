@@ -1,0 +1,113 @@
+system: Linux x86_64; Python 3.12.16
+######## package ########
+Successfully installed mlcodec-0.2.10
+  test_roundtrip: exit 0; all tests passed
+  test_robustness: exit 0; PASS: 129   BUG/FAIL: 0   WARN: 0
+  test_streaming: exit 0; streaming tests passed: 30 checks
+  test_torch_ckpt: exit 0; torch checkpoint tests passed
+  test_integrations: exit 0; integrations tests passed
+  test_hooks: exit 0; hook tests passed
+  test_checkpoint_parts: exit 0; checkpoint-part tests passed
+machine: 4 threads; Intel(R) Xeon(R) 6975P-C
+######## every optimizer of this PyTorch on one toy model (embedding 20000 x 64, half of the rows never used), 10 steps apart ########
+torch 2.15.0+cu132, K = 10 steps between checkpoints; embedding tensor only (20000 x 64, half of the rows never used)
+optimizer                      tensor              unchanged plain delta  with pred. kind   what the changed values did
+SGD momentum 0.9               weights                 89.2%       3.13%       3.13% -      92.4% of changed values share ratio 1.000000
+                               momentum_buffer         50.0%      39.37%      13.51% pow    77.2% of changed values share ratio 0.348678
+SGD momentum + weight decay    weights                  0.0%      44.54%       7.87% pow    99.2% of changed values share ratio 0.999000
+                               momentum_buffer          0.0%      46.01%      24.59% pow    61.6% of changed values share ratio 0.999000
+SGD nesterov                   weights                 87.1%       3.47%       3.47% -      93.6% of changed values share ratio 1.000000
+                               momentum_buffer         50.0%      39.36%      13.51% pow    77.2% of changed values share ratio 0.348678
+Adam                           weights                 79.7%       6.75%       6.75% -      66.9% of changed values share ratio 0.999999
+                               exp_avg                 50.0%      39.25%      10.79% fma    77.2% of changed values share ratio 0.348678
+                               exp_avg_sq              50.0%      28.59%       0.36% mul32  99.6% of changed values share ratio 0.990045
+Adam + weight decay (coupled)  weights                  0.0%      61.15%      61.15% -      0.0% of changed values share ratio 0.981685
+                               exp_avg                  0.0%      60.72%      60.72% -      0.0% of changed values share ratio 0.981804
+                               exp_avg_sq               0.0%      58.14%      54.73% pow    0.0% of changed values share ratio 1.011848
+AdamW                          weights                  0.0%      36.32%       6.80% mul32  92.9% of changed values share ratio 0.999900
+                               exp_avg                 50.0%      39.25%      10.79% fma    77.2% of changed values share ratio 0.348678
+                               exp_avg_sq              50.0%      28.59%       0.37% mul32  99.6% of changed values share ratio 0.990045
+AdamW amsgrad                  weights                  0.0%      36.34%       7.18% mul32  92.2% of changed values share ratio 0.999900
+                               exp_avg                 50.0%      39.26%      10.80% fma    77.2% of changed values share ratio 0.348678
+                               exp_avg_sq              50.0%      28.59%       0.46% mul32  99.5% of changed values share ratio 0.990045
+                               max_exp_avg_sq         100.0%       0.03%       0.03% -      
+NAdam                          weights                 72.9%       9.14%       9.14% -      60.9% of changed values share ratio 0.999999
+                               exp_avg                 50.0%      39.26%      10.79% fma    77.2% of changed values share ratio 0.348678
+                               exp_avg_sq              50.0%      28.59%       0.93% mul32  98.9% of changed values share ratio 0.990045
+RAdam                          weights                 54.6%      23.13%      23.13% -      0.5% of changed values share ratio 0.999908
+                               exp_avg                 50.0%      39.38%      10.83% fma    77.2% of changed values share ratio 0.348678
+                               exp_avg_sq              50.0%      29.62%       8.41% mul32  77.2% of changed values share ratio 0.990045
+Adamax                         weights                 60.6%      15.63%      15.63% -      15.5% of changed values share ratio 0.999995
+                               exp_avg                 50.0%      39.35%      10.82% fma    77.2% of changed values share ratio 0.348678
+                               exp_inf                 50.0%      28.56%       0.02% mul32  100.0% of changed values share ratio 0.990045
+RMSprop                        weights                100.0%       0.01%       0.01% -      
+                               square_avg              50.0%      33.72%       0.04% mul32  100.0% of changed values share ratio 0.904382
+RMSprop momentum, centered     weights                100.0%       0.01%       0.01% -      
+                               square_avg              50.0%      33.71%       0.06% mul32  99.9% of changed values share ratio 0.904382
+                               momentum_buffer         50.0%      39.37%      10.99% mul32  77.2% of changed values share ratio 0.348678
+                               grad_avg                50.0%      33.71%       0.51% fma    99.2% of changed values share ratio 0.904382
+Adagrad                        weights                 88.6%       6.69%       6.69% -      0.5% of changed values share ratio 0.999703
+                               sum                     88.6%       9.13%       9.13% -      0.0% of changed values share ratio 1.074615
+Adadelta                       weights                 89.0%       3.31%       3.31% -      91.2% of changed values share ratio 1.000000
+                               square_avg              50.0%      39.31%      10.84% mul32  77.2% of changed values share ratio 0.348678
+                               acc_delta               50.0%      39.31%      10.84% mul32  77.2% of changed values share ratio 0.348678
+ASGD                           weights                  0.0%      16.87%       1.50% mul32  99.9% of changed values share ratio 0.999999
+                               ax                       0.0%      16.87%       1.50% mul32  99.9% of changed values share ratio 0.999999
+Rprop                          weights                 88.8%       7.10%       7.10% -      0.1% of changed values share ratio 0.998894
+                               prev                    97.5%       2.63%       2.63% -      
+                               step_size               99.7%       0.27%       0.27% -      74.5% of changed values share ratio 1.200000
+Adafactor                      weights                 88.6%       8.51%       8.51% -      0.0% of changed values share ratio 0.991680
+                               row_var                 50.0%      35.22%      35.22% -      77.2% of changed values share ratio 0.901822
+######## real Adam checkpoints ########
+Loading weights:   0%|          | 0/76 [00:00<?, ?it/s]Loading weights: 100%|██████████| 76/76 [00:00<00:00, 10868.30it/s]
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  loss = model(x, labels=x).loss; loss.backward(); opt.step(); opt.zero_grad(set_to_none=True); return float(loss)
+0.34 s per step; checkpoints at steps 1000, 1001, 1010, 1100
+trained 1100 steps in 377 s
+A. each array alone, % of raw (smaller is better)
+   share of exact zeros: weights 0.0%, m 31.2%, v 31.2%; share of weights that are exactly 16-bit numbers: 0.0%
+   weights            mlcodec fast  70.75%  compact  70.67%   ZipNN  72.84%
+   first moments m    mlcodec fast  60.10%  compact  60.04%   ZipNN  64.05%
+   second moments v   mlcodec fast  60.77%  compact  60.71%   ZipNN  62.61%
+   (round 26, before the change: mlcodec 82.1 / 83.8 / 84.5%, ZipNN 72.8 / 64.1 / 62.6%)
+B. whole checkpoint through mlcodec's checkpoint writer, % of raw tensor bytes; times in seconds
+   fast     alone:                          63.74%  save  0.64  load  0.46  exact: True
+   fast     against   1 step(s) earlier:    plain  35.17% (save  0.86 load  0.59, exact True)   optimizer rules by name  30.63% (save  1.10 load  0.69, exact True)   + rules read off the data  29.50% (save  1.21 load  0.78, exact True)
+            plain:                 m 50.29%   v 32.11%   weights 23.09%
+            rules by name:         m 46.82% [fma on 37% of bytes]   v 21.96% [mul32 on 37% of bytes, pow on 63% of bytes]   weights 23.09%
+            + rules from the data: m 46.82% [fma on 37% of bytes]   v 21.96% [mul32 on 37% of bytes, pow on 63% of bytes]   weights 19.68% [mul32 on 37% of bytes, pow on 37% of bytes]
+   fast     against  10 step(s) earlier:    plain  42.70% (save  0.86 load  0.60, exact True)   optimizer rules by name  37.86% (save  1.21 load  0.87, exact True)   + rules read off the data  35.61% (save  1.33 load  0.93, exact True)
+            plain:                 m 54.31%   v 40.60%   weights 33.14%
+            rules by name:         m 50.70% [fma on 37% of bytes]   v 29.68% [mul32 on 37% of bytes, pow on 37% of bytes]   weights 33.14%
+            + rules from the data: m 50.70% [fma on 37% of bytes]   v 29.68% [mul32 on 37% of bytes, pow on 37% of bytes]   weights 26.40% [mul32 on 37% of bytes, pow on 37% of bytes]
+   fast     against 100 step(s) earlier:    plain  48.73% (save  0.86 load  0.59, exact True)   optimizer rules by name  44.72% (save  1.24 load  0.88, exact True)   + rules read off the data  41.46% (save  1.51 load  1.13, exact True)
+            plain:                 m 56.12%   v 47.61%   weights 42.40%
+            rules by name:         m 53.84% [pow on 37% of bytes]   v 37.87% [mul32 on 37% of bytes, pow on 37% of bytes]   weights 42.40%
+            + rules from the data: m 53.84% [pow on 37% of bytes]   v 37.87% [mul32 on 37% of bytes, pow on 37% of bytes]   weights 32.63% [mul32 on 37% of bytes, pow on 37% of bytes]
+   compact  alone:                          63.67%  save  0.56  load  0.47  exact: True
+   compact  against   1 step(s) earlier:    plain  35.05% (save  0.87 load  0.66, exact True)   optimizer rules by name  30.50% (save  1.09 load  0.76, exact True)   + rules read off the data  29.38% (save  1.18 load  0.84, exact True)
+            plain:                 m 50.13%   v 32.04%   weights 22.94%
+            rules by name:         m 46.66% [fma on 37% of bytes]   v 21.86% [mul32 on 37% of bytes, pow on 63% of bytes]   weights 22.94%
+            + rules from the data: m 46.66% [fma on 37% of bytes]   v 21.86% [mul32 on 37% of bytes, pow on 63% of bytes]   weights 19.57% [mul32 on 37% of bytes, pow on 37% of bytes]
+   compact  against  10 step(s) earlier:    plain  42.44% (save  0.86 load  0.65, exact True)   optimizer rules by name  37.71% (save  1.24 load  0.93, exact True)   + rules read off the data  35.48% (save  1.37 load  0.99, exact True)
+            plain:                 m 54.18%   v 40.12%   weights 32.97%
+            rules by name:         m 50.57% [fma on 37% of bytes]   v 29.56% [mul32 on 37% of bytes, pow on 37% of bytes]   weights 32.97%
+            + rules from the data: m 50.57% [fma on 37% of bytes]   v 29.56% [mul32 on 37% of bytes, pow on 37% of bytes]   weights 26.28% [mul32 on 37% of bytes, pow on 37% of bytes]
+   compact  against 100 step(s) earlier:    plain  48.44% (save  0.90 load  0.67, exact True)   optimizer rules by name  44.52% (save  1.29 load  1.00, exact True)   + rules read off the data  41.31% (save  1.62 load  1.22, exact True)
+            plain:                 m 55.99%   v 47.15%   weights 42.13%
+            rules by name:         m 53.71% [pow on 37% of bytes]   v 37.69% [mul32 on 37% of bytes, pow on 37% of bytes]   weights 42.13%
+            + rules from the data: m 53.71% [pow on 37% of bytes]   v 37.69% [mul32 on 37% of bytes, pow on 37% of bytes]   weights 32.48% [mul32 on 37% of bytes, pow on 37% of bytes]
+C. byte planes of the arrays taken alone (entropy in bits of 8; 8.00 = nothing to gain)
+   weights, all                        70.4 M values: now  70.75%; high half through the 16-bit coder  64.30% of its 16 bits; middle byte 7.45 bits (7.45 knowing 4 bits above it), low byte 6.66 bits -> estimate  76.26%
+   weights, never touched by training  22.0 M values: now  46.31%; high half through the 16-bit coder  66.50% of its 16 bits; middle byte 3.98 bits (3.98 knowing 4 bits above it), low byte 0.99 bits -> estimate  48.78%
+   weights, touched                    48.4 M values: now  81.61%; high half through the 16-bit coder  63.21% of its 16 bits; middle byte 8.00 bits (8.00 knowing 4 bits above it), low byte 8.00 bits -> estimate  81.60%
+   first moments, non-zero             48.4 M values: now  86.94%; high half through the 16-bit coder  74.08% of its 16 bits; middle byte 7.99 bits (7.98 knowing 4 bits above it), low byte 8.00 bits -> estimate  87.01%
+   second moments, non-zero            48.4 M values: now  87.84%; high half through the 16-bit coder  75.68% of its 16 bits; middle byte 8.00 bits (8.00 knowing 4 bits above it), low byte 8.00 bits -> estimate  87.84%
+   never-touched weights: undoing 1100 steps of weight decay lands within 1e-6 (relative) of a 16-bit number for 2.6% of them
+D. optimizer state that training did not touch (second moment equals the exact replay of K zero-gradient steps)
+   parameters: input embedding 25.8 M (37%), other tensors 44.7 M (63%)
+   over   1 step(s): untouched  39.8% of the whole state   | input embedding 99.8% (never touched at all 85.2%)   other tensors 5.2% (never touched at all 0.4%)
+   over  10 step(s): untouched  37.3% of the whole state   | input embedding 98.9% (never touched at all 85.1%)   other tensors 1.8% (never touched at all 0.4%)
+   over 100 step(s): untouched  35.2% of the whole state   | input embedding 94.8% (never touched at all 84.7%)   other tensors 0.8% (never touched at all 0.4%)
+   a value that is untouched needs no update and no storage beyond its value at the last change and the step number
+ALL DONE

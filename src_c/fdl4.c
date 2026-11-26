@@ -380,11 +380,12 @@ static int scan16(const uint8_t *restrict V, size_t n)
 }
 static int scan32(const uint8_t *restrict V, size_t n)
 {
-    size_t z = 0, l = 0, h = 0, c = 0, b, i; uint32_t u;
+    size_t z = 0, l = 0, h = 0, f = 0, c = 0, b, i; uint32_t u; uint16_t t;
     if (n < SCAN_MIN) return 1;
-    for (b = 0; b + 64 <= n; b += 1024) { for (i = b; i < b + 64; i++) { memcpy(&u, V + 4 * i, 4); z += (u == 0); l += ((u & 0xFFFFu) == 0); h += hok1(u); } c += 64; }
+    for (b = 0; b + 64 <= n; b += 1024) { for (i = b; i < b + 64; i++) { memcpy(&u, V + 4 * i, 4); z += (u == 0); l += ((u & 0xFFFFu) == 0); h += hok1(u); f += (size_t)(f32_to_f16(u, &t) != 0); } c += 64; }
     if (l == c) return 2;                                                   /* every sampled value has a zero low half */
     if (h == c) return 3;                                                   /* every sampled value is an exact IEEE half */
+    if (f == c) return 4;                                                   /* every sampled value is some 16-bit float (subnormals included) */
     return z * 96 >= c || (l >= h ? l : h) * 52 >= c;
 }
 /* ---- low halves from a dictionary (mixed-width wrapper, kind 4) ----
@@ -443,6 +444,10 @@ static size_t enc_vals32(Scratch *S, const uint8_t *V, size_t n, uint8_t *out, i
     int sc = scan32(V, n);
     if (sc == 2 && !cv_lowor(V, n)) { cv_hi(V, S->n16t, n); out[0] = 0x81; return 1 + enc_vals16(S, (const uint8_t *)S->n16t, n, out + 1, zdone); }
     if (sc == 3 && !cv_bad(V, n)) { cv_hcv(V, S->n16t, n); out[0] = 0x83; return 1 + enc_vals16(S, (const uint8_t *)S->n16t, n, out + 1, zdone); }
+    if (sc == 4) {                                                          /* the general conversion first: it stops at the first value that does not fit */
+        for (i = 0; i < n; i++) { memcpy(&u, V + 4 * i, 4); if (!f32_to_f16(u, &S->n16t[i])) break; }
+        if (i == n) { out[0] = 0x82; return 1 + enc_vals16(S, (const uint8_t *)S->n16t, n, out + 1, zdone); }
+    }
     if (sc) for (i = 0; i < n; i++) { memcpy(&u, V + 4 * i, 4); z += (u == 0); l += ((u & 0xFFFFu) == 0); h += hok1(u); }
     if (l == n) { kind = 1; cv_hi(V, S->n16t, n); }
     else if (h == n) { kind = 3; cv_hcv(V, S->n16t, n); }
