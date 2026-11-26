@@ -56,6 +56,25 @@ def test_fast_profile_is_fast_on_small_changes():
     print("decode of a tensor equal to its reference: %.0f MB/s; of an ordinary difference: %.0f MB/s" % (base.nbytes / 1e6 / t_same, base.nbytes / 1e6 / t_diff))
 
 
+def test_small_steps():
+    """A light fine-tune: most values move, but only by a step or two (next representable numbers). Such steps are
+    coded as one byte code each, in both profiles; the compact profile keeps whichever form is smallest."""
+    r = np.random.default_rng(15)
+    for dtype, ut in ((np.float16, np.uint16), (np.float32, np.uint32)):
+        n = 1_200_007; base = (r.standard_normal(n) * 0.02).astype(dtype); u = base.view(ut); top = np.iinfo(ut).max >> 1
+        o = (u ^ np.where(u >> (u.itemsize * 8 - 1), top, 0).astype(ut)).astype(np.int64)             # ordered integers
+        def moved(steps, p):
+            x = (o + r.choice(np.array(steps), n, p=p)).astype(ut); return (x ^ np.where(x >> (x.itemsize * 8 - 1), top, 0).astype(ut)).astype(ut).view(dtype)
+        light = moved([-2, -1, 0, 1, 2], [0.05, 0.30, 0.30, 0.30, 0.05]); wide = moved([-3, -2, -1, 0, 1, 2, 3], [0.03, 0.12, 0.30, 0.10, 0.30, 0.12, 0.03])
+        far = light.copy().view(ut); far[::5000] ^= ut(1 << 9); far = far.view(dtype)                 # a few values that jumped far
+        bits = base.itemsize * 8
+        for name, x, limit in (("light", light, 2.2), ("wide", wide, 2.6), ("with far jumps", far, 2.3)):
+            f, c = _rt(x, base, 0), _rt(x, base, 1)
+            assert f * bits < limit and c <= f * 1.0001, (dtype, name, f * bits, c * bits)            # about two bits per value; compact never larger than fast
+            assert _rt(x, base, 0, threads=3) == f
+        for nn in (15, 16, 17, 255, 256, 257, 4097): _rt(light[:nn], base[:nn], 0); _rt(light[:nn], base[:nn], 1)
+
+
 def _write_st(path, tensors):
     """a minimal safetensors file: {name: (dtype code, numpy array of the stored bits)}"""
     import json, struct
@@ -109,4 +128,4 @@ def test_reference_of_another_float_type():
 
 
 if __name__ == "__main__":
-    test_unchanged_values_are_marked(); test_fast_profile_is_fast_on_small_changes(); test_reference_of_another_float_type(); print("reference-block tests passed")
+    test_unchanged_values_are_marked(); test_fast_profile_is_fast_on_small_changes(); test_small_steps(); test_reference_of_another_float_type(); print("reference-block tests passed")

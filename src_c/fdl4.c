@@ -817,7 +817,29 @@ static size_t enc_coded(const Ctx *C, Scratch *S, size_t off, size_t n, uint8_t 
             memset(out + o, 0, 8); return o;
         }
     }
-    return enc_delta(S, C->W, T, R, n, out);
+    if (S->level == 0 && n >= MIX_MIN) {                                                 /* most values moved, but only by a step or two (a light fine-tune): one byte code each */
+        size_t sm = enc_small(S, C->W, T, R, n, out);
+        if (sm) { memset(out + sm, 0, 8); return sm; }
+    }
+    {
+        size_t L = enc_delta(S, C->W, T, R, n, out);
+        if (S->level == 1 && n >= MIX_MIN) {                                            /* compact profile: the two small-step forms are tried too and the smallest result is kept */
+            uint8_t *tb = S->tmp; size_t sm = enc_small(S, C->W, T, R, n, tb);
+            if (sm && sm < L) { memcpy(out, tb, sm); L = sm; }
+            if (scan_same(T, R, n, wb)) {
+                size_t n1 = take_changed(T, R, n, wb, S->bmA, S->mixA, S->mixB), o = 0; uint32_t n32 = (uint32_t)n1;
+                if (n1 * 2 <= n) {
+                    tb[o++] = 11; memcpy(tb + o, &n32, 4); o += 4;
+                    if (n1 * 64 <= n) { uint32_t gl = (uint32_t)put_gaps(S->bmA, n, tb + o + 5); tb[o] = 2; memcpy(tb + o + 1, &gl, 4); o += 5 + gl; }
+                    else o += put_bytes(S, S->bmA, (n + 7) / 8, tb + o);
+                    sm = enc_small(S, C->W, S->mixA, S->mixB, n1, tb + o);
+                    if (sm && o + sm < L) { memcpy(out, tb, o + sm); L = o + sm; }
+                }
+            }
+            memset(out + L, 0, 8);
+        }
+        return L;
+    }
 }
 /* a block never takes more than its raw size plus one byte: if coding does not pay, the values are stored as they are (first byte 6) */
 static size_t enc_job(const Ctx *C, Scratch *S, size_t off, size_t n, uint8_t *out)
@@ -848,6 +870,7 @@ static int dec_job(const Ctx *C, Scratch *S, const uint8_t *in, size_t blen, siz
         if (in[o] == 12 ? dec_small(S, C->W, in + o, blen - o, S->mixB, S->mixA, n1) : dec_delta(S, C->W, in + o, blen - o, S->mixB, S->mixA, n1)) return 1;
         put_changed(S->mixA, R, S->bmA, n, wb, B); return 0;
     }
+    if (in[0] == 12) return C->rf ? dec_small(S, C->W, in, blen, C->rf + off * wb, B, n) : 1;   /* small steps as bytes, the whole block */
     if (C->W == 16) return (!C->rf || in[0] == 9) ? dec_vals16(S, in, blen, B, n, 0) : dec_delta(S, 16, in, blen, C->rf + off * 2, B, n);
     if (!C->rf || in[0] == 9 || in[0] == 10 || ((in[0] & 0x80) && blen >= 2 && in[1] == 9)) return dec_vals32(S, in, blen, B, n, 0, 0);
     return dec_delta(S, 32, in, blen, C->rf + off * 4, B, n);
