@@ -491,7 +491,7 @@ static size_t enc_planes16(Scratch *S, const uint8_t *T, const uint8_t *R, size_
         for (j = 0; j < m; j++) h[xs[j]]++;
         cs = huff_lengths(h, NS, HMAXS, lens) + 8 * (uint64_t)m;
         if (cd <= cs) {
-            if (cd * 100 > ce * 103 + m) return 0;                              /* prefix codes waste too much on this block */
+            if (cd * 100 > ce * 103 + m && cd > ce + m / 4) return 0;           /* prefix codes waste too much on this block: over 3% of its size and over a quarter bit per value */
             delta = 1;
         }
     }

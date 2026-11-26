@@ -56,10 +56,10 @@ def to_bf(f32):
 def to_16(f32, kind): return to_bf(f32) if kind == "BF16" else f32.astype(np.float16).view(np.uint16)
 def widen(u16, kind): return widen_bf(u16) if kind == "BF16" else u16.view(np.float16).astype(np.float32)
 
-def code(jobs, time_decode=False):
+def code(jobs, level=0):
     """jobs: list of (array, W, ref or None). Returns coded bytes, decode seconds (or None); checks the round trip."""
     jobs = [(np.ascontiguousarray(a), w, None if r is None else np.ascontiguousarray(r)) for a, w, r in jobs]
-    pay = [bytes(p) for p in mlcodec._encode_stream(jobs, NP, 0)]
+    pay = [bytes(p) for p in mlcodec._encode_stream(jobs, NP, level)]
     outs = [np.empty(a.shape, a.dtype) for a, _, _ in jobs]; t0 = time.perf_counter()
     list(mlcodec._decode_stream([(np.frombuffer(p, np.uint8), o, r) for p, o, (a, w, r) in zip(pay, outs, jobs)], NP)); td = time.perf_counter() - t0
     assert all(o.tobytes() == a.tobytes() for o, (a, _, _) in zip(outs, jobs)), "round trip failed"
@@ -100,14 +100,15 @@ def measure(name, base, ft, with_zipnn):
         srv_jobs_a.append((s16, 16, None)); srv_jobs_d.append((s16, 16, r16)); pairs.append((s16, r16))
         if r16 is not None and s16.tobytes() == r16.tobytes(): same += a.size
     stored_raw = sum(a.nbytes for a, _, _ in st_jobs_a); srv_raw = sum(a.nbytes for a, _, _ in srv_jobs_a)
-    sa, _ = code(st_jobs_a); sd, _ = code(st_jobs_d); va, _ = code(srv_jobs_a); vd, td = code(srv_jobs_d)
+    sa, _ = code(st_jobs_a); sd, _ = code(st_jobs_d); va, _ = code(srv_jobs_a); vd, td = code(srv_jobs_d); vd1, td1 = code(srv_jobs_d, 1)
     ftk = sorted({t[0] for t in ft.values()})
     print("  %s" % name)
     print("      %.0f M values, stored as %s (%.0f MB)%s; new or resized tensors %.1f%%, identical to the base after casting %.1f%%%s" % (
         total / 1e6, "+".join(ftk), stored_raw / 1e6, "; float32 values that are exact %s numbers: %.1f%%" % (serve, 100.0 * exact16 / n32) if n32 else "", 100.0 * newt / total, 100.0 * same / total,
         "; %.1f%% not comparable (16-bit types differ)" % (100.0 * skipped / total) if skipped else ""))
     print("      as stored:  alone %6.2f%%   against the base %6.2f%%   of its own %.0f MB  -> %.0f MB" % (100.0 * sa / stored_raw, 100.0 * sd / stored_raw, stored_raw / 1e6, sd / 1e6))
-    line = "      as served (%s, %.0f MB): alone %6.2f%%   against the base %6.2f%%  -> %.0f MB; decoded in %.2f s (%.0f MB/s, %d threads)" % (serve, srv_raw / 1e6, 100.0 * va / srv_raw, 100.0 * vd / srv_raw, vd / 1e6, td, srv_raw / 1e6 / td, NP)
+    line = "      as served (%s, %.0f MB): alone %6.2f%%   against the base: fast %6.2f%% -> %.0f MB, decoded in %.2f s (%.0f MB/s); compact %6.2f%%, decoded in %.2f s (%.0f MB/s); %d threads" % (
+        serve, srv_raw / 1e6, 100.0 * va / srv_raw, 100.0 * vd / srv_raw, vd / 1e6, td, srv_raw / 1e6 / td, 100.0 * vd1 / srv_raw, td1, srv_raw / 1e6 / td1, NP)
     if with_zipnn:
         z = zipnn_16(pairs)
         if z: line += "   | ZipNN alone %6.2f%%, against the base %6.2f%%" % (100.0 * z[0] / srv_raw, 100.0 * z[1] / srv_raw)

@@ -611,21 +611,141 @@ static int dec_vals32(Scratch *S, const uint8_t *in, size_t blen, uint8_t *T, si
     }
     return dec_block32(S, in, blen, NULL, T, n);
 }
+/* a block against its reference, the way every version so far coded it */
+static size_t enc_delta(Scratch *S, int W, const uint8_t *T, const uint8_t *R, size_t n, uint8_t *out)
+{
+    size_t i; int kind = 0; uint32_t u, r = 0;
+    if (W == 16) return enc_block16(S, T, R, n, out);
+    if (!(cv_lowor(T, n) | cv_lowor(R, n))) { kind = 1; cv_hi(T, S->n16t, n); cv_hi(R, S->n16r, n); }
+    else if (!(cv_bad(T, n) | cv_bad(R, n))) { kind = 3; cv_hcv(T, S->n16t, n); cv_hcv(R, S->n16r, n); }
+    else {
+        kind = 2;
+        for (i = 0; i < n; i++) { memcpy(&u, T + 4 * i, 4); if (!f32_to_f16(u, &S->n16t[i])) { kind = 0; break; } memcpy(&r, R + 4 * i, 4); if (!f32_to_f16(r, &S->n16r[i])) { kind = 0; break; } }
+    }
+    if (kind) { out[0] = (uint8_t)(0x80 | kind); return 1 + enc_block16(S, (const uint8_t *)S->n16t, (const uint8_t *)S->n16r, n, out + 1); }
+    return enc_block32(S, T, R, n, out);
+}
+static int dec_delta(Scratch *S, int W, const uint8_t *in, size_t blen, const uint8_t *R, uint8_t *B, size_t n)
+{
+    if (blen < 1) return 1;
+    if (W == 16) return dec_block16(S, in, blen, R, B, n);
+    if (in[0] & 0x80) {
+        int kind = in[0] & 0x7F; size_t i; uint32_t r, u;
+        if (kind < 1 || kind > 3) return 1;
+        if (kind == 1) cv_hi(R, S->n16r, n);
+        else if (kind == 3) cv_hcv(R, S->n16r, n);
+        else for (i = 0; i < n; i++) { memcpy(&r, R + 4 * i, 4); S->n16r[i] = 0; f32_to_f16(r, &S->n16r[i]); }
+        if (dec_block16(S, in + 1, blen - 1, (const uint8_t *)S->n16r, (uint8_t *)S->n16t, n)) return 1;
+        if (kind == 1) cv_unhi(S->n16t, B, n);
+        else if (kind == 3) cv_fcv(S->n16t, B, n);
+        else for (i = 0; i < n; i++) { u = f16_to_f32(S->n16t[i]); memcpy(B + 4 * i, &u, 4); }
+        return 0;
+    }
+    return dec_block32(S, in, blen, R, B, n);
+}
+/* ---- unchanged values (block mode 11) ----
+   wb = bytes per value (2 or 4). Eight values at a time; a group that is all changed or all unchanged costs one test. */
+/* The three passes below exist for 2-byte and for 4-byte values. In a group that mixes both kinds every value is
+   copied and the output position advances by the bit, so there is no branch to mispredict; the destination buffers
+   have room for the one value written past the last kept one, and the sources one readable value past their end. */
+#define CHANGED_PASSES(NAME, TYPE)                                                                                                 \
+static size_t take_changed##NAME(const uint8_t *restrict t, const uint8_t *restrict r, size_t n, uint8_t *restrict bm, uint8_t *restrict dt, uint8_t *restrict dr) \
+{                                                                                                                                  \
+    const size_t wb = sizeof(TYPE); size_t k = 0, i = 0, g, ng = n / 8; unsigned j, m; TYPE a[8], b[8];                            \
+    for (g = 0; g < ng; g++, i += 8) {                                                                                             \
+        memcpy(a, t + i * wb, 8 * wb); memcpy(b, r + i * wb, 8 * wb); m = 0;                                                       \
+        for (j = 0; j < 8; j++) m |= (unsigned)(a[j] != b[j]) << j;                                                                \
+        bm[g] = (uint8_t)m;                                                                                                        \
+        if (m == 0xFF) { memcpy(dt + k * wb, a, 8 * wb); memcpy(dr + k * wb, b, 8 * wb); k += 8; }                                 \
+        else if (m) for (j = 0; j < 8; j++) { memcpy(dt + k * wb, &a[j], wb); memcpy(dr + k * wb, &b[j], wb); k += (m >> j) & 1u; } \
+    }                                                                                                                              \
+    if (n & 7) {                                                                                                                   \
+        m = 0;                                                                                                                     \
+        for (j = 0; i < n; i++, j++) { unsigned d; memcpy(&a[0], t + i * wb, wb); memcpy(&b[0], r + i * wb, wb); d = (unsigned)(a[0] != b[0]); memcpy(dt + k * wb, &a[0], wb); memcpy(dr + k * wb, &b[0], wb); k += d; m |= d << j; } \
+        bm[ng] = (uint8_t)m;                                                                                                       \
+    }                                                                                                                              \
+    return k;                                                                                                                      \
+}                                                                                                                                  \
+static void gather_marked##NAME(const uint8_t *restrict r, const uint8_t *restrict bm, size_t n, uint8_t *restrict dr)             \
+{                                                                                                                                  \
+    const size_t wb = sizeof(TYPE); size_t k = 0, i = 0, g, ng = n / 8; unsigned j, m;                                             \
+    for (g = 0; g < ng; g++, i += 8) {                                                                                             \
+        m = bm[g];                                                                                                                 \
+        if (m == 0xFF) { memcpy(dr + k * wb, r + i * wb, 8 * wb); k += 8; }                                                        \
+        else if (m) for (j = 0; j < 8; j++) { memcpy(dr + k * wb, r + (i + j) * wb, wb); k += (m >> j) & 1u; }                     \
+    }                                                                                                                              \
+    for (; i < n; i++) { memcpy(dr + k * wb, r + i * wb, wb); k += (bm[i >> 3] >> (i & 7)) & 1u; }                                 \
+}                                                                                                                                  \
+static void put_changed##NAME(const uint8_t *restrict c, const uint8_t *restrict r, const uint8_t *restrict bm, size_t n, uint8_t *restrict d) \
+{                                                                                                                                  \
+    const size_t wb = sizeof(TYPE); size_t k = 0, i = 0, g, ng = n / 8; unsigned j, m; TYPE x, y, bit;                             \
+    for (g = 0; g < ng; g++, i += 8) {                                                                                             \
+        m = bm[g];                                                                                                                 \
+        if (!m) memcpy(d + i * wb, r + i * wb, 8 * wb);                                                                            \
+        else if (m == 0xFF) { memcpy(d + i * wb, c + k * wb, 8 * wb); k += 8; }                                                    \
+        else for (j = 0; j < 8; j++) { bit = (TYPE)((m >> j) & 1u); memcpy(&x, c + k * wb, wb); memcpy(&y, r + (i + j) * wb, wb); x = (TYPE)((x & (TYPE)(0u - bit)) | (y & (TYPE)(bit - 1u))); memcpy(d + (i + j) * wb, &x, wb); k += bit; } \
+    }                                                                                                                              \
+    for (; i < n; i++) { bit = (TYPE)((bm[i >> 3] >> (i & 7)) & 1u); memcpy(&x, c + k * wb, wb); memcpy(&y, r + i * wb, wb); x = (TYPE)((x & (TYPE)(0u - bit)) | (y & (TYPE)(bit - 1u))); memcpy(d + i * wb, &x, wb); k += bit; } \
+}
+CHANGED_PASSES(16, uint16_t)
+CHANGED_PASSES(32, uint32_t)
+static size_t take_changed(const uint8_t *t, const uint8_t *r, size_t n, size_t wb, uint8_t *bm, uint8_t *dt, uint8_t *dr) { return wb == 2 ? take_changed16(t, r, n, bm, dt, dr) : take_changed32(t, r, n, bm, dt, dr); }
+static void gather_marked(const uint8_t *r, const uint8_t *bm, size_t n, size_t wb, uint8_t *dr) { if (wb == 2) gather_marked16(r, bm, n, dr); else gather_marked32(r, bm, n, dr); }
+static void put_changed(const uint8_t *c, const uint8_t *r, const uint8_t *bm, size_t n, size_t wb, uint8_t *d) { if (wb == 2) put_changed16(c, r, bm, n, d); else put_changed32(c, r, bm, n, d); }
+/* positions of the set bits as gaps (position minus the previous one minus one, 7 bits per byte, low bits first) */
+static size_t put_gaps(const uint8_t *restrict bm, size_t n, uint8_t *restrict out)
+{
+    size_t nb = (n + 7) / 8, g, o = 0, prev = 0; int first = 1;
+    for (g = 0; g < nb; g++) {
+        unsigned m = bm[g];
+        while (m) {
+            unsigned j = (unsigned)__builtin_ctz(m); size_t pos = g * 8 + j, gap = first ? pos : pos - prev - 1;
+            m &= m - 1; first = 0; prev = pos;
+            while (gap >= 128) { out[o++] = (uint8_t)(gap | 128); gap >>= 7; }
+            out[o++] = (uint8_t)gap;
+        }
+    }
+    return o;
+}
+/* the inverse: exactly `ones` positions, increasing, all below n, using exactly len bytes; fills the bitmap */
+static int get_gaps(const uint8_t *restrict in, size_t len, uint8_t *restrict bm, size_t n, size_t ones)
+{
+    size_t o = 0, k, pos = 0;
+    memset(bm, 0, (n + 7) / 8);
+    for (k = 0; k < ones; k++) {
+        size_t gap = 0; unsigned sh = 0, b;
+        do { if (o >= len || sh > 28) return 1; b = in[o++]; gap |= (size_t)(b & 127u) << sh; sh += 7; } while (b & 128u);
+        if (gap >= n) return 1;
+        pos = k ? pos + 1 + gap : gap;
+        if (pos >= n) return 1;
+        bm[pos >> 3] |= (uint8_t)(1u << (pos & 7));
+    }
+    return o != len;
+}
+/* does a sample of the block (64 values of every 1024; every value of a small block) hold at least a third of unchanged values? */
+static int scan_same(const uint8_t *restrict t, const uint8_t *restrict r, size_t n, size_t wb)
+{
+    size_t e = 0, c = 0, b, i, st = n < SCAN_MIN ? 64 : 1024;
+    for (b = 0; b + 64 <= n; b += st) { for (i = b; i < b + 64; i++) e += (size_t)(memcmp(t + i * wb, r + i * wb, wb) == 0); c += 64; }
+    return c && e * 3 >= c;
+}
 static size_t enc_coded(const Ctx *C, Scratch *S, size_t off, size_t n, uint8_t *out)
 {
-    if (!C->rf) return C->W == 16 ? enc_vals16(S, C->tg + off * 2, n, out, 0) : enc_vals32(S, C->tg + off * 4, n, out, 0);
-    if (C->W == 16) return enc_block16(S, C->tg + off * 2, C->rf + off * 2, n, out);
-    {
-        const uint8_t *T = C->tg + off * 4, *R = C->rf + off * 4; size_t i; int kind = 0; uint32_t u, r = 0;
-        if (!(cv_lowor(T, n) | cv_lowor(R, n))) { kind = 1; cv_hi(T, S->n16t, n); cv_hi(R, S->n16r, n); }
-        else if (!(cv_bad(T, n) | cv_bad(R, n))) { kind = 3; cv_hcv(T, S->n16t, n); cv_hcv(R, S->n16r, n); }
-        else {
-            kind = 2;
-            for (i = 0; i < n; i++) { memcpy(&u, T + 4 * i, 4); if (!f32_to_f16(u, &S->n16t[i])) { kind = 0; break; } memcpy(&r, R + 4 * i, 4); if (!f32_to_f16(r, &S->n16r[i])) { kind = 0; break; } }
+    size_t wb = (size_t)C->W / 8; const uint8_t *T = C->tg + off * wb, *R;
+    if (!C->rf) return C->W == 16 ? enc_vals16(S, T, n, out, 0) : enc_vals32(S, T, n, out, 0);
+    R = C->rf + off * wb;
+    if (!memcmp(T, R, n * wb)) { out[0] = 11; memset(out + 1, 0, 12); return 5; }      /* the block equals its reference */
+    if (S->level == 0 && n >= MIX_MIN && scan_same(T, R, n, wb)) {                      /* fast profile: do not send unchanged values through the coder */
+        size_t n1 = take_changed(T, R, n, wb, S->bmA, S->mixA, S->mixB), o = 0; uint32_t n32 = (uint32_t)n1;
+        if (n1 * 3 <= n * 2) {                                                          /* the whole block agrees with the sample */
+            out[o++] = 11; memcpy(out + o, &n32, 4); o += 4;
+            if (n1 * 64 <= n) { uint32_t gl = (uint32_t)put_gaps(S->bmA, n, out + o + 5); out[o] = 2; memcpy(out + o + 1, &gl, 4); o += 5 + gl; }   /* few changes: their positions */
+            else o += put_bytes(S, S->bmA, (n + 7) / 8, out + o);
+            o += enc_delta(S, C->W, S->mixA, S->mixB, n1, out + o);
+            memset(out + o, 0, 8); return o;
         }
-        if (kind) { out[0] = (uint8_t)(0x80 | kind); return 1 + enc_block16(S, (const uint8_t *)S->n16t, (const uint8_t *)S->n16r, n, out + 1); }
-        return enc_block32(S, T, R, n, out);
     }
+    return enc_delta(S, C->W, T, R, n, out);
 }
 /* a block never takes more than its raw size plus one byte: if coding does not pay, the values are stored as they are (first byte 6) */
 static size_t enc_job(const Ctx *C, Scratch *S, size_t off, size_t n, uint8_t *out)
@@ -636,25 +756,29 @@ static size_t enc_job(const Ctx *C, Scratch *S, size_t off, size_t n, uint8_t *o
 }
 static int dec_job(const Ctx *C, Scratch *S, const uint8_t *in, size_t blen, size_t off, size_t n)
 {
-    if (blen >= 1 && in[0] == 6) { size_t raw = n * ((size_t)C->W / 8); if (blen - 1 != raw) return 1; memcpy(C->back + off * ((size_t)C->W / 8), in + 1, raw); return 0; }
+    size_t wb = (size_t)C->W / 8; uint8_t *B = C->back + off * wb;
+    if (blen >= 1 && in[0] == 6) { size_t raw = n * wb; if (blen - 1 != raw) return 1; memcpy(B, in + 1, raw); return 0; }
     if (blen < 1) return 1;
-    if (C->W == 16) return (!C->rf || in[0] == 9) ? dec_vals16(S, in, blen, C->back + off * 2, n, 0) : dec_block16(S, in, blen, C->rf + off * 2, C->back + off * 2, n);
-    if (!C->rf || in[0] == 9 || in[0] == 10 || ((in[0] & 0x80) && blen >= 2 && in[1] == 9)) return dec_vals32(S, in, blen, C->back + off * 4, n, 0, 0);
-    if (in[0] & 0x80) {
-        int kind = in[0] & 0x7F; size_t i; const uint8_t *R = C->rf ? C->rf + off * 4 : NULL; uint32_t r, u; uint8_t *B = C->back + off * 4;
-        if (kind < 1 || kind > 3) return 1;
-        if (R) {
-            if (kind == 1) cv_hi(R, S->n16r, n);
-            else if (kind == 3) cv_hcv(R, S->n16r, n);
-            else for (i = 0; i < n; i++) { memcpy(&r, R + 4 * i, 4); S->n16r[i] = 0; f32_to_f16(r, &S->n16r[i]); }
-        }
-        if (dec_block16(S, in + 1, blen - 1, R ? (const uint8_t *)S->n16r : NULL, (uint8_t *)S->n16t, n)) return 1;
-        if (kind == 1) cv_unhi(S->n16t, B, n);
-        else if (kind == 3) cv_fcv(S->n16t, B, n);
-        else for (i = 0; i < n; i++) { u = f16_to_f32(S->n16t[i]); memcpy(B + 4 * i, &u, 4); }
-        return 0;
+    if (in[0] == 11) {                                                                  /* unchanged values marked; needs the reference */
+        const uint8_t *R; uint32_t n1; size_t o = 5, used;
+        if (!C->rf || blen < 5) return 1;
+        R = C->rf + off * wb; memcpy(&n1, in + 1, 4);
+        if (n1 > n) return 1;
+        if (!n1) { memcpy(B, R, n * wb); return 0; }
+        if (blen - o < 1) return 1;
+        if (in[o] == 2) {                                                               /* a list of positions */
+            uint32_t gl; if (blen - o < 5) return 1;
+            memcpy(&gl, in + o + 1, 4); o += 5; if (gl > blen - o || get_gaps(in + o, gl, S->bmA, n, n1)) return 1;
+            o += gl;
+        } else { if (get_bitmap(S, in + o, blen - o, &used, S->bmA, n, n1)) return 1; o += used; }
+        if (blen - o < 1 || in[o] == 11) return 1;
+        gather_marked(R, S->bmA, n, wb, S->mixB);
+        if (dec_delta(S, C->W, in + o, blen - o, S->mixB, S->mixA, n1)) return 1;
+        put_changed(S->mixA, R, S->bmA, n, wb, B); return 0;
     }
-    return dec_block32(S, in, blen, C->rf ? C->rf + off * 4 : NULL, C->back + off * 4, n);
+    if (C->W == 16) return (!C->rf || in[0] == 9) ? dec_vals16(S, in, blen, B, n, 0) : dec_delta(S, 16, in, blen, C->rf + off * 2, B, n);
+    if (!C->rf || in[0] == 9 || in[0] == 10 || ((in[0] & 0x80) && blen >= 2 && in[1] == 9)) return dec_vals32(S, in, blen, B, n, 0, 0);
+    return dec_delta(S, 32, in, blen, C->rf + off * 4, B, n);
 }
 /* ---- working memory: one Res per running thread, kept in a pool between calls ----
    A checkpoint is hundreds of tensors, so hundreds of calls; allocating (and page-faulting) megabytes for each one costs more
