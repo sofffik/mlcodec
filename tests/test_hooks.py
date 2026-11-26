@@ -55,9 +55,18 @@ def run():
         restored = {}
         cb2.on_load_checkpoint(None, None, restored)
         assert restored == {}              # restore is opt-in
-        cb2.restore = True
+        cb2.restore = True                 # too late: the reference of the last save was released to save memory
+        try:
+            cb2.on_load_checkpoint(None, None, {})
+            raise AssertionError("restore switched on after a delta save must be refused")
+        except ValueError as e:
+            assert "restore=True must be set before" in str(e)
+        assert cb2.last_prev is None and cb2.prev is not None      # one copy held, not two
+        cb2r = hooks.LightningMLCodecCallback(p2, restore=True)
+        cb2r.on_save_checkpoint(None, None, old)
+        cb2r.on_save_checkpoint(None, None, new)
         restored = {}
-        cb2.on_load_checkpoint(None, None, restored)
+        cb2r.on_load_checkpoint(None, None, restored)
         _assert_state(restored, new)
 
         named = os.path.join(d, "named")

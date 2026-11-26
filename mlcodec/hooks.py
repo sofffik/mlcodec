@@ -40,9 +40,10 @@ class LightningMLCodecCallback:
     returned by ``path_fn(trainer, pl_module, checkpoint)`` when supplied; it
     does not modify the dict that Lightning will save itself. A second save is
     delta-coded against the first, using an in-memory clone, so no old file is
-    read. The reference and path used by the most recent save are kept
-    separately for ``on_load_checkpoint``, which optionally merges the
-    compressed copy back into the dict Lightning supplies.
+    read. With ``restore=True`` the reference and path used by the most recent
+    save are kept separately for ``on_load_checkpoint``, which merges the
+    compressed copy back into the dict Lightning supplies. Memory held between
+    saves: one copy of the checkpoint, two with ``restore=True``.
 
     Set ``allow_pickle=True`` only for trusted checkpoints: real Lightning dicts
     often contain callback/scheduler objects that JSON cannot represent.
@@ -80,17 +81,25 @@ class LightningMLCodecCallback:
         parent = os.path.dirname(os.path.abspath(out))
         if parent:
             os.makedirs(parent, exist_ok=True)
-        self.last_prev = self.prev
+        ref = self.prev
         self.last_path = out
         self.last_result = torch_ckpt.torch_save(
-            out, checkpoint, prev=self.last_prev, threads=self.threads,
+            out, checkpoint, prev=ref, threads=self.threads,
             level=self.level, fsync=self.fsync, allow_pickle=self.allow_pickle)
+        # The reference of the file just written is needed again only to read that file back (restore=True).
+        # Without restore it is released before the new copy is taken: one copy held, never two.
+        self.last_prev = ref if self.restore else None
+        self._ref_released = ref is not None and not self.restore
+        self.prev = ref = None
         self.prev = torch_ckpt._clone(checkpoint)
         return self.last_result
 
     def on_load_checkpoint(self, trainer, pl_module, checkpoint):
         if not self.restore:
             return checkpoint
+        if getattr(self, "_ref_released", False):
+            raise ValueError("LightningMLCodecCallback: restore=True must be set before the checkpoint is saved; "
+                             "without it the reference of the last save is released to save memory")
         loaded = torch_ckpt.torch_load(
             self.last_path, prev=self.last_prev, allow_pickle=self.allow_pickle,
             map_location=self.map_location)

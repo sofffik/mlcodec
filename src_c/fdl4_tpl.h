@@ -680,14 +680,21 @@ static int FN(dec_block_x)(Scratch *S, const uint8_t *in, size_t blen, const uin
     for (; i < n; i++) { if (p > pend) return 1; x[i & (NL - 1)] = get16(x[i & (NL - 1)], &p, TAB(i), &sym[i]); }
 #undef TAB
     if (p > pend) return 1;
-    for (i = 0; i < n; i++) { unsigned q = ((unsigned)sym[i] & (XH - 1)) >> 2; bits += q ? q - 1 : 0; }
-    if ((bits + 7) / 8 > blen - (size_t)(raw - in)) return 1;
+    {   /* per symbol: how many raw bits follow, and the leading bits of z already shifted into place; the sign flip moved to the sign bit */
+        uint8_t lt[256]; uint64_t ht[256]; uint32_t ft[256]; unsigned sv;
+        for (sv = 0; sv < 256; sv++) {
+            unsigned s2 = sv & (XH - 1), q = s2 >> 2, ln = q ? q - 1 : 0, hi = q ? (4u | (s2 & 3u)) : s2;
+            lt[sv] = (uint8_t)ln; ht[sv] = (uint64_t)hi << ln; ft[sv] = ((sv >> XSH) & 1u) << (FD_W - 1);
+        }
+        for (i = 0; i < n; i++) bits += lt[sym[i]];              /* raw bits this block will read: they must be there */
+        if ((bits + 7) / 8 > blen - (size_t)(raw - in)) return 1;
 #pragma clang loop vectorize(disable) interleave(disable)
-    for (i = 0; i < n; i++) {
-        uint32_t r = FN(rd)(R, i); unsigned sv = sym[i], fl = (sv >> XSH) & 1u, s2 = sv & (XH - 1), q = s2 >> 2, ln = q ? q - 1 : 0, hi = q ? (4u | (s2 & 3u)) : s2; uint64_t w, z; int64_t d;
-        memcpy(&w, raw + (bp >> 3), 8); z = ((uint64_t)hi << ln) | ((w >> (bp & 7)) & (((uint64_t)1 << ln) - 1)); bp += ln;
-        d = (int64_t)(z >> 1) ^ -(int64_t)(z & 1);
-        FN(wr)(T, i, ((((r >> (FD_W - 1)) ^ fl) & 1u) << (FD_W - 1)) | ((uint32_t)((int64_t)(r & MAGMASK) + d) & MAGMASK));
+        for (i = 0; i < n; i++) {
+            uint32_t r = FN(rd)(R, i); unsigned sv2 = sym[i], ln = lt[sv2]; uint64_t w, z; int64_t d;
+            memcpy(&w, raw + (bp >> 3), 8); z = ht[sv2] | ((w >> (bp & 7)) & (((uint64_t)1 << ln) - 1)); bp += ln;
+            d = (int64_t)(z >> 1) ^ -(int64_t)(z & 1);
+            FN(wr)(T, i, ((r ^ ft[sv2]) & (MAGMASK + 1u)) | ((uint32_t)((int64_t)(r & MAGMASK) + d) & MAGMASK));
+        }
     }
     return 0;
 }

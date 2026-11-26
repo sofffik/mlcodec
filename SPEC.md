@@ -39,6 +39,15 @@ Footer entries contain `name`, `dtype`, `shape`, `off`, `len`, `kind` (`fdl4` or
 (bool) and, for `raw` entries, `digest` (BLAKE2b-128 hex). `load_state(path, prev=...)` requires `prev`
 for any entry with `ref=true`.
 
+### Reference of another float type (`ref_cast`, from 0.2.12)
+
+In `FDLS0001`, `FDLT0001` and `FDLT2CKP` an entry coded against a reference may carry `ref_cast`: the name of the
+float type (`float32`, `float16`, `bfloat16`) in which the reference holds this tensor. The reader converts the
+reference to the entry's own type before decoding: widening is exact; narrowing rounds to nearest, ties to even, by
+IEEE conversion (float16) or by integer arithmetic on the bits (bfloat16; infinities and NaNs keep their top half), so
+every machine builds the same reference. A reference whose type is not the one named is an error. Typical use: a
+model served as bfloat16 or float16 stored against its float32 base, or the reverse.
+
 ## `FDLT0001` — safetensors wrapper
 
 ```text
@@ -165,6 +174,27 @@ Wrappers apply to blocks of 256 values or more. They nest: the block inside a ze
 wrapper or a narrowed block, and the 16-bit part of a mixed-width wrapper may carry a zero wrapper of its own; a
 zero wrapper never sits inside another zero wrapper, nor a mixed-width wrapper inside another. The decoder checks
 that the bitmap's number of set bits equals the stored count. Minus zero is an ordinary value.
+
+Blocks coded against a reference have four more forms (from 0.2.12; a 0.2.11 reader reports such a block as
+damaged). "Ordered integer" below means the bit pattern of a float with the magnitude bits of a negative number
+flipped, so that the next integer is the next representable value; a "step" is a difference of ordered integers.
+
+| first byte | layout | used when |
+|---|---|---|
+| 11, count 0 | count uint32 = 0 (the encoder writes five bytes) | the block equals its reference |
+| 11 | count uint32 of changed values, then their places, then an inner block holding only the changed values, coded against the reference values at the same places. Places: either a bitmap (1 = changed) as a byte section, or the byte 2, a length uint32 and that many bytes of gaps (place minus the previous place minus one; the first gap is the place itself; 7 bits per byte, low bits first, the top bit set on all bytes but the last). The inner block is a mode 12 block or an ordinary delta block, never another mode 11 | at least half of the block's values are unchanged (a sample decides, then the full count); the gap list when at most 1/64 changed. Blocks of 256 values or more |
+| 12 | count uint32 of side-list values, one symbol per value as a byte section, then the side list. Symbol = zigzag of the step when below 255; 255 = the value itself is the next entry of the side list, stored as it is | few values moved far (at most 1/64 in the side list) and the symbols take at most two bits each on average (fast profile) or this form is the smallest of those tried (compact profile, up to six bits) |
+| 13 | number of exponent classes with their own table (one byte) and those classes; count uint16 of tables; per table: its class index, a kind byte (0 = count minus one and a list of the symbols in use, 1 = a bitmap of them), then one 11-bit field per symbol in use holding its frequency minus one (the frequencies sum to the coder's total); then the rANS state words, length uint32 and the rANS stream; then the raw low bits | compact profile, blocks of 4096 values or more, unless coding without the reference is estimated smaller |
+
+Mode 13 symbol: with z = zigzag(magnitude of the value minus magnitude of the reference value), the symbol holds
+whether the sign differs from the reference's, the bit length of z, and the two bits below its leading one; the bits
+of z below those are stored raw, in value order. The table is chosen by the exponent class of the reference value.
+Because signs are a separate bit, a small weight that crossed zero costs as much as its change in magnitude, not as
+a jump across the whole number line.
+
+The decoder checks: the number of marked places equals the stored count; gaps are increasing, below the block size,
+and use exactly the stated length; the number of symbols 255 equals the side-list count; a mode 11, 12 or 13 block
+without a reference is an error.
 
 A block payload whose first byte is 6 holds the values as they are (stored block): the encoder uses it
 whenever coding would take more than the raw size, so a block never exceeds its raw size plus one byte.

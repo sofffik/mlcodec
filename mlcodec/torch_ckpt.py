@@ -747,7 +747,11 @@ def _clone(v):
 
 
 class TorchCheckpointWriter:
-    """Keeps the last checkpoint in memory; each save is coded against it."""
+    """Keeps the last checkpoint in memory; each save is coded against it.
+
+    Memory: one copy of the checkpoint is held between saves (the reference for the next save). The old reference is
+    released before the new copy is taken, so a save does not hold two copies at once. If taking the copy fails, the
+    next save is a full one."""
 
     def __init__(self, threads=None, level=0, allow_pickle=False):
         self.prev = None
@@ -758,6 +762,7 @@ class TorchCheckpointWriter:
     def save(self, path, obj, fsync=False):
         r = torch_save(path, obj, prev=self.prev, threads=self.threads, level=self.level,
                        fsync=fsync, allow_pickle=self.allow_pickle)
+        self.prev = None                         # release the old reference first: never two copies at once
         self.prev = _clone(obj)
         return r
 
