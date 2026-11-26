@@ -235,7 +235,8 @@ static inline uint32_t f16_to_f32(uint16_t h)
 typedef struct {
     int W, decoding, level; int err; size_t N, B, nblocks; const uint8_t *tg, *rf; uint8_t *back;       /* back: decode output */
     uint8_t *out; size_t cap; volatile long long pos; uint8_t *index;                        /* encode: append area and block index */
-    const uint8_t *in; size_t inlen; volatile long next; long commit; int idx, solo;                /* solo: one thread codes this tensor */                             /* idx: bytes per index entry */
+    const uint8_t *in; size_t inlen; volatile long next; long commit; int idx, solo;                /* solo: one thread codes this tensor */
+    double kb;                                                                                      /* profile 'auto': decode-thread nanoseconds that cost as much as storing one byte; 0 = off */                             /* idx: bytes per index entry */
 } Ctx;
 #define HDR 24
 #define IDX0 12              /* index entry, format version 0: offset u64, length u32 */
@@ -846,11 +847,40 @@ static size_t enc_coded(const Ctx *C, Scratch *S, size_t off, size_t n, uint8_t 
     }
 }
 /* a block never takes more than its raw size plus one byte: if coding does not pay, the values are stored as they are (first byte 6) */
-static size_t enc_job(const Ctx *C, Scratch *S, size_t off, size_t n, uint8_t *out)
+static size_t enc_one(const Ctx *C, Scratch *S, size_t off, size_t n, uint8_t *out)
 {
     size_t wb = (size_t)C->W / 8, raw = n * wb, len = enc_coded(C, S, off, n, out);
     if (len > raw) { out[0] = 6; memcpy(out + 1, C->tg + off * wb, raw); memset(out + 1 + raw, 0, 8); return raw + 1; }
     return len;
+}
+/* Estimated decode work of a coded block, in nanoseconds of one decoding thread: a fixed cost per value for each block form.
+   The constants are rounded single-thread figures of the Linux x86-64 runners (rounds 43-46); they only rank the two profiles
+   against each other, and they are fixed numbers, so the bytes written do not depend on the machine that writes them. */
+static double dec_ns(const uint8_t *b, size_t len, size_t n, int W)
+{
+    unsigned m = len ? b[0] : 6u;
+    if (m & 0x80u) m = len > 1 ? b[1] : 6u;                     /* narrowed to 16 bits: the inner block's form */
+    switch (m) {
+    case 6: return 0.15 * (double)n;                             /* stored */
+    case 7: case 8: return 0.8 * (double)n;                      /* 16-bit planes */
+    case 2: case 3: return (W == 32 ? 2.0 : 1.2) * (double)n;    /* prefix codes */
+    case 12: return 1.4 * (double)n;                             /* small steps as bytes */
+    case 13: return 5.0 * (double)n;                             /* compact delta, wide symbol */
+    case 0: case 1: return 6.0 * (double)n;                      /* rANS */
+    case 11: { uint32_t n1 = 0; if (len >= 5) memcpy(&n1, b + 1, 4); return 0.3 * (double)n + 4.0 * (double)n1; }   /* unchanged values marked */
+    default: return 3.0 * (double)n;                             /* zero and mixed-width wrappers: depends on the inner block */
+    }
+}
+static size_t enc_job(const Ctx *C, Scratch *S, size_t off, size_t n, uint8_t *out, uint8_t *alt)
+{
+    size_t lf, lc; double tf, tc;
+    if (!(C->kb > 0) || !alt) return enc_one(C, S, off, n, out);
+    S->level = 0; lf = enc_one(C, S, off, n, out);
+    S->level = 1; lc = enc_one(C, S, off, n, alt);
+    S->level = C->level;
+    tf = (double)lf * C->kb + dec_ns(out, lf, n, C->W); tc = (double)lc * C->kb + dec_ns(alt, lc, n, C->W);
+    if (tc < tf) { memcpy(out, alt, lc + 8); return lc; }
+    return lf;
 }
 static int dec_job(const Ctx *C, Scratch *S, const uint8_t *in, size_t blen, size_t off, size_t n)
 {
@@ -882,7 +912,7 @@ static int dec_job(const Ctx *C, Scratch *S, const uint8_t *in, size_t blen, siz
 /* ---- working memory: one Res per running thread, kept in a pool between calls ----
    A checkpoint is hundreds of tensors, so hundreds of calls; allocating (and page-faulting) megabytes for each one costs more
    than coding a small tensor. fdl4_trim() releases everything the pool holds. */
-typedef struct Res { struct Res *next; Scratch *S; uint8_t *buf, *pad; size_t B; int enc; } Res;
+typedef struct Res { struct Res *next; Scratch *S; uint8_t *buf, *pad, *alt; size_t B; int enc; } Res;
 static Res *res_pool; static volatile char res_busy;
 static void res_lock(void) { while (__atomic_test_and_set(&res_busy, __ATOMIC_ACQUIRE)) FDL4_YIELD(); }
 static void res_unlock(void) { __atomic_clear(&res_busy, __ATOMIC_RELEASE); }
@@ -891,7 +921,7 @@ static void res_free(Res *r)
     int q; Scratch *S;
     if (!r) return;
     if ((S = r->S) != NULL) { free(S->sym); free(S->cx); free(S->tmp); free(S->words); free(S->n16t); free(S->n16r); free(S->mixA); free(S->mixB); free(S->bmA); free(S->bmB); free(S->ix); free(S->dmap); free(S->dh); for (q = 0; q < NLF; q++) free(S->lane[q]); free(S); }
-    free(r->buf); free(r->pad); free(r);
+    free(r->buf); free(r->pad); free(r->alt); free(r);
 }
 /* B = values per block the caller will code; enc = it will encode (needs more buffers than decoding) */
 static Res *res_take(size_t B, int enc)
@@ -928,6 +958,8 @@ static void *work(void *arg)
     Ctx *C = (Ctx *)arg; size_t B = C->B, bb = blk_bound(C->W, B), wb = (size_t)C->W / 8; Res *r = res_take(B, !C->decoding); Scratch *S; uint8_t *buf;
     if (!r) { ERR_SET(C, 1); return NULL; }
     S = r->S; buf = r->buf; S->level = C->level;
+    if (C->kb > 0 && !C->decoding && !r->alt) r->alt = (uint8_t *)malloc(blk_bound(32, r->B) + 16);
+    if (C->kb > 0 && !C->decoding && !r->alt) { res_give(r); ERR_SET(C, 1); return NULL; }
     while (!ERR_GET(C)) {
         size_t j = (size_t)__sync_fetch_and_add(&C->next, 1), off, n;
         if (j >= C->nblocks) break;
@@ -935,11 +967,11 @@ static void *work(void *arg)
         if (!C->decoding) {
             size_t len; long long at; uint64_t a64, h64 = hash64(C->tg + off * wb, n * wb); uint32_t l32;
             if (C->solo && C->cap - (size_t)C->pos >= bb + 16) {                /* blocks come one after another: code straight into the output */
-                at = C->pos; len = enc_job(C, S, off, n, C->out + at); a64 = (uint64_t)at; l32 = (uint32_t)len; C->pos = at + (long long)len; C->commit = (long)j + 1;
+                at = C->pos; len = enc_job(C, S, off, n, C->out + at, r->alt); a64 = (uint64_t)at; l32 = (uint32_t)len; C->pos = at + (long long)len; C->commit = (long)j + 1;
                 memcpy(C->index + j * IDX1, &a64, 8); memcpy(C->index + j * IDX1 + 8, &l32, 4); memcpy(C->index + j * IDX1 + 12, &h64, 8);
                 continue;
             }
-            len = enc_job(C, S, off, n, buf); l32 = (uint32_t)len;
+            len = enc_job(C, S, off, n, buf, r->alt); l32 = (uint32_t)len;
             /* blocks take their place in the output in block order, so the bytes written do not depend on thread count or timing */
             while (__atomic_load_n(&C->commit, __ATOMIC_ACQUIRE) != (long)j && !ERR_GET(C)) FDL4_YIELD();
             if (ERR_GET(C)) break;
@@ -974,12 +1006,15 @@ FDL4_API size_t fdl4_bound(int W, size_t n)
 {
     size_t nb = (n + BLK - 1) / BLK; return HDR + nb * IDX1 + (W == 32 ? n * 6 : n * 4) + n / 4 + (nb ? nb : 1) * 4 * 70064 + 64;
 }
-/* level 0 = fast (prefix codes where they cost at most 3% more), 1 = compact (rANS everywhere), 2 = same as 0 (kept for callers) */
-FDL4_API size_t fdl4_encode2(int W, const void *target, const void *ref, size_t n, void *out, size_t cap, int threads, int level)
+/* level 0 = fast (prefix codes where they cost at most 3% more), 1 = compact (rANS everywhere), 2 = same as 0 (kept for callers).
+   fdl4_encode3 adds the profile 'auto': with kb > 0 every block is coded by both profiles and the one with the smaller estimated
+   load time is kept; kb = decode-thread nanoseconds that cost as much as reading one stored byte
+   (= decode threads x 1e9 / storage bytes per second). Any reader decodes the result; the bytes depend only on the input and kb. */
+FDL4_API size_t fdl4_encode3(int W, const void *target, const void *ref, size_t n, void *out, size_t cap, int threads, int level, double kb)
 {
     Ctx C; uint8_t *o = (uint8_t *)out; uint64_t n64 = n; size_t B = n < BLK ? (n ? n : 1) : BLK;
-    if ((W != 16 && W != 32) || !o) return 0;
-    memset(&C, 0, sizeof(C)); C.W = W; C.N = n; C.B = B; C.nblocks = (n + B - 1) / B; C.tg = (const uint8_t *)target; C.rf = (const uint8_t *)ref; C.level = level;
+    if ((W != 16 && W != 32) || !o || kb != kb || kb < 0) return 0;
+    memset(&C, 0, sizeof(C)); C.W = W; C.N = n; C.B = B; C.nblocks = (n + B - 1) / B; C.tg = (const uint8_t *)target; C.rf = (const uint8_t *)ref; C.level = level; C.kb = kb;
     if ((n && !target) || cap < HDR + C.nblocks * IDX1 + 16) return 0;
     memcpy(o, "FDL4", 4); o[4] = (uint8_t)W; o[5] = (uint8_t)(NL | NLF << 4); o[6] = 1; o[7] = 0; memcpy(o + 8, &n64, 8); n64 = B; memcpy(o + 16, &n64, 8);   /* o[6]: format version */
     C.out = o; C.cap = cap; C.index = o + HDR; C.idx = IDX1; C.pos = (long long)(HDR + C.nblocks * IDX1);
@@ -987,7 +1022,8 @@ FDL4_API size_t fdl4_encode2(int W, const void *target, const void *ref, size_t 
     run(&C, nthreads(threads, C.nblocks));
     return C.err ? 0 : (size_t)C.pos;
 }
-FDL4_API size_t fdl4_encode(int W, const void *target, const void *ref, size_t n, void *out, size_t cap, int threads) { return fdl4_encode2(W, target, ref, n, out, cap, threads, 0); }
+FDL4_API size_t fdl4_encode2(int W, const void *target, const void *ref, size_t n, void *out, size_t cap, int threads, int level) { return fdl4_encode3(W, target, ref, n, out, cap, threads, level, 0.0); }
+FDL4_API size_t fdl4_encode(int W, const void *target, const void *ref, size_t n, void *out, size_t cap, int threads) { return fdl4_encode3(W, target, ref, n, out, cap, threads, 0, 0.0); }
 /* Decode. W = 16 or 32: the width the caller's output buffer was sized for (0 = take it from the stream, for callers that checked it).
    Returns 0 = ok, 1 = not an fdl4 stream of a known version, 2 = value count / block size mismatch, 3 = width or index mismatch,
    4 = a block is damaged, 5 = a block decoded but its checksum does not match (damaged data, or the wrong reference).

@@ -1,0 +1,57 @@
+card: Tesla T4, 15.6 GB; torch 2.14.1+cu130; mlcodec 0.2.11; CPU threads 8; RAM 55 GB
+
+######## base HuggingFaceTB/SmolLM2-360M (BF16): 362 M values, 0.72 GB as bfloat16 ########
+  HuggingFaceTB/SmolLM2-360M-Instruct (stored as BF16): tensors identical to the base 0.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      changed tensors hold 362 M values: unchanged 2.6%, one step 5.1%, 2-7 steps 24.8%, 8-127 59.4%, more 8.16%
+      on the card: ladder 8-16 = 58.2% of a full copy (421 MB; streams 8-bit x 361.8 M, 16-bit x 29.5 M); version exact: True, base restored: True
+      switch to this version: on the card 151 ms (back 150 ms) | full copy uploaded from pinned memory 59 ms | mlcodec in RAM (fast 46.1%, compact 43.7%): CPU decode 303 ms on 8 threads + upload = 362 ms, exact True   [23 s]
+  ShadyAdham0/smol-sft-test (stored as F16): tensors identical to the base 0.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      changed tensors hold 362 M values: unchanged 34.7%, one step 30.9%, 2-7 steps 26.2%, 8-127 7.7%, more 0.51%
+      on the card: ladder 2-4-8-16 = 25.7% of a full copy (186 MB; streams 2-bit x 361.8 M, 4-bit x 124.4 M, 8-bit x 29.7 M, 16-bit x 1.8 M); version exact: True, base restored: True
+      switch to this version: on the card 250 ms (back 248 ms) | full copy uploaded from pinned memory 59 ms | mlcodec in RAM (fast 19.3%, compact 18.3%): CPU decode 290 ms on 8 threads + upload = 349 ms, exact True   [42 s]
+  adiitya0929/SmolLM2-360M-WikiSQL-baseline (stored as F32): tensors identical to the base 0.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      changed tensors hold 362 M values: unchanged 6.9%, one step 12.9%, 2-7 steps 42.0%, 8-127 35.2%, more 2.90%
+      on the card: ladder 4-8-16 = 47.0% of a full copy (340 MB; streams 4-bit x 361.8 M, 8-bit x 138.0 M, 16-bit x 10.5 M); version exact: True, base restored: True
+      switch to this version: on the card 208 ms (back 210 ms) | full copy uploaded from pinned memory 59 ms | mlcodec in RAM (fast 35.0%, compact 33.7%): CPU decode 324 ms on 8 threads + upload = 382 ms, exact True   [38 s]
+  trantam31/smollm2-360m-e2-pilot-lr1e-5 (stored as F32): tensors identical to the base 0.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      changed tensors hold 362 M values: unchanged 76.1%, one step 15.4%, 2-7 steps 6.7%, 8-127 1.6%, more 0.11%
+      on the card: ladder 1-2-4-8-16 = 12.3% of a full copy (89 MB; streams 1-bit x 361.8 M, 2-bit x 86.4 M, 4-bit x 30.5 M, 8-bit x 6.2 M, 16-bit x 0.4 M); version exact: True, base restored: True
+      switch to this version: on the card 201 ms (back 201 ms) | full copy uploaded from pinned memory 59 ms | mlcodec in RAM (fast 9.3%, compact 6.3%): CPU decode 289 ms on 8 threads + upload = 348 ms, exact True   [67 s]
+  trantam31/smollm2-360m-e2-pilot-lr5e-5 (stored as F32): tensors identical to the base 0.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      changed tensors hold 362 M values: unchanged 45.3%, one step 30.0%, 2-7 steps 19.4%, 8-127 5.0%, more 0.33%
+      on the card: ladder 2-4-8-16 = 21.7% of a full copy (157 MB; streams 2-bit x 361.8 M, 4-bit x 89.4 M, 8-bit x 19.4 M, 16-bit x 1.2 M); version exact: True, base restored: True
+      switch to this version: on the card 237 ms (back 237 ms) | full copy uploaded from pinned memory 59 ms | mlcodec in RAM (fast 16.2%, compact 14.4%): CPU decode 284 ms on 8 threads + upload = 342 ms, exact True   [43 s]
+  trantam31/smollm2-360m-e2-pilot-lr1e-4 (stored as F32): tensors identical to the base 0.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      changed tensors hold 362 M values: unchanged 30.0%, one step 31.5%, 2-7 steps 29.2%, 8-127 8.7%, more 0.58%
+      on the card: ladder 2-4-8-16 = 27.4% of a full copy (198 MB; streams 2-bit x 361.8 M, 4-bit x 139.4 M, 8-bit x 33.6 M, 16-bit x 2.1 M); version exact: True, base restored: True
+      switch to this version: on the card 253 ms (back 253 ms) | full copy uploaded from pinned memory 59 ms | mlcodec in RAM (fast 20.1%, compact 19.1%): CPU decode 273 ms on 8 threads + upload = 332 ms, exact True   [43 s]
+  saheedniyi/YarnGPT2 (stored as BF16): tensors identical to the base 0.0% of the values; new or resized tensors 51.1 M values (kept as full tensors, not in the test); base tensors without a partner 47.2 M
+      changed tensors hold 315 M values: unchanged 40.6%, one step 3.5%, 2-7 steps 6.2%, 8-127 24.3%, more 25.30%
+      on the card: ladder 1-8-16 = 59.0% of a full copy (385 MB; streams 1-bit x 314.6 M, 8-bit x 186.8 M, 16-bit x 79.6 M); version exact: True, base restored: True
+      switch to this version: on the card 193 ms (back 192 ms) | full copy uploaded from pinned memory 59 ms | mlcodec in RAM (fast 35.1%, compact 30.7%): CPU decode 724 ms on 8 threads + upload = 783 ms, exact True   [31 s]
+  unsloth/SmolLM2-360M (stored as BF16): tensors identical to the base 87.0% of the values; new or resized tensors 47.2 M values (kept as full tensors, not in the test); base tensors without a partner 47.2 M
+      nothing to store: the version is the base (0% of a full copy)
+  == beside the base on this 15.6 GB card (weights only, 5% kept free): full copies 19; versions like the lightest here (12.3%) 158; like the median (27.4%) 71; like the heaviest (59.0%) 33
+
+######## base Qwen/Qwen2.5-0.5B (BF16): 494 M values, 0.99 GB as bfloat16 ########
+  Qwen/Qwen2.5-0.5B-Instruct (stored as BF16): tensors identical to the base 0.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      changed tensors hold 494 M values: unchanged 2.1%, one step 4.1%, 2-7 steps 22.3%, 8-127 62.8%, more 8.65%
+      on the card: ladder 8-16 = 58.7% of a full copy (580 MB; streams 8-bit x 494.0 M, 16-bit x 42.7 M); version exact: True, base restored: True
+      switch to this version: on the card 206 ms (back 208 ms) | full copy uploaded from pinned memory 80 ms | mlcodec in RAM (fast 47.1%, compact 44.6%): CPU decode 2557 ms on 8 threads + upload = 2637 ms, exact True   [39 s]
+  numind/NuExtract-1.5-tiny (stored as BF16): tensors identical to the base 0.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      changed tensors hold 494 M values: unchanged 82.7%, one step 1.9%, 2-7 steps 6.5%, 8-127 6.6%, more 2.31%
+      on the card: ladder 1-8-16 = 17.2% of a full copy (170 MB; streams 1-bit x 494.0 M, 8-bit x 85.5 M, 16-bit x 11.4 M); version exact: True, base restored: True
+      switch to this version: on the card 233 ms (back 231 ms) | full copy uploaded from pinned memory 80 ms | mlcodec in RAM (fast 11.6%, compact 7.9%): CPU decode 488 ms on 8 threads + upload = 569 ms, exact True   [31 s]
+  Qwen/Qwen2.5-Coder-0.5B (stored as BF16): tensors identical to the base 0.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      changed tensors hold 494 M values: unchanged 0.2%, one step 0.4%, 2-7 steps 2.1%, 8-127 33.9%, more 63.41%
+      on the card: ladder 16 = 100.0% of a full copy (988 MB; streams 16-bit x 494.0 M); version exact: True, base restored: True
+      switch to this version: on the card 79 ms (back 79 ms) | full copy uploaded from pinned memory 80 ms | mlcodec in RAM (fast 66.7%, compact 66.2%): CPU decode 2004 ms on 8 threads + upload = 2085 ms, exact True   [32 s]
+  == beside the base on this 15.6 GB card (weights only, 5% kept free): full copies 14; versions like the lightest here (17.2%) 81; like the median (37.9%) 36; like the heaviest (58.7%) 23
+
+######## base Qwen/Qwen2.5-1.5B (BF16): 1544 M values, 3.09 GB as bfloat16 ########
+  Qwen/Qwen2.5-1.5B-Instruct (stored as BF16): tensors identical to the base 0.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      changed tensors hold 1544 M values: unchanged 13.3%, one step 22.0%, 2-7 steps 43.1%, 8-127 20.1%, more 1.52%
+      on the card: ladder 4-8-16 = 37.3% of a full copy (1152 MB; streams 4-bit x 1543.7 M, 8-bit x 333.2 M, 16-bit x 23.5 M); version exact: True, base restored: True
+      switch to this version: on the card 718 ms (back 718 ms) | full copy uploaded from pinned memory 250 ms | mlcodec in RAM (fast 28.4%, compact 27.3%): CPU decode 2207 ms on 8 threads + upload = 2458 ms, exact True   [162 s]
+  == beside the base on this 15.6 GB card (weights only, 5% kept free): full copies 3; versions like the lightest here (37.3%) 10; like the median (37.3%) 10; like the heaviest (37.3%) 10
+ALL DONE

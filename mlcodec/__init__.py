@@ -16,7 +16,8 @@
     mlcodec.decompress_file("model.fdlt", "model.safetensors", base="base.safetensors")  # byte-identical file back
 
 Every load is bit-exact. Float tensors (float32, float16, bfloat16) use the codec; everything else is stored as is.
-level=0 (default) is the fast profile, level=1 the compact profile (about 0.3-0.9% smaller, slower to decode).
+level=0 (default) is the fast profile, level=1 the compact profile (smaller, slower to decode), level="auto:<MB/s>" picks per
+block of 2^20 values whichever loads faster from storage of that speed (default 200 MB/s, this machine's thread count).
 Copyright (c) 2026 Sofia Budman."""
 import os, json, struct, ctypes, hashlib
 import numpy as np
@@ -34,6 +35,7 @@ _lib = _load()
 _lib.fdl4_bound.restype = ctypes.c_size_t; _lib.fdl4_bound.argtypes = [ctypes.c_int, ctypes.c_size_t]
 _lib.fdl4_encode2.restype = ctypes.c_size_t; _lib.fdl4_encode2.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int]
 _lib.fdl4_trim.restype = None; _lib.fdl4_trim.argtypes = []
+_lib.fdl4_encode3.restype = ctypes.c_size_t; _lib.fdl4_encode3.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_double]
 _lib.fdl4_decode2.restype = ctypes.c_int; _lib.fdl4_decode2.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
 THREADS = os.cpu_count() or 1
 _W = {"float32": 32, "float16": 16, "bfloat16": 16}
@@ -123,9 +125,21 @@ def _scratch(cap):
     b = getattr(_tls, "buf", None)
     if b is None or b.size < cap: b = np.empty(cap + cap // 8 + 4096, np.uint8); _tls.buf = b
     return b
+def _auto_kb(level):
+    """level -> (C level, kb). 0 fast, 1 compact; "auto" or "auto:<storage MB/s>" or "auto:<storage MB/s>:<decode threads>":
+    every block takes the profile with the smaller estimated load time (stored bytes / storage speed + decode work / threads).
+    Defaults: 200 MB/s and this machine's thread count."""
+    if isinstance(level, str):
+        parts = level.split(":")
+        if parts[0] != "auto" or len(parts) > 3: raise ValueError("level must be 0, 1, 'auto', 'auto:<MB/s>' or 'auto:<MB/s>:<threads>'")
+        mbps = float(parts[1]) if len(parts) > 1 and parts[1] else 200.0; th = float(parts[2]) if len(parts) > 2 else float(THREADS)
+        if not (mbps > 0) or not (th >= 1): raise ValueError("auto: storage speed and threads must be positive")
+        return 0, th * 1e9 / (mbps * 1e6)
+    if level not in (0, 1, 2): raise ValueError("level must be 0, 1, 'auto', 'auto:<MB/s>' or 'auto:<MB/s>:<threads>'")
+    return level, 0.0
 def _encode_into(a, w, ref, threads, level):
-    n = a.size; cap = _lib.fdl4_bound(w, n); out = _scratch(cap)
-    ln = _lib.fdl4_encode2(w, a.ctypes.data, ref.ctypes.data if ref is not None else None, n, out.ctypes.data, cap, threads, level)
+    n = a.size; cap = _lib.fdl4_bound(w, n); out = _scratch(cap); lv, kb = _auto_kb(level)
+    ln = _lib.fdl4_encode3(w, a.ctypes.data, ref.ctypes.data if ref is not None else None, n, out.ctypes.data, cap, threads, lv, kb)
     if not ln: raise RuntimeError("mlcodec: encode failed")
     return out, ln
 _DECODE_ERRORS = {
