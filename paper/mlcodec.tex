@@ -185,7 +185,7 @@ SmolLM2-360M-Instruct vs.\ base & 0.4486 & 0.4486 & 0.4486 & \textbf{0.4374} & 0
 \bottomrule
 \end{tabular}
 \end{table}
-On checkpoint pairs and heavy fine-tunes the forms of groups B and C do not apply, and the whole gain over the base coder comes from the sign/magnitude symbol: 0.6\% (Pythia), 2.0\% (MultiBERTs), 3.0\% (Amber) and 2.5\% (SmolLM2-Instruct) of the coded size, against the 0.13--1.41\% that ULPack estimated for a magnitude-space treatment~\cite{ulpack}. Group C targets light fine-tunes, where most values are unchanged or moved by one or two steps. On the same machine our compact profile also decodes faster than ZipNN (473--873 vs.\ 407--726\,MB/s per thread) while being 8--20\% smaller. Without a reference, on float32 weights, all four builds are within 0.2\% of ZipNN.
+On checkpoint pairs and heavy fine-tunes the forms of groups B and C do not apply, and the whole gain over the base coder comes from the sign/magnitude symbol: 0.6\% (Pythia), 2.0\% (MultiBERTs), 3.0\% (Amber) and 2.5\% (SmolLM2-Instruct) of the coded size, against the 0.13--1.41\% that ULPack estimated for a magnitude-space treatment~\cite{ulpack}. Group C targets light fine-tunes, where most values are unchanged or moved by one or two steps. On the same machine our compact profile also decodes faster than ZipNN (473--873 vs.\ 407--726\,MB/s per thread) while being 3--21\% smaller. Without a reference, on float32 weights, all four builds are within 0.2\% of ZipNN.
 
 \subsection{Speed and the auto profile}
 On 4 threads, fine-tunes against their base decode at 3.0--3.5\,GB/s (fast) and about 1.3\,GB/s (compact).
