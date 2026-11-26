@@ -34,6 +34,11 @@ wrapper (kind 4) and one new optional field of the prediction record (`floor`); 
   before the wrappers' counting pass. Cause of the 12-15% loss of 0.2.10 on 16-bit-valued float32 (rounds 28-31):
   every block of the Pythia-70m file holds subnormal halves (0.27% of the values), so no block passes the plain
   IEEE-half test, and on the general path the counting pass ran first. Same bytes.
+- Predicted references are computed by the library (`fdl4_predict`: the three kinds and the floor, 4096 values at a
+  time) and called from a thread pool. Same bits as the NumPy definition, which stays as `_predict_np` and is tested
+  against it with zeros, infinities, NaNs and subnormals. The fused kind stores every NaN it produces as 0x7FC00000:
+  x86 and ARM differ in the bits of inf - inf. Round 35: one checksum over 192 calls on Linux x86-64, Linux aarch64,
+  macOS arm64 and Windows; address / undefined-behaviour sanitizers clean on both Linux machines.
 - Package version 0.2.10 → 0.2.11.
 
 ### Verified (public GitHub runners, rounds 29 to 33; reports in `benchmarks/results/server-0.2.11/`)
@@ -66,8 +71,10 @@ wrapper (kind 4) and one new optional field of the prediction record (`floor`); 
   true float32 x1.03 / x1.12; float16 x1.02 / x0.97.
 
 ### Known gaps
-- **Cost of prediction.** Save 0.86 s → 1.21 / 1.33 / 1.51 s and load 0.59 s → 0.78 / 0.93 / 1.13 s at 1 / 10 / 100
-  steps (845 MB, Xeon 6975P-C): the prediction runs in NumPy on one thread.
+- **Cost of prediction.** With the prediction in the C library (round 35, 845 MB, Xeon 8573C, 1 / 10 / 100 steps):
+  load 0.74-0.76 s → 0.79 / 0.81 / 0.94 s (+7 / +8 / +24%), save 1.13 s → 1.36 / 1.34 / 1.49 s (+20 / +19 / +31%).
+  In NumPy on one thread (round 32) it was +32-90% on load and +40-75% on save. What is left on the save side is
+  mostly the search for a rule on a sample of every tensor, done in Python; not broken down further yet.
 - Exact replay stops at 256 steps (64 for the fused form); beyond that only the one-multiplication prediction is
   used. SGD stores no step count, so its momentum buffer gets the one-multiplication form only.
 - Zeroed low mantissa bits are still paid for in four places (16 kept bits: 4 bits lost per value; 8: 2; 4: 3; 0: 7),
