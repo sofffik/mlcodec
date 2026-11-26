@@ -36,7 +36,7 @@ Our base coder follows the construction of ULPack~\cite{ulpack}: ordered-integer
 \item block forms for patterns that training leaves in checkpoints: unchanged values (a bitmap or gap list), one- or two-step moves (a byte code), float32 tensors holding 16-bit values, and low halves from a small dictionary formed by weight decay (\S\ref{sec:forms});
 \item prediction of optimizer state across checkpoints from the optimizer's decay rule, found from the data, with a measured negative result on dense pre-training (\S\ref{sec:pred});
 \item a per-block choice between a fast and a compact profile by a model of load time (\S\ref{sec:auto});
-\item exact recovery of the rule that generated stored values---16-bit numbers carried in float32, low halves fixed by repeated weight decay, optimizer moments decayed by a known factor---as a general principle that also applies outside machine learning (\S\ref{sec:recovery});
+\item exact recovery of the rule that generated stored values, found from the data and verified bit for bit: low halves fixed by repeated float32 multiplication by the weight-decay factor, and optimizer moments decayed by a known factor (\S\ref{sec:recovery}); detecting 16-bit values carried in float32 is known~\cite{pcodec,zipnn} and is included only for completeness;
 \item references of another float type (a bfloat16 fine-tune coded against a float32 base, and the reverse), converted with one rounding rule so every machine builds the same reference (\S\ref{sec:refcast});
 \item a format for keeping many fine-tunes of one base on one GPU without a decoder, rebuilt bit-exactly with plain tensor arithmetic (\S\ref{sec:gpu});
 \item a coder 9--16$\times$ faster per thread than the figures reported for ULPack (measured on different machines), at smaller sizes on all six of its benchmark rows, and an evaluation against FM-Delta, ZipNN, TensorDex and general-purpose compressors on one machine (\S\ref{sec:eval}).
@@ -104,7 +104,7 @@ Optimizer names are used only as a hint.
 Several of the forms above share one idea: values stored at full width are often an exact function of fewer bits, and the coder should store the bits and the rule, not the values.
 A float32 tensor converted from bfloat16 holds 16 bits of information; weights never reached by gradients hold their initial 16-bit value times $c^N$; an Adam second moment without gradient is the old value times $\beta_2^K$.
 In each case the writer searches for the rule on a sample, verifies it bit for bit, records it, and codes only what the rule does not explain; the reader replays the rule with single IEEE operations.
-The same principle recovered the 16-bit packing of ARCO-ERA5 weather fields (4.7--8.9 bits per value against 14--26 stored), counters divided by a shared window in server metrics (28\% smaller than pcodec on 18 held-out servers), and the step structure of the Silesia \texttt{sao} file (2.11\,MB against 3.52\,MB for a trained OpenZL); these are reported separately.
+The same principle recovered the 16-bit packing of ARCO-ERA5 weather fields (4.7--8.9 bits per value against 14--26 stored), counters divided by a shared window in server metrics (28\% smaller than pcodec on 18 held-out servers), and the step structure of the Silesia \texttt{sao} file (2.11\,MB against 3.52\,MB for a trained OpenZL); these are reported separately. Related detectors exist: pcodec~\cite{pcodec} finds multiples of a common base (without an additive offset), quantised low bits and dictionaries; ALP~\cite{alp} recovers decimal origins of doubles; MPEG-4 ALS~\cite{als} codes float audio with an approximate common multiplier; Brevis~\cite{brevis} searches, per checkpoint tensor, for a small program over concatenation, repetition and XOR or modular addition that rebuilds it. None of them replays floating-point multiplications of a training rule.
 
 \subsection{References of another float type}
 \label{sec:refcast}
@@ -216,6 +216,10 @@ Coding floating-point tensors against a reference, with block forms for the patt
 \bibitem{bitsnap} \todo{author list}. BitSnap. arXiv:2511.12376, 2025.
 \bibitem{zipserv} \todo{author list}. ZipServ. ASPLOS 2026. arXiv:2603.17435.
 \bibitem{enec} \todo{author list}. ENEC. ISCA 2026. arXiv:2604.03298.
+\bibitem{pcodec} M. Loncaric et al. Pcodec: better compression for numerical sequences. arXiv:2502.06112, 2025.
+\bibitem{alp} A. Afroozeh, L. Kuffo, P. Boncz. ALP: Adaptive lossless floating-point compression. SIGMOD 2024.
+\bibitem{als} N. Harada et al. Lossless compression of IEEE floating-point audio in MPEG-4 ALS (common multiplier). AES 118th Convention, 2005.
+\bibitem{brevis} \todo{author list}. Brevis. arXiv:2608.02162, 2026.
 \bibitem{nvcomp} NVIDIA. Cut checkpoint costs with about 30 lines of Python and NVIDIA nvCOMP. Technical blog, April 2026.
 \bibitem{zipnn} M. Hershcovitch et al. ZipNN: Lossless compression for AI models. arXiv:2411.05239, 2024.
 \bibitem{fmdelta} W. Ning et al. FM-Delta: Lossless compression for storing massive fine-tuned foundation models. NeurIPS 2024.
