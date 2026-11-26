@@ -30,23 +30,28 @@ Lossy methods exploit this by quantising or sparsifying the difference~\cite{exc
 Lossless methods keep every bit~\cite{zipnn,fmdelta,ulpack}; they are the subject of this paper.
 
 \paragraph{Contributions.}
+Our base coder follows the construction of ULPack~\cite{ulpack}: ordered-integer residuals against the reference, a symbol of bit length plus the two bits below the leading one, contexts from the reference value's exponent, and interleaved rANS. On top of it we contribute:
 \begin{itemize}
-\item A lossless block codec for floating-point tensors coded against a reference, with contexts from the reference value's exponent and a symbol that separates sign changes from magnitude changes (\S\ref{sec:method}).
-\item Block forms for patterns that training leaves in checkpoints: unchanged values, one- or two-step moves, float32 tensors holding 16-bit values, and low halves from a small dictionary (\S\ref{sec:forms}).
-\item Prediction of optimizer state across checkpoints from the optimizer's own decay rule, found from the data without optimizer names (\S\ref{sec:pred}), with an honest account of where it helps.
-\item A per-block choice between two profiles by a model of load time (\S\ref{sec:auto}).
-\item An evaluation on the published checkpoint benchmark of ULPack, on 20 public fine-tunes, and on optimizer state, with byte-exact verification and same-machine baselines (\S\ref{sec:eval}).
+\item a sign/magnitude symbol, which ULPack evaluated in an appendix and set aside on an estimated 0.13--1.41\% gain; we measure its effect in a full coder (\S\ref{sec:sign}, \S\ref{sec:ablation});
+\item block forms for patterns that training leaves in checkpoints: unchanged values (a bitmap or gap list), one- or two-step moves (a byte code), float32 tensors holding 16-bit values, and low halves from a small dictionary formed by weight decay (\S\ref{sec:forms});
+\item prediction of optimizer state across checkpoints from the optimizer's decay rule, found from the data, with a measured negative result on dense pre-training (\S\ref{sec:pred});
+\item a per-block choice between a fast and a compact profile by a model of load time (\S\ref{sec:auto});
+\item a coder 9--16$\times$ faster per thread than the figures reported for ULPack (measured on different machines), at smaller sizes on all six of its benchmark rows, and an evaluation against FM-Delta, ZipNN, TensorDex and general-purpose compressors on one machine (\S\ref{sec:eval}).
 \end{itemize}
 
 \section{Related work}
 \label{sec:related}
-\paragraph{Lossless coding of model tensors.}
-ZipNN~\cite{zipnn} separates exponent bytes and entropy-codes them with Huffman coding; in delta mode it XORs the target with a reference.
-DFloat11~\cite{dfloat11} entropy-codes bfloat16 exponents for GPU decoding.
-FM-Delta~\cite{fmdelta} maps floats to integers and range-codes the integer difference between a fine-tune and its base, building on fpzip~\cite{fpzip}.
-ULPack~\cite{ulpack} codes rank (ordered-integer) distances between checkpoints with context modelling; it reports the best ratios we found and is our main point of comparison.
-Its Appendix~G evaluates a magnitude-space treatment of zero crossings and estimates a 0.13--1.41\% size reduction, which the authors do not adopt; we adopt a symbol of this kind and measure its effect (\S\ref{sec:ablation}).
-\todo{complete from the prior-art survey: LMC, BitX, Delta-DCT, others.}
+\paragraph{Lossless coding against a reference.}
+FM-Delta~\cite{fmdelta} maps floats to same-width integers, subtracts the base, and range-codes the sign of the difference and the position of its leading one with an adaptive model; the remaining bits are raw. It builds on fpzip~\cite{fpzip}.
+ULPack~\cite{ulpack} codes rank distances (ordered-integer residuals) between checkpoints with a symbol of bit length and two further bits, in contexts from the reference exponent, with static interleaved rANS; it reports the best ratios we found on public checkpoint series, at 39--43\,MB/s per thread. Its Appendix~G evaluates differencing magnitudes and coding the sign transition separately, estimates a 0.13--1.41\% reduction, and does not adopt it.
+ZipNN~\cite{zipnn} groups exponent bytes and entropy-codes them; in delta mode it XORs target and reference. ZipLLM/BitX~\cite{zipllm} combines tensor-level deduplication across a hub with XOR deltas and zstd. TensorDex~\cite{tensordex} adds similarity sketches to pick a base per tensor and a planner over FM-Delta-style and XOR codecs, and reports 70.5\% storage reduction on 2\,890 hub models. LMC~\cite{lmc} byte-groups snapshot differences with block Huffman coding and run-length coding. BitSnap~\cite{bitsnap} stores a packed bitmask of changed entries plus the changed values.
+These systems choose a codec by data statistics or by stored size; none models load time, and none treats optimizer state as predictable.
+
+\paragraph{Lossless coding of a single model.}
+DFloat11~\cite{dfloat11}, ZipServ~\cite{zipserv}, ENEC~\cite{enec} and others entropy-code exponents for GPU or NPU decoding at about 70\% of the bfloat16 size. ZipServ and ENEC use fixed-width codes with in-order fallback or overflow buffers, the closest relatives of the on-GPU version format we sketch in \S\ref{sec:limits}.
+
+\paragraph{Optimizer state.}
+General-purpose GPU compressors reach about 1.06--1.11$\times$ on Adam moments~\cite{nvcomp}. ExCP~\cite{excp} and other checkpoint compressors that treat moments are lossy. We found no lossless method that predicts moments from the previous checkpoint.
 
 \paragraph{Lossy checkpoint and delta compression.}
 ExCP~\cite{excp}, Check-N-Run~\cite{checknrun} and DeltaZip~\cite{deltazip} prune or quantise; D$^2$-MoE~\cite{d2moe} and DeRS~\cite{ders} compress the expert deltas of mixture-of-experts models.
@@ -74,7 +79,7 @@ The compact profile uses rANS throughout; the fast profile uses length-limited p
 \label{sec:sign}
 When a small weight crosses zero, $d$ jumps across the whole range of negative numbers.
 The compact profile therefore codes, for blocks of at least 4096 values, a wider symbol: whether the sign differs from the reference, the bit length of $z' = \mathrm{zigzag}(|t| - |r|)$, and the two bits below its leading one, again in the context of the reference's exponent class; the remaining bits of $z'$ are raw.
-The two extra bits are far from uniform in practice, and a sign change costs about as much as the change in magnitude.
+Bit length plus two further bits is the symbol of ULPack~\cite{ulpack}; the difference is that we form it from the magnitude difference and add a sign-change flag, so a sign change costs about as much as the change in magnitude.
 A per-symbol table removes per-value arithmetic from the decoder (1.11--1.25$\times$ faster decoding, same bytes).
 
 \subsection{Block forms for training patterns}
@@ -145,7 +150,7 @@ Continued pre-training (5 models) & 66.5 & 66.2 & 68.6--69.5\\
 Models listed as fine-tunes but re-trained almost entirely (Qwen2.5-Coder, -Math, Sailor2) share nothing with the base; the codec falls back to coding them alone, while XOR deltas become larger than no reference at all.
 
 \subsection{Optimizer state}
-On a Pythia-70m AdamW checkpoint coded against the previous one, the whole checkpoint (weights and both moments) takes 29.5\%, 35.6\% and 41.5\% at 1, 10 and 100 steps apart (35.2\%, 42.7\%, 48.7\% without the forms of \S\ref{sec:forms} and \S\ref{sec:pred}). The gain comes from parameters without gradient in the interval (unused embedding rows, weights shrunk only by weight decay).
+On a Pythia-70m AdamW checkpoint coded against the previous one, the whole checkpoint (weights and both moments) takes 29.5\%, 35.6\% and 41.5\% at 1, 10 and 100 steps apart (35.2\%, 42.7\%, 48.7\% with version 0.2.10 of the codec, before the dictionary form and the data-derived prediction rules). The gain comes from parameters without gradient in the interval (unused embedding rows, weights shrunk only by weight decay).
 On dense pre-training state of a 6.9B model (EleutherAI Deep Ignorance, DeepSpeed ZeRO shards, 1, 9 and 1192 steps apart) the prediction is never selected: every value moves every step, the second moment is near its stationary value, and the shard compresses like a plain difference (69.8\% at 9 steps).
 
 \subsection{Ablation}
@@ -163,21 +168,29 @@ Without a reference the codec is close to ZipNN: 83.0 vs.\ 83.2\% (OLMo-2 7B, fl
 Each build runs address, undefined-behaviour and thread sanitizers on 128 runs of 700 corrupted inputs each, 390 runs on edge sizes (1 to 70\,001 values), and 36 four-thread runs; all clean. A wrong reference is always detected by the block checksum.
 
 \section{Limitations}
+\label{sec:limits}
 The codec is lossless and therefore cannot reach the ratios of quantisation. Dense pre-training state gains little beyond a plain difference. A file coded against a reference needs that reference to be decoded. Speed comparisons with ULPack are against figures from a different machine. Results on models above 7B parameters are limited to the BLOOM shards of Table~\ref{tab:ulpack}.
 
 \section{Conclusion}
 Coding floating-point tensors against a reference, with block forms for the patterns training leaves behind, gives the smallest lossless checkpoint and fine-tune files we could measure, at hundreds of MB/s per thread.
 
 \begin{thebibliography}{99}\small
-\bibitem{ulpack} \todo{authors}. ULPack. arXiv:2610.14184, 2026.
+\bibitem{ulpack} \todo{author list}. ULPack. arXiv:2610.14184, 2026. Workshop on Neural Network Artifacts as a New Data Modality, NeurIPS 2026.
+\bibitem{zipllm} \todo{author list}. ZipLLM: Efficient LLM storage via model-aware synergistic data deduplication and compression. NSDI 2026. arXiv:2505.06252.
+\bibitem{tensordex} T. Lan, Z. Wang, Y. Zheng, Z. Su, J. Yang, Y. Cheng. TensorDex: A compact, tensor-centric storage system for modern AI models. SOSP 2026, pp.\ 379--394.
+\bibitem{lmc} \todo{author list}. LMC. arXiv:2505.09810, 2025.
+\bibitem{bitsnap} \todo{author list}. BitSnap. arXiv:2511.12376, 2025.
+\bibitem{zipserv} \todo{author list}. ZipServ. ASPLOS 2026. arXiv:2603.17435.
+\bibitem{enec} \todo{author list}. ENEC. ISCA 2026. arXiv:2604.03298.
+\bibitem{nvcomp} NVIDIA. Cut checkpoint costs with about 30 lines of Python and NVIDIA nvCOMP. Technical blog, April 2026.
 \bibitem{zipnn} M. Hershcovitch et al. ZipNN: Lossless compression for AI models. arXiv:2411.05239, 2024.
 \bibitem{fmdelta} W. Ning et al. FM-Delta: Lossless compression for storing massive fine-tuned foundation models. NeurIPS 2024.
-\bibitem{dfloat11} \todo{authors}. DFloat11. \todo{venue}.
+\bibitem{dfloat11} \todo{author list}. DFloat11. NeurIPS 2025. arXiv:2504.11651.
 \bibitem{fpzip} P. Lindstrom and M. Isenburg. Fast and efficient compression of floating-point data. IEEE TVCG, 2006.
 \bibitem{rans} J. Duda. Asymmetric numeral systems. arXiv:0902.0271, 2009.
-\bibitem{excp} \todo{authors}. ExCP: Extreme LLM checkpoint compression. \todo{venue}.
+\bibitem{excp} \todo{author list}. ExCP: Extreme LLM checkpoint compression via weight-momentum joint shrinking. ICML 2024.
 \bibitem{checknrun} A. Eisenman et al. Check-N-Run: A checkpointing system for training deep learning recommendation models. NSDI 2022.
-\bibitem{deltazip} \todo{authors}. DeltaZip. \todo{venue}.
+\bibitem{deltazip} \todo{author list}. DeltaZip. EuroSys 2025. arXiv:2312.05215.
 \bibitem{d2moe} \todo{authors}. Delta decompression for MoE-based LLMs compression. ICML 2025. arXiv:2502.17298.
 \bibitem{ders} \todo{authors}. DeRS: Towards extremely efficient upcycled mixture-of-experts models. arXiv:2503.01359, 2025.
 \end{thebibliography}
