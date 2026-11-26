@@ -784,6 +784,36 @@ FDL4_API int fdl4_decode2(int W, const void *in, size_t inlen, const void *ref, 
 }
 FDL4_API int fdl4_decode(const void *in, size_t inlen, const void *ref, void *out, size_t n, int threads) { return fdl4_decode2(0, in, inlen, ref, out, n, threads); }
 FDL4_API uint64_t fdl4_hash64(const void *data, size_t len) { return hash64((const uint8_t *)data, len); }
+/* ---- predicted references for checkpoint state (used by the Python package's checkpoint writer and reader) ----
+   kind 0: out = (float)((double)ref * c)
+   kind 1: ref multiplied `steps` times by (float)c, every product rounded to float
+   kind 2: `steps` times x = (float)((double)x - c * (double)x); for a c that is a float value the product is exact in
+           double, so the result does not depend on whether the compiler fuses the two operations; a NaN result
+           (inf - inf, or a NaN going in) is stored as the one NaN 0x7FC00000, since machines differ in the bits they give
+   then, with has_floor, values below `floor` are raised to it (a NaN stays a NaN).
+   Only IEEE operations with one rounding each, 4096 values at a time so the steps run in the cache: the same bits on
+   every machine and for every split of the array into calls. Returns 0, or 1 for arguments that make no sense. */
+FDL4_API int fdl4_predict(int kind, const void *ref, void *out, size_t n, double c, int steps, int has_floor, float floor)
+{
+    const float *restrict r = (const float *)ref; float *restrict o = (float *)out; const float cf = (float)c; size_t i, b, m; int s;
+    const uint32_t qn = 0x7FC00000u; float canon;
+    if (kind < 0 || kind > 2 || steps < 1 || (n && (!ref || !out))) return 1;
+    memcpy(&canon, &qn, 4);
+    for (b = 0; b < n; b += 4096) {
+        m = n - b < 4096 ? n - b : 4096;
+        if (kind == 0) for (i = 0; i < m; i++) o[b + i] = (float)((double)r[b + i] * c);
+        else if (kind == 1) {
+            for (i = 0; i < m; i++) o[b + i] = r[b + i] * cf;
+            for (s = 1; s < steps; s++) for (i = 0; i < m; i++) o[b + i] = o[b + i] * cf;
+        } else {
+            for (i = 0; i < m; i++) o[b + i] = (float)((double)r[b + i] - c * (double)r[b + i]);
+            for (s = 1; s < steps; s++) for (i = 0; i < m; i++) o[b + i] = (float)((double)o[b + i] - c * (double)o[b + i]);
+            for (i = 0; i < m; i++) o[b + i] = o[b + i] != o[b + i] ? canon : o[b + i];   /* one NaN for all machines */
+        }
+        if (has_floor) for (i = 0; i < m; i++) o[b + i] = o[b + i] < floor ? floor : o[b + i];
+    }
+    return 0;
+}
 #if defined(PL_X86)
 FDL4_API int fdl4_cpu_level(void) { return pl_cpu(); }       /* 1 = the AVX2 / BMI2 loops are in use */
 #else

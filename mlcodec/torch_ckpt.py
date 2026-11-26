@@ -26,6 +26,7 @@ tensor payloads, JSON footer, footer length. No change to the fdl4 bitstream.
 Copyright (c) 2026 Sofia Budman.
 """
 import copy
+import ctypes
 import hashlib
 import json
 import os
@@ -34,7 +35,9 @@ import struct
 
 import numpy as np
 
-from . import (Bf16Array, THREADS, _SMALL, _W, _as_numpy, _check_blob,
+from concurrent.futures import ThreadPoolExecutor
+
+from . import (Bf16Array, THREADS, _SMALL, _W, _as_numpy, _check_blob, _lib,
                _check_payload_digest, _blob_digest, _contig, _decode_into,
                _decode_stream, _encode_into, _encode_stream, _from_numpy, _read_exact, trim)
 
@@ -319,6 +322,8 @@ def _check_pred(pred, tid="?"):
     limit = {"pow": 1, "mul32": _REPLAY_MUL, "fma": _REPLAY_FMA}.get(kind) if isinstance(kind, str) else None
     if limit is None or not 0.0 < c < 1.0 or not 1 <= steps <= limit:
         raise ValueError("tensor %s has an invalid prediction record" % tid)
+    if kind != "pow" and float(np.float32(c)) != c:    # the replayed constant is a float32 value
+        raise ValueError("tensor %s has an invalid prediction record" % tid)
     if "floor" in pred:
         try:
             floor = float.fromhex(pred["floor"])
@@ -329,7 +334,47 @@ def _check_pred(pred, tid="?"):
     return kind, c, steps
 
 
-def _predict(ref, pred):
+try:
+    _lib.fdl4_predict.restype = ctypes.c_int
+    _lib.fdl4_predict.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_double, ctypes.c_int, ctypes.c_int, ctypes.c_float]
+    _HAVE_PREDICT = True
+except AttributeError:                                 # a library built before 0.2.12
+    _HAVE_PREDICT = False
+_PRED_KIND = {"pow": 0, "mul32": 1, "fma": 2}
+_pred_pool = None
+
+
+def _predict(ref, pred, threads=None):
+    """The reference a prediction record stands for, computed by the C library on several threads. Same bits as
+    _predict_np, the plain NumPy form kept as the definition and as the fallback."""
+    global _pred_pool
+    kind, c, steps = _check_pred(pred)
+    r = np.ascontiguousarray(ref)
+    if not _HAVE_PREDICT or r.dtype != np.float32:
+        return _predict_np(ref, pred)
+    flat = r.reshape(-1)
+    n = flat.size
+    out = np.empty(n, np.float32)
+    floor = float.fromhex(pred["floor"]) if "floor" in pred else None
+    src, dst, code = flat.ctypes.data, out.ctypes.data, _PRED_KIND[kind]
+
+    def run(part):
+        lo, hi = part
+        if _lib.fdl4_predict(code, src + 4 * lo, dst + 4 * lo, hi - lo, c, steps, int(floor is not None), floor or 0.0):
+            raise ValueError("prediction record rejected by the library")
+
+    t = max(1, min(threads or THREADS, n >> 17))        # 512 KB of values per thread at least
+    if t == 1:
+        run((0, n))
+    else:
+        if _pred_pool is None:
+            _pred_pool = ThreadPoolExecutor(max_workers=THREADS)
+        cut = [n * i // t // 4096 * 4096 for i in range(t)] + [n]
+        list(_pred_pool.map(run, zip(cut[:-1], cut[1:])))
+    return out.reshape(ref.shape)
+
+
+def _predict_np(ref, pred):
     """The reference a prediction record stands for. Only IEEE multiplications, subtractions and float64 -> float32
     roundings on values taken from the record, so every machine gets the same bits."""
     kind, c, steps = _check_pred(pred)
@@ -352,6 +397,10 @@ def _predict(ref, pred):
                 y -= c * y
                 y = y.astype(np.float32).astype(np.float64)
             out[i:i + chunk] = y
+    if kind == "fma":                                   # one NaN for all machines (x86 and ARM differ in the bits of inf - inf)
+        bad = np.isnan(out)
+        if bad.any():
+            out.view(np.uint32)[bad] = 0x7FC00000
     if "floor" in pred:                                # the rule is max(decayed value, floor)
         np.maximum(out, np.float32(float.fromhex(pred["floor"])), out=out)
     return out.reshape(ref.shape)

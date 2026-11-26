@@ -167,6 +167,31 @@ def test_rule_is_found_without_names():
         assert np.asarray(tc.torch_load(p, prev=old2)["slots"]["norm"]).tobytes() == u1.tobytes()
 
 
+def test_library_prediction_equals_numpy():
+    """The C form of every prediction kind gives the bits of the NumPy definition, for any split across threads."""
+    r = np.random.default_rng(8)
+    x = (r.standard_normal(1_300_007) * np.exp(r.uniform(-40, 20, 1_300_007))).astype(np.float32)
+    x[:9] = [0.0, -0.0, np.inf, -np.inf, np.nan, 1e-45, -1e-45, 3.4e38, 1e-38]            # zeros, infinities, a NaN, subnormals, the largest
+    cases = [{"kind": "pow", "c": (0.999 ** 37).hex()}, {"kind": "pow", "c": (0.5).hex(), "floor": float(np.float32(1e-8)).hex()}]
+    for steps in (1, 2, 7, 64, 256):
+        cases.append({"kind": "mul32", "c": float(np.float32(0.999)).hex(), "steps": steps})
+        cases.append({"kind": "mul32", "c": float(np.float32(1 - 1e-7)).hex(), "steps": steps, "floor": float(np.float32(1e-8)).hex()})
+    for steps in (1, 3, 10, 64):
+        cases.append({"kind": "fma", "c": float(np.float32(0.1)).hex(), "steps": steps})
+        cases.append({"kind": "fma", "c": float(np.float32(0.001)).hex(), "steps": steps, "floor": float(np.float32(1e-12)).hex()})
+    if not tc._HAVE_PREDICT:
+        print("library without fdl4_predict: comparison skipped"); return
+    for cand in cases:
+        want = tc._predict_np(x, cand).view(np.uint32)
+        for th in (1, 2, 5):
+            got = tc._predict(x, cand, threads=th).view(np.uint32)
+            assert np.array_equal(got, want), (cand, th, int((got != want).sum()))
+        for n in (0, 1, 4095, 4096, 4097, 131073):
+            assert np.array_equal(tc._predict(x[:n], cand).view(np.uint32), want[:n]), (cand, n)
+    try: tc._predict(x, {"kind": "mul32", "c": (0.999).hex(), "steps": 3}); raise AssertionError("a replay constant that is no float32 value was accepted")
+    except ValueError: pass
+
+
 def test_prediction_records_are_checked():
     ref = (np.random.default_rng(1).standard_normal(1000) * 1e-3).astype(np.float32)
     for bad in ({"kind": "mul32", "c": (0.999).hex(), "steps": 10 ** 9}, {"kind": "pow", "c": (1.5).hex()}, {"kind": "exec", "c": (0.5).hex()},
@@ -181,4 +206,4 @@ def test_prediction_records_are_checked():
 
 
 if __name__ == "__main__":
-    test_zeros_and_mixed_widths(); test_low_halves_from_a_dictionary(); test_second_moments_are_predicted(); test_rule_is_found_without_names(); test_prediction_records_are_checked(); test_real_torch_optimizer(); print("checkpoint-part tests passed")
+    test_zeros_and_mixed_widths(); test_low_halves_from_a_dictionary(); test_second_moments_are_predicted(); test_rule_is_found_without_names(); test_library_prediction_equals_numpy(); test_prediction_records_are_checked(); test_real_torch_optimizer(); print("checkpoint-part tests passed")
