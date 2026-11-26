@@ -86,7 +86,7 @@ static int pl_cpu(void)
 
 typedef struct { uint32_t xmax, rcp, bias; uint16_t cmpl, shift; } Enc;
 typedef struct { uint32_t fc[NS]; uint8_t slot[TOT]; } Dec;   /* fc = frequency | start << 16 */
-typedef struct { uint32_t hd[4][NC][NSD], hs[4][64][NS], hm[MAXOWN + 1][NSD]; Enc enc[NC][NS]; Dec dec[NC]; uint32_t mt[TOT]; uint64_t t4[1 << HMAXS]; uint16_t hc[MAXOWN + 1][NS], htd[MAXOWN + 1][1 << HMAXD], ht0[1 << HMAXS]; int level; uint8_t *lane[NLF];
+typedef struct { uint32_t hx[2][NC][NS], hmx[MAXOWN + 1][NS]; uint32_t hd[4][NC][NSD], hs[4][64][NS], hm[MAXOWN + 1][NSD]; Enc enc[NC][NS]; Dec dec[NC]; uint32_t mt[TOT]; uint64_t t4[1 << HMAXS]; uint16_t hc[MAXOWN + 1][NS], htd[MAXOWN + 1][1 << HMAXD], ht0[1 << HMAXS]; int level; uint8_t *lane[NLF];
                  uint8_t *sym, *cx, *tmp; uint16_t *words; size_t wcap; uint16_t *n16t, *n16r;
                  uint8_t *mixA, *mixB, *bmA, *bmB;                 /* mix*, bm*: values and bitmaps of the zero / mixed-width wrappers */
                  uint8_t *ix, *dmap; uint32_t *dh; } Scratch;      /* ix: dictionary indices; dmap, dh: the encoder's map and histogram of low halves */
