@@ -382,7 +382,9 @@ static int scan32(const uint8_t *restrict V, size_t n)
     size_t z = 0, l = 0, h = 0, c = 0, b, i; uint32_t u;
     if (n < SCAN_MIN) return 1;
     for (b = 0; b + 64 <= n; b += 1024) { for (i = b; i < b + 64; i++) { memcpy(&u, V + 4 * i, 4); z += (u == 0); l += ((u & 0xFFFFu) == 0); h += hok1(u); } c += 64; }
-    return l == c || h == c || z * 96 >= c || (l >= h ? l : h) * 52 >= c;
+    if (l == c) return 2;                                                   /* every sampled value has a zero low half */
+    if (h == c) return 3;                                                   /* every sampled value is an exact IEEE half */
+    return z * 96 >= c || (l >= h ? l : h) * 52 >= c;
 }
 static size_t enc_vals16(Scratch *S, const uint8_t *V, size_t n, uint8_t *out, int zdone)
 {
@@ -401,7 +403,10 @@ static size_t enc_vals16(Scratch *S, const uint8_t *V, size_t n, uint8_t *out, i
 static size_t enc_vals32(Scratch *S, const uint8_t *V, size_t n, uint8_t *out, int zdone)
 {
     size_t z = 0, l = 0, h = 0, i; uint32_t u; int kind = 0;
-    if (scan32(V, n)) for (i = 0; i < n; i++) { memcpy(&u, V + 4 * i, 4); z += (u == 0); l += ((u & 0xFFFFu) == 0); h += hok1(u); }
+    int sc = scan32(V, n);
+    if (sc == 2 && !cv_lowor(V, n)) { cv_hi(V, S->n16t, n); out[0] = 0x81; return 1 + enc_vals16(S, (const uint8_t *)S->n16t, n, out + 1, zdone); }
+    if (sc == 3 && !cv_bad(V, n)) { cv_hcv(V, S->n16t, n); out[0] = 0x83; return 1 + enc_vals16(S, (const uint8_t *)S->n16t, n, out + 1, zdone); }
+    if (sc) for (i = 0; i < n; i++) { memcpy(&u, V + 4 * i, 4); z += (u == 0); l += ((u & 0xFFFFu) == 0); h += hok1(u); }
     if (l == n) { kind = 1; cv_hi(V, S->n16t, n); }
     else if (h == n) { kind = 3; cv_hcv(V, S->n16t, n); }
     else { kind = 2; for (i = 0; i < n; i++) { memcpy(&u, V + 4 * i, 4); if (!f32_to_f16(u, &S->n16t[i])) { kind = 0; break; } } }

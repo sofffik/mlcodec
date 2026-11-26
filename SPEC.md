@@ -62,11 +62,20 @@ requested (`metadata_codec="pickle"`). The footer contains:
 - `schema`: nested node tree; node kinds `d` dict, `l` list, `p` tuple, `t` tensor, `o` other value
 - `tensors`: entries with `id`, `dtype`, `shape`, `kind`, `off`, `len`, `raw`, optional `digest`,
   and for delta entries `ref` (files from 0.2.0-0.2.6 also `ref_digest`)
-  and optionally `pred` (from 0.2.10): `{"scale": "<float64 as a C99 hex string>"}`. When present, the
-  reference of this float32 tensor is `float32(float64(earlier value) * scale)`, one IEEE multiplication and one
-  rounding per value, so every machine rebuilds the same reference. The writer uses it for optimizer second
-  moments (`exp_avg_sq`, `square_avg`) with scale = decay ** (steps between the two checkpoints), and only when a
-  sample shows it is cheaper than the plain reference. A reader that ignores `pred` fails the block checksum.
+  and optionally `pred` (from 0.2.10), a prediction record. When present, the reference of this float32 tensor is
+  not the earlier tensor itself but a prediction computed from it:
+
+  | `kind` | fields | reference |
+  |---|---|---|
+  | `pow` | `c`: float64 as a C99 hex string | `float32(float64(x) * c)` |
+  | `mul32` | `c`: a float32 value as hex, `steps` 1..256 | `x` multiplied by `float32(c)` in float32, `steps` times |
+  | `fma` | `c`: a float32 value as hex, `steps` 1..64 | `steps` times `x = float32(float64(x) - c * float64(x))` |
+
+  `c` must lie strictly between 0 and 1. Every operation is one IEEE operation with one rounding, so every machine
+  rebuilds the same reference. The writer uses these for optimizer running averages (`exp_avg_sq`, `square_avg`,
+  `exp_avg`) when both checkpoints carry the optimizer's step count, and only when a sample shows the prediction is
+  cheaper than the plain reference. A reader that ignores `pred` fails the block checksum; a record with an unknown
+  kind or out-of-range fields is rejected.
 - `others_off`, `others_len`, `other_count`, `metadata_codec`
 
 Tensor paths are JSON arrays of tagged components: `["s", "model"]` or `["i", 0]`. The path key is
