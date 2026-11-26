@@ -1,4 +1,4 @@
-# mlcodec format specification (draft, 0.2.10)
+# mlcodec format specification (draft, 0.2.11)
 
 This document freezes the externally visible behaviour of the local formats. It is a draft for review,
 not a public standard. 0.2.7 adds format version 1 of the `fdl4` stream (a checksum per block); version 0 streams stay readable.
@@ -71,10 +71,12 @@ requested (`metadata_codec="pickle"`). The footer contains:
   | `mul32` | `c`: a float32 value as hex, `steps` 1..256 | `x` multiplied by `float32(c)` in float32, `steps` times |
   | `fma` | `c`: a float32 value as hex, `steps` 1..64 | `steps` times `x = float32(float64(x) - c * float64(x))` |
 
-  `c` must lie strictly between 0 and 1. Every operation is one IEEE operation with one rounding, so every machine
-  rebuilds the same reference. The writer uses these for optimizer running averages (`exp_avg_sq`, `square_avg`,
-  `exp_avg`) when both checkpoints carry the optimizer's step count, and only when a sample shows the prediction is
-  cheaper than the plain reference. A reader that ignores `pred` fails the block checksum; a record with an unknown
+  `c` must lie strictly between 0 and 1. An optional `floor` (from 0.2.11; a positive float32 value as hex) is applied
+  last: `reference = max(reference, floor)`. Every operation is one IEEE operation with one rounding, so every machine
+  rebuilds the same reference. The writer takes candidates from two places: the optimizer's own rule for recognised
+  state (`exp_avg_sq`, `square_avg`, `exp_avg`, when both checkpoints carry the step count), and, from 0.2.11, a rule
+  read off the data of any float32 tensor of 65536 values or more ("at least 5% of a sample was multiplied by one
+  number"). A prediction is used only when a sample shows it is cheaper than the plain reference. A reader that ignores `pred` fails the block checksum; a record with an unknown
   kind or out-of-range fields is rejected.
 - `others_off`, `others_len`, `other_count`, `metadata_codec`
 

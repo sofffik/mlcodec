@@ -21,7 +21,7 @@ Copyright (c) 2026 Sofia Budman."""
 import os, json, struct, ctypes, hashlib
 import numpy as np
 
-__version__ = "0.2.10"
+__version__ = "0.2.11"
 _here = os.path.dirname(os.path.abspath(__file__))
 def _load():
     names = ["fdl4.dll"] if os.name == "nt" else ["libfdl4.so", "libfdl4.dylib"]

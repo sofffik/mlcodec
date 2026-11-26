@@ -382,10 +382,13 @@ static int scan32(const uint8_t *restrict V, size_t n)
 {
     size_t z = 0, l = 0, h = 0, f = 0, c = 0, b, i; uint32_t u; uint16_t t;
     if (n < SCAN_MIN) return 1;
-    for (b = 0; b + 64 <= n; b += 1024) { for (i = b; i < b + 64; i++) { memcpy(&u, V + 4 * i, 4); z += (u == 0); l += ((u & 0xFFFFu) == 0); h += hok1(u); f += (size_t)(f32_to_f16(u, &t) != 0); } c += 64; }
+    for (b = 0; b + 64 <= n; b += 1024) { for (i = b; i < b + 64; i++) { memcpy(&u, V + 4 * i, 4); z += (u == 0); l += ((u & 0xFFFFu) == 0); h += hok1(u); } c += 64; }
     if (l == c) return 2;                                                   /* every sampled value has a zero low half */
     if (h == c) return 3;                                                   /* every sampled value is an exact IEEE half */
-    if (f == c) return 4;                                                   /* every sampled value is some 16-bit float (subnormals included) */
+    if (h * 8 >= c * 7) {                                                   /* nearly all are: are the rest 16-bit floats of the other kinds (subnormals)? */
+        for (b = 0; b + 64 <= n; b += 1024) for (i = b; i < b + 64; i++) { memcpy(&u, V + 4 * i, 4); f += (size_t)(f32_to_f16(u, &t) != 0); }
+        if (f == c) return 4;                                               /* every sampled value is some 16-bit float */
+    }
     return z * 96 >= c || (l >= h ? l : h) * 52 >= c;
 }
 /* ---- low halves from a dictionary (mixed-width wrapper, kind 4) ----
@@ -441,7 +444,12 @@ static size_t enc_vals16(Scratch *S, const uint8_t *V, size_t n, uint8_t *out, i
 static size_t enc_vals32(Scratch *S, const uint8_t *V, size_t n, uint8_t *out, int zdone)
 {
     size_t z = 0, l = 0, h = 0, i; uint32_t u; int kind = 0;
-    int sc = scan32(V, n);
+    int sc;
+    if (n >= 64) {                                                          /* zero low halves at the start: most likely the whole block is of that kind */
+        uint32_t lo = 0; for (i = 0; i < 64; i++) { memcpy(&u, V + 4 * i, 4); lo |= u; }
+        if (!(lo & 0xFFFFu) && !cv_lowor(V, n)) { cv_hi(V, S->n16t, n); out[0] = 0x81; return 1 + enc_vals16(S, (const uint8_t *)S->n16t, n, out + 1, zdone); }
+    }
+    sc = scan32(V, n);
     if (sc == 2 && !cv_lowor(V, n)) { cv_hi(V, S->n16t, n); out[0] = 0x81; return 1 + enc_vals16(S, (const uint8_t *)S->n16t, n, out + 1, zdone); }
     if (sc == 3 && !cv_bad(V, n)) { cv_hcv(V, S->n16t, n); out[0] = 0x83; return 1 + enc_vals16(S, (const uint8_t *)S->n16t, n, out + 1, zdone); }
     if (sc == 4) {                                                          /* the general conversion first: it stops at the first value that does not fit */

@@ -2,7 +2,7 @@
 
 Lossless codec for machine-learning tensors, checkpoints and fine-tunes.
 
-Status: local prototype, version 0.2.10. Not published. Licence and name not yet chosen.
+Status: local prototype, version 0.2.11. Not published. Licence and name not yet chosen.
 
 Docs: [SPEC.md](SPEC.md) · [PERFORMANCE.md](PERFORMANCE.md) · [benchmarks](benchmarks/README.md)
 
