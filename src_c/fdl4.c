@@ -757,8 +757,12 @@ static void small_vals##W(const uint8_t *restrict sym, const uint8_t *restrict e
 }
 SMALL_PASSES(16, uint16_t, int16_t, 0x7FFFu)
 SMALL_PASSES(32, uint32_t, int32_t, 0x7FFFFFFFu)
-/* returns 0 when the block is not of this kind: more than 1 value in 64 moved far, or the symbols need more than 6 bits each */
-static size_t enc_small(Scratch *S, int W, const uint8_t *T, const uint8_t *R, size_t n, uint8_t *out)
+/* returns 0 when the block is not of this kind: more than 1 value in 64 moved far, or the symbols need more than maxbits bits each.
+   The byte code knows nothing about the size of the number, and in real fine-tunes the step count depends on it (a small weight
+   moves more steps for the same change), so above about two bits per value the coders that use the reference's exponent are
+   smaller (round 40: 20.2 -> 24.3% on a real fine-tune when this form took whole blocks at up to 6 bits). The fast profile
+   therefore passes 2; the compact profile passes 6 and keeps the result only if it is the smallest. */
+static size_t enc_small(Scratch *S, int W, const uint8_t *T, const uint8_t *R, size_t n, uint8_t *out, unsigned maxbits)
 {
     size_t wb = (size_t)W / 8, ne, o = 0, c; uint32_t h[NS], n32; uint8_t lens[NS]; uint8_t *esc = (uint8_t *)S->words; uint64_t bits = 0; int used = 0;
     if (n < 16) return 0;
@@ -783,7 +787,7 @@ static size_t enc_small(Scratch *S, int W, const uint8_t *T, const uint8_t *R, s
     for (c = 0; c < n; c++) h[S->ix[c]]++;
     for (c = 0; c < NS; c++) used += h[c] != 0;
     if (used > 1) { huff_lengths(h, NS, HMAXS, lens); for (c = 0; c < NS; c++) bits += (uint64_t)h[c] * lens[c]; }
-    if (bits > 6 * (uint64_t)n) return 0;
+    if (bits > maxbits * (uint64_t)n) return 0;
     n32 = (uint32_t)ne; out[o++] = 12; memcpy(out + o, &n32, 4); o += 4;
     o += put_bytes(S, S->ix, n, out + o);
     memcpy(out + o, esc, ne * wb); o += ne * wb;
@@ -813,18 +817,18 @@ static size_t enc_coded(const Ctx *C, Scratch *S, size_t off, size_t n, uint8_t 
             out[o++] = 11; memcpy(out + o, &n32, 4); o += 4;
             if (n1 * 64 <= n) { uint32_t gl = (uint32_t)put_gaps(S->bmA, n, out + o + 5); out[o] = 2; memcpy(out + o + 1, &gl, 4); o += 5 + gl; }   /* few changes: their positions */
             else o += put_bytes(S, S->bmA, (n + 7) / 8, out + o);
-            { size_t sm = enc_small(S, C->W, S->mixA, S->mixB, n1, out + o); o += sm ? sm : enc_delta(S, C->W, S->mixA, S->mixB, n1, out + o); }
+            { size_t sm = enc_small(S, C->W, S->mixA, S->mixB, n1, out + o, 2); o += sm ? sm : enc_delta(S, C->W, S->mixA, S->mixB, n1, out + o); }
             memset(out + o, 0, 8); return o;
         }
     }
     if (S->level == 0 && n >= MIX_MIN) {                                                 /* most values moved, but only by a step or two (a light fine-tune): one byte code each */
-        size_t sm = enc_small(S, C->W, T, R, n, out);
+        size_t sm = enc_small(S, C->W, T, R, n, out, 2);
         if (sm) { memset(out + sm, 0, 8); return sm; }
     }
     {
         size_t L = enc_delta(S, C->W, T, R, n, out);
         if (S->level == 1 && n >= MIX_MIN) {                                            /* compact profile: the two small-step forms are tried too and the smallest result is kept */
-            uint8_t *tb = S->tmp; size_t sm = enc_small(S, C->W, T, R, n, tb);
+            uint8_t *tb = S->tmp; size_t sm = enc_small(S, C->W, T, R, n, tb, 6);
             if (sm && sm < L) { memcpy(out, tb, sm); L = sm; }
             if (scan_same(T, R, n, wb)) {
                 size_t n1 = take_changed(T, R, n, wb, S->bmA, S->mixA, S->mixB), o = 0; uint32_t n32 = (uint32_t)n1;
@@ -832,7 +836,7 @@ static size_t enc_coded(const Ctx *C, Scratch *S, size_t off, size_t n, uint8_t 
                     tb[o++] = 11; memcpy(tb + o, &n32, 4); o += 4;
                     if (n1 * 64 <= n) { uint32_t gl = (uint32_t)put_gaps(S->bmA, n, tb + o + 5); tb[o] = 2; memcpy(tb + o + 1, &gl, 4); o += 5 + gl; }
                     else o += put_bytes(S, S->bmA, (n + 7) / 8, tb + o);
-                    sm = enc_small(S, C->W, S->mixA, S->mixB, n1, tb + o);
+                    sm = enc_small(S, C->W, S->mixA, S->mixB, n1, tb + o, 6);
                     if (sm && o + sm < L) { memcpy(out, tb, o + sm); L = o + sm; }
                 }
             }

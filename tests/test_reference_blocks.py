@@ -57,8 +57,9 @@ def test_fast_profile_is_fast_on_small_changes():
 
 
 def test_small_steps():
-    """A light fine-tune: most values move, but only by a step or two (next representable numbers). Such steps are
-    coded as one byte code each, in both profiles; the compact profile keeps whichever form is smallest."""
+    """A light fine-tune: most values move, but only by a step or two (next representable numbers). The compact
+    profile keeps whichever of its forms is smallest; the fast profile uses the byte code only for the tiniest steps
+    (the byte code ignores the size of the number, which real fine-tunes do not: see enc_small in the C source)."""
     r = np.random.default_rng(15)
     for dtype, ut in ((np.float16, np.uint16), (np.float32, np.uint32)):
         n = 1_200_007; base = (r.standard_normal(n) * 0.02).astype(dtype); u = base.view(ut); top = np.iinfo(ut).max >> 1
@@ -70,7 +71,7 @@ def test_small_steps():
         bits = base.itemsize * 8
         for name, x, limit in (("light", light, 2.2), ("wide", wide, 2.6), ("with far jumps", far, 2.3)):
             f, c = _rt(x, base, 0), _rt(x, base, 1)
-            assert f * bits < limit and c <= f * 1.0001, (dtype, name, f * bits, c * bits)            # about two bits per value; compact never larger than fast
+            assert c * bits < limit and f * bits < limit + 1.0 and c <= f * 1.0001, (dtype, name, f * bits, c * bits)   # compact: about two bits per value, and never larger than fast
             assert _rt(x, base, 0, threads=3) == f
         for nn in (15, 16, 17, 255, 256, 257, 4097): _rt(light[:nn], base[:nn], 0); _rt(light[:nn], base[:nn], 1)
 
