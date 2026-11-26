@@ -39,6 +39,31 @@ def test_zeros_and_mixed_widths():
         y = np.where(np.arange(nn) % 2 == 0, np.resize(h, nn), np.resize(f, nn)).astype(np.float32); _rt(y)
 
 
+def test_low_halves_from_a_dictionary():
+    """Weights that started as 16-bit numbers and only went through weight decay (rows the training never touched):
+    their low 16 bits take a handful of values. Also data with few distinct values at all."""
+    r = np.random.default_rng(7); n = 700_003; row = 512; rows = (n + row - 1) // row
+    f = (r.standard_normal(n) * 0.02).astype(np.float32)
+    d = (r.standard_normal(n) * 0.02).astype(np.float16).astype(np.float32); c = np.float32(1 - 1e-7)
+    for _ in range(300): d *= c                                                            # 300 optimizer steps of weight decay, as float32 does them
+    assert not (d.astype(np.float16).astype(np.float32) == d).all()                        # no longer 16-bit numbers
+    mask = np.repeat(r.random(rows) < 0.45, row)[:n]
+    plain = _rt(f)
+    for level in (0, 1):
+        assert _rt(d, level) < 0.62 * plain                                                # every value of that kind
+        assert _rt(np.where(mask, d, f), level) < 0.86 * plain                             # 45% of the rows
+        z = np.where(mask, d, f); z[np.repeat(r.random(rows) < 0.2, row)[:n]] = 0; _rt(z, level)   # under a zero wrapper
+        five = np.array([0x0000, 0x1234, 0x8000, 0xE450, 0xFFFF], np.uint32)
+        assert _rt(((f.view(np.uint32) & 0xFFFF0000) | five[r.integers(0, 5, n)]).view(np.float32), level) < 0.6 * plain
+        many = r.integers(0, 65536, 1000).astype(np.uint32)                                # more values than the dictionary holds
+        _rt(((f.view(np.uint32) & 0xFFFF0000) | many[(r.random(n) ** 3 * 1000).astype(np.int64)]).view(np.float32), level)
+        q = (np.clip(np.round(f / np.float32(0.0005)), -127, 127).astype(np.int8).astype(np.float32) * np.float32(0.000517)).astype(np.float32)
+        assert _rt(q, level) < 0.7 * plain                                                 # 8-bit weights multiplied back by a scale
+    for nn in (255, 256, 257, 1000, 16383, 16385, (1 << 20) + 5):
+        x = np.resize(np.where(mask, d, f), nn).astype(np.float32); _rt(x); _rt(x, threads=3)
+    assert abs(_rt(f) - plain) < 1e-12                                                     # plain data is not touched
+
+
 def _adam_state(step, m, v):
     return {"state": {0: {"step": step, "exp_avg": m, "exp_avg_sq": v}}, "param_groups": [{"lr": 1e-4, "betas": [0.9, 0.999], "eps": 1e-8, "params": [0]}]}
 
@@ -119,4 +144,4 @@ def test_prediction_records_are_checked():
 
 
 if __name__ == "__main__":
-    test_zeros_and_mixed_widths(); test_second_moments_are_predicted(); test_prediction_records_are_checked(); test_real_torch_optimizer(); print("checkpoint-part tests passed")
+    test_zeros_and_mixed_widths(); test_low_halves_from_a_dictionary(); test_second_moments_are_predicted(); test_prediction_records_are_checked(); test_real_torch_optimizer(); print("checkpoint-part tests passed")

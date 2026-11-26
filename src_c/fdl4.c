@@ -88,7 +88,8 @@ typedef struct { uint32_t xmax, rcp, bias; uint16_t cmpl, shift; } Enc;
 typedef struct { uint32_t fc[NS]; uint8_t slot[TOT]; } Dec;   /* fc = frequency | start << 16 */
 typedef struct { uint32_t hd[4][NC][NSD], hs[4][64][NS], hm[MAXOWN + 1][NSD]; Enc enc[NC][NS]; Dec dec[NC]; uint32_t mt[TOT]; uint64_t t4[1 << HMAXS]; uint16_t hc[MAXOWN + 1][NS], htd[MAXOWN + 1][1 << HMAXD], ht0[1 << HMAXS]; int level; uint8_t *lane[NLF];
                  uint8_t *sym, *cx, *tmp; uint16_t *words; size_t wcap; uint16_t *n16t, *n16r;
-                 uint8_t *mixA, *mixB, *bmA, *bmB; } Scratch;      /* mix*, bm*: values and bitmaps of the zero / mixed-width wrappers */
+                 uint8_t *mixA, *mixB, *bmA, *bmB;                 /* mix*, bm*: values and bitmaps of the zero / mixed-width wrappers */
+                 uint8_t *ix, *dmap; uint32_t *dh; } Scratch;      /* ix: dictionary indices; dmap, dh: the encoder's map and histogram of low halves */
 
 static int normalise(const uint32_t *h, int ns, uint16_t *f)
 {
@@ -386,6 +387,42 @@ static int scan32(const uint8_t *restrict V, size_t n)
     if (h == c) return 3;                                                   /* every sampled value is an exact IEEE half */
     return z * 96 >= c || (l >= h ? l : h) * 52 >= c;
 }
+/* ---- low halves from a dictionary (mixed-width wrapper, kind 4) ----
+   Which low halves are common in this block? First a look at about 4096 values: do low halves repeat far more often
+   than chance allows? Only then a histogram over the 64-of-1024 sample (every value of a small block). A low half
+   enters the dictionary when it holds at least 1/2048 of the sample and six hits; the 255 most frequent are kept.
+   Returns the number of entries (0: not worth it), D sorted ascending, S->dmap[low half] = index + 1 or 0, and the
+   sample's size and the part of it the dictionary covers. */
+#define DICT_MAX 255
+#define DICT_CAND 4096
+typedef struct { uint32_t cnt; uint16_t val; } DictCand;
+static int dict_by_count(const void *a, const void *b)
+{
+    const DictCand *x = (const DictCand *)a, *y = (const DictCand *)b;
+    if (x->cnt != y->cnt) return x->cnt < y->cnt ? 1 : -1;
+    return x->val < y->val ? -1 : x->val > y->val;
+}
+static int dict_by_value(const void *a, const void *b) { const DictCand *x = (const DictCand *)a, *y = (const DictCand *)b; return x->val < y->val ? -1 : x->val > y->val; }
+static int dict_build(Scratch *S, const uint8_t *restrict V, size_t n, uint16_t *D, size_t *cov, size_t *ns)
+{
+    uint32_t *restrict hg = S->dh, u, thr; uint8_t *restrict map = S->dmap; DictCand cand[DICT_CAND];
+    size_t st = n / 4096 ? n / 4096 : 1, c = 0, dup = 0, tot = 0, sum = 0, b, i, lim; int nc = 0, nd, k;
+    memset(map, 0, 65536);
+    for (i = 0; i < n && c < 4096; i += st, c++) { memcpy(&u, V + 4 * i, 4); dup += map[u & 0xFFFFu]; map[u & 0xFFFFu] = 1; }
+    if (dup < c / 32 + ((c * c) >> 16) + 4) return 0;                       /* chance alone gives about c*c/131072 repeats */
+    memset(hg, 0, 65536 * sizeof(uint32_t));
+    if (n < SCAN_MIN) { for (i = 0; i < n; i++) { memcpy(&u, V + 4 * i, 4); hg[u & 0xFFFFu]++; } tot = n; }
+    else for (b = 0; b + 64 <= n; b += 1024) { for (i = b; i < b + 64; i++) { memcpy(&u, V + 4 * i, 4); hg[u & 0xFFFFu]++; } tot += 64; }
+    thr = (uint32_t)(tot >> 11); if (thr < 6) thr = 6;
+    for (i = 0; i < 65536; i++) if (hg[i] >= thr && nc < DICT_CAND) { cand[nc].cnt = hg[i]; cand[nc].val = (uint16_t)i; nc++; }
+    if (!nc) return 0;
+    if (nc > DICT_MAX) qsort(cand, (size_t)nc, sizeof(DictCand), dict_by_count);
+    nd = nc > DICT_MAX ? DICT_MAX : nc;
+    qsort(cand, (size_t)nd, sizeof(DictCand), dict_by_value);
+    memset(map, 0, 65536); lim = (size_t)nd;
+    for (k = 0; (size_t)k < lim; k++) { D[k] = cand[k].val; map[cand[k].val] = (uint8_t)(k + 1); sum += cand[k].cnt; }
+    *cov = sum; *ns = tot; return nd;
+}
 static size_t enc_vals16(Scratch *S, const uint8_t *V, size_t n, uint8_t *out, int zdone)
 {
     if (!zdone && n >= MIX_MIN && scan16(V, n)) {
@@ -418,6 +455,26 @@ static size_t enc_vals32(Scratch *S, const uint8_t *V, size_t n, uint8_t *out, i
             out[o++] = 9; memcpy(out + o, &n32, 4); o += 4; o += put_bytes(S, S->bmA, (n + 7) / 8, out + o);
             if (n1) o += enc_vals32(S, S->mixA, n1, out + o, 1);
             memset(out + o, 0, 8); return o;
+        }
+        {                                                                   /* low halves from a dictionary: when it covers clearly more than plain 16-bit values do */
+            uint16_t D[DICT_MAX]; size_t cov = 0, ns = 1, lh = l >= h ? l : h; int nd = dict_build(S, V, n, D, &cov, &ns), k;
+            if (nd && (uint64_t)cov * 26 >= ns && (uint64_t)cov * n * 4 > (uint64_t)lh * ns * 5) {
+                size_t ka = 0, kb = 0, lp; uint32_t n32, l32; uint8_t *restrict bm = S->bmB, *restrict b32 = S->mixB, *restrict ix = S->ix; uint16_t *restrict a16 = S->n16t;
+                const uint8_t *restrict map = S->dmap;
+                memset(bm, 0, (n + 7) / 8);
+                for (i = 0; i < n; i++) {
+                    uint32_t id, nar; memcpy(&u, V + 4 * i, 4); id = map[u & 0xFFFFu]; nar = (uint32_t)(id != 0);
+                    a16[ka] = (uint16_t)(u >> 16); ix[ka] = (uint8_t)(id - 1u); memcpy(b32 + 4 * kb, &u, 4); bm[i >> 3] |= (uint8_t)(nar << (i & 7)); ka += nar; kb += !nar;
+                }
+                if (ka * 26 >= n) {                                         /* the whole block agrees with the sample */
+                    n32 = (uint32_t)ka; out[o++] = 10; out[o++] = 4; memcpy(out + o, &n32, 4); o += 4; o += put_bytes(S, bm, (n + 7) / 8, out + o);
+                    out[o++] = (uint8_t)nd; for (k = 0; k < nd; k++) { out[o++] = (uint8_t)(D[k] & 0xFFu); out[o++] = (uint8_t)(D[k] >> 8); }
+                    lp = o; o += 4; o += enc_vals16(S, (const uint8_t *)a16, ka, out + o, 1); l32 = (uint32_t)(o - lp - 4); memcpy(out + lp, &l32, 4);
+                    o += put_bytes(S, ix, ka, out + o);
+                    if (kb) o += enc_block32(S, b32, NULL, kb, out + o);
+                    memset(out + o, 0, 8); return o;
+                }
+            }
         }
         kind = l >= h ? 1 : 3;
         if ((l >= h ? l : h) * 26 >= n) {                                   /* a 16-bit value coded as 32-bit wastes about 13 bits */
@@ -478,6 +535,29 @@ static int dec_vals32(Scratch *S, const uint8_t *in, size_t blen, uint8_t *T, si
         uint32_t na, l16; int kind; size_t ka = 0, kb = 0; const uint8_t *restrict bm = S->bmB, *restrict b32 = S->mixB; const uint16_t *restrict a16 = S->n16t;
         if (hdone || blen < 6) return 1;
         kind = in[1]; memcpy(&na, in + 2, 4);
+        if (kind == 4) {                                                    /* low halves from a dictionary; every value may be of this kind */
+            uint16_t D[256]; unsigned nd, k, bad = 0; const uint8_t *restrict ix = S->ix;
+            if (na < 1 || na > n) return 1;
+            o = 6; if (get_bitmap(S, in + o, blen - o, &used, S->bmB, n, na)) return 1;
+            o += used; if (blen - o < 1) return 1;
+            nd = in[o++]; if (nd < 1 || nd > DICT_MAX || blen - o < 2 * (size_t)nd + 4) return 1;
+            for (k = 0; k < nd; k++) { D[k] = (uint16_t)(in[o] | (in[o + 1] << 8)); o += 2; }
+            for (; k < 256; k++) D[k] = 0;
+            memcpy(&l16, in + o, 4); o += 4; if (l16 > blen - o) return 1;
+            if (dec_vals16(S, in + o, l16, (uint8_t *)S->n16t, na, 1)) return 1;
+            o += l16;
+            if (pl_get_codes(S, in + o, blen - o, &used, S->ix, na)) return 1;
+            o += used;
+            for (i = 0; i < na; i++) bad |= (unsigned)(ix[i] >= nd);
+            if (bad) return 1;
+            if (n - na) { if (dec_block32(S, in + o, blen - o, NULL, S->mixB, n - na)) return 1; }
+            else memset(S->mixB, 0, 4);
+            for (i = 0; i < n; i++) {                                       /* both parts have one readable value after their last */
+                uint32_t bit = (bm[i >> 3] >> (i & 7)) & 1u, w; memcpy(&w, b32 + 4 * kb, 4);
+                u = ((((uint32_t)a16[ka] << 16) | D[ix[ka]]) & (0u - bit)) | (w & (bit - 1u)); memcpy(T + 4 * i, &u, 4); ka += bit; kb += !bit;
+            }
+            return 0;
+        }
         if ((kind != 1 && kind != 3) || na < 1 || na >= n) return 1;
         o = 6; if (get_bitmap(S, in + o, blen - o, &used, S->bmB, n, na)) return 1;
         o += used; if (blen - o < 4) return 1;
@@ -574,7 +654,7 @@ static void res_free(Res *r)
 {
     int q; Scratch *S;
     if (!r) return;
-    if ((S = r->S) != NULL) { free(S->sym); free(S->cx); free(S->tmp); free(S->words); free(S->n16t); free(S->n16r); free(S->mixA); free(S->mixB); free(S->bmA); free(S->bmB); for (q = 0; q < NLF; q++) free(S->lane[q]); free(S); }
+    if ((S = r->S) != NULL) { free(S->sym); free(S->cx); free(S->tmp); free(S->words); free(S->n16t); free(S->n16r); free(S->mixA); free(S->mixB); free(S->bmA); free(S->bmB); free(S->ix); free(S->dmap); free(S->dh); for (q = 0; q < NLF; q++) free(S->lane[q]); free(S); }
     free(r->buf); free(r->pad); free(r);
 }
 /* B = values per block the caller will code; enc = it will encode (needs more buffers than decoding) */
@@ -594,10 +674,12 @@ static Res *res_take(size_t B, int enc)
     S->sym = (uint8_t *)malloc(c + 16); S->n16t = (uint16_t *)malloc((c + 8) * 2); S->n16r = (uint16_t *)malloc((c + 8) * 2); S->wcap = c + 256;
     S->tmp = (uint8_t *)malloc(c * 5 + 256);                                    /* decoding 16-bit DELTA planes needs it too */
     S->mixA = (uint8_t *)malloc(c * 4 + 64); S->mixB = (uint8_t *)malloc(c * 4 + 64); S->bmA = (uint8_t *)malloc(c / 8 + 64); S->bmB = (uint8_t *)malloc(c / 8 + 64);
-    ok = S->sym && S->n16t && S->n16r && S->tmp && S->mixA && S->mixB && S->bmA && S->bmB;
+    S->ix = (uint8_t *)malloc(c + 64); S->dmap = NULL; S->dh = NULL;
+    ok = S->sym && S->n16t && S->n16r && S->tmp && S->mixA && S->mixB && S->bmA && S->bmB && S->ix;
     if (enc) {
         S->cx = (uint8_t *)malloc(c + 16); S->words = (uint16_t *)malloc(S->wcap * 2); r->buf = (uint8_t *)malloc(blk_bound(32, c));
-        ok = ok && S->cx && S->words && r->buf;
+        S->dmap = (uint8_t *)malloc(65536); S->dh = (uint32_t *)malloc(65536 * sizeof(uint32_t));
+        ok = ok && S->cx && S->words && r->buf && S->dmap && S->dh;
         for (q = 0; q < NLF; q++) { S->lane[q] = (uint8_t *)malloc((c / NLF + 2) * 6 + 64); ok = ok && S->lane[q]; }
     }
     if (!ok) { res_free(r); return NULL; }
