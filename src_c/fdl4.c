@@ -722,12 +722,84 @@ static int get_gaps(const uint8_t *restrict in, size_t len, uint8_t *restrict bm
     }
     return o != len;
 }
-/* does a sample of the block (64 values of every 1024; every value of a small block) hold at least a third of unchanged values? */
+/* does a sample of the block (64 values of every 1024; every value of a small block) hold at least a half of unchanged values? */
 static int scan_same(const uint8_t *restrict t, const uint8_t *restrict r, size_t n, size_t wb)
 {
     size_t e = 0, c = 0, b, i, st = n < SCAN_MIN ? 64 : 1024;
     for (b = 0; b + 64 <= n; b += st) { for (i = b; i < b + 64; i++) e += (size_t)(memcmp(t + i * wb, r + i * wb, wb) == 0); c += 64; }
-    return c && e * 3 >= c;
+    return c && e * 2 >= c;
+}
+/* ---- small steps as bytes (inner mode 12, only inside mode 11) ----
+   Floats are read as ordered integers (the magnitude bits of a negative number flipped), so 'one step' is the next
+   representable value. z = zigzag(target - reference); z < 255 is the symbol, 255 sends the whole target value to a
+   side list. Layout: [12][count of side-list values u32][symbols as a byte section][side list, values as stored]. */
+#define SMALL_PASSES(W, UT, ST, MAG)                                                                                              \
+static inline UT ord##W(UT u) { return (UT)(u ^ ((UT)(0u - (u >> (W - 1))) & (UT)MAG)); }                                          \
+static size_t small_syms##W(const uint8_t *restrict t, const uint8_t *restrict r, size_t n, uint8_t *restrict sym, uint8_t *restrict esc) \
+{                                                                                                                                  \
+    size_t i, ne = 0; UT a, b, d, z;                                                                                               \
+    for (i = 0; i < n; i++) {                                                                                                      \
+        memcpy(&a, t + i * sizeof(UT), sizeof(UT)); memcpy(&b, r + i * sizeof(UT), sizeof(UT));                                    \
+        d = (UT)(ord##W(a) - ord##W(b)); z = (UT)((UT)(d << 1) ^ (UT)(0u - (d >> (W - 1))));                                        \
+        if (z < 255u) sym[i] = (uint8_t)z; else { sym[i] = 255; memcpy(esc + ne * sizeof(UT), &a, sizeof(UT)); ne++; }             \
+    }                                                                                                                              \
+    return ne;                                                                                                                     \
+}                                                                                                                                  \
+static void small_vals##W(const uint8_t *restrict sym, const uint8_t *restrict esc, const uint8_t *restrict r, size_t n, uint8_t *restrict t) \
+{                                                                                                                                  \
+    size_t i, ne = 0; UT a, b, d, z;                                                                                               \
+    for (i = 0; i < n; i++) {                                                                                                      \
+        z = sym[i]; memcpy(&b, r + i * sizeof(UT), sizeof(UT));                                                                    \
+        d = (UT)((z >> 1) ^ (UT)(0u - (z & 1u))); a = ord##W((UT)(ord##W(b) + d));                                                  \
+        if (z == 255u) { memcpy(&a, esc + ne * sizeof(UT), sizeof(UT)); ne++; }                                                    \
+        memcpy(t + i * sizeof(UT), &a, sizeof(UT));                                                                                \
+    }                                                                                                                              \
+}
+SMALL_PASSES(16, uint16_t, int16_t, 0x7FFFu)
+SMALL_PASSES(32, uint32_t, int32_t, 0x7FFFFFFFu)
+/* returns 0 when the block is not of this kind: more than 1 value in 64 moved far, or the symbols need more than 6 bits each */
+static size_t enc_small(Scratch *S, int W, const uint8_t *T, const uint8_t *R, size_t n, uint8_t *out)
+{
+    size_t wb = (size_t)W / 8, ne, o = 0, c; uint32_t h[NS], n32; uint8_t lens[NS]; uint8_t *esc = (uint8_t *)S->words; uint64_t bits = 0; int used = 0;
+    if (n < 16) return 0;
+    {                                                                       /* a look at every 16th value first: most blocks of other data stop here */
+        size_t i, nfar = 0, seen = 0, wbb = (size_t)W / 8;
+        for (i = 0; i < n; i += 16, seen++) {
+            if (W == 16) { uint16_t a, b, d, z; memcpy(&a, T + 2 * i, 2); memcpy(&b, R + 2 * i, 2); d = (uint16_t)(ord16(a) - ord16(b)); z = (uint16_t)((uint16_t)(d << 1) ^ (uint16_t)(0u - (d >> 15))); nfar += (z >= 255u); }
+            else { uint32_t a, b, d, z; memcpy(&a, T + 4 * i, 4); memcpy(&b, R + 4 * i, 4); d = ord32(a) - ord32(b); z = (d << 1) ^ (0u - (d >> 31)); nfar += (z >= 255u); }
+        }
+        (void)wbb;
+        if (nfar * 32 > seen) return 0;
+    }
+    ne = W == 16 ? small_syms16(T, R, n, S->ix, esc) : 0;
+    if (W == 32) {                                                          /* the side list must fit the scratch: look before copying */
+        size_t i, nfar = 0; uint32_t a, b, d, z;
+        for (i = 0; i < n && nfar * 64 <= n; i++) { memcpy(&a, T + 4 * i, 4); memcpy(&b, R + 4 * i, 4); d = ord32(a) - ord32(b); z = (d << 1) ^ (0u - (d >> 31)); nfar += (z >= 255u); }
+        if (nfar * 64 > n) return 0;
+        ne = small_syms32(T, R, n, S->ix, esc);
+    }
+    if (ne * 64 > n) return 0;
+    memset(h, 0, sizeof(h));
+    for (c = 0; c < n; c++) h[S->ix[c]]++;
+    for (c = 0; c < NS; c++) used += h[c] != 0;
+    if (used > 1) { huff_lengths(h, NS, HMAXS, lens); for (c = 0; c < NS; c++) bits += (uint64_t)h[c] * lens[c]; }
+    if (bits > 6 * (uint64_t)n) return 0;
+    n32 = (uint32_t)ne; out[o++] = 12; memcpy(out + o, &n32, 4); o += 4;
+    o += put_bytes(S, S->ix, n, out + o);
+    memcpy(out + o, esc, ne * wb); o += ne * wb;
+    return o;
+}
+static int dec_small(Scratch *S, int W, const uint8_t *in, size_t blen, const uint8_t *R, uint8_t *T, size_t n)
+{
+    size_t wb = (size_t)W / 8, o = 5, used, i, cnt = 0; uint32_t ne;
+    if (blen < 5 || in[0] != 12) return 1;
+    memcpy(&ne, in + 1, 4); if (ne > n) return 1;
+    if (pl_get_codes(S, in + o, blen - o, &used, S->ix, n)) return 1;
+    o += used;
+    for (i = 0; i < n; i++) cnt += (S->ix[i] == 255);
+    if (cnt != ne || blen - o < (size_t)ne * wb) return 1;
+    if (W == 16) small_vals16(S->ix, in + o, R, n, T); else small_vals32(S->ix, in + o, R, n, T);
+    return 0;
 }
 static size_t enc_coded(const Ctx *C, Scratch *S, size_t off, size_t n, uint8_t *out)
 {
@@ -737,11 +809,11 @@ static size_t enc_coded(const Ctx *C, Scratch *S, size_t off, size_t n, uint8_t 
     if (!memcmp(T, R, n * wb)) { out[0] = 11; memset(out + 1, 0, 12); return 5; }      /* the block equals its reference */
     if (S->level == 0 && n >= MIX_MIN && scan_same(T, R, n, wb)) {                      /* fast profile: do not send unchanged values through the coder */
         size_t n1 = take_changed(T, R, n, wb, S->bmA, S->mixA, S->mixB), o = 0; uint32_t n32 = (uint32_t)n1;
-        if (n1 * 3 <= n * 2) {                                                          /* the whole block agrees with the sample */
+        if (n1 * 2 <= n) {                                                              /* the whole block agrees with the sample */
             out[o++] = 11; memcpy(out + o, &n32, 4); o += 4;
             if (n1 * 64 <= n) { uint32_t gl = (uint32_t)put_gaps(S->bmA, n, out + o + 5); out[o] = 2; memcpy(out + o + 1, &gl, 4); o += 5 + gl; }   /* few changes: their positions */
             else o += put_bytes(S, S->bmA, (n + 7) / 8, out + o);
-            o += enc_delta(S, C->W, S->mixA, S->mixB, n1, out + o);
+            { size_t sm = enc_small(S, C->W, S->mixA, S->mixB, n1, out + o); o += sm ? sm : enc_delta(S, C->W, S->mixA, S->mixB, n1, out + o); }
             memset(out + o, 0, 8); return o;
         }
     }
@@ -773,7 +845,7 @@ static int dec_job(const Ctx *C, Scratch *S, const uint8_t *in, size_t blen, siz
         } else { if (get_bitmap(S, in + o, blen - o, &used, S->bmA, n, n1)) return 1; o += used; }
         if (blen - o < 1 || in[o] == 11) return 1;
         gather_marked(R, S->bmA, n, wb, S->mixB);
-        if (dec_delta(S, C->W, in + o, blen - o, S->mixB, S->mixA, n1)) return 1;
+        if (in[o] == 12 ? dec_small(S, C->W, in + o, blen - o, S->mixB, S->mixA, n1) : dec_delta(S, C->W, in + o, blen - o, S->mixB, S->mixA, n1)) return 1;
         put_changed(S->mixA, R, S->bmA, n, wb, B); return 0;
     }
     if (C->W == 16) return (!C->rf || in[0] == 9) ? dec_vals16(S, in, blen, B, n, 0) : dec_delta(S, 16, in, blen, C->rf + off * 2, B, n);
