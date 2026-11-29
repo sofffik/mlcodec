@@ -2,6 +2,56 @@
 
 All notable changes to `mlcodec` are recorded here.
 
+## Unreleased — exact per-step checkpoints (`mlcodec.replay`)
+
+A per-step training checkpoint that stores the step's gradient and, for every state tensor, the correction between a
+reproducible CPU replay of the optimizer step and the state the GPU really produced. Restoring = replay + correction,
+bit for bit, on any CPU. New files only; nothing else changes and every earlier file reads as before.
+
+### Added
+- **`src_c/replay.c` → library `mlreplay`** (built by `build_lib.py` next to `fdl4`): one optimizer step in plain C with a
+  fixed operation order, `-ffp-contract=off`, no fast-math, `-mfma` on x86-64, and fused multiply-adds only where
+  PyTorch's CUDA kernel has them (explicit `__builtin_fma` / `__builtin_fmaf`, correctly rounded on every CPU). Per-step
+  scalars (bias corrections, step size) are computed by the writer and stored, so the reader never calls `pow()`.
+  Recipes: `adamw_fused` (fused kernel of torch 2.5: moments in double), `adamw_fused32` (fused kernel of newer torch,
+  seen on 2.14.1: everything in float), `adamw_foreach`, `sgd_fused`, `sgd_foreach` (with Nesterov, dampening, weight
+  decay, first step). `TorchStepRecorder` picks between the two fused-AdamW recipes on its first save, by trying both
+  on a sample of the largest tensor (`choose_kind`).
+- **The recipes reproduce PyTorch's CUDA kernels exactly** on GPU captures (laptop RTX 4050, torch 2.5.1): fused AdamW
+  and foreach AdamW 100.0000% of w / m / v on every one of 35.8 M values over 4 + 2 steps; SGD foreach, SGD Nesterov
+  foreach and fused SGD 100.0000% of weights and momentum buffer. Key finding: the fused kernels compute in DOUBLE
+  (their hyper-parameters are doubles) with fma; torch's own CPU optimizer computes in float, which is why replaying
+  with it matched only 54-89% of the values.
+- **`mlcodec.replay`**: `TorchStepRecorder(optimizer, names)` (`before_step()` after backward, `save(path)` after
+  `optimizer.step()`), `load_step(path_or_bytes, prev)`, `encode_step` / `save_step`, `replay`, `scalars`, `step_info`,
+  `apply_state`. File format `MLRSTEP1`: JSON header with a 64-bit BLAKE2b checksum, per-tensor gradient (stored as
+  bfloat16 when every value is one, else float32) and one fdl4 stream per state tensor coded against the replay;
+  every stream carries the codec's per-block checksums, so a damaged file or the wrong previous state raises
+  `DecodeError`. Tensors without a gradient are carried over unchanged.
+- **Size**: 1.017 bytes per parameter for a full AdamW step (gradient 1.017 + corrections 0.0001), against 7.10 for the
+  state coded as a delta of the previous one and 12 raw (35.8 M-parameter model, fused and foreach AdamW).
+- **Same bits everywhere**: replay bytes and correction bytes identical on Windows x86-64 (zig), Linux x86-64, Linux
+  ARM64, macOS ARM64 and Windows x86-64 runners; corrections written on one machine decode bit-exact on the others
+  (prototype check, GitHub run 45907035744). `tests/test_replay.py` pins the replay bits of fixed inputs
+  (`REFERENCE`), so every test run on a new machine checks it again.
+- **Replay time** for 162 M parameters, one thread: 0.4-1.1 s per step (Apple M-series fastest, laptop slowest).
+- `tests/test_replay.py`: round trips for all four kinds with 0 / 1% / 50% of values differing from the replay, SGD
+  first step / Nesterov / no momentum, chains of steps, 600 damaged files (599 rejected, 1 harmless, 0 wrong),
+  wrong previous state detected, a torch optimizer recorded and restored (AdamW single-tensor and foreach, SGD; fused
+  AdamW on CUDA when present).
+
+### Limits
+- float32 parameters only; AdamW, Adam without weight decay, SGD; no amsgrad / maximize. Other optimizers would need a
+  recipe (the correction still makes them exact, at a higher cost).
+- The recipe follows the PyTorch version, not the GPU: on one Tesla T4 the torch-2.5.1 kernel matched `adamw_fused`
+  100.0000% and the torch-2.14.1 kernel only 51-54% of m, while `adamw_fused32` matched the 2.14.1 kernel 100.0000%
+  (T4: Pythia-160m 3 steps + a 36 M model 2 steps; A100-SXM4-40GB: Pythia-160m 3 steps; RTX 4050: 2.5.1 only).
+  A future torch may change its kernels again; the correction keeps files exact, `choose_kind` then picks the closest.
+- `sgd_fused` and `adamw_foreach` / `sgd_foreach` are checked against torch 2.5.1 only.
+- x86-64 builds of `mlreplay` need a CPU with FMA (Haswell, 2013, or later); ARM64 always has it.
+- The optimizer's step counter is not part of the state dict; restore it from the full checkpoint plus the number of
+  step files.
+
 ## 0.2.11 — 2026-11-26
 
 Two holes closed. Fine-tuned weights stored alone no longer lose to byte-wise coders, and the prediction of

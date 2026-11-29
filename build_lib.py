@@ -1,45 +1,67 @@
-"""Build the fdl4 C library (src_c/fdl4.c) as a shared library into mlcodec/_lib/, for the Python package.
-
+"""Build the two C libraries of the Python package into mlcodec/_lib/:
+  fdl4      (src_c/fdl4.c)    the codec; whole-number arithmetic only, so every compiler writes and reads the same bytes
+  mlreplay  (src_c/replay.c)  the optimizer-step replay of mlcodec.replay; floating point, built so that every CPU gives
+                              the same bits: -ffp-contract=off (no fused multiply-add the source does not ask for), no
+                              fast-math, and on x86-64 -mfma so the explicit fma() calls are single instructions
 Compilers tried, in order: clang (it produces the fastest decoder for this code), then cc / gcc, then zig (pip install ziglang).
-On Windows only zig is tried (the code uses GCC/Clang builtins, not MSVC). All arithmetic is whole-number, so every compiler
-writes and reads the same bytes.
+On Windows only zig is tried (the code uses GCC/Clang builtins, not MSVC).
 Copyright (c) 2026 Sofia Budman.
 """
 import os
+import platform
 import shlex
 import subprocess
 import sys
 
 here = os.path.dirname(os.path.abspath(__file__))
-src = os.path.join(here, 'src_c', 'fdl4.c')
 outdir = os.path.join(here, 'mlcodec', '_lib')
 os.makedirs(outdir, exist_ok=True)
-for old in os.listdir(outdir):                      # keep only the library itself in the package
+for old in os.listdir(outdir):                      # keep only the libraries themselves in the package
     os.remove(os.path.join(outdir, old))
-name = {'win32': 'fdl4.dll', 'darwin': 'libfdl4.dylib'}.get(sys.platform, 'libfdl4.so')
-out = os.path.join(outdir, name)
-flags = ['-shared', '-O3', '-fvisibility=hidden', '-o', out, src]
-if sys.platform != 'win32':
-    flags = ['-fPIC', '-pthread'] + flags
+
+
+def libname(base):
+    return {'win32': base + '.dll', 'darwin': 'lib' + base + '.dylib'}.get(sys.platform, 'lib' + base + '.so')
+
+
 zig = [sys.executable, '-m', 'ziglang', 'cc']
+arch = shlex.split(os.environ.get('ARCHFLAGS', '')) if sys.platform == 'darwin' else []
 if sys.platform == 'darwin':
-    arch = shlex.split(os.environ.get('ARCHFLAGS', ''))
     compilers = [['clang'] + arch, ['cc'] + arch, zig]
 elif sys.platform == 'win32':
     compilers = [zig]
 else:
     compilers = [['clang'], ['cc'], ['gcc'], zig]
-for cc in compilers:
-    try:
-        r = subprocess.run(cc + flags, capture_output=True, text=True)
-    except OSError:
-        continue
-    if r.returncode == 0 and os.path.exists(out):
-        for extra in os.listdir(outdir):            # zig on Windows also writes .lib / .pdb
-            if extra != name:
-                os.remove(os.path.join(outdir, extra))
-        print('built', out, 'with', ' '.join(cc))
-        break
-    print('compiler', ' '.join(cc), 'failed:', (r.stderr or '')[:300])
-else:
-    sys.exit('no working C compiler found (try: pip install ziglang)')
+
+
+def fma_flags():
+    """-mfma for x86-64 targets only (ARM64 always has fma); a universal macOS build passes it to the x86-64 half."""
+    if 'x86_64' in arch and 'arm64' in arch:
+        return ['-Xarch_x86_64', '-mfma']
+    if arch:
+        return ['-mfma'] if 'x86_64' in arch else []
+    return ['-mfma'] if platform.machine().lower() in ('x86_64', 'amd64') else []
+
+
+def build(src, base, opt):
+    out = os.path.join(outdir, libname(base))
+    flags = ['-shared', '-fvisibility=hidden'] + opt + ['-o', out, os.path.join(here, 'src_c', src)]
+    if sys.platform != 'win32':
+        flags = ['-fPIC', '-pthread'] + flags
+    for cc in compilers:
+        try:
+            r = subprocess.run(cc + flags, capture_output=True, text=True)
+        except OSError:
+            continue
+        if r.returncode == 0 and os.path.exists(out):
+            print('built', out, 'with', ' '.join(cc))
+            return libname(base)
+        print('compiler', ' '.join(cc), 'failed on', src + ':', (r.stderr or '')[:300])
+    sys.exit('no working C compiler found for %s (try: pip install ziglang)' % src)
+
+
+keep = {build('fdl4.c', 'fdl4', ['-O3']),
+        build('replay.c', 'mlreplay', ['-O2', '-ffp-contract=off', '-fno-fast-math'] + fma_flags())}
+for extra in os.listdir(outdir):                    # zig on Windows also writes .lib / .pdb
+    if extra not in keep:
+        os.remove(os.path.join(outdir, extra))
