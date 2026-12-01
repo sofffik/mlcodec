@@ -18,6 +18,9 @@ Copyright Sofia Budman. Private, not published. Format not frozen. Talk to a pat
 | Whole files: safetensors <-> `.fdlt`, full PyTorch checkpoints, raw files larger than RAM (`FDL4STRM`), random access per tensor | `mlcodec/` , CLI `python -m mlcodec` | working, tested |
 | Framework hooks: Lightning, HF Trainer, FSDP full state, torch DCP resharding, DeepSpeed ZeRO consolidation | `mlcodec/hooks.py`, `integrations.py` | working on CPU/gloo; GPU/NCCL not validated |
 | Reference kept on disk (`ref_dir`): RAM held for the reference 1.18x -> 0.02x of a checkpoint | `mlcodec/` | working |
+| Reference kept CODED (`ref_coded=True`), in memory or in one coded scratch file; each tensor decoded only when the next save needs it | `mlcodec/torch_ckpt.py` | working, tested |
+| Whole-number front end: float data that is really `reference + n * step`, found from the values alone (`mlcodec.rules`) | `mlcodec/rules.py` | working, tested, measured on real ERA5 |
+| GGUF repo mode: every quant of a model against one reference file, the block law stored as a difference from llama.cpp's own search | `mlcodec/gguf_repo.py`, `src_c/ggufq.c` | working; 11-repo run in flight |
 | Exact per-step checkpoints: C replay of the optimizer step + stored correction (`mlcodec.replay`) | `src_c/replay.c`, `mlcodec/replay.py` | working, bit-identical on 4 platforms |
 | Many model versions on one GPU, bit-exact switch with a Triton kernel (`mlcodec.versions`) | `mlcodec/versions.py` | working on T4 / L4 |
 | Paper draft | `paper/mlcodec.tex` | draft |
@@ -110,11 +113,16 @@ repos (handled: the reference is every shard), a named llama.cpp release only 12
 
 ## 5. Open work, in order of value
 
-1. GGUF repo mode: integer-residual coding against a decoded reference + rebuild-from-F16 with a stored
-   difference map (started 2026-12-01, branch `gguf`).
-2. Cause of the ~1 % differing blocks when re-quantising (SIMD path, threads, imatrix version).
-3. KV / token rows: re-examined 2026-12-01 (see `research/kv_tokens_2026-12-01.md` when present).
-4. Format freeze, licence and patent decision before anything is published.
+1. **A native integer coder.** It is now the one thing holding three separate results back: the whole-number front
+   end is 1.4-3.6 bits a value behind the study's own figure (which used pcodec) purely because of it, the GGUF law
+   and code residuals go through a float coder or a bit packer, and a checkpoint's integer tensors still lose to
+   lzma. Everything else on this list is smaller.
+2. GGUF: a reference per TENSOR NAME instead of per file (a repo with two models, or none in float, still has files
+   with no reference at all), and the custom types some uploaders invent accepted as opaque blocks.
+3. Cause of the ~1 % differing blocks when re-quantising (SIMD path, threads, imatrix version).
+4. The 2-D median predictor of the whole-number front end, in C (it is what gave the study's best ERA5 numbers; its
+   inverse is one pixel at a time, so Python cannot carry it).
+5. Format freeze, licence and patent decision before anything is published.
 
 ## 6. Where things are
 
