@@ -223,5 +223,29 @@ with tempfile.TemporaryDirectory() as tmp:
             ok = True
         check("refused: %s" % name, ok)
 
+
+# ---------------------------------------------------------------- 7. the reference must be the file that serves the others
+# A repo whose only float file is a vision projector: the projector shares no tensor with the weights, so taking it as
+# the reference left every real tensor without one (measured on the Hub 2026-12-01: ccore/Qwen3.5-4B-3D-Coder 94.1 %).
+with tempfile.TemporaryDirectory() as tmp:
+    pw = (rng.standard_normal((8, 256)) * 0.02).astype(np.float32)
+    paths = [os.path.join(tmp, "p-mmproj-BF16.gguf")]
+    gguf_write(paths[0], [("mm.0.weight", "F16", (256, 8), pw.astype(np.float16).tobytes())])
+    for ty in ("Q8_0", "Q4_K"):
+        p = os.path.join(tmp, "p-%s.gguf" % ty); paths.append(p)
+        gguf_write(p, [(nm, ty, SHAPE[nm], real_law(ty, W[nm], 0.004)) for nm in NAMES])
+    out, st = G.pack(paths, os.path.join(tmp, "p.fdlg"), threads=2, log=lambda *a: None), None
+    with open(os.path.join(tmp, "p.fdlg"), "rb") as f:
+        n, = struct.unpack("<Q", f.read()[-16:-8])
+    with open(os.path.join(tmp, "p.fdlg"), "rb") as f:
+        raw = f.read(); import json as _json
+        man = _json.loads(raw[-16 - n:-16])
+    pct = 100.0 * sum(s["stored"] for s in out["files"]) / out["total_in"]
+    check("the reference is the file that serves the others, not the projector",
+          man["ref"] == ["p-Q8_0.gguf"] and pct < 70, "(reference %s, repo stored %.1f %%)" % (man["ref"], pct))
+    back = os.path.join(tmp, "pback"); G.unpack(os.path.join(tmp, "p.fdlg"), back, threads=2, log=lambda *a: None)
+    check("that repo rebuilt byte for byte",
+          all(sha(os.path.join(back, os.path.basename(p))) == sha(p) for p in paths))
+
 print("gguf law tests " + ("FAILED: " + ", ".join(FAILS) if FAILS else "passed"))
 raise SystemExit(1 if FAILS else 0)

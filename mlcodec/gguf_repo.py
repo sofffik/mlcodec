@@ -37,6 +37,10 @@ BLOCK = {
     "IQ4_XS": (136, 256, [slice(0, 8)], slice(8, 136), (0, 15)),
     "IQ3_S": (110, 256, [slice(0, 2), slice(106, 110)], slice(2, 106), (0, 511)),
 }
+# how fine a type's values are, used only to choose the reference: a file may be predicted from one of its own
+# fineness or finer, never from a coarser one (bits per weight, with the float types above every quant)
+FINE = {"F32": 6.0, "BF16": 5.2, "F16": 5.0, "Q8_0": 4.0, "Q6_K": 3.0, "Q5_K": 2.6, "Q5_0": 2.5, "Q5_1": 2.5,
+        "Q4_K": 2.2, "IQ4_XS": 2.1, "Q4_0": 2.0, "Q4_1": 2.0, "IQ4_NL": 2.0, "Q3_K": 1.5, "IQ3_S": 1.4, "Q2_K": 1.0}
 TABLE = {"IQ4_NL", "IQ4_XS"}                                       # non-linear codebook: predict the nearest code value
 NCODE = {"IQ3_S": 320}                                             # integer codes per block when not one per weight
 KV4 = np.array([-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113], np.float32)
@@ -295,13 +299,58 @@ def _ref_values(mm, info, w0, w1):
 
 
 def _score_ref(path):
-    """how good a reference this file is: share of bytes in float tensors, then in Q8_0"""
+    """how good a reference this file is ON ITS OWN: share of bytes in float tensors, then in Q8_0"""
     ts = _tensors(path)
     if not ts: return (False, 0, -1.0, -1.0)
     tot = sum(t[4] for t in ts) or 1
     fl = sum(t[4] for t in ts if t[1] in FLOAT) / tot; q8 = sum(t[4] for t in ts if t[1] == "Q8_0") / tot
     rank = max([{"F32": 3, "BF16": 2, "F16": 1}.get(t[1], 0) for t in ts if t[4] >= 0.1 * tot] or [0])
     return (fl >= 0.5, rank if fl >= 0.5 else 0, q8, fl)             # a float file first (F32 > BF16 > F16), then Q8_0
+
+
+def _pick_ref(groups):
+    """Which variant of the repo to keep as the reference: the one that can SERVE the most of the other files' bytes.
+
+    Judging a candidate on its own content is not enough. A repo whose only float file is a vision projector
+    (`mmproj-*-BF16.gguf`, a few hundred MB next to several GB of quantised weights) made that projector the
+    reference, so almost no tensor of the real files had one and the whole repo was stored plain: measured
+    2026-12-01 on ccore/Qwen3.5-4B-3D-Coder 94.1 %, HauhauCS/Gemma4-12B-QAT 95.3 %. A candidate is now scored by the
+    share of every OTHER file's tensor bytes whose tensor it actually holds (same name, same element count, a type
+    the reference path can read), and only then by how fine its own values are.
+
+    The choice minimises an ESTIMATE of the container: the reference costs what coding it alone costs (a float file
+    about 0.70 of its size, a quantised one about 0.95 under zstd), a file whose tensors the reference holds costs
+    about 0.05 (float reference) or 0.13 (quantised reference, round 59b), and anything else about 0.95. A reference
+    is credited only for files that are not FINER than itself: a fine quant predicted from a coarse one was never
+    measured, and round 60b showed that even Q4_K from Q6_K is worse than from Q8_0.
+
+    groups: variant name -> [paths]. -> the chosen variant name."""
+    from . import _ggufq as GQ
+    tl = {}                                                          # path -> tensor list
+    for ps in groups.values():
+        for p in ps: tl[p] = _tensors(p) or []
+    have = {}; size = {}; fine = {}; isfloat = {}
+    for v, ps in groups.items():
+        h = {}; by = {}
+        for p in ps:
+            for (name, ty, n, off, nb, ne0) in tl[p]:
+                by[ty] = by.get(ty, 0) + nb
+                if ty in FLOAT or GQ.supported(ty): h.setdefault(name, n)
+        dom = max(by, key=by.get) if by else "?"
+        have[v] = h; size[v] = sum(by.values()); fine[v] = FINE.get(dom, 1.0); isfloat[v] = dom in FLOAT
+    best = None
+    for v in groups:
+        cost = size[v] * (0.70 if isfloat[v] else 0.95)
+        per = 0.05 if isfloat[v] else 0.13
+        for w, ps in groups.items():
+            if w == v: continue
+            for p in ps:
+                for (name, ty, n, off, nb, ne0) in tl[p]:
+                    ok = have[v].get(name) == n and FINE.get(ty, 1.0) <= fine[v]
+                    cost += nb * (per if ok else 0.95)
+        score = (cost, -int(isfloat[v]), size[v])                    # cheapest, then a float reference, then smaller
+        if best is None or score < best[0]: best = (score, v)
+    return best[1]
 
 
 def _variant(path):
@@ -358,8 +407,8 @@ def pack(paths, out_path, threads=None, level=1, log=print):
     paths = list(paths)
     groups = {}
     for p in paths: groups.setdefault(_variant(p), []).append(p)
-    best = max(groups, key=lambda v: max(_score_ref(p) for p in groups[v]))
-    refs = sorted(groups[best])                                     # every shard of the finest variant
+    best = _pick_ref(groups)
+    refs = sorted(groups[best])                                     # every shard of the variant that serves the most
     order = refs + [p for p in paths if p not in refs]; nref = len(refs)
     ref_info, rmms, rfs = _open_refs(refs)
     zdict = _header_dict(zs, rmms[0], refs[0])

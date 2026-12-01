@@ -52,11 +52,16 @@ class LightningMLCodecCallback:
     """
 
     def __init__(self, path=None, path_fn=None, prev=None, threads=None, level=0,
-                 fsync=False, allow_pickle=False, restore=False, map_location=None, ref_dir=None):
+                 fsync=False, allow_pickle=False, restore=False, map_location=None, ref_dir=None, ref_coded=False):
         if path is None and path_fn is None:
             raise ValueError("LightningMLCodecCallback needs path or path_fn")
         # ref_dir: keep the reference(s) as raw scratch files in that local directory, memory-mapped, not in memory
-        self._disk = [torch_ckpt._DiskRef(ref_dir), torch_ckpt._DiskRef(ref_dir)] if ref_dir is not None else None
+        # ref_coded: keep them CODED instead - in memory (the coded size, not a full copy) or, with ref_dir, in one
+        # coded scratch file; each tensor is decoded again only when the next save needs it as a reference
+        if ref_coded:
+            self._disk = [torch_ckpt._CodedRef(ref_dir, threads=threads, level=level) for _ in range(2)]
+        else:
+            self._disk = [torch_ckpt._DiskRef(ref_dir), torch_ckpt._DiskRef(ref_dir)] if ref_dir is not None else None
         self.path = os.fspath(path) if path is not None else None
         self.path_fn = path_fn
         self.prev = prev

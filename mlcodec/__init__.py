@@ -79,6 +79,7 @@ def as_bf16(a): return _contig(a).view(np.int16).view(Bf16Array)
 
 def _as_numpy(t):
     """numpy array or torch tensor -> (contiguous numpy array sharing memory where possible, dtype name)"""
+    if hasattr(t, "_mlcodec_decode"): t = t._mlcodec_decode()   # a reference tensor kept coded (torch_ckpt._CodedRef)
     if isinstance(t, Bf16Array): return _contig(t.view(np.ndarray)), "bfloat16"
     if isinstance(t, np.ndarray): return _contig(t), str(t.dtype)
     import torch                                            # only needed when torch tensors are passed

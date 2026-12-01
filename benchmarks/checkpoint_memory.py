@@ -2,7 +2,7 @@
 'own' is memory that belongs to the process alone (it cannot be given back without the process freeing it); the working
 set also counts pages of memory-mapped files, which the system takes back when memory is short.
 env DEV=cuda puts the training state on the GPU.
-usage: checkpoint_memory.py <plain | single | writer | lightning | fromfile | writerdisk | lightningdisk | lightningdisk2> <million parameters> <package dir> <work dir>"""
+usage: checkpoint_memory.py <plain | single | writer | lightning | fromfile | writerdisk | writercoded | writercodeddisk | lightningdisk | lightningdisk2> <million parameters> <package dir> <work dir>"""
 import os, sys, time
 sys.path.insert(0, sys.argv[3])
 import psutil, torch
@@ -55,6 +55,15 @@ elif SC == "lightning":
 elif SC == "writerdisk":
     w = torch_ckpt.TorchCheckpointWriter(level=1, ref_dir=WORK)
     for n in (1, 2, 3): t0 = time.time(); w.save(f(n), ckpt(n)); mark("mlcodec writer, reference on disk, save %d" % n, t0, f(n)); train(1)
+    w.close()
+elif SC in ("writercoded", "writercodeddisk"):          # the reference kept CODED: in memory, or in one coded scratch file
+    w = torch_ckpt.TorchCheckpointWriter(level=1, ref_coded=True, ref_dir=WORK if SC.endswith("disk") else None)
+    for n in (1, 2, 3):
+        t0 = time.time(); w.save(f(n), ckpt(n))
+        mark("mlcodec writer, reference coded %s, save %d" % ("in one file" if SC.endswith("disk") else "in memory", n), t0, f(n))
+        out[-1] += "; reference coded to %.1f %% of the checkpoint, %d decodes" % (
+            100.0 * w._disk.coded / max(w._disk.raw, 1), w._disk.decodes_last)
+        train(1)
     w.close()
 elif SC in ("lightningdisk", "lightningdisk2"):
     from mlcodec.hooks import LightningMLCodecCallback

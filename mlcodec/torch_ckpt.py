@@ -50,7 +50,7 @@ _PICKLE = 5
 
 
 def _is_tensor(v):
-    if isinstance(v, (np.ndarray, Bf16Array)):
+    if isinstance(v, (np.ndarray, Bf16Array)) or hasattr(v, "_mlcodec_decode"):
         return True
     try:
         import torch
@@ -872,6 +872,8 @@ def _clone(v):
 
 def _tensor_meta(v):
     """(dtype name, shape, byte count) of a tensor leaf without copying it"""
+    if isinstance(v, _CodedTensor):
+        return v.dtype, tuple(v.shape), int(v.nbytes)
     if isinstance(v, Bf16Array):
         return "bfloat16", tuple(v.shape), int(v.size) * 2
     if isinstance(v, np.ndarray):
@@ -893,6 +895,191 @@ def _drop_ref_file(h):
             os.remove(path)
         except OSError:
             pass
+
+
+def _drop_ref_blobs(h):
+    f, h["f"] = h.get("f"), None
+    if f is not None:
+        try:
+            f.close()
+        except Exception:
+            pass
+    path, h["path"] = h.get("path"), None
+    if path:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+class _Arena:
+    """The coded bytes of a reference, in a few large buffers instead of one object per tensor.
+
+    Measured on 2026-12-01: with one bytes object per tensor the process kept 1.84x of the checkpoint although the
+    coded bytes were only 0.83x - the small objects fragment the heap, and freeing them does not give the memory
+    back. Large buffers are handed to the allocator whole and returned whole."""
+
+    CHUNK = 16 << 20
+
+    def __init__(self):
+        self.bufs = []; self.used = 0
+
+    def put(self, blob):
+        n = len(blob)
+        if not self.bufs or self.bufs[-1][1] + n > len(self.bufs[-1][0]):
+            self.bufs.append([bytearray(max(self.CHUNK, n)), 0])
+        buf, off = self.bufs[-1]
+        buf[off:off + n] = blob
+        self.bufs[-1][1] = off + n; self.used += n
+        return (len(self.bufs) - 1, off, n)
+
+    def get(self, loc):
+        i, off, n = loc
+        return memoryview(self.bufs[i][0])[off:off + n]
+
+    def clear(self):
+        self.bufs = []; self.used = 0
+
+
+class _CodedTensor:
+    """One tensor of a coded reference: its type and shape now, its values only when something asks for them."""
+
+    __slots__ = ("_src", "_key", "dtype", "shape", "nbytes")
+
+    def __init__(self, src, key, dtype, shape, nbytes):
+        self._src = src; self._key = key; self.dtype = dtype; self.shape = shape; self.nbytes = nbytes
+
+    def _mlcodec_decode(self):
+        return self._src.get(self._key)
+
+    def __repr__(self):
+        return "<coded reference tensor %s %s>" % (self.dtype, tuple(self.shape))
+
+
+class _CodedRef:
+    """A checkpoint kept CODED in place of a full copy of it.
+
+    ``store(obj)`` codes every tensor of ``obj`` once and returns an object of the same shape whose tensor leaves
+    decode themselves when the next save reads them. The process then holds the coded checkpoint instead of a copy
+    (float32 around 0.77x of the raw size, bfloat16 around 0.65x, float32 that holds 16-bit values around 0.3x), and
+    with ``directory=`` the coded bytes go into one scratch file instead, so the process holds almost nothing and the
+    disk holds the coded size rather than ``_DiskRef``'s raw copy. The file is removed by ``close()``, when the object
+    is collected, or at interpreter exit.
+
+    ``budget`` bytes of decoded tensors are kept, least recently used dropped first, so the planners and the coder of
+    one save decode each tensor once; ``budget=0`` holds nothing and decodes per use."""
+
+    def __init__(self, directory=None, threads=None, level=0, budget=1 << 28):
+        self.dir = None if directory is None else os.fspath(directory)
+        self.threads = threads
+        self.level = level
+        self.budget = max(0, int(budget))
+        self.tree = None
+        self.coded = 0                               # bytes the reference costs now
+        self.raw = 0                                 # bytes a full copy would have cost
+        self.decodes = 0; self.decodes_last = 0
+        self._meta = {}; self._blob = {}; self._arena = _Arena()
+        self._cache = collections.OrderedDict(); self._held = 0
+        self._h = {"f": None, "path": None}
+        self._fin = weakref.finalize(self, _drop_ref_blobs, self._h)
+
+    @property
+    def path(self):
+        return self._h["path"]
+
+    def close(self):
+        self.tree = None
+        self._meta = {}; self._blob = {}; self._arena.clear(); self._cache.clear(); self._held = 0
+        self.coded = self.raw = 0
+        self._fin()
+
+    def _put(self, key, blob):
+        if self.dir is None:
+            self._blob[key] = self._arena.put(blob)
+        else:
+            f = self._h["f"]
+            if f is None:
+                os.makedirs(self.dir, exist_ok=True)
+                fd, path = tempfile.mkstemp(prefix="mlcodec-ref-", suffix=".fdlr", dir=self.dir)
+                os.close(fd)
+                self._h["path"] = path
+                f = self._h["f"] = open(path, "r+b")
+            f.seek(0, 2)
+            self._blob[key] = (f.tell(), len(blob))
+            f.write(blob)
+        self.coded += len(blob)
+
+    def _bytes(self, key):
+        v = self._blob[key]
+        if self.dir is None:
+            return self._arena.get(v)
+        off, n = v
+        f = self._h["f"]; f.seek(off)
+        return _read_exact(f, n, "coded reference tensor")
+
+    def get(self, key):
+        """The tensor, decoded. Kept while the budget allows, so one save decodes it once."""
+        a = self._cache.get(key)
+        if a is not None:
+            self._cache.move_to_end(key)
+            return a
+        dt, shape, nb, coded = self._meta[key]
+        import mlcodec
+        blob = self._bytes(key)
+        if coded:
+            a = mlcodec.decompress(blob, dt, shape, threads=self.threads)
+        else:
+            a = np.frombuffer(blob, _np_dtype(dt)).reshape(shape)
+        self.decodes += 1
+        if nb <= self.budget:
+            while self._held + nb > self.budget and self._cache:
+                self._held -= self._meta[self._cache.popitem(last=False)[0]][2]
+            self._cache[key] = a; self._held += nb
+        return a
+
+    def store(self, obj):
+        """Code every tensor of obj and return the tree of coded leaves."""
+        import mlcodec
+        self.tree = None                             # the previous reference goes before the new one is taken
+        self._meta = {}; self._blob = {}; self._arena.clear(); self._cache.clear(); self._held = 0
+        self.coded = self.raw = 0; self.decodes_last = self.decodes; self.decodes = 0
+        self._fin()                                  # a new reference: the old scratch file goes
+        self._h = {"f": None, "path": None}
+        self._fin = weakref.finalize(self, _drop_ref_blobs, self._h)
+        n = [0]
+
+        def build(v):
+            if _is_tensor(v):
+                a, dt = _as_numpy(v)                 # a tensor on a GPU is brought to the CPU here, one at a time
+                a = _contig(a); key = n[0]; n[0] += 1
+                shape = tuple(a.shape); nb = int(a.nbytes)
+                try:
+                    blob = mlcodec.compress(_from_numpy(a, dt), threads=self.threads, level=self.level)
+                    coded = True
+                except TypeError:                    # integers, bools: the coder does not take them, keep the bytes
+                    blob = a.tobytes(); coded = False
+                del a
+                self._meta[key] = (dt, shape, nb, coded)
+                self._put(key, blob); self.raw += nb
+                return _CodedTensor(self, key, dt, shape, nb)
+            if isinstance(v, dict):
+                return {k: build(x) for k, x in v.items()}
+            if isinstance(v, list):
+                return [build(x) for x in v]
+            if isinstance(v, tuple):
+                return tuple(build(x) for x in v)
+            try:
+                return copy.deepcopy(v)
+            except Exception:
+                return v
+
+        try:
+            tree = build(obj)
+        except BaseException:
+            self.close()
+            raise
+        self.tree = tree
+        return tree
 
 
 class _DiskRef:
@@ -991,15 +1178,22 @@ class TorchCheckpointWriter:
     - with ``ref_dir=`` (a directory on a local disk) in a raw scratch file there, memory-mapped: nothing of the
       checkpoint's size stays in the process between saves; the disk holds one raw checkpoint. The file is removed
       by ``close()`` or when the writer is collected.
+    - with ``ref_coded=True`` the reference is kept CODED and each tensor is decoded again only when the next save
+      needs it: in memory that is the coded size instead of a full copy (float32 ~0.77x, bfloat16 ~0.65x, float32
+      holding 16-bit values ~0.3x), and together with ``ref_dir=`` the scratch file holds the coded size instead of
+      a raw copy. ``ref_cache=`` is how many bytes of decoded tensors may be held while one save runs.
 
     If keeping the reference fails, the next save is a full one."""
 
-    def __init__(self, threads=None, level=0, allow_pickle=False, ref_dir=None):
+    def __init__(self, threads=None, level=0, allow_pickle=False, ref_dir=None, ref_coded=False, ref_cache=1 << 28):
         self.prev = None
         self.threads = threads
         self.level = level
         self.allow_pickle = allow_pickle
-        self._disk = _DiskRef(ref_dir) if ref_dir is not None else None
+        if ref_coded:
+            self._disk = _CodedRef(ref_dir, threads=threads, level=level, budget=ref_cache)
+        else:
+            self._disk = _DiskRef(ref_dir) if ref_dir is not None else None
 
     def save(self, path, obj, fsync=False):
         r = torch_save(path, obj, prev=self.prev, threads=self.threads, level=self.level,
@@ -1007,6 +1201,16 @@ class TorchCheckpointWriter:
         self.prev = None                         # release the old reference first: never two copies at once
         self.prev = self._disk.store(obj) if self._disk is not None else _clone(obj)
         return r
+
+    def reference_bytes(self):
+        """(bytes the reference costs in the process, bytes it costs on disk, bytes a full copy would cost)"""
+        if isinstance(self._disk, _CodedRef):
+            d = self._disk
+            return (d._held if d.dir else d.coded + d._held), (d.coded if d.dir else 0), d.raw
+        n = sum(_tensor_meta(v)[2] for v in _flatten(self.prev)[0].values()) if self.prev is not None else 0
+        if self._disk is not None:
+            return 0, n, n                       # a raw copy on disk, memory-mapped
+        return n, 0, n
 
     def close(self):
         self.prev = None
