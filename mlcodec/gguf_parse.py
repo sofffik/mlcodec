@@ -87,21 +87,31 @@ def parse(buf):
         if not 1 <= nd <= MAX_DIMS: raise Malformed("tensor %r: %d dims" % (name[:40], nd))
         dims = [c.u("<Q", "dim") for _ in range(nd)]
         ty = c.u("<I", "type"); off = c.u("<Q", "offset")
-        if ty not in TYPES: raise Malformed("tensor %r: unknown type %d" % (name[:40], ty))
-        tn, bw, bb = TYPES[ty]; n = 1
+        n = 1
         for d in dims:
             if d == 0 or d > 1 << 40: raise Malformed("tensor %r: dim %d" % (name[:40], d))
             n *= d
             if n > 1 << 50: raise Malformed("tensor %r: too many elements" % name[:40])
-        if dims[0] % bw: raise Malformed("tensor %r: row of %d not a multiple of block %d" % (name[:40], dims[0], bw))
         if off % align: raise Malformed("tensor %r: offset %d not aligned to %d" % (name[:40], off, align))
-        infos.append((name.decode("utf-8", "replace"), tn, n, off, n // bw * bb, dims[0]))
+        if ty in TYPES:
+            tn, bw, bb = TYPES[ty]
+            if dims[0] % bw: raise Malformed("tensor %r: row of %d not a multiple of block %d" % (name[:40], dims[0], bw))
+            nb = n // bw * bb
+        else:                       # a type this table does not know (a fork's own quant): its length is bounded below
+            if ty > 1 << 16: raise Malformed("tensor %r: type id %d" % (name[:40], ty))
+            tn = "T%d" % ty; nb = None
+        infos.append((name.decode("utf-8", "replace"), tn, n, off, nb, dims[0]))
     data_start = -(-c.p // align) * align
     if data_start > c.n: raise Malformed("data section starts past the end of the file")
+    infos.sort(key=lambda x: x[3])
+    for i, t in enumerate(infos):   # unknown type: it runs to the next tensor's data, the last one to the end of the file
+        if t[4] is None:
+            nxt = data_start + infos[i + 1][3] if i + 1 < len(infos) else c.n
+            infos[i] = t[:4] + (nxt - (data_start + t[3]),) + t[5:]
     out = []; end = data_start
-    for name, tn, n, off, nb, ne0 in sorted(infos, key=lambda x: x[3]):
+    for name, tn, n, off, nb, ne0 in infos:
         a = data_start + off
-        if a < end: raise Malformed("tensor %r overlaps the previous one" % name[:40])
+        if a < end or nb < 0: raise Malformed("tensor %r overlaps the previous one" % name[:40])
         if nb > c.n - a: raise Malformed("tensor %r runs past the end of the file" % name[:40])
         out.append((name, tn, n, a, nb, ne0)); end = a + nb
     return {"version": ver, "alignment": align, "data_start": data_start, "tensors": out}

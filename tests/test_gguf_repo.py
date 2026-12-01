@@ -103,6 +103,23 @@ with tempfile.TemporaryDirectory() as d:
     write(t1, [("b.weight", q6b, "Q6_K", (rows, cols))])
     write(t2, [("a.weight", near(wa.astype(np.float32).reshape(-1), "Q4_K", 0.01), "Q4_K", (rows, cols)), ("norm", norm, None, None)])
     box2 = os.path.join(d, "shards.fdlg"); r2 = G.pack([t2, s2, t1, s1], box2, log=lambda s: print(s))
+    # a fork's own quant type (Ternary-Bonsai's PQ2_0 etc.): unknown id, length bounded by the next tensor; the file
+    # parses, the unknown tensor is kept whole, the rest of the file is still served by the repo
+    import struct
+    pu = os.path.join(d, "u-T99.gguf")
+    write(pu, [("a.weight", gguf.quants.quantize(wa.astype(np.float32), T.Q8_0), "Q8_0", (rows, cols)), ("b.weight", wb, None, None), ("norm", norm, None, None)])
+    raw = bytearray(open(pu, "rb").read()); at = raw.find(b"a.weight") + len(b"a.weight") + 4 + 16
+    assert struct.unpack_from("<I", raw, at)[0] == 8; struct.pack_into("<I", raw, at, 99); open(pu, "wb").write(bytes(raw))
+    from mlcodec.gguf_parse import parse
+    tu = {t[0]: t for t in parse(bytes(raw))["tensors"]}
+    check("unknown type id parses, bounded by the next tensor", tu["a.weight"][1] == "T99" and tu["a.weight"][3] + tu["a.weight"][4] <= tu["b.weight"][3]
+          and tu["a.weight"][4] >= rows * cols // 32 * 34)
+    pf = os.path.join(d, "u-F16.gguf"); write(pf, [("b.weight", wb, None, None), ("norm", norm, None, None)])
+    box7 = os.path.join(d, "u.fdlg"); r7 = G.pack([pf, pu], box7, log=lambda s: print(s)); by7 = {x["file"]: x for x in r7["files"]}
+    check("the file with an unknown type is no longer stored whole (%.1f %%, %.1f %% linked)" % (by7["u-T99.gguf"]["pct"], by7["u-T99.gguf"]["linked_pct"]),
+          by7["u-T99.gguf"]["linked_pct"] > 30)
+    rb8 = os.path.join(d, "u"); G.unpack(box7, rb8, log=lambda s: None)
+    check("unknown-type repo byte-identical", all(open(p, "rb").read() == open(os.path.join(rb8, os.path.basename(p)), "rb").read() for p in (pf, pu)))
     check("reference = both F16 shards", {x["file"] for x in r2["files"][:2]} == {"s-F16-00001-of-00002.gguf", "s-F16-00002-of-00002.gguf"})
     # run 3's failures: the only float file is a projector (other tensors), and a second model sits in the same repo.
     # Every tensor gets its own seat: the main model's Q4_K is predicted from its own Q8_0, the tokenizer's Q8_0 from
