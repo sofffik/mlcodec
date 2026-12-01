@@ -330,3 +330,364 @@ EXPORT int gq_dequant(int t, const uint8_t *blocks, int64_t nblk, float *out) {
     }
     return 0;
 }
+
+/* ---------------------------------------------------------------- the block law, predicted from the reference
+ * Until now every quant's law bytes (d, dmin, the 6-bit scales and mins) were stored as they are, and with the codes
+ * down to ~0.08 bits the law became ~86 % of what a quant costs. llama.cpp's law is not a min/max of the block (that
+ * was measured worse): it is the weighted search of ggml-quants.c. So run that same search on the REFERENCE values and
+ * store only the difference. A wrong prediction costs size, never exactness: the same function runs on both sides.
+ * Canonical law integers (uint16 each, per block):
+ *   Q8_0 / Q4_0 / Q5_0   [d]                              (fp16 bit pattern)
+ *   Q4_1 / Q5_1          [d, m]
+ *   Q4_K / Q5_K          [d, dmin, 8 scales, 8 mins]      (6-bit integers)
+ *   Q6_K                 [d, 16 scales + 128]             (int8 scales)
+ *   Q2_K                 [d, dmin, 16 scales, 16 mins]    (4-bit integers)
+ *   Q3_K                 [d, 16 scales + 32]              (6-bit integers)
+ * Other types return 0 and keep their law bytes as they are. Plain IEEE single operations in a fixed order. */
+static int nlaw(int t) {
+    switch (t) {
+    case T_Q8_0: case T_Q4_0: case T_Q5_0: return 1;
+    case T_Q4_1: case T_Q5_1: return 2;
+    case T_Q4_K: case T_Q5_K: return 18;
+    case T_Q6_K: case T_Q3_K: return 17;
+    case T_Q2_K: return 34;
+    default: return 0;
+    }
+}
+
+EXPORT int gq_nlaw(int t) { return nlaw(t); }
+
+/* float32 -> fp16 bits, round to nearest even (ggml's conversion) */
+static uint16_t f2h(float f) {
+    uint32_t x, sign, mag, e, m, tt, r, half; int sh;
+    memcpy(&x, &f, 4); sign = (x & 0x80000000u) >> 16; mag = x & 0x7FFFFFFFu;
+    if (mag > 0x7F800000u) return (uint16_t)(sign | 0x7E00u);                  /* NaN -> one quiet NaN */
+    if (mag >= 0x47800000u) return (uint16_t)(sign | 0x7C00u);                 /* >= 65536 -> inf */
+    if ((mag >> 23) < 102) return (uint16_t)sign;                              /* < 2^-25 -> +-0 */
+    if (mag < 0x38800000u) {                                                   /* subnormal half */
+        sh = 126 - (int)(mag >> 23); m = (mag & 0x007FFFFFu) | 0x00800000u;
+        tt = m >> sh; r = m & ((1u << sh) - 1u); half = 1u << (sh - 1);
+        if (r > half || (r == half && (tt & 1))) tt++;
+        return (uint16_t)(sign | tt);
+    }
+    e = (mag >> 23) - 112; m = mag & 0x007FFFFFu;
+    tt = (e << 10) | (m >> 13); r = m & 0x1FFFu;
+    if (r > 0x1000u || (r == 0x1000u && (tt & 1))) tt++;
+    return (uint16_t)(sign | tt);
+}
+
+/* ggml's nearest_int: round half to even through the magic constant */
+static int near_int(float fval) {
+    float val = fval + 12582912.0f; int32_t i;
+    memcpy(&i, &val, 4);
+    return (int)((i & 0x007fffff) - 0x00400000);
+}
+
+static void put_scale_min_k4(uint8_t *q, const int *ls, const int *lm) {       /* 12 bytes, llama.cpp's packing */
+    int j; memset(q, 0, 12);
+    for (j = 0; j < 8; j++) {
+        int s = ls[j] & 63, m = lm[j] & 63;
+        if (j < 4) { q[j] = (uint8_t)s; q[j + 4] = (uint8_t)m; }
+        else {
+            q[j + 4] = (uint8_t)((s & 0xF) | ((m & 0xF) << 4));
+            q[j - 4] |= (uint8_t)((s >> 4) << 6);
+            q[j] |= (uint8_t)((m >> 4) << 6);
+        }
+    }
+}
+
+static void put_q3k_scales(uint8_t *q, const int *sc) {                        /* 12 bytes, llama.cpp's packing */
+    int j; memset(q, 0, 12);
+    for (j = 0; j < 16; j++) {
+        int l = sc[j] & 63;
+        if (j < 8) q[j] = (uint8_t)(l & 0xF);
+        else q[j - 8] |= (uint8_t)((l & 0xF) << 4);
+        q[j % 4 + 8] |= (uint8_t)((l >> 4) << (2 * (j / 4)));
+    }
+}
+
+static void law_get(int t, const uint8_t *b, uint16_t *v) {
+    int j;
+    switch (t) {
+    case T_Q8_0: case T_Q4_0: case T_Q5_0: v[0] = (uint16_t)(b[0] | (b[1] << 8)); break;
+    case T_Q4_1: case T_Q5_1: v[0] = (uint16_t)(b[0] | (b[1] << 8)); v[1] = (uint16_t)(b[2] | (b[3] << 8)); break;
+    case T_Q4_K: case T_Q5_K:
+        v[0] = (uint16_t)(b[0] | (b[1] << 8)); v[1] = (uint16_t)(b[2] | (b[3] << 8));
+        for (j = 0; j < 8; j++) { int sc, m; scale_min_k4(j, b + 4, &sc, &m); v[2 + j] = (uint16_t)sc; v[10 + j] = (uint16_t)m; }
+        break;
+    case T_Q6_K:
+        v[0] = (uint16_t)(b[208] | (b[209] << 8));
+        for (j = 0; j < 16; j++) v[1 + j] = (uint16_t)((int)(int8_t)b[192 + j] + 128);
+        break;
+    case T_Q2_K:
+        v[0] = (uint16_t)(b[80] | (b[81] << 8)); v[1] = (uint16_t)(b[82] | (b[83] << 8));
+        for (j = 0; j < 16; j++) { v[2 + j] = (uint16_t)(b[j] & 15); v[18 + j] = (uint16_t)(b[j] >> 4); }
+        break;
+    case T_Q3_K: {
+        int8_t sc[16]; unpack_q3k_scales(b + 96, sc);
+        v[0] = (uint16_t)(b[108] | (b[109] << 8));
+        for (j = 0; j < 16; j++) v[1 + j] = (uint16_t)(sc[j] & 63);     /* the stored 6-bit field is the scale + 32 */
+    } break;
+    default: break;
+    }
+}
+
+static void law_put(int t, uint8_t *b, const uint16_t *v) {
+    int j;
+    switch (t) {
+    case T_Q8_0: case T_Q4_0: case T_Q5_0: b[0] = (uint8_t)v[0]; b[1] = (uint8_t)(v[0] >> 8); break;
+    case T_Q4_1: case T_Q5_1:
+        b[0] = (uint8_t)v[0]; b[1] = (uint8_t)(v[0] >> 8); b[2] = (uint8_t)v[1]; b[3] = (uint8_t)(v[1] >> 8); break;
+    case T_Q4_K: case T_Q5_K: {
+        int ls[8], lm[8];
+        b[0] = (uint8_t)v[0]; b[1] = (uint8_t)(v[0] >> 8); b[2] = (uint8_t)v[1]; b[3] = (uint8_t)(v[1] >> 8);
+        for (j = 0; j < 8; j++) { ls[j] = v[2 + j] & 63; lm[j] = v[10 + j] & 63; }
+        put_scale_min_k4(b + 4, ls, lm);
+    } break;
+    case T_Q6_K:
+        b[208] = (uint8_t)v[0]; b[209] = (uint8_t)(v[0] >> 8);
+        for (j = 0; j < 16; j++) b[192 + j] = (uint8_t)((int)v[1 + j] - 128);
+        break;
+    case T_Q2_K:
+        b[80] = (uint8_t)v[0]; b[81] = (uint8_t)(v[0] >> 8); b[82] = (uint8_t)v[1]; b[83] = (uint8_t)(v[1] >> 8);
+        for (j = 0; j < 16; j++) b[j] = (uint8_t)((v[2 + j] & 15) | ((v[18 + j] & 15) << 4));
+        break;
+    case T_Q3_K: {
+        int sc[16];
+        b[108] = (uint8_t)v[0]; b[109] = (uint8_t)(v[0] >> 8);
+        for (j = 0; j < 16; j++) sc[j] = (int)v[1 + j] & 63;
+        put_q3k_scales(b + 96, sc);
+    } break;
+    default: break;
+    }
+}
+
+/* ggml-quants.c make_qkx2_quants: the scale and min of one sub-block by a weighted search */
+static float make_qkx2(int n, int nmax, const float *x, const float *w, float *the_min,
+                       float rmin, float rdelta, int nstep, int use_mad) {
+    float min = x[0], max = x[0], sum_w = w[0], sum_x = w[0] * x[0], iscale, scale, best_mad = 0.0f;
+    int i, is;
+    uint8_t L[32], Laux[32];
+    for (i = 1; i < n; i++) {
+        if (x[i] < min) min = x[i];
+        if (x[i] > max) max = x[i];
+        sum_w += w[i]; sum_x += w[i] * x[i];
+    }
+    if (min > 0.0f) min = 0.0f;
+    if (max == min) { *the_min = -min; return 0.0f; }
+    iscale = (float)nmax / (max - min); scale = 1.0f / iscale;
+    for (i = 0; i < n; i++) {
+        int l = near_int(iscale * (x[i] - min));
+        float diff;
+        l = l < 0 ? 0 : (l > nmax ? nmax : l); L[i] = (uint8_t)l;
+        diff = scale * (float)L[i] + min - x[i];
+        diff = use_mad ? fabsf(diff) : diff * diff;
+        best_mad += w[i] * diff;
+    }
+    if (nstep < 1) { *the_min = -min; return scale; }
+    for (is = 0; is <= nstep; is++) {
+        float sum_l = 0.0f, sum_l2 = 0.0f, sum_xl = 0.0f, D;
+        iscale = (rmin + rdelta * (float)is + (float)nmax) / (max - min);
+        for (i = 0; i < n; i++) {
+            int l = near_int(iscale * (x[i] - min));
+            l = l < 0 ? 0 : (l > nmax ? nmax : l); Laux[i] = (uint8_t)l;
+            sum_l += w[i] * (float)l; sum_l2 += w[i] * (float)l * (float)l; sum_xl += w[i] * (float)l * x[i];
+        }
+        D = sum_w * sum_l2 - sum_l * sum_l;
+        if (D > 0.0f) {
+            float this_scale = (sum_w * sum_xl - sum_x * sum_l) / D;
+            float this_min = (sum_l2 * sum_x - sum_l * sum_xl) / D, mad = 0.0f;
+            if (this_min > 0.0f) { this_min = 0.0f; this_scale = sum_xl / sum_l2; }
+            for (i = 0; i < n; i++) {
+                float diff = this_scale * (float)Laux[i] + this_min - x[i];
+                diff = use_mad ? fabsf(diff) : diff * diff;
+                mad += w[i] * diff;
+            }
+            if (mad < best_mad) {
+                for (i = 0; i < n; i++) L[i] = Laux[i];
+                best_mad = mad; scale = this_scale; min = this_min;
+            }
+        }
+    }
+    *the_min = -min;
+    return scale;
+}
+
+/* ggml-quants.c make_qx_quants with rmse_type 1 (the weight is x*x); the scale only */
+static float make_qx(int n, int nmax, const float *x) {
+    float max = 0.0f, amax = 0.0f, iscale, sumlx = 0.0f, suml2 = 0.0f, scale, best;
+    int i, is;
+    for (i = 0; i < n; i++) { float ax = fabsf(x[i]); if (ax > amax) { amax = ax; max = x[i]; } }
+    if (amax < 1e-15f) return 0.0f;
+    iscale = -(float)nmax / max;
+    for (i = 0; i < n; i++) {
+        int l = near_int(iscale * x[i]);
+        float ww = x[i] * x[i];
+        l = l < -nmax ? -nmax : (l > nmax - 1 ? nmax - 1 : l);
+        sumlx += ww * x[i] * (float)l; suml2 += ww * (float)l * (float)l;
+    }
+    scale = suml2 != 0.0f ? sumlx / suml2 : 0.0f;
+    best = scale * sumlx;
+    for (is = -9; is <= 9; is++) {
+        if (is == 0) continue;
+        iscale = -((float)nmax + 0.1f * (float)is) / max;
+        sumlx = suml2 = 0.0f;
+        for (i = 0; i < n; i++) {
+            int l = near_int(iscale * x[i]);
+            float ww = x[i] * x[i];
+            l = l < -nmax ? -nmax : (l > nmax - 1 ? nmax - 1 : l);
+            sumlx += ww * x[i] * (float)l; suml2 += ww * (float)l * (float)l;
+        }
+        if (suml2 > 0.0f && sumlx * sumlx > best * suml2) { scale = sumlx / suml2; best = scale * sumlx; }
+    }
+    return scale;
+}
+
+/* ggml-quants.c make_q3_quants with do_rmse (Q3_K's sub-block scale): a greedy refinement of each code */
+static float make_q3_quants(int n, int nmax, const float *x) {
+    float max = 0.0f, amax = 0.0f, iscale, sumlx = 0.0f, suml2 = 0.0f;
+    int L[16], i, itry;
+    for (i = 0; i < n; i++) { float ax = fabsf(x[i]); if (ax > amax) { amax = ax; max = x[i]; } }
+    if (amax < 1e-15f) return 0.0f;
+    iscale = -(float)nmax / max;
+    for (i = 0; i < n; i++) {
+        int l = near_int(iscale * x[i]);
+        float ww = x[i] * x[i];
+        l = l < -nmax ? -nmax : (l > nmax - 1 ? nmax - 1 : l); L[i] = l;
+        sumlx += ww * x[i] * (float)l; suml2 += ww * (float)l * (float)l;
+    }
+    for (itry = 0; itry < 5; itry++) {
+        int changed = 0;
+        for (i = 0; i < n; i++) {
+            float ww = x[i] * x[i], slx = sumlx - ww * x[i] * (float)L[i], sl2;
+            int nl;
+            if (!(slx > 0.0f)) continue;
+            sl2 = suml2 - ww * (float)L[i] * (float)L[i];
+            nl = near_int(x[i] * sl2 / slx);
+            nl = nl < -nmax ? -nmax : (nl > nmax - 1 ? nmax - 1 : nl);
+            if (nl == L[i]) continue;
+            slx += ww * x[i] * (float)nl; sl2 += ww * (float)nl * (float)nl;
+            if (sl2 > 0.0f && slx * slx * suml2 > sumlx * sumlx * sl2) {
+                L[i] = nl; sumlx = slx; suml2 = sl2; changed++;
+            }
+        }
+        if (!changed) break;
+    }
+    return suml2 != 0.0f ? sumlx / suml2 : 0.0f;
+}
+
+static void law_pred(int t, const float *x, uint16_t *v) {
+    int i, j;
+    switch (t) {
+    case T_Q8_0: {
+        float amax = 0.0f;
+        for (i = 0; i < 32; i++) { float a = fabsf(x[i]); if (a > amax) amax = a; }
+        v[0] = f2h(amax / 127.0f);
+    } break;
+    case T_Q4_0: case T_Q5_0: {
+        float max = 0.0f, amax = 0.0f;
+        for (i = 0; i < 32; i++) { float a = fabsf(x[i]); if (amax < a) { amax = a; max = x[i]; } }
+        v[0] = f2h(max / (t == T_Q4_0 ? -8.0f : -16.0f));
+    } break;
+    case T_Q4_1: case T_Q5_1: {
+        float mn = x[0], mx = x[0];
+        for (i = 1; i < 32; i++) { if (x[i] < mn) mn = x[i]; if (x[i] > mx) mx = x[i]; }
+        v[0] = f2h((mx - mn) / (t == T_Q4_1 ? 15.0f : 31.0f)); v[1] = f2h(mn);
+    } break;
+    case T_Q4_K: case T_Q5_K: {
+        int nmax = (t == T_Q4_K) ? 15 : 31, nstep = (t == T_Q4_K) ? 20 : 15;
+        float rmin = (t == T_Q4_K) ? -1.0f : -0.5f;
+        float scales[8], mins[8], w[32], max_scale = 0.0f, max_min = 0.0f, inv_scale, inv_min;
+        int ls[8], lm[8];
+        for (j = 0; j < 8; j++) {
+            float sum_x2 = 0.0f, av_x;
+            for (i = 0; i < 32; i++) sum_x2 += x[32 * j + i] * x[32 * j + i];
+            av_x = sqrtf(sum_x2 / 32.0f);
+            for (i = 0; i < 32; i++) w[i] = av_x + fabsf(x[32 * j + i]);
+            scales[j] = make_qkx2(32, nmax, x + 32 * j, w, &mins[j], rmin, 0.1f, nstep, 0);
+            if (scales[j] > max_scale) max_scale = scales[j];
+            if (mins[j] > max_min) max_min = mins[j];
+        }
+        inv_scale = max_scale > 0.0f ? 63.0f / max_scale : 0.0f;
+        inv_min = max_min > 0.0f ? 63.0f / max_min : 0.0f;
+        for (j = 0; j < 8; j++) {
+            int a = near_int(inv_scale * scales[j]), b2 = near_int(inv_min * mins[j]);
+            ls[j] = a > 63 ? 63 : (a < 0 ? 0 : a); lm[j] = b2 > 63 ? 63 : (b2 < 0 ? 0 : b2);
+        }
+        v[0] = f2h(max_scale / 63.0f); v[1] = f2h(max_min / 63.0f);
+        for (j = 0; j < 8; j++) { v[2 + j] = (uint16_t)ls[j]; v[10 + j] = (uint16_t)lm[j]; }
+    } break;
+    case T_Q6_K: {
+        float scales[16], max_scale = 0.0f, max_abs = 0.0f, iscale;
+        for (j = 0; j < 16; j++) {
+            float s = make_qx(16, 32, x + 16 * j), a = fabsf(s);
+            scales[j] = s;
+            if (a > max_abs) { max_abs = a; max_scale = s; }
+        }
+        if (max_abs < 1e-15f) { v[0] = 0; for (j = 0; j < 16; j++) v[1 + j] = 128; break; }
+        iscale = -128.0f / max_scale;
+        v[0] = f2h(1.0f / iscale);
+        for (j = 0; j < 16; j++) {
+            int l = near_int(iscale * scales[j]);
+            if (l > 127) l = 127;
+            if (l < -128) l = -128;
+            v[1 + j] = (uint16_t)(l + 128);
+        }
+    } break;
+    case T_Q2_K: {
+        float scales[16], mins[16], w[16], max_scale = 0.0f, max_min = 0.0f;
+        for (j = 0; j < 16; j++) {
+            for (i = 0; i < 16; i++) w[i] = fabsf(x[16 * j + i]);
+            scales[j] = make_qkx2(16, 3, x + 16 * j, w, &mins[j], -0.5f, 0.1f, 15, 1);
+            if (scales[j] > max_scale) max_scale = scales[j];
+            if (mins[j] > max_min) max_min = mins[j];
+        }
+        v[0] = f2h(max_scale > 0.0f ? max_scale / 15.0f : 0.0f);
+        v[1] = f2h(max_min > 0.0f ? max_min / 15.0f : 0.0f);
+        for (j = 0; j < 16; j++) {
+            int a = max_scale > 0.0f ? near_int(15.0f / max_scale * scales[j]) : 0;
+            int b2 = max_min > 0.0f ? near_int(15.0f / max_min * mins[j]) : 0;
+            v[2 + j] = (uint16_t)(a > 15 ? 15 : (a < 0 ? 0 : a));
+            v[18 + j] = (uint16_t)(b2 > 15 ? 15 : (b2 < 0 ? 0 : b2));
+        }
+    } break;
+    case T_Q3_K: {
+        float scales[16], max_scale = 0.0f, amax = 0.0f, iscale;
+        for (j = 0; j < 16; j++) {
+            float s = make_q3_quants(16, 4, x + 16 * j), a = fabsf(s);
+            scales[j] = s;
+            if (a > amax) { amax = a; max_scale = s; }
+        }
+        if (max_scale == 0.0f) { v[0] = 0; for (j = 0; j < 16; j++) v[1 + j] = 32; break; }
+        iscale = -32.0f / max_scale;
+        v[0] = f2h(1.0f / iscale);
+        for (j = 0; j < 16; j++) {
+            int l = near_int(iscale * scales[j]);
+            l = l < -32 ? -32 : (l > 31 ? 31 : l);
+            v[1 + j] = (uint16_t)(l + 32);
+        }
+    } break;
+    default: break;
+    }
+}
+
+EXPORT int gq_lawget(int t, const uint8_t *blocks, int64_t nblk, uint16_t *out) {
+    int bs, wpb, nc, lo, hi, nl = nlaw(t); int64_t i;
+    if (!nl || tinfo(t, &bs, &wpb, &nc, &lo, &hi)) return -1;
+    for (i = 0; i < nblk; i++) law_get(t, blocks + i * bs, out + i * nl);
+    return 0;
+}
+
+EXPORT int gq_lawput(int t, uint8_t *blocks, int64_t nblk, const uint16_t *in) {
+    int bs, wpb, nc, lo, hi, nl = nlaw(t); int64_t i;
+    if (!nl || tinfo(t, &bs, &wpb, &nc, &lo, &hi)) return -1;
+    for (i = 0; i < nblk; i++) law_put(t, blocks + i * bs, in + i * nl);
+    return 0;
+}
+
+EXPORT int gq_lawpred(int t, const float *ref, int64_t nblk, uint16_t *out) {
+    int bs, wpb, nc, lo, hi, nl = nlaw(t); int64_t i;
+    if (!nl || tinfo(t, &bs, &wpb, &nc, &lo, &hi)) return -1;
+    for (i = 0; i < nblk; i++) law_pred(t, ref + i * wpb, out + i * nl);
+    return 0;
+}

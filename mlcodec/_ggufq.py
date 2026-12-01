@@ -22,6 +22,10 @@ def _load():
                 lib.gq_encode.argtypes = [I, P, L, P, P]; lib.gq_encode.restype = L
                 lib.gq_decode.argtypes = [I, P, L, P, P]; lib.gq_decode.restype = I
                 lib.gq_dequant.argtypes = [I, P, L, P]; lib.gq_dequant.restype = I
+                lib.gq_nlaw.argtypes = [I]; lib.gq_nlaw.restype = I
+                lib.gq_lawget.argtypes = [I, P, L, P]; lib.gq_lawget.restype = I
+                lib.gq_lawput.argtypes = [I, P, L, P]; lib.gq_lawput.restype = I
+                lib.gq_lawpred.argtypes = [I, P, L, P]; lib.gq_lawpred.restype = I
                 lib.gq_init.argtypes = []; lib.gq_init.restype = None
                 lib.gq_init()
                 return lib
@@ -79,6 +83,42 @@ def decode(ty, blocks, ref, res, threads=None):
     with ThreadPoolExecutor(len(_parts(n, threads))) as ex:
         list(ex.map(run, _parts(n, threads)))
     return blocks
+
+
+def nlaw(ty):
+    """how many canonical law integers a block of this type has, 0 if its law is not predicted"""
+    return 0 if ty not in TID else int(lib().gq_nlaw(TID[ty]))
+
+
+def lawget(ty, blocks):
+    """blocks uint8 (n, block bytes) -> the law as canonical integers, uint16 (n, nlaw)"""
+    nl = nlaw(ty); n = blocks.shape[0]
+    blocks = np.ascontiguousarray(blocks, np.uint8)
+    out = np.empty((n, nl), np.uint16)
+    if lib().gq_lawget(TID[ty], blocks.ctypes.data, n, out.ctypes.data): raise ValueError("no law for %s" % ty)
+    return out
+
+
+def lawput(ty, blocks, v):
+    """writes the canonical law integers into the blocks in place (the code bytes are left alone)"""
+    nl = nlaw(ty); n = blocks.shape[0]
+    assert blocks.flags.c_contiguous and blocks.dtype == np.uint8
+    v = np.ascontiguousarray(v, np.uint16); assert v.shape == (n, nl)
+    if lib().gq_lawput(TID[ty], blocks.ctypes.data, n, v.ctypes.data): raise ValueError("no law for %s" % ty)
+    return blocks
+
+
+def lawpred(ty, ref, threads=None):
+    """ref float32 (n, weights) -> the law llama.cpp's own search would write for those values, uint16 (n, nlaw)"""
+    bs, wpb, nc = info(ty); nl = nlaw(ty); n = ref.shape[0]
+    ref = np.ascontiguousarray(ref, np.float32); assert ref.shape == (n, wpb)
+    out = np.empty((n, nl), np.uint16); t = TID[ty]; L = lib()
+    def run(ab):
+        a, b = ab
+        return L.gq_lawpred(t, ref[a:b].ctypes.data, b - a, out[a:b].ctypes.data)
+    with ThreadPoolExecutor(len(_parts(n, threads))) as ex:
+        if any(ex.map(run, _parts(n, threads))): raise ValueError("no law for %s" % ty)
+    return out
 
 
 def dequant(ty, blocks, threads=None):

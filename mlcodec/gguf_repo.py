@@ -366,7 +366,7 @@ def pack(paths, out_path, threads=None, level=1, log=print):
     zc_plain = zs.ZstdCompressor(level=9, threads=-1); zc_dict = zs.ZstdCompressor(level=19, dict_data=zdict)
     seen = {}                                                       # sha256 of tensor bytes -> (file index, segment index)
     from . import _ggufq as GQ
-    man = {"version": 3, "ref": [os.path.basename(p) for p in refs], "files": []}
+    man = {"version": 4, "ref": [os.path.basename(p) for p in refs], "files": []}
     stats = []
     with open(out_path, "wb") as f:
         f.write(MAGIC); o = _Out(f); o.pos = len(MAGIC)
@@ -426,6 +426,7 @@ def pack(paths, out_path, threads=None, level=1, log=print):
                         ilv = [nr, bsi, best[1]]; src = deinterleave(rawt, ne0, nr, bsi, best[1])
                     bs, wpb, laws, cs, _ = BLOCK[bty]; nblk = nb // bs
                     law = io.BytesIO(); res = io.BytesIO(); hist = np.zeros(3, np.int64); wide = False
+                    nl = GQ.nlaw(bty); lparts = []; lhist = np.zeros(3, np.int64); lmax = 0
                     for i0 in range(0, nblk, CHUNK):
                         i1 = min(nblk, i0 + CHUNK)
                         blk = src[i0:i1] if src is not None else np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
@@ -436,19 +437,36 @@ def pack(paths, out_path, threads=None, level=1, log=print):
                         res.write(zz.astype(np.uint16).tobytes())
                         for s in laws: law.write(np.ascontiguousarray(blk[:, s]).tobytes())
                         hist += [int((r == 0).sum()), int((np.abs(r) == 1).sum()), r.size]
+                        if nl:                                          # the law too, against llama.cpp's own search
+                            dl = GQ.lawget(bty, blk).astype(np.int32) - GQ.lawpred(bty, ref, threads).astype(np.int32)
+                            zl = ((dl << 1) ^ (dl >> 31)).astype(np.uint32)
+                            lmax = max(lmax, int(zl.max(initial=0)))
+                            lparts.append(zl.astype(np.uint16).T.copy())
+                            lhist += [int((dl == 0).sum()), int((np.abs(dl) <= 1).sum()), dl.size]
                     rz = np.frombuffer(res.getvalue(), np.uint16)
                     rz = rz.astype(np.uint8) if not wide else rz
                     lz = zc_plain.compress(law.getvalue()); rzz = zc_plain.compress(rz.tobytes())
+                    lawp = 0; lwide = False
+                    if nl and lmax < 65536:                             # one column of the law after another
+                        lr = np.concatenate(lparts, axis=1) if lparts else np.zeros((nl, 0), np.uint16)
+                        lwide = lmax > 255
+                        lrz = zc_plain.compress((lr if lwide else lr.astype(np.uint8)).tobytes())
+                        if len(lrz) < len(lz): lz = lrz; lawp = 1
+                        lr = None
+                    lparts = []
                     if hist[0] < 0.5 * hist[2]:                         # prediction poor: keep plain zstd if smaller
                         pz = zc_plain.compress(bytes(mm[off:off + nb]))
                         if len(pz) < len(lz) + len(rzz):
                             k = o.put(pz); segs.append({"k": "z", "len": nb, "b": k})
                             cost["plain " + ty] = cost.get("plain " + ty, 0) + o.blobs[k][1]; continue
                     kl = o.put(lz); kr = o.put(rzz)
-                    segs.append({"k": "q", "len": nb, "ty": bty, "name": name, "law": kl, "res": kr, "wide": wide, "ilv": ilv, "ne0": ne0})
-                    cost["law " + ty] = cost.get("law " + ty, 0) + o.blobs[kl][1]
+                    segs.append({"k": "q", "len": nb, "ty": bty, "name": name, "law": kl, "res": kr, "wide": wide, "ilv": ilv, "ne0": ne0,
+                                 "lawp": lawp, "lwide": lwide})
+                    cost[("law vs ref " if lawp else "law ") + ty] = cost.get(("law vs ref " if lawp else "law ") + ty, 0) + o.blobs[kl][1]
                     cost["codes " + ty] = cost.get("codes " + ty, 0) + o.blobs[kr][1]
                     cost.setdefault("_hist", np.zeros(3, np.int64)); cost["_hist"] += hist
+                    if nl and lawp:
+                        cost.setdefault("_lhist", np.zeros(3, np.int64)); cost["_lhist"] += lhist
                 else:
                     k = o.put(zc_plain.compress(bytes(mm[off:off + nb])))
                     segs.append({"k": "z", "len": nb, "b": k})
@@ -458,11 +476,13 @@ def pack(paths, out_path, threads=None, level=1, log=print):
             raw = arr = blk = rawt = src = sb = act = x = None          # numpy views on the map must go before it closes
             mm.close(); fh.close()
             man["files"].append({"name": os.path.basename(p), "size": size, "sha256": sha, "segs": segs})
-            hist = cost.pop("_hist", None); stored = sum(v for v in cost.values())
+            hist = cost.pop("_hist", None); lhist = cost.pop("_lhist", None); stored = sum(v for v in cost.values())
             st = {"file": os.path.basename(p), "size": size, "stored": stored, "pct": 100.0 * stored / max(size, 1), "linked_pct": 100.0 * linked[0] / max(size, 1),
                   "sec": time.time() - t0, "parts": {k: 100.0 * v / max(size, 1) for k, v in sorted(cost.items())}}
             if hist is not None and hist[2]:
                 st["residual_zero"] = hist[0] / hist[2]; st["residual_within1"] = (hist[0] + hist[1]) / hist[2]
+            if lhist is not None and lhist[2]:
+                st["law_zero"] = lhist[0] / lhist[2]; st["law_within1"] = lhist[1] / lhist[2]
             stats.append(st); log(_fmt(st))
         man["blobs"] = o.blobs
         mj = json.dumps(man).encode()
@@ -475,6 +495,8 @@ def _fmt(st):
     s = "  %-40s %9.1f MB -> %6.2f %% (%.0f s) | %.1f %% of the file linked" % (st["file"], st["size"] / 1e6, st["pct"], st["sec"], st["linked_pct"])
     if "residual_zero" in st:
         s += " | codes exact %.2f %%, within 1 %.2f %%" % (100 * st["residual_zero"], 100 * st["residual_within1"])
+    if "law_zero" in st:
+        s += " | law exact %.2f %%, within 1 %.2f %%" % (100 * st["law_zero"], 100 * st["law_within1"])
     return s + " | " + ", ".join("%s %.2f" % kv for kv in st["parts"].items())
 
 
@@ -487,7 +509,7 @@ def _manifest(f):
 
 def _validate(man, csize):
     """the container is untrusted too: every blob inside the file, every segment index and length consistent"""
-    if man.get("version") != 3: raise ValueError("container: format version %r, this build reads 3" % man.get("version"))
+    if man.get("version") != 4: raise ValueError("container: format version %r, this build reads 4" % man.get("version"))
     bl = man.get("blobs"); fs = man.get("files")
     if not isinstance(bl, list) or not isinstance(fs, list) or not fs: raise ValueError("container: bad manifest")
     for a, n in bl:
@@ -506,6 +528,9 @@ def _validate(man, csize):
                 if not 0 <= sg["f"] <= fi or not 0 <= sg["s"] < len(fs[sg["f"]]["segs"]) or fs[sg["f"]]["segs"][sg["s"]]["len"] != sg["len"] or (sg["f"] == fi and sg["s"] >= x["segs"].index(sg)):
                     raise ValueError("container: bad link")
             if sg["k"] == "q" and (sg["ty"] not in BLOCK or sg["len"] % BLOCK[sg["ty"]][0]): raise ValueError("container: bad quant segment")
+            if sg.get("lawp"):
+                from . import _ggufq as _GQ
+                if not _GQ.nlaw(sg["ty"]): raise ValueError("container: %s has no predicted law" % sg["ty"])
             if sg["k"] == "q" and sg.get("ilv"):
                 nr, bsi, xr = sg["ilv"]; ne0 = sg.get("ne0")
                 if nr not in (4, 8) or bsi not in (4, 8) or xr not in (0, 0x88) or not isinstance(ne0, int) or ne0 <= 0 or ne0 % 32 or sg["len"] % (ne0 // 32 * 18 * nr):
@@ -574,7 +599,14 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
                             c = g.read(min(left, 1 << 26)); f.write(c); left -= len(c)
                 elif s["k"] == "q":
                     ty = s["ty"]; bs, wpb, laws, cs, _ = BLOCK[ty]; nblk = s["len"] // bs; nc = NCODE.get(ty, wpb)
-                    lawb = np.frombuffer(zd_plain.decompress(blob(s["law"]), max_output_size=nblk * bs), np.uint8)
+                    nl = GQ.nlaw(ty) if s.get("lawp") else 0
+                    if nl:
+                        lw = np.frombuffer(zd_plain.decompress(blob(s["law"]), max_output_size=nblk * nl * 2),
+                                           np.uint16 if s.get("lwide") else np.uint8)
+                        if lw.size != nblk * nl: raise ValueError("container: law residual has the wrong length")
+                        lawb = lw.reshape(nl, nblk)
+                    else:
+                        lawb = np.frombuffer(zd_plain.decompress(blob(s["law"]), max_output_size=nblk * bs), np.uint8)
                     res = np.frombuffer(zd_plain.decompress(blob(s["res"]), max_output_size=nblk * nc * 2), np.uint16 if s["wide"] else np.uint8)
                     if res.size != nblk * nc: raise ValueError("container: residual stream has the wrong length")
                     ilv = s.get("ilv"); parts = []
@@ -582,10 +614,14 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
                     for i0 in range(0, nblk, CHUNK):
                         i1 = min(nblk, i0 + CHUNK); m = i1 - i0
                         blk = np.zeros((m, bs), np.uint8)
-                        for sl in laws:
-                            w = sl.stop - sl.start
-                            blk[:, sl] = lawb[lp:lp + m * w].reshape(m, w); lp += m * w
                         ref = _ref_values(rmms[ref_info[s["name"]][0]], ref_info[s["name"]][1], i0 * wpb, i1 * wpb).reshape(-1, wpb)
+                        if nl:                                       # the law from llama.cpp's own search + the stored difference
+                            zl = lawb[:, i0:i1].astype(np.int32).T
+                            GQ.lawput(ty, blk, ((GQ.lawpred(ty, ref, threads).astype(np.int32) + ((zl >> 1) ^ -(zl & 1))) & 0xFFFF).astype(np.uint16))
+                        else:
+                            for sl in laws:
+                                w = sl.stop - sl.start
+                                blk[:, sl] = lawb[lp:lp + m * w].reshape(m, w); lp += m * w
                         zz = res[i0 * nc:i1 * nc].astype(np.int32)
                         r = (zz >> 1) ^ -(zz & 1)
                         GQ.decode(ty, blk, ref, r.reshape(m, nc).astype(np.int16), threads)
