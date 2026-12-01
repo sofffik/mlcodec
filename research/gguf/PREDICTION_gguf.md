@@ -18,3 +18,14 @@ Q2_K / Q3_K / IQ types: stored by lzma only, ~90-95 % - their share decides the 
 
 Decision: quants <= 12 % with an F16 reference -> next step is the law (port llama.cpp's scale search, target ~1 %)
 and a C path for speed. Quants > 20 % -> find which field costs before anything else.
+
+## Run 1 result (measured, Colab, Qwen2.5-0.5B-Instruct-GGUF, 9 files 5.37 GB, every file sha256-exact)
+Q8_0 file 0.98 %, Q6_K 2.99 %, Q3_K_M 4.50 % of their size (predicted 6-10 %: better); repo 37.79 % because Q4_0/Q5_0/
+Q5_1/Q2_K/Q3_K/IQ4_NL tensors went to plain zstd (Qwen's 896-wide rows fall back to legacy types). pack 23 MB/s,
+rebuild 95 MB/s (Python). No-F16 run crashed: reference scoring picked q2_k (F32 norms share beat Q8_0) -> fixed.
+Open: why the Q8_0 law costs only 0.74 % of the file (raw fp16 d = 5.9 %): linked tensors are now reported.
+
+## Run 2 prediction (before the run), legacy + IQ4 types added, F16 reference
+Q4_0 / Q5_0 / Q5_1 / IQ4_NL / Q2_K / Q3_K codes >= 99 % exact (llama.cpp picks nearest code under the stored law; IQ4
+is nearest in its table); each Qwen quant 1-6 % of its size; Qwen repo ~17-22 % total (the F16 at ~66 % of 1.27 GB is
+most of it). bartowski Llama-3.2-1B: IQ2/IQ3 types still plain -> repo 25-35 %.

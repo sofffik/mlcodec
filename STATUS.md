@@ -55,6 +55,21 @@ macOS ARM64, Windows x86-64.
 | Tied tensors in a checkpoint stored once | a bf16 2048x256 tied pair: 2.78 MB | two coded copies 5.56 MB | tied weights cost one copy; the test is memory identity, so it is free and exact | 747e264 |
 | Integer tensors in a checkpoint coded, not stored raw | int64 token ids 32.4 %, int32 ids 64.0 %, uint16 ids 82.9 %, int32 indices 50.5 %, 0/1 mask 15.8 % of raw | was 100 % each; lzma 22.4 / 44.4 / 80.9 / 26.1 / 3.7 % | a native integer path would be the proper answer; lzma's figures are its bar | 2d07ab1 |
 
+### GGUF repo mode (`mlcodec.gguf_repo`, branch `mlcodec-gguf`) - measured 2026-12-01, Colab, Python code
+
+Every file rebuilt byte-identical (sha256), 33 / 33 rebuilds. Xet BG4-LZ4 on GGUF: 99.0-99.9 % of raw (round 58b,
+measured on other GGUF files, not these).
+
+| Repo | Files | Stored, % of the repo | Biggest remaining costs | Speed (pack / rebuild) |
+|---|---|---|---|---|
+| Qwen/Qwen2.5-0.5B-Instruct-GGUF (official) | 9, 5.37 GB | **18.6 %** (F16 reference 66.2 % of itself; quants 0.98-8.2 % of their size) | the F16 itself; law bytes of Q5_1 / IQ4_NL | 17 / 19 MB/s |
+| same, F16 left out (Q8_0 is the reference) | 8, 4.11 GB | **17.5 %** of those 8 (Q8_0 74.5 %, others 1.2-12.3 %) | the Q8_0 reference | 13 / 15 MB/s |
+| bartowski/Llama-3.2-1B-Instruct-GGUF | 18, 17.16 GB | **29.3 %** (F16 84.4 %; K-quants 0-7.3 %; IQ4_XS 4.4 %) | Q4_0_4_4 / 4_8 / 8_8 (types 31-33, rejected by the parser, stored whole at 94 % = 2.2 GB); IQ3_S (no predictor); F16 reference | 10 / 19 MB/s |
+
+Without those two gaps the bartowski repo would be ~17-18 % (computed by subtracting their bytes, not run).
+Hub survey (metadata, top 300 GGUF repos = 66.7 TB): an F16/BF16 file exists for 88.5 % of the bytes, 49 % are split
+repos (handled: the reference is every shard), a named llama.cpp release only 12.9 % (`research/gguf/`).
+
 ### Large, but not built (computed)
 
 | What | Number | Meaning | Source |
