@@ -1,0 +1,62 @@
+"""Direct test: python tests/test_ggufq_c.py. The C hot path of the GGUF repo mode (src_c/ggufq.c):
+1. its dequantisation equals gguf-py's for every supported type (law and code layout both right), on random blocks
+   with sane scales (skipped without the optional gguf package);
+2. encode -> decode rebuilds random blocks byte for byte (law bytes kept, code bytes rebuilt), also with garbage laws;
+3. a reference equal to the block's own values gives residual 0 almost everywhere (the prediction is the inverse of
+   the law), the property the repo mode lives on."""
+import os, sys
+import numpy as np
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from mlcodec import _ggufq as C
+from mlcodec import gguf_repo as G
+
+rng = np.random.default_rng(3); FAILS = []
+def check(name, ok):
+    print("[%s] %s" % ("PASS" if ok else "FAIL", name)); ok or FAILS.append(name)
+
+TYPES = ["Q8_0", "Q4_0", "Q4_1", "Q5_0", "Q5_1", "IQ4_NL", "Q2_K", "Q3_K", "Q4_K", "Q5_K", "Q6_K", "IQ4_XS", "IQ3_S"]
+F16 = lambda v, n: np.frombuffer(np.float16([v] * n).tobytes(), np.uint8).reshape(n, 2)
+
+def sane(ty, n):
+    """random blocks whose fp16 scale fields hold small finite numbers"""
+    bs, wpb, laws, cs, _ = G.BLOCK[ty]; b = rng.integers(0, 256, (n, bs), dtype=np.uint8)
+    pos = {"Q8_0": [0], "Q4_0": [0], "IQ4_NL": [0], "Q5_0": [0], "Q4_1": [0, 2], "Q5_1": [0, 2], "Q2_K": [80, 82],
+           "Q3_K": [108], "Q4_K": [0, 2], "Q5_K": [0, 2], "Q6_K": [208], "IQ4_XS": [0], "IQ3_S": [0]}[ty]
+    for p in pos: b[:, p:p + 2] = F16(0.01, n)
+    return b
+
+try:
+    import gguf  # noqa
+    have_gguf = True
+except ImportError:
+    have_gguf = False
+    print("SKIP dequant comparison: gguf package not installed")
+
+for ty in TYPES:
+    bs, wpb, nc = C.info(ty); n = 512
+    b = sane(ty, n)
+    v = C.dequant(ty, b)
+    if have_gguf:
+        g = G._dequant(b, ty)
+        check("C dequant == gguf dequant %s" % ty, np.allclose(v, g, rtol=1e-5, atol=1e-7))
+    # 3. own values as reference -> residual 0
+    res, zeros = C.encode(ty, b, v)
+    if ty == "IQ3_S":
+        ident = np.ones(res.shape, bool)
+    else:                                   # a weight whose step is 0 decodes the same for every code: not identifiable
+        bs_, wpb_, laws_, cs_, _ = G.BLOCK[ty]
+        z = b.copy(); z[:, cs_] = G.code_bytes(np.zeros((n, wpb_), np.int16), ty)
+        o = b.copy(); o[:, cs_] = G.code_bytes(np.ones((n, wpb_), np.int16), ty)
+        ident = C.dequant(ty, z) != C.dequant(ty, o)
+    rate = float((res[ident] == 0).mean())
+    check("own values predict own codes %s (%.3f %% of identifiable codes exact, %.1f %% identifiable)" % (ty, 100 * rate, 100 * ident.mean()), rate >= 0.999)
+    # 2. round trip with a noisy reference and with garbage laws
+    for label, blocks, ref in (("noisy ref", b, v + rng.standard_normal(v.shape).astype(np.float32) * 0.003),
+                               ("garbage law", rng.integers(0, 256, (n, bs), dtype=np.uint8), rng.standard_normal((n, wpb)).astype(np.float32))):
+        res, _ = C.encode(ty, blocks, ref)
+        out = np.zeros_like(blocks)
+        for s in G.BLOCK[ty][2]: out[:, s] = blocks[:, s]
+        C.decode(ty, out, ref, res)
+        check("encode -> decode byte-identical %s, %s" % (ty, label), np.array_equal(out, blocks))
+print("ggufq C tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
+sys.exit(1 if FAILS else 0)

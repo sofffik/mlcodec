@@ -1,8 +1,10 @@
-"""Build the two C libraries of the Python package into mlcodec/_lib/:
+"""Build the C libraries of the Python package into mlcodec/_lib/:
   fdl4      (src_c/fdl4.c)    the codec; whole-number arithmetic only, so every compiler writes and reads the same bytes
   mlreplay  (src_c/replay.c)  the optimizer-step replay of mlcodec.replay; floating point, built so that every CPU gives
                               the same bits: -ffp-contract=off (no fused multiply-add the source does not ask for), no
                               fast-math, and on x86-64 -mfma so the explicit fma() calls are single instructions
+  ggufq     (src_c/ggufq.c)   the GGUF repo mode's prediction and code packing; floating point with -ffp-contract=off
+                              and no fast-math, so a container written on one machine rebuilds on every other
 Compilers tried, in order: clang (it produces the fastest decoder for this code), then cc / gcc, then zig (pip install ziglang).
 On Windows only zig is tried (the code uses GCC/Clang builtins, not MSVC).
 Copyright (c) 2026 Sofia Budman.
@@ -61,7 +63,8 @@ def build(src, base, opt):
 
 
 keep = {build('fdl4.c', 'fdl4', ['-O3']),
-        build('replay.c', 'mlreplay', ['-O2', '-ffp-contract=off', '-fno-fast-math'] + fma_flags())}
+        build('replay.c', 'mlreplay', ['-O2', '-ffp-contract=off', '-fno-fast-math'] + fma_flags()),
+        build('ggufq.c', 'ggufq', ['-O2', '-ffp-contract=off', '-fno-fast-math'])}
 for extra in os.listdir(outdir):                    # zig on Windows also writes .lib / .pdb
     if extra not in keep:
         os.remove(os.path.join(outdir, extra))

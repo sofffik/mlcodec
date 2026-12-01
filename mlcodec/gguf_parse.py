@@ -12,7 +12,9 @@ TYPES = {0: ("F32", 1, 4), 1: ("F16", 1, 2), 2: ("Q4_0", 32, 18), 3: ("Q4_1", 32
          16: ("IQ2_XXS", 256, 66), 17: ("IQ2_XS", 256, 74), 18: ("IQ3_XXS", 256, 98), 19: ("IQ1_S", 256, 50),
          20: ("IQ4_NL", 32, 18), 21: ("IQ3_S", 256, 110), 22: ("IQ2_S", 256, 82), 23: ("IQ4_XS", 256, 136),
          24: ("I8", 1, 1), 25: ("I16", 1, 2), 26: ("I32", 1, 4), 27: ("I64", 1, 8), 28: ("F64", 1, 8),
-         29: ("IQ1_M", 256, 56), 30: ("BF16", 1, 2), 34: ("TQ1_0", 256, 54), 35: ("TQ2_0", 256, 66),
+         29: ("IQ1_M", 256, 56), 30: ("BF16", 1, 2), 31: ("Q4_0_4_4", 32, 18), 32: ("Q4_0_4_8", 32, 18),
+         33: ("Q4_0_8_8", 32, 18), 34: ("TQ1_0", 256, 54), 35: ("TQ2_0", 256, 66), 36: ("IQ4_NL_4_4", 32, 18),
+         37: ("IQ4_NL_4_8", 32, 18), 38: ("IQ4_NL_8_8", 32, 18),
          39: ("MXFP4", 32, 17), 40: ("NVFP4", 64, 36), 41: ("Q1_0", 128, 18)}
 SCALAR = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}   # value type -> bytes
 STRING, ARRAY = 8, 9
@@ -93,13 +95,13 @@ def parse(buf):
             if n > 1 << 50: raise Malformed("tensor %r: too many elements" % name[:40])
         if dims[0] % bw: raise Malformed("tensor %r: row of %d not a multiple of block %d" % (name[:40], dims[0], bw))
         if off % align: raise Malformed("tensor %r: offset %d not aligned to %d" % (name[:40], off, align))
-        infos.append((name.decode("utf-8", "replace"), tn, n, off, n // bw * bb))
+        infos.append((name.decode("utf-8", "replace"), tn, n, off, n // bw * bb, dims[0]))
     data_start = -(-c.p // align) * align
     if data_start > c.n: raise Malformed("data section starts past the end of the file")
     out = []; end = data_start
-    for name, tn, n, off, nb in sorted(infos, key=lambda x: x[3]):
+    for name, tn, n, off, nb, ne0 in sorted(infos, key=lambda x: x[3]):
         a = data_start + off
         if a < end: raise Malformed("tensor %r overlaps the previous one" % name[:40])
         if nb > c.n - a: raise Malformed("tensor %r runs past the end of the file" % name[:40])
-        out.append((name, tn, n, a, nb)); end = a + nb
+        out.append((name, tn, n, a, nb, ne0)); end = a + nb
     return {"version": ver, "alignment": align, "data_start": data_start, "tensors": out}

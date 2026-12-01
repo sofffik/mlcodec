@@ -35,8 +35,50 @@ BLOCK = {
     "Q5_K": (176, 256, [slice(0, 16)], slice(16, 176), (0, 31)),
     "Q6_K": (210, 256, [slice(192, 210)], slice(0, 192), (0, 63)),
     "IQ4_XS": (136, 256, [slice(0, 8)], slice(8, 136), (0, 15)),
+    "IQ3_S": (110, 256, [slice(0, 2), slice(106, 110)], slice(2, 106), (0, 511)),
 }
 TABLE = {"IQ4_NL", "IQ4_XS"}                                       # non-linear codebook: predict the nearest code value
+NCODE = {"IQ3_S": 320}                                             # integer codes per block when not one per weight
+KV4 = np.array([-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113], np.float32)
+MID4 = (KV4[1:] + KV4[:-1]) / np.float32(2)
+# legacy repacked types (ggml ids 31-33, 36-38): base blocks of nr rows interleaved in chunks of bsi bytes
+INTERLEAVED = {"Q4_0_4_4": ("Q4_0", 4, 4), "Q4_0_4_8": ("Q4_0", 4, 8), "Q4_0_8_8": ("Q4_0", 8, 8),
+               "IQ4_NL_4_4": ("IQ4_NL", 4, 4), "IQ4_NL_4_8": ("IQ4_NL", 4, 8), "IQ4_NL_8_8": ("IQ4_NL", 8, 8)}
+_GRID3 = []
+
+
+def _grid3():
+    if not _GRID3:
+        from gguf import quants
+        quants.IQ3_S.init_grid()
+        g = np.asarray(quants.IQ3_S.grid, np.float32).reshape(512, 4)
+        _GRID3.append(g)
+    return _GRID3[0]
+
+
+def _ilv_index(nr, bsi):
+    i = np.arange(16 * nr)
+    return (i % (nr * bsi)) // bsi, (i // (nr * bsi)) * bsi + i % bsi
+
+
+def deinterleave(raw, ne0, nr, bsi, xor):
+    """repacked bytes -> standard 18-byte blocks in weight order (rows x blocks per row)"""
+    nbx = ne0 // 32; sb = raw.reshape(-1, nbx, 18 * nr); g = sb.shape[0]
+    sid, soff = _ilv_index(nr, bsi)
+    qs = np.empty((g, nbx, nr, 16), np.uint8); qs[:, :, sid, soff] = sb[:, :, 2 * nr:] ^ np.uint8(xor)
+    out = np.empty((g, nr, nbx, 18), np.uint8)
+    out[..., 0:2] = sb[:, :, :2 * nr].reshape(g, nbx, nr, 2).transpose(0, 2, 1, 3)
+    out[..., 2:] = qs.transpose(0, 2, 1, 3)
+    return out.reshape(-1, 18)
+
+
+def interleave(blocks, ne0, nr, bsi, xor):
+    nbx = ne0 // 32; b = blocks.reshape(-1, nr, nbx, 18).transpose(0, 2, 1, 3); g = b.shape[0]
+    sid, soff = _ilv_index(nr, bsi)
+    sb = np.empty((g, nbx, 18 * nr), np.uint8)
+    sb[:, :, :2 * nr] = b[..., 0:2].reshape(g, nbx, 2 * nr)
+    sb[:, :, 2 * nr:] = b[..., 2:][:, :, sid, soff] ^ np.uint8(xor)
+    return sb.reshape(-1)
 FLOAT = {"F16": np.float16, "F32": np.float32, "BF16": None}
 
 
@@ -51,6 +93,11 @@ def codes_of(cb, ty):
     n = cb.shape[0]
     if ty == "Q8_0":
         return cb.view(np.int8).astype(np.int16)
+    if ty == "IQ3_S":                                                # [256 sign bits, 64 grid indices of 9 bits]
+        bits = np.arange(8, dtype=np.uint8)
+        hb = ((cb[:, 64:72, None] >> bits) & 1).reshape(n, 64).astype(np.int16)
+        sg = ((cb[:, 72:104, None] >> bits) & 1).reshape(n, 256).astype(np.int16)
+        return np.concatenate([sg, cb[:, 0:64].astype(np.int16) | (hb << 8)], axis=1)
     if ty in ("Q4_0", "Q4_1", "IQ4_NL", "Q5_0", "Q5_1"):
         qs = cb[:, -16:]; q = np.empty((n, 32), np.int16)
         q[:, 0:16] = qs & 15; q[:, 16:32] = qs >> 4
@@ -98,6 +145,12 @@ def code_bytes(q, ty):
     n = q.shape[0]
     if ty == "Q8_0":
         return q.astype(np.int8).view(np.uint8)
+    if ty == "IQ3_S":
+        w = (np.uint32(1) << np.arange(8, dtype=np.uint32))
+        sg = ((q[:, 0:256] & 1).astype(np.uint32).reshape(n, 32, 8) * w).sum(axis=2).astype(np.uint8)
+        idx = q[:, 256:320]
+        hb = (((idx >> 8) & 1).astype(np.uint32).reshape(n, 8, 8) * w).sum(axis=2).astype(np.uint8)
+        return np.concatenate([(idx & 255).astype(np.uint8), hb, sg], axis=1)
     if ty in ("Q4_0", "Q4_1", "IQ4_NL", "Q5_0", "Q5_1"):
         qs = ((q[:, 0:16] & 15) | ((q[:, 16:32] & 15) << 4)).astype(np.uint8)
         if ty not in ("Q5_0", "Q5_1"):
@@ -149,15 +202,17 @@ def predict(law_blocks, ref, ty):
     """law_blocks: whole blocks whose code bytes are ignored; ref: float32 (blocks, weights). -> predicted codes int16"""
     bs, wpb, laws, cs, (lo, hi) = BLOCK[ty]
     n = law_blocks.shape[0]
-    if ty in TABLE:                                                  # value of every code, nearest one wins
-        best = np.zeros((n, wpb), np.int16); err = np.full((n, wpb), np.inf, np.float32)
-        for c in range(lo, hi + 1):
-            t = law_blocks.copy(); t[:, cs] = code_bytes(np.full((n, wpb), c, np.int16), ty)
-            with np.errstate(all="ignore"):
-                e = np.abs(_dequant(t, ty) - ref)
-            e = np.nan_to_num(e, nan=np.inf)
-            better = e < err; best[better] = c; err[better] = e[better]
-        return best
+    if ty == "IQ3_S":
+        return _predict_iq3s(law_blocks, ref)
+    if ty in TABLE:                                                  # value = step(w) * KV4[code]: nearest table entry
+        z = law_blocks.copy(); z[:, cs] = code_bytes(np.zeros((n, wpb), np.int16), ty)
+        o = law_blocks.copy(); o[:, cs] = code_bytes(np.ones((n, wpb), np.int16), ty)
+        with np.errstate(all="ignore"):
+            step = (_dequant(o, ty) - _dequant(z, ty)) / (KV4[1] - KV4[0])
+            ok = np.isfinite(step) & (step != 0)
+            t = np.where(ok, ref / np.where(ok, step, np.float32(1)), np.float32(0))
+        p = np.searchsorted(MID4, np.nan_to_num(t, nan=0.0)).astype(np.int16)
+        return np.where(ok, p, 0).astype(np.int16)
     z = law_blocks.copy(); z[:, cs] = code_bytes(np.zeros((n, wpb), np.int16), ty)
     o = law_blocks.copy(); o[:, cs] = code_bytes(np.ones((n, wpb), np.int16), ty)
     with np.errstate(all="ignore"):                                  # random law bytes may decode to inf / nan
@@ -166,6 +221,29 @@ def predict(law_blocks, ref, ty):
         p = np.rint((ref - b) / np.where(a != 0, a, np.float32(1)))
     p = np.nan_to_num(np.where(a != 0, p, 0), nan=0.0, posinf=hi, neginf=lo)
     return np.clip(p, lo, hi).astype(np.int16)
+
+
+def _predict_iq3s(law_blocks, ref):
+    """signs from the sign of the reference; grid index = nearest of the 512 grid points to |ref| / step under the
+    stored scales. Elementwise float32 only (no BLAS), so the result is the same on every machine."""
+    n = law_blocks.shape[0]; g = _grid3(); out = np.empty((n, 320), np.int16)
+    with np.errstate(all="ignore"):
+        d = np.ascontiguousarray(law_blocks[:, 0:2]).view(np.float16).astype(np.float32)
+        sc = law_blocks[:, 106:110]
+        s8 = np.stack([sc & 15, sc >> 4], axis=2).reshape(n, 8).astype(np.float32)
+        db = d * (np.float32(1) + np.float32(2) * s8)
+        ok = np.isfinite(db) & (db != 0)
+        a = np.abs(ref).reshape(n, 8, 32) / np.where(ok, db, np.float32(1))[:, :, None]
+        a = np.nan_to_num(np.where(ok[:, :, None], a, np.float32(0)), nan=0.0, posinf=0.0).reshape(n * 64, 4)
+    out[:, 0:256] = (ref < 0).reshape(n, 256)
+    idx = np.empty(n * 64, np.int16); step = 1 << 15
+    for i in range(0, n * 64, step):
+        av = a[i:i + step]; dist = np.zeros((av.shape[0], 512), np.float32)
+        for j in range(4):
+            df = av[:, j:j + 1] - g[None, :, j]; dist += df * df
+        idx[i:i + step] = np.argmin(dist, axis=1)
+    out[:, 256:320] = idx.reshape(n, 64)
+    return out
 
 
 # ---------------------------------------------------------------- reading GGUF files
@@ -187,7 +265,7 @@ def _tensors(path):
 
 def _ref_values(mm, info, w0, w1):
     """float32 values of weights w0..w1 of a reference tensor"""
-    name, ty, n, off, nb = info
+    name, ty, n, off, nb = info[:5]
     if ty == "F32":
         return np.frombuffer(mm, np.float32, w1 - w0, off + 4 * w0).copy()
     if ty == "F16":
@@ -195,10 +273,11 @@ def _ref_values(mm, info, w0, w1):
     if ty == "BF16":
         u = np.frombuffer(mm, np.uint16, w1 - w0, off + 2 * w0).astype(np.uint32) << 16
         return u.view(np.float32)
-    if ty in BLOCK:
-        bs, wpb = BLOCK[ty][:2]
+    from . import _ggufq as GQ
+    if GQ.supported(ty):
+        bs, wpb = GQ.info(ty)[:2]
         b0, b1 = w0 // wpb, -(-w1 // wpb)
-        v = _dequant(np.frombuffer(mm, np.uint8, (b1 - b0) * bs, off + b0 * bs).reshape(-1, bs), ty).reshape(-1)
+        v = GQ.dequant(ty, np.frombuffer(mm, np.uint8, (b1 - b0) * bs, off + b0 * bs).reshape(-1, bs)).reshape(-1)
         return v[w0 - b0 * wpb:w1 - b0 * wpb]
     raise KeyError(ty)
 
@@ -273,7 +352,8 @@ def pack(paths, out_path, threads=None, level=1, log=print):
     zdict = _header_dict(zs, rmms[0], refs[0])
     zc_plain = zs.ZstdCompressor(level=9, threads=-1); zc_dict = zs.ZstdCompressor(level=19, dict_data=zdict)
     seen = {}                                                       # sha256 of tensor bytes -> (file index, segment index)
-    man = {"version": 2, "ref": [os.path.basename(p) for p in refs], "files": []}
+    from . import _ggufq as GQ
+    man = {"version": 3, "ref": [os.path.basename(p) for p in refs], "files": []}
     stats = []
     with open(out_path, "wb") as f:
         f.write(MAGIC); o = _Out(f); o.pos = len(MAGIC)
@@ -289,7 +369,7 @@ def pack(paths, out_path, threads=None, level=1, log=print):
             tl = _tensors(p)
             if tl is None:
                 log("  %s: rejected by the strict GGUF parser, stored whole" % os.path.basename(p)); tl = []
-            for (name, ty, n, off, nb) in tl:
+            for (name, ty, n, off, nb, ne0) in tl:
                 gap(pos, off); pos = off + nb
                 h = _sha(mm, off, nb)
                 if h in seen:
@@ -301,15 +381,24 @@ def pack(paths, out_path, threads=None, level=1, log=print):
                     k = o.put(mlcodec.compress(arr, threads=threads, level=level))
                     segs.append({"k": "mlc", "len": nb, "b": k, "dt": {"F16": "float16", "BF16": "bfloat16", "F32": "float32"}[ty], "n": nb // (4 if ty == "F32" else 2)})
                     cost["ref " + ty] = cost.get("ref " + ty, 0) + o.blobs[k][1]
-                elif fi >= nref and ty in BLOCK and name in ref_info and ref_info[name][1][2] == n and (ref_info[name][1][1] in FLOAT or ref_info[name][1][1] in BLOCK):
-                    bs, wpb, laws, cs, _ = BLOCK[ty]; nblk = nb // bs
+                elif fi >= nref and ((ty in BLOCK and GQ.supported(ty)) or (ty in INTERLEAVED and ne0 % 32 == 0 and (n // ne0) % INTERLEAVED[ty][1] == 0)) and name in ref_info and ref_info[name][1][2] == n and (ref_info[name][1][1] in FLOAT or GQ.supported(ref_info[name][1][1])):
+                    rinfo = ref_info[name]; ilv = None; src = None; bty = ty
+                    if ty in INTERLEAVED:
+                        bty, nr, bsi = INTERLEAVED[ty]; rawt = np.frombuffer(mm, np.uint8, nb, off)
+                        best = None
+                        for xr in (0x88, 0):                             # which XOR the repacker applied
+                            sb = deinterleave(rawt[:min(nb, 18 * nr * (ne0 // 32) * 64)], ne0, nr, bsi, xr)
+                            rv = _ref_values(rmms[rinfo[0]], rinfo[1], 0, sb.shape[0] * 32).reshape(-1, 32)
+                            hit = GQ.encode(bty, sb, rv, threads)[1]
+                            if best is None or hit > best[0]: best = (hit, xr)
+                        ilv = [nr, bsi, best[1]]; src = deinterleave(rawt, ne0, nr, bsi, best[1])
+                    bs, wpb, laws, cs, _ = BLOCK[bty]; nblk = nb // bs
                     law = io.BytesIO(); res = io.BytesIO(); hist = np.zeros(3, np.int64); wide = False
                     for i0 in range(0, nblk, CHUNK):
                         i1 = min(nblk, i0 + CHUNK)
-                        blk = np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
-                        ref = _ref_values(rmms[ref_info[name][0]], ref_info[name][1], i0 * wpb, i1 * wpb).reshape(-1, wpb)
-                        q = codes_of(np.ascontiguousarray(blk[:, cs]), ty)
-                        r = (q.astype(np.int32) - predict(blk, ref, ty)).reshape(-1)
+                        blk = src[i0:i1] if src is not None else np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
+                        ref = _ref_values(rmms[rinfo[0]], rinfo[1], i0 * wpb, i1 * wpb).reshape(-1, wpb)
+                        r = GQ.encode(bty, blk, ref, threads)[0].reshape(-1).astype(np.int32)
                         zz = ((r << 1) ^ (r >> 31)).astype(np.uint32)       # zigzag
                         wide |= bool(zz.max(initial=0) > 255)
                         res.write(zz.astype(np.uint16).tobytes())
@@ -324,7 +413,7 @@ def pack(paths, out_path, threads=None, level=1, log=print):
                             k = o.put(pz); segs.append({"k": "z", "len": nb, "b": k})
                             cost["plain " + ty] = cost.get("plain " + ty, 0) + o.blobs[k][1]; continue
                     kl = o.put(lz); kr = o.put(rzz)
-                    segs.append({"k": "q", "len": nb, "ty": ty, "name": name, "law": kl, "res": kr, "wide": wide})
+                    segs.append({"k": "q", "len": nb, "ty": bty, "name": name, "law": kl, "res": kr, "wide": wide, "ilv": ilv, "ne0": ne0})
                     cost["law " + ty] = cost.get("law " + ty, 0) + o.blobs[kl][1]
                     cost["codes " + ty] = cost.get("codes " + ty, 0) + o.blobs[kr][1]
                     cost.setdefault("_hist", np.zeros(3, np.int64)); cost["_hist"] += hist
@@ -334,7 +423,7 @@ def pack(paths, out_path, threads=None, level=1, log=print):
                     cost["plain " + ty] = cost.get("plain " + ty, 0) + o.blobs[k][1]
             gap(pos, size)
             sha = _sha(mm, 0, size)
-            raw = arr = blk = None                                      # numpy views on the map must go before it closes
+            raw = arr = blk = rawt = src = sb = None                    # numpy views on the map must go before it closes
             mm.close(); fh.close()
             man["files"].append({"name": os.path.basename(p), "size": size, "sha256": sha, "segs": segs})
             hist = cost.pop("_hist", None); stored = sum(v for v in cost.values())
@@ -366,6 +455,7 @@ def _manifest(f):
 
 def _validate(man, csize):
     """the container is untrusted too: every blob inside the file, every segment index and length consistent"""
+    if man.get("version") != 3: raise ValueError("container: format version %r, this build reads 3" % man.get("version"))
     bl = man.get("blobs"); fs = man.get("files")
     if not isinstance(bl, list) or not isinstance(fs, list) or not fs: raise ValueError("container: bad manifest")
     for a, n in bl:
@@ -384,6 +474,10 @@ def _validate(man, csize):
                 if not 0 <= sg["f"] <= fi or not 0 <= sg["s"] < len(fs[sg["f"]]["segs"]) or fs[sg["f"]]["segs"][sg["s"]]["len"] != sg["len"] or (sg["f"] == fi and sg["s"] >= x["segs"].index(sg)):
                     raise ValueError("container: bad link")
             if sg["k"] == "q" and (sg["ty"] not in BLOCK or sg["len"] % BLOCK[sg["ty"]][0]): raise ValueError("container: bad quant segment")
+            if sg["k"] == "q" and sg.get("ilv"):
+                nr, bsi, xr = sg["ilv"]; ne0 = sg.get("ne0")
+                if nr not in (4, 8) or bsi not in (4, 8) or xr not in (0, 0x88) or not isinstance(ne0, int) or ne0 <= 0 or ne0 % 32 or sg["len"] % (ne0 // 32 * 18 * nr):
+                    raise ValueError("container: bad interleave parameters")
             if sg["k"] == "mlc" and sg["n"] * (4 if sg["dt"] == "float32" else 2) != sg["len"]: raise ValueError("container: bad float segment")
     rl = man.get("ref")
     if not isinstance(rl, list) or not rl or rl != [x["name"] for x in fs[:len(rl)]]: raise ValueError("container: reference files are not first")
@@ -393,6 +487,7 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
     import mmap
     import mlcodec
     zs = _zstd(); threads = threads or os.cpu_count()
+    from . import _ggufq as GQ
     os.makedirs(out_dir, exist_ok=True)
     cf = open(container, "rb"); man = _manifest(cf); blobs = man["blobs"]
     def blob(k):
@@ -433,9 +528,11 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
                         while left:
                             c = g.read(min(left, 1 << 26)); f.write(c); left -= len(c)
                 elif s["k"] == "q":
-                    ty = s["ty"]; bs, wpb, laws, cs, _ = BLOCK[ty]; nblk = s["len"] // bs
+                    ty = s["ty"]; bs, wpb, laws, cs, _ = BLOCK[ty]; nblk = s["len"] // bs; nc = NCODE.get(ty, wpb)
                     lawb = np.frombuffer(zd_plain.decompress(blob(s["law"]), max_output_size=nblk * bs), np.uint8)
-                    res = np.frombuffer(zd_plain.decompress(blob(s["res"]), max_output_size=nblk * wpb * 2), np.uint16 if s["wide"] else np.uint8)
+                    res = np.frombuffer(zd_plain.decompress(blob(s["res"]), max_output_size=nblk * nc * 2), np.uint16 if s["wide"] else np.uint8)
+                    if res.size != nblk * nc: raise ValueError("container: residual stream has the wrong length")
+                    ilv = s.get("ilv"); parts = []
                     lw = sum(sl.stop - sl.start for sl in laws); lp = 0
                     for i0 in range(0, nblk, CHUNK):
                         i1 = min(nblk, i0 + CHUNK); m = i1 - i0
@@ -444,11 +541,13 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
                             w = sl.stop - sl.start
                             blk[:, sl] = lawb[lp:lp + m * w].reshape(m, w); lp += m * w
                         ref = _ref_values(rmms[ref_info[s["name"]][0]], ref_info[s["name"]][1], i0 * wpb, i1 * wpb).reshape(-1, wpb)
-                        zz = res[i0 * wpb:i1 * wpb].astype(np.int32)
+                        zz = res[i0 * nc:i1 * nc].astype(np.int32)
                         r = (zz >> 1) ^ -(zz & 1)
-                        q = predict(blk, ref, ty).astype(np.int32) + r.reshape(m, wpb)
-                        blk[:, cs] = code_bytes(q.astype(np.int16), ty)
-                        f.write(blk.tobytes())
+                        GQ.decode(ty, blk, ref, r.reshape(m, nc).astype(np.int16), threads)
+                        if ilv: parts.append(blk)
+                        else: f.write(blk.tobytes())
+                    if ilv:
+                        f.write(interleave(np.concatenate(parts), s["ne0"], ilv[0], ilv[1], ilv[2]).tobytes())
                 else:
                     raise ValueError("unknown segment kind %r" % s["k"])
         h = hashlib.sha256()

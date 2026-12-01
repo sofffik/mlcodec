@@ -21,6 +21,7 @@ def check(name, ok):
 for ty, (bs, wpb, laws, cs, _) in G.BLOCK.items():
     cb = rng.integers(0, 256, (64, cs.stop - cs.start), dtype=np.uint8)
     check("layout round trip %s" % ty, np.array_equal(G.code_bytes(G.codes_of(cb, ty), ty), cb))
+    if ty == "IQ3_S": continue              # 320 codes per block, not one per weight: covered by tests/test_ggufq_c.py
     # weight order agrees with gguf's own dequantisation: value(w) == value of a block whose every code is code(w)
     blk = rng.integers(0, 256, (64, bs), dtype=np.uint8)
     if ty != "Q8_0":
@@ -107,6 +108,26 @@ with tempfile.TemporaryDirectory() as d:
     check("quant shards predicted across reference shards (%.1f / %.1f %%)" % (by2["s-Q4_K_M-00001-of-00002.gguf"]["pct"], by2["s-Q4_K_M-00002-of-00002.gguf"]["pct"]),
           by2["s-Q4_K_M-00001-of-00002.gguf"]["pct"] < 25 and by2["s-Q4_K_M-00002-of-00002.gguf"]["pct"] < 25)
     rb3 = os.path.join(d, "shards"); G.unpack(box2, rb3, log=lambda s: None)
+    # legacy repacked types 31-33 (ARM-interleaved Q4_0, nibbles XOR 0x88): written as Q4_0, then bytes and type id patched
+    import struct
+    ilv_files = []
+    for tid, (nm, nr, bsi) in {31: ("Q4_0_4_4", 4, 4), 32: ("Q4_0_4_8", 4, 8), 33: ("Q4_0_8_8", 8, 8)}.items():
+        pth = os.path.join(d, "i-%s.gguf" % nm); q40 = near(wa.astype(np.float32).reshape(-1), "Q4_0", 0.01)
+        write(pth, [("a.weight", q40, "Q4_0", (rows, cols)), ("norm", norm, None, None)])
+        raw = bytearray(open(pth, "rb").read())
+        from mlcodec.gguf_parse import parse
+        t = [x for x in parse(bytes(raw))["tensors"] if x[0] == "a.weight"][0]
+        raw[t[3]:t[3] + t[4]] = G.interleave(q40.reshape(-1, 18), cols, nr, bsi, 0x88).tobytes()
+        at = raw.find(b"a.weight") + len(b"a.weight") + 4 + 16
+        assert struct.unpack_from("<I", raw, at)[0] == 2; struct.pack_into("<I", raw, at, tid)
+        open(pth, "wb").write(bytes(raw)); ilv_files.append(pth)
+    f16b = os.path.join(d, "i-f16.gguf"); write(f16b, [("a.weight", wa, None, None), ("norm", norm, None, None)])
+    box3 = os.path.join(d, "ilv.fdlg"); r3 = G.pack([f16b] + ilv_files, box3, log=lambda s: print(s))
+    by3 = {x["file"]: x for x in r3["files"]}
+    check("repacked types 31-33 predicted (%s)" % ", ".join("%.1f %%" % by3[os.path.basename(p)]["pct"] for p in ilv_files),
+          all(by3[os.path.basename(p)]["pct"] < 25 for p in ilv_files))
+    rb4 = os.path.join(d, "ilv"); G.unpack(box3, rb4, log=lambda s: None)
+    check("repacked types byte-identical", all(open(p, "rb").read() == open(os.path.join(rb4, os.path.basename(p)), "rb").read() for p in ilv_files))
     check("sharded repo byte-identical", all(open(p, "rb").read() == open(os.path.join(rb3, os.path.basename(p)), "rb").read() for p in (s1, s2, t1, t2)))
 print("gguf repo tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
 sys.exit(1 if FAILS else 0)

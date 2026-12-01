@@ -39,7 +39,7 @@ def sane(buf):
     except Exception as e:
         return "CRASH %r" % e, time.time() - t0
     end = 0
-    for name, ty, n, off, nb in info["tensors"]:
+    for name, ty, n, off, nb, ne0 in info["tensors"]:
         if off < end or off + nb > len(buf): return "OUT OF RANGE", time.time() - t0
         end = off + nb
     return "parsed", time.time() - t0
@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as d:
     raw = open(good, "rb").read()
     # cross-check against gguf's own reader on the valid file
     from gguf import GGUFReader
-    mine = [(n, t, k, o, b) for n, t, k, o, b in parse(raw)["tensors"]]
+    mine = [(n, t, k, o, b) for n, t, k, o, b, _ in parse(raw)["tensors"]]
     rd = GGUFReader(good); theirs = sorted((t.name, t.tensor_type.name, int(t.n_elements), int(t.data_offset), int(t.n_bytes)) for t in rd.tensors)
     check("strict parser == gguf reader on a valid file", sorted(mine) == theirs); del rd
     hdr = parse(raw)["data_start"]
