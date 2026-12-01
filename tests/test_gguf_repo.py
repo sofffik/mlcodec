@@ -6,6 +6,12 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from mlcodec import gguf_repo as G
 
+try:                                        # gguf_repo dequantises through the gguf package; without it nothing here can run
+    import gguf                             # noqa: F401
+except ImportError:
+    print("[SKIP] gguf repo tests: the optional 'gguf' package is not installed (pip install gguf)")
+    raise SystemExit(0)
+
 rng = np.random.default_rng(0)
 FAILS = []
 def check(name, ok):

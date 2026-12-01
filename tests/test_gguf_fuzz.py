@@ -9,6 +9,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from mlcodec.gguf_parse import parse, Malformed
 from mlcodec import gguf_repo as G
 
+try:                                        # the damaged files are built with the gguf writer
+    import gguf                             # noqa: F401
+except ImportError:
+    print("[SKIP] gguf damaged-input round: the optional 'gguf' package is not installed (pip install gguf)")
+    raise SystemExit(0)
+
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 2000
 rng = random.Random(1); FAILS = []
 def check(name, ok):
