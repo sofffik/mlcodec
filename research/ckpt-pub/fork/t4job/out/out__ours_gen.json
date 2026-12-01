@@ -1,0 +1,44 @@
+{
+ "rows": [
+  {
+   "cap_gb": 6.0,
+   "arm": "planner",
+   "prefill_tps": 472.6367450329679,
+   "gen_tps": 1.7161382917567254,
+   "ppl": "OOM in perplexity: CUDA out of memory. Tried to allocate 130.00 MiB. GPU 0 has a total capacity of 14.56 GiB of which 8",
+   "peak_gb": 5.476733952,
+   "weight_budget_gb": 5.612220544,
+   "mix": "A81 B20 D22 C49 P25"
+  },
+  {
+   "cap_gb": 6.0,
+   "arm": "ordinary A+P",
+   "prefill_tps": 605.1593040856851,
+   "gen_tps": 1.2808007646350954,
+   "ppl": null,
+   "peak_gb": 5.330217984,
+   "weight_budget_gb": 5.612220544,
+   "mix": "A31 P166"
+  },
+  {
+   "cap_gb": 8.0,
+   "arm": "planner",
+   "prefill_tps": 600.8118390181871,
+   "gen_tps": 1.9787844461691875,
+   "ppl": 6.796603577966058,
+   "peak_gb": 7.46033408,
+   "weight_budget_gb": 7.612220544,
+   "mix": "A104 B15 D15 C34 P29"
+  },
+  {
+   "cap_gb": 8.0,
+   "arm": "ordinary A+P",
+   "prefill_tps": 675.7381343692292,
+   "gen_tps": 1.6002414586041198,
+   "ppl": null,
+   "peak_gb": 7.301016576,
+   "weight_budget_gb": 7.612220544,
+   "mix": "A50 P147"
+  }
+ ]
+}

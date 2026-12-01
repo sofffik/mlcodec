@@ -1,0 +1,123 @@
+
+==== exact@cos seed 11: EleutherAI/pythia-1b architecture, 1012 M weights, 8 x 512 tokens, 4000 steps, 2 micro-batches | NVIDIA L4
+   exact@cos seed 11 done: 0:11.2410  1000:5.4401  2000:5.0256  3000:4.7607  4000:4.6343 | peak 20.0 GB | 6848 s
+
+==== D8w12@cos seed 11: EleutherAI/pythia-1b architecture, 1012 M weights, 8 x 512 tokens, 4000 steps, 2 micro-batches | NVIDIA L4
+   stats step 100 lr 1.51e-04
+   stats step 100 emb: update / grid cell median 0.007, share < 0.5 cell 89.8%, share < 0.05 cell 69.2% (1062089 sampled)
+   stats step 100 mat: update / grid cell median 0.294, share < 0.5 cell 72.7%, share < 0.05 cell 9.4% (9364233 sampled)
+   stats step 100 vec: update / grid cell median 5.753, share < 0.5 cell 25.0%, share < 0.05 cell 20.1% (4540 sampled)
+   stats step 1000 lr 2.72e-04
+   stats step 1000 emb: update / grid cell median 0.012, share < 0.5 cell 84.8%, share < 0.05 cell 67.5% (1062089 sampled)
+   stats step 1000 mat: update / grid cell median 0.675, share < 0.5 cell 38.5%, share < 0.05 cell 4.3% (9364233 sampled)
+   stats step 1000 vec: update / grid cell median 1.026, share < 0.5 cell 36.6%, share < 0.05 cell 13.2% (4540 sampled)
+   stats step 2000 lr 1.76e-04
+   stats step 2000 emb: update / grid cell median 0.008, share < 0.5 cell 89.6%, share < 0.05 cell 69.8% (1062089 sampled)
+   stats step 2000 mat: update / grid cell median 0.414, share < 0.5 cell 58.2%, share < 0.05 cell 7.4% (9364233 sampled)
+   stats step 2000 vec: update / grid cell median 0.546, share < 0.5 cell 48.2%, share < 0.05 cell 16.6% (4540 sampled)
+   stats step 3900 lr 3.05e-05
+   stats step 3900 emb: update / grid cell median 0.001, share < 0.5 cell 100.0%, share < 0.05 cell 83.3% (1062089 sampled)
+   stats step 3900 mat: update / grid cell median 0.072, share < 0.5 cell 100.0%, share < 0.05 cell 37.0% (9364233 sampled)
+   stats step 3900 vec: update / grid cell median 0.089, share < 0.5 cell 92.2%, share < 0.05 cell 39.0% (4540 sampled)
+   stats step 3990 lr 3.00e-05
+   stats step 3990 emb: update / grid cell median 0.001, share < 0.5 cell 100.0%, share < 0.05 cell 83.2% (1062089 sampled)
+   stats step 3990 mat: update / grid cell median 0.071, share < 0.5 cell 100.0%, share < 0.05 cell 37.2% (9364233 sampled)
+   stats step 3990 vec: update / grid cell median 0.091, share < 0.5 cell 91.3%, share < 0.05 cell 38.5% (4540 sampled)
+   D8w12@cos seed 11 done: 0:11.2410  1000:5.4224  2000:5.0272  3000:4.7577  4000:4.6319 | peak 14.4 GB | 7779 s
+
+==== D8w10@cos seed 11: EleutherAI/pythia-1b architecture, 1012 M weights, 8 x 512 tokens, 4000 steps, 2 micro-batches | NVIDIA L4
+   stats step 100 lr 1.51e-04
+   stats step 100 emb: update / grid cell median 0.002, share < 0.5 cell 99.9%, share < 0.05 cell 79.6% (1062089 sampled)
+   stats step 100 mat: update / grid cell median 0.075, share < 0.5 cell 99.7%, share < 0.05 cell 35.2% (9364233 sampled)
+   stats step 100 vec: update / grid cell median 1.464, share < 0.5 cell 32.8%, share < 0.05 cell 22.8% (4540 sampled)
+   stats step 1000 lr 2.72e-04
+   stats step 1000 emb: update / grid cell median 0.003, share < 0.5 cell 99.4%, share < 0.05 cell 76.3% (1062089 sampled)
+   stats step 1000 mat: update / grid cell median 0.170, share < 0.5 cell 95.9%, share < 0.05 cell 16.3% (9364233 sampled)
+   stats step 1000 vec: update / grid cell median 0.241, share < 0.5 cell 69.7%, share < 0.05 cell 28.4% (4540 sampled)
+   stats step 2000 lr 1.76e-04
+   stats step 2000 emb: update / grid cell median 0.002, share < 0.5 cell 99.9%, share < 0.05 cell 80.0% (1062089 sampled)
+   stats step 2000 mat: update / grid cell median 0.110, share < 0.5 cell 99.8%, share < 0.05 cell 24.8% (9364233 sampled)
+   stats step 2000 vec: update / grid cell median 0.151, share < 0.5 cell 84.5%, share < 0.05 cell 30.9% (4540 sampled)
+   stats step 3900 lr 3.05e-05
+   stats step 3900 emb: update / grid cell median 0.000, share < 0.5 cell 100.0%, share < 0.05 cell 98.4% (1062089 sampled)
+   stats step 3900 mat: update / grid cell median 0.019, share < 0.5 cell 100.0%, share < 0.05 cell 93.0% (9364233 sampled)
+   stats step 3900 vec: update / grid cell median 0.027, share < 0.5 cell 100.0%, share < 0.05 cell 68.0% (4540 sampled)
+   stats step 3990 lr 3.00e-05
+   stats step 3990 emb: update / grid cell median 0.000, share < 0.5 cell 100.0%, share < 0.05 cell 98.4% (1062089 sampled)
+   stats step 3990 mat: update / grid cell median 0.019, share < 0.5 cell 100.0%, share < 0.05 cell 93.2% (9364233 sampled)
+   stats step 3990 vec: update / grid cell median 0.026, share < 0.5 cell 100.0%, share < 0.05 cell 68.0% (4540 sampled)
+   D8w10@cos seed 11 done: 0:11.2410  1000:5.4376  2000:5.0287  3000:4.7624  4000:4.6374 | peak 14.4 GB | 7177 s
+
+==== D8b16@cos seed 11: EleutherAI/pythia-1b architecture, 1012 M weights, 8 x 512 tokens, 4000 steps, 2 micro-batches | NVIDIA L4
+   stats step 100 lr 1.51e-04
+   stats step 100 emb: update / grid cell median 0.003, share < 0.5 cell 90.1%, share < 0.05 cell 70.3% (1062089 sampled)
+   stats step 100 mat: update / grid cell median 0.262, share < 0.5 cell 68.6%, share < 0.05 cell 12.7% (9364233 sampled)
+   stats step 100 vec: update / grid cell median 5.109, share < 0.5 cell 19.3%, share < 0.05 cell 16.4% (4540 sampled)
+   stats step 1000 lr 2.72e-04
+   stats step 1000 emb: update / grid cell median 0.006, share < 0.5 cell 85.9%, share < 0.05 cell 68.3% (1062089 sampled)
+   stats step 1000 mat: update / grid cell median 0.526, share < 0.5 cell 48.4%, share < 0.05 cell 6.4% (9364233 sampled)
+   stats step 1000 vec: update / grid cell median 0.935, share < 0.5 cell 36.5%, share < 0.05 cell 18.0% (4540 sampled)
+   stats step 2000 lr 1.76e-04
+   stats step 2000 emb: update / grid cell median 0.004, share < 0.5 cell 89.8%, share < 0.05 cell 70.8% (1062089 sampled)
+   stats step 2000 mat: update / grid cell median 0.327, share < 0.5 cell 62.8%, share < 0.05 cell 10.3% (9364233 sampled)
+   stats step 2000 vec: update / grid cell median 0.479, share < 0.5 cell 51.1%, share < 0.05 cell 20.4% (4540 sampled)
+   stats step 3900 lr 3.05e-05
+   stats step 3900 emb: update / grid cell median 0.001, share < 0.5 cell 98.0%, share < 0.05 cell 84.8% (1062089 sampled)
+   stats step 3900 mat: update / grid cell median 0.055, share < 0.5 cell 93.0%, share < 0.05 cell 47.0% (9364233 sampled)
+   stats step 3900 vec: update / grid cell median 0.081, share < 0.5 cell 87.4%, share < 0.05 cell 40.1% (4540 sampled)
+   stats step 3990 lr 3.00e-05
+   stats step 3990 emb: update / grid cell median 0.001, share < 0.5 cell 98.0%, share < 0.05 cell 84.8% (1062089 sampled)
+   stats step 3990 mat: update / grid cell median 0.054, share < 0.5 cell 93.1%, share < 0.05 cell 47.4% (9364233 sampled)
+   stats step 3990 vec: update / grid cell median 0.078, share < 0.5 cell 88.0%, share < 0.05 cell 40.3% (4540 sampled)
+   D8b16@cos seed 11 done: 0:11.2410  1000:5.4148  2000:5.0023  3000:4.7725  4000:4.7205 | peak 14.4 GB | 6512 s
+
+==== D8b16s@cos seed 11: EleutherAI/pythia-1b architecture, 1012 M weights, 8 x 512 tokens, 4000 steps, 2 micro-batches | NVIDIA L4
+   stats step 100 lr 1.51e-04
+   stats step 100 emb: update / grid cell median 0.003, share < 0.5 cell 89.7%, share < 0.05 cell 70.1% (1062089 sampled)
+   stats step 100 mat: update / grid cell median 0.249, share < 0.5 cell 69.6%, share < 0.05 cell 13.4% (9364233 sampled)
+   stats step 100 vec: update / grid cell median 6.418, share < 0.5 cell 19.5%, share < 0.05 cell 16.3% (4540 sampled)
+   stats step 1000 lr 2.72e-04
+   stats step 1000 emb: update / grid cell median 0.006, share < 0.5 cell 85.9%, share < 0.05 cell 68.3% (1062089 sampled)
+   stats step 1000 mat: update / grid cell median 0.526, share < 0.5 cell 48.5%, share < 0.05 cell 6.5% (9364233 sampled)
+   stats step 1000 vec: update / grid cell median 0.956, share < 0.5 cell 35.9%, share < 0.05 cell 18.2% (4540 sampled)
+   stats step 2000 lr 1.76e-04
+   stats step 2000 emb: update / grid cell median 0.004, share < 0.5 cell 89.8%, share < 0.05 cell 70.8% (1062089 sampled)
+   stats step 2000 mat: update / grid cell median 0.329, share < 0.5 cell 62.7%, share < 0.05 cell 10.4% (9364233 sampled)
+   stats step 2000 vec: update / grid cell median 0.462, share < 0.5 cell 52.1%, share < 0.05 cell 20.9% (4540 sampled)
+   stats step 3900 lr 3.05e-05
+   stats step 3900 emb: update / grid cell median 0.001, share < 0.5 cell 98.0%, share < 0.05 cell 84.6% (1062089 sampled)
+   stats step 3900 mat: update / grid cell median 0.057, share < 0.5 cell 92.7%, share < 0.05 cell 46.2% (9364233 sampled)
+   stats step 3900 vec: update / grid cell median 0.080, share < 0.5 cell 87.9%, share < 0.05 cell 41.0% (4540 sampled)
+   stats step 3990 lr 3.00e-05
+   stats step 3990 emb: update / grid cell median 0.001, share < 0.5 cell 98.0%, share < 0.05 cell 84.5% (1062089 sampled)
+   stats step 3990 mat: update / grid cell median 0.056, share < 0.5 cell 92.7%, share < 0.05 cell 46.6% (9364233 sampled)
+   stats step 3990 vec: update / grid cell median 0.074, share < 0.5 cell 88.8%, share < 0.05 cell 41.6% (4540 sampled)
+   D8b16s@cos seed 11 done: 0:11.2410  1000:5.4418  2000:5.0256  3000:4.7530  4000:4.6233 | peak 14.4 GB | 6440 s
+
+==== exact seed 12: EleutherAI/pythia-1b architecture, 1012 M weights, 8 x 512 tokens, 4000 steps, 2 micro-batches | NVIDIA L4
+   exact seed 12 done: 0:11.2410  1000:5.4789  2000:5.1177  3000:4.9562  4000:4.8404 | peak 20.0 GB | 7642 s
+
+==== D8w10 seed 12: EleutherAI/pythia-1b architecture, 1012 M weights, 8 x 512 tokens, 4000 steps, 2 micro-batches | NVIDIA L4
+   stats step 100 lr 1.51e-04
+   stats step 100 emb: update / grid cell median 0.002, share < 0.5 cell 99.9%, share < 0.05 cell 80.1% (1062089 sampled)
+   stats step 100 mat: update / grid cell median 0.073, share < 0.5 cell 99.7%, share < 0.05 cell 36.3% (9364233 sampled)
+   stats step 100 vec: update / grid cell median 1.473, share < 0.5 cell 32.0%, share < 0.05 cell 22.6% (4540 sampled)
+   stats step 1000 lr 3.00e-04
+   stats step 1000 emb: update / grid cell median 0.003, share < 0.5 cell 98.7%, share < 0.05 cell 75.0% (1062089 sampled)
+   stats step 1000 mat: update / grid cell median 0.185, share < 0.5 cell 93.6%, share < 0.05 cell 15.0% (9364233 sampled)
+   stats step 1000 vec: update / grid cell median 0.270, share < 0.5 cell 66.1%, share < 0.05 cell 26.6% (4540 sampled)
+   stats step 2000 lr 3.00e-04
+   stats step 2000 emb: update / grid cell median 0.003, share < 0.5 cell 98.7%, share < 0.05 cell 75.4% (1062089 sampled)
+   stats step 2000 mat: update / grid cell median 0.179, share < 0.5 cell 94.3%, share < 0.05 cell 16.2% (9364233 sampled)
+   stats step 2000 vec: update / grid cell median 0.217, share < 0.5 cell 73.7%, share < 0.05 cell 28.0% (4540 sampled)
+   stats step 3900 lr 3.00e-04
+   stats step 3900 emb: update / grid cell median 0.004, share < 0.5 cell 98.7%, share < 0.05 cell 75.6% (1062089 sampled)
+   stats step 3900 mat: update / grid cell median 0.178, share < 0.5 cell 94.0%, share < 0.05 cell 17.5% (9364233 sampled)
+   stats step 3900 vec: update / grid cell median 0.159, share < 0.5 cell 87.1%, share < 0.05 cell 29.4% (4540 sampled)
+   stats step 3990 lr 3.00e-04
+   stats step 3990 emb: update / grid cell median 0.004, share < 0.5 cell 98.7%, share < 0.05 cell 75.2% (1062089 sampled)
+   stats step 3990 mat: update / grid cell median 0.174, share < 0.5 cell 94.4%, share < 0.05 cell 17.7% (9364233 sampled)
+   stats step 3990 vec: update / grid cell median 0.136, share < 0.5 cell 88.2%, share < 0.05 cell 31.1% (4540 sampled)
+   D8w10 seed 12 done: 0:11.2410  1000:5.4968  2000:5.1267  3000:4.9609  4000:4.8255 | peak 14.4 GB | 7372 s
+
+==== exact@cos seed 12: EleutherAI/pythia-1b architecture, 1012 M weights, 8 x 512 tokens, 4000 steps, 2 micro-batches | NVIDIA L4

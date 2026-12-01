@@ -1,0 +1,21 @@
+torch tensors (bfloat16, float32): ok
+self-test passed: single 4205309 bytes, against previous 2367844 bytes, raw 5063200 bytes
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+machine: 4 threads; x86_64
+this server's disk: write 410 MB/s, read 529 MB/s (512 MB of random bytes, synced)
+
+=== A. Checkpoint save and load (Pythia-410m, steps 100000 -> 101000, 1.6 GB as stored) ===
+  plain write (no compression)                   file  1621.3 MB (100.0%) | save  3.92 s | load  3.83 s 
+  mlcodec, single file                           file   684.8 MB ( 42.2%) | save  3.34 s | load  1.58 s | exact: True
+  mlcodec, against previous (copy in memory)     file   464.5 MB ( 28.6%) | save  3.62 s | load  2.60 s | exact: True
+  mlcodec, against previous, 1 thread            file   464.5 MB ( 28.6%) | save  5.63 s | load  4.93 s 
+  ZipNN, single file, 1 thread(s)                size   689.9 MB ( 42.6%) | compress  3.42 s | decompress  0.87 s (in memory, no disk)
+  ZipNN, single file, 4 thread(s)                size   689.9 MB ( 42.6%) | compress  2.02 s | decompress  0.41 s (in memory, no disk)
+  ZipNN, against previous, 1 thread(s)           size   551.1 MB ( 34.0%) | compress  4.75 s | decompress  2.50 s (in memory, no disk)
+  ZipNN, against previous, 4 thread(s)           size   551.1 MB ( 34.0%) | compress  2.87 s | decompress  1.76 s (in memory, no disk)
+Traceback (most recent call last):
+  File "/home/runner/work/bench-runner/bench-runner/w/apply_bench.py", line 72, in <module>
+    (size, _), te = tm(lambda: [mlcodec.compress(v, old.get(k)) for k, v in new.items() if str(np.asarray(v).dtype) in ("float32", "float16")])
+    ^^^^^^^^^
+ValueError: too many values to unpack (expected 2)

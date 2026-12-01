@@ -1,0 +1,7 @@
+
+==== start 2026-11-26 21:00 | NVIDIA A100-SXM4-40GB | data wiki | variants ['exact', 'T12m8'] | seeds [11]
+FineWeb-Edu: 60.0 M training tokens, 2.0 M held-out tokens (first 2000 documents held out)
+model: 559 M weights in total, 453 M in experts, about 219 M used per token; 16 x 512 tokens per step, 600 steps
+   exact  data wiki order 11: 0: wiki 10.9550 edu 10.9605  100: wiki 6.6660 edu 8.9494  200: wiki 6.0769 edu 8.5368  400: wiki 5.6150 edu 8.3792  600: wiki 5.3366 edu 8.3126  (252 s)
+   T12m8  data wiki order 11: 0: wiki 10.9550 edu 10.9605  100: wiki 6.7641 edu 8.7740  200: wiki 6.1310 edu 8.5820  400: wiki 5.6454 edu 8.4068  600: wiki 5.3651 edu 8.4132  (324 s)
+==== all done 2026-11-26 21:11

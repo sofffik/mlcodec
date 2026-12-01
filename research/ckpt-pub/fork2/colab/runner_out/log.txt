@@ -1,0 +1,184 @@
+
+==== start 2026-11-26 20:19 | GPU NVIDIA A100-SXM4-40GB, 39 GB | torch 2.14.1+cu130
+WikiText-103: 59.4 M training tokens, 0.3 M held-out tokens (tokenised once, cached in OUT)
+
+######## scratch: EleutherAI/pythia-160m, 162 M parameters, 16 x 512 tokens per step, lr 0.0006; 0.36 s per step, 0.9 s per evaluation -> 800 steps x 2 variants x 1 data orders
+   M0       data order 11: held-out loss 0:10.9417  100:6.7512  200:6.2234  400:5.7780  800:5.3087  (100 s)
+   W16      data order 11: held-out loss 0:10.9417  100:6.3968  200:5.9163  400:5.4525  800:4.9871  (134 s)
+EXPERIMENT scratch FAILED: KeyError(('exact', 11))
+Traceback (most recent call last):
+  File "/content/lossy_gpu5.py", line 177, in <module>
+    try: experiment(kind, BUD[i] if not SMOKE else 0.3)
+         ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu5.py", line 157, in experiment
+    summary(kind, name, R, evals, seeds, variants)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu5.py", line 164, in summary
+    vals = [R["exact", sd].get(s, float("nan")) for sd in done]; lines.append("   exact AdamW after %5d steps: %s   spread %.4f" % (s, "  ".join("%.4f" % x for x in vals), max(vals) - min(vals)))
+            ~^^^^^^^^^^^^^
+KeyError: ('exact', 11)
+
+==== all done 2026-11-26 20:24
+
+==== start 2026-11-26 20:26 | GPU NVIDIA A100-SXM4-40GB, 39 GB | torch 2.14.1+cu130
+
+######## scratch: EleutherAI/pythia-160m, 162 M parameters, 16 x 512 tokens per step, lr 0.0006; 0.25 s per step, 0.9 s per evaluation -> 800 steps x 2 variants x 1 data orders
+   M0       data order 12: held-out loss 0:10.9417  100:6.8062  200:6.2386  400:5.7437  800:5.2559  (100 s)
+
+==== start 2026-11-26 20:28 | GPU NVIDIA A100-SXM4-40GB, 39 GB | torch 2.14.1+cu130
+
+######## scratch: EleutherAI/pythia-160m, 162 M parameters, 16 x 512 tokens per step, lr 0.0006; 0.40 s per step, 2.0 s per evaluation -> 800 steps x 2 variants x 1 data orders
+   W16      data order 12: held-out loss 0:10.9417  100:6.3883  200:5.9208  400:5.4459  800:4.9696  (230 s)
+EXPERIMENT scratch FAILED: KeyError(('exact', 12))
+Traceback (most recent call last):
+  File "/content/lossy_gpu5.py", line 177, in <module>
+    try: experiment(kind, BUD[i] if not SMOKE else 0.3)
+         ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu5.py", line 157, in experiment
+    summary(kind, name, R, evals, seeds, variants)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu5.py", line 164, in summary
+    vals = [R["exact", sd].get(s, float("nan")) for sd in done]; lines.append("   exact AdamW after %5d steps: %s   spread %.4f" % (s, "  ".join("%.4f" % x for x in vals), max(vals) - min(vals)))
+            ~^^^^^^^^^^^^^
+KeyError: ('exact', 12)
+
+==== all done 2026-11-26 20:32
+
+==== start 2026-11-26 20:32 | GPU NVIDIA A100-SXM4-40GB, 39 GB | torch 2.14.1+cu130
+   first moments of T16mx saved to /content/m_T16mx.npy
+   T16mx    data order 11: held-out loss 0:10.9417  100:6.4025  200:5.9436  400:5.4721  800:5.0078  (236 s)
+
+######## scratch: EleutherAI/pythia-160m, 162 M parameters, 16 x 512 tokens per step, lr 0.0006; 0.40 s per step, 1.9 s per evaluation -> 800 steps x 2 variants x 1 data orders
+   VF       data order 11: held-out loss 0:10.9417  100:6.4025  200:5.9424  400:5.4731  800:5.0051  (235 s)
+   T12mx    data order 11: held-out loss 0:10.9417  100:6.4028  200:5.9415  400:5.4746  800:5.0054  (276 s)
+EXPERIMENT scratch FAILED: KeyError(('exact', 11))
+Traceback (most recent call last):
+  File "/content/lossy_gpu6.py", line 180, in <module>
+    try: experiment(kind, BUD[i] if not SMOKE else 0.3)
+         ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu6.py", line 160, in experiment
+    summary(kind, name, R, evals, seeds, variants)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu6.py", line 167, in summary
+    vals = [R["exact", sd].get(s, float("nan")) for sd in done]; lines.append("   exact AdamW after %5d steps: %s   spread %.4f" % (s, "  ".join("%.4f" % x for x in vals), max(vals) - min(vals)))
+            ~^^^^^^^^^^^^^
+KeyError: ('exact', 11)
+
+==== all done 2026-11-26 20:37
+
+==== start 2026-11-26 20:37 | GPU NVIDIA A100-SXM4-40GB, 39 GB | torch 2.14.1+cu130
+
+######## scratch: EleutherAI/pythia-160m, 162 M parameters, 16 x 512 tokens per step, lr 0.0006; 0.40 s per step, 1.9 s per evaluation -> 800 steps x 2 variants x 1 data orders
+   T16m8    data order 11: held-out loss 0:10.9417  100:6.4025  200:5.9424  400:5.4726  800:5.0076  (258 s)
+EXPERIMENT scratch FAILED: KeyError(('exact', 11))
+Traceback (most recent call last):
+  File "/content/lossy_gpu5.py", line 177, in <module>
+    try: experiment(kind, BUD[i] if not SMOKE else 0.3)
+         ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu5.py", line 157, in experiment
+    summary(kind, name, R, evals, seeds, variants)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu5.py", line 164, in summary
+    vals = [R["exact", sd].get(s, float("nan")) for sd in done]; lines.append("   exact AdamW after %5d steps: %s   spread %.4f" % (s, "  ".join("%.4f" % x for x in vals), max(vals) - min(vals)))
+            ~^^^^^^^^^^^^^
+KeyError: ('exact', 11)
+
+==== all done 2026-11-26 20:41
+   T16mx    data order 12: held-out loss 0:10.9417  100:6.3979  200:5.9507  400:5.4701  800:4.9892  (238 s)
+
+==== start 2026-11-26 20:43 | GPU NVIDIA A100-SXM4-40GB, 39 GB | torch 2.14.1+cu130
+
+######## scratch: EleutherAI/pythia-160m, 162 M parameters, 16 x 512 tokens per step, lr 0.0006; 0.40 s per step, 1.9 s per evaluation -> 800 steps x 2 variants x 1 data orders
+   T12mx    data order 12: held-out loss 0:10.9417  100:6.3985  200:5.9488  400:5.4709  800:4.9922  (180 s)
+EXPERIMENT scratch FAILED: KeyError(('exact', 12))
+Traceback (most recent call last):
+  File "/content/lossy_gpu6.py", line 180, in <module>
+    try: experiment(kind, BUD[i] if not SMOKE else 0.3)
+         ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu6.py", line 160, in experiment
+    summary(kind, name, R, evals, seeds, variants)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu6.py", line 167, in summary
+    vals = [R["exact", sd].get(s, float("nan")) for sd in done]; lines.append("   exact AdamW after %5d steps: %s   spread %.4f" % (s, "  ".join("%.4f" % x for x in vals), max(vals) - min(vals)))
+            ~^^^^^^^^^^^^^
+KeyError: ('exact', 12)
+
+==== all done 2026-11-26 20:44
+   VF       data order 12: held-out loss 0:10.9417  100:6.3980  200:5.9522  400:5.4703  800:4.9922  (149 s)
+   T16m8    data order 12: held-out loss 0:10.9417  100:6.3979  200:5.9495  400:5.4723  800:4.9941  (144 s)
+EXPERIMENT scratch FAILED: KeyError(('exact', 12))
+Traceback (most recent call last):
+  File "/content/lossy_gpu5.py", line 177, in <module>
+    try: experiment(kind, BUD[i] if not SMOKE else 0.3)
+         ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu5.py", line 157, in experiment
+    summary(kind, name, R, evals, seeds, variants)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu5.py", line 164, in summary
+    vals = [R["exact", sd].get(s, float("nan")) for sd in done]; lines.append("   exact AdamW after %5d steps: %s   spread %.4f" % (s, "  ".join("%.4f" % x for x in vals), max(vals) - min(vals)))
+            ~^^^^^^^^^^^^^
+KeyError: ('exact', 12)
+
+==== all done 2026-11-26 20:48
+
+==== start 2026-11-26 20:49 | GPU NVIDIA A100-SXM4-40GB, 39 GB | torch 2.14.1+cu130
+
+######## scratch: EleutherAI/pythia-160m, 162 M parameters, 16 x 512 tokens per step, lr 0.0006; 0.25 s per step, 0.9 s per evaluation -> 800 steps x 3 variants x 1 data orders
+   T12m8    data order 11: held-out loss 0:10.9417  100:6.4028  200:5.9404  400:5.4720  800:5.0043  (142 s)
+   M0clip   data order 11: held-out loss 0:10.9417  100:6.8624  200:6.2716  400:5.7899  800:5.2521  (118 s)
+   T12clip  data order 11: held-out loss 0:10.9417  100:6.7412  200:6.2564  400:5.7608  800:5.2479  (164 s)
+EXPERIMENT scratch FAILED: KeyError(('exact', 11))
+Traceback (most recent call last):
+  File "/content/lossy_gpu5.py", line 177, in <module>
+    try: experiment(kind, BUD[i] if not SMOKE else 0.3)
+         ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu5.py", line 157, in experiment
+    summary(kind, name, R, evals, seeds, variants)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu5.py", line 164, in summary
+    vals = [R["exact", sd].get(s, float("nan")) for sd in done]; lines.append("   exact AdamW after %5d steps: %s   spread %.4f" % (s, "  ".join("%.4f" % x for x in vals), max(vals) - min(vals)))
+            ~^^^^^^^^^^^^^
+KeyError: ('exact', 11)
+
+==== all done 2026-11-26 20:57
+
+==== start 2026-11-26 20:57 | GPU NVIDIA A100-SXM4-40GB, 39 GB | torch 2.14.1+cu130
+
+######## scratch: EleutherAI/pythia-160m, 162 M parameters, 16 x 512 tokens per step, lr 0.0006; 0.25 s per step, 0.9 s per evaluation -> 800 steps x 3 variants x 1 data orders
+   T12m8    data order 12: held-out loss 0:10.9417  100:6.3982  200:5.9496  400:5.4736  800:4.9906  (144 s)
+   M0clip   data order 12: held-out loss 0:10.9417  100:6.7288  200:6.2319  400:5.7354  800:5.2275  (245 s)
+   T12clip  data order 12: held-out loss 0:10.9417  100:6.7162  200:6.2645  400:5.7776  800:5.2422  (422 s)
+EXPERIMENT scratch FAILED: KeyError(('exact', 12))
+Traceback (most recent call last):
+  File "/content/lossy_gpu5.py", line 177, in <module>
+    try: experiment(kind, BUD[i] if not SMOKE else 0.3)
+         ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu5.py", line 157, in experiment
+    summary(kind, name, R, evals, seeds, variants)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu5.py", line 164, in summary
+    vals = [R["exact", sd].get(s, float("nan")) for sd in done]; lines.append("   exact AdamW after %5d steps: %s   spread %.4f" % (s, "  ".join("%.4f" % x for x in vals), max(vals) - min(vals)))
+            ~^^^^^^^^^^^^^
+KeyError: ('exact', 12)
+
+==== all done 2026-11-26 21:11
+
+==== start 2026-11-26 21:12 | GPU NVIDIA A100-SXM4-40GB, 39 GB | torch 2.14.1+cu130
+
+######## scratch: EleutherAI/pythia-160m, 162 M parameters, 16 x 512 tokens per step, lr 0.0006; 0.24 s per step, 0.9 s per evaluation -> 800 steps x 2 variants x 1 data orders
+   T12mom400 data order 12: held-out loss 0:10.9417  100:6.3985  200:5.9494  400:5.4700  800:5.1734  (137 s)
+   mom400   data order 12: held-out loss 0:10.9417  100:6.3884  200:5.9214  400:5.4456  800:5.1018  (177 s)
+EXPERIMENT scratch FAILED: KeyError(('exact', 12))
+Traceback (most recent call last):
+  File "/content/lossy_gpu5.py", line 177, in <module>
+    try: experiment(kind, BUD[i] if not SMOKE else 0.3)
+         ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu5.py", line 157, in experiment
+    summary(kind, name, R, evals, seeds, variants)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/content/lossy_gpu5.py", line 164, in summary
+    vals = [R["exact", sd].get(s, float("nan")) for sd in done]; lines.append("   exact AdamW after %5d steps: %s   spread %.4f" % (s, "  ".join("%.4f" % x for x in vals), max(vals) - min(vals)))
+            ~^^^^^^^^^^^^^
+KeyError: ('exact', 12)
+
+==== all done 2026-11-26 21:18

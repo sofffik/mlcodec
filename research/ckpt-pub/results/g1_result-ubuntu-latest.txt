@@ -1,0 +1,43 @@
+system: Linux x86_64
+machine: 4 threads; AMD EPYC 9V74 80-Core Processor; RAM 15 GB
+0.52 s per step, 4.0 s per evaluation; training 1000 steps, then 9 variants x 3 data orders x 120 steps
+checkpoint at step 1000: held-out loss 4.0947 (trained 519 s)
+  data order 11 done (1236 s)
+  data order 12 done (1971 s)
+  data order 13 done (2704 s)
+
+repeatability: the same exact resume run twice differs by at most 0.00e+00 in held-out loss
+
+held-out loss after resuming, exact state, by data order (this spread is what 'no difference' has to be judged against):
+   +  0 steps: 4.0947  4.0947  4.0947   spread (max - min) 0.0000
+   + 10 steps: 4.0822  4.0833  4.0886   spread (max - min) 0.0064
+   + 40 steps: 4.0607  4.0714  4.1179   spread (max - min) 0.0572
+   +120 steps: 4.1288  4.0793  4.0745   spread (max - min) 0.0543
+
+difference to the exact resume with the SAME data order (mean over data orders; in brackets the largest single one):
+                +  0 steps             + 10 steps             + 40 steps             +120 steps       
+   m0     +0.0000 (+0.0000)     -0.0089 (-0.0116)     -0.0040 (-0.0067)     +0.0080 (+0.0135)  
+   v4     +0.0000 (+0.0000)     +0.0000 (+0.0000)     -0.0001 (-0.0007)     -0.0001 (+0.0029)  
+   v0     +0.0000 (+0.0000)     +0.0009 (+0.0010)     +0.0041 (+0.0058)     +0.0063 (+0.0106)  
+   vrow   +0.0000 (+0.0000)     +0.0207 (+0.0237)     +0.0285 (+0.0318)     +0.0168 (+0.0227)  
+   w16    +0.0000 (+0.0000)     +0.0000 (+0.0000)     +0.0004 (+0.0009)     +0.0012 (+0.0040)  
+   w12    +0.0001 (+0.0001)     +0.0000 (+0.0000)     +0.0006 (+0.0015)     +0.0029 (+0.0071)  
+   A      +0.0000 (+0.0000)     -0.0089 (-0.0116)     -0.0045 (-0.0071)     +0.0055 (+0.0113)  
+   B      +0.0001 (+0.0001)     -0.0006 (-0.0053)     +0.0199 (+0.0242)     +0.0191 (+0.0249)  
+   for scale: one optimizer step changes the held-out loss by about 0.0012; spread between data orders at +120 steps: 0.0543
+
+size estimate, bits per value of the whole checkpoint (weights + m + v = 96 bits raw per parameter):
+   exact  weights  26.9 + m  20.5 + v  20.1 =  67.5 bits  ->  70.4% of raw
+   m0     weights  26.9 + m   0.0 + v  20.1 =  47.0 bits  ->  49.0% of raw
+   v4     weights  26.9 + m  20.5 + v   7.1 =  54.5 bits  ->  56.8% of raw
+   v0     weights  26.9 + m  20.5 + v   4.3 =  51.8 bits  ->  53.9% of raw
+   vrow   weights  26.9 + m  20.5 + v   0.0 =  47.5 bits  ->  49.4% of raw
+   w16    weights  19.9 + m  20.5 + v  20.1 =  60.5 bits  ->  63.1% of raw
+   w12    weights  15.9 + m  20.5 + v  20.1 =  56.5 bits  ->  58.9% of raw
+   A      weights  19.9 + m   0.0 + v   7.1 =  27.0 bits  ->  28.1% of raw
+   B      weights  15.9 + m   0.0 + v   0.0 =  15.9 bits  ->  16.6% of raw
+
+from the optimizer's formulas alone: share of a stored first moment still acting after k steps = 0.9^k -> 10 steps 35%, 30 steps 4%, 50 steps 0.5%;
+of a stored second moment = 0.999^k -> 100 steps 90%, 1000 steps 37%, 3000 steps 5%
+total 2788 s
+ALL DONE

@@ -1,0 +1,4 @@
+w/run.sh: line 5: cd: $'w\r': No such file or directory
+system: Linux-x86_64
+w/run.sh: line 7: syntax error near unexpected token `newline'
+w/run.sh: line 7: `case "$S" in Linux-x86_64) ;; *) echo "not needed on this system"; exit 0;; esac'

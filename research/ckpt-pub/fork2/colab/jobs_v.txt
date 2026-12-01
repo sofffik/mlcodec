@@ -1,0 +1,25 @@
+# v-side tests after VF carried the whole gap (VF +0.128 vs T12m8 +0.109 at 4000, seed 11). First line waits for big_W12_11, started by the previous runner on this machine. Re-read before every job (runner4).
+wait_big_W12_11|while pgrep -f "big_scratc[h].py" > /dev/null; do sleep 30; done
+big_W12_11|grep -qx big_W12_11 /content/jobs/done.txt || (python /content/prep_wiki.py && ARM=W12 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out)
+big_M8_11|python /content/prep_wiki.py && ARM=M8 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_VR_11|python /content/prep_wiki.py && ARM=VR SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_VE8_11|python /content/prep_wiki.py && ARM=VE8 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_VE12_11|python /content/prep_wiki.py && ARM=VE12 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_D8b16_11|python /content/prep_wiki.py && ARM=D8b16 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_T12m8e12_11|python /content/prep_wiki.py && ARM=T12m8e12 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_D8w12_11|python /content/prep_wiki.py && ARM=D8w12 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_T12b8e12_11|python /content/prep_wiki.py && ARM=T12b8e12 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_D8w12_12|python /content/prep_wiki.py && ARM=D8w12 SEED=12 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_D8b16_12|python /content/prep_wiki.py && ARM=D8b16 SEED=12 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_D8w10_11|python /content/prep_wiki.py && ARM=D8w10 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+smoke_cos|cd /content && SMOKE=1 SCHED=cos ARM=D8w10 SEED=11 STEPS=120 python /content/big_scratch.py /content/smoke_cos && SMOKE=1 SCHED=cos ARM=D8b16s SEED=11 STEPS=120 python /content/big_scratch.py /content/smoke_cos
+big_D8b16s_11|python /content/prep_wiki.py && ARM=D8b16s SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_D8w8_11|python /content/prep_wiki.py && ARM=D8w8 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_T12m8e12_12|python /content/prep_wiki.py && ARM=T12m8e12 SEED=12 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_VE11_11|python /content/prep_wiki.py && ARM=VE11 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_exact_cos_11|python /content/prep_wiki.py && SCHED=cos ARM=exact SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_D8w12_cos_11|python /content/prep_wiki.py && SCHED=cos ARM=D8w12 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_D8w10_cos_11|python /content/prep_wiki.py && SCHED=cos ARM=D8w10 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_D8b16_cos_11|python /content/prep_wiki.py && SCHED=cos ARM=D8b16 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_D8b16s_cos_11|python /content/prep_wiki.py && SCHED=cos ARM=D8b16s SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_D8w10_12|python /content/prep_wiki.py && ARM=D8w10 SEED=12 STEPS=4000 python /content/big_scratch.py /content/big_out

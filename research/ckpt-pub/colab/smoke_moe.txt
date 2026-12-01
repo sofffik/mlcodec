@@ -1,0 +1,13 @@
+machine: 12 CPU threads; mlcodec 0.2.11
+
+######## fake-moe (BF16, 28 tensors) against fake-base (BF16, 8 tensors); downloads 0 s ########
+experts per layer: 4; 0 s
+  experts              1 M values (94.6% of the model): alone fast 100.0% compact 100.0% | against the base fast 18.7% compact 13.5%, card ladder 1-4-8-16 22.3% | against the base or expert 0, whichever is smaller: compact 13.5%, ladder 22.3%
+                  steps to the base: unchanged 57.1%, within 1 60.7%, within 7 89.3%, within 127 100.0%
+  shared               0 M values ( 4.7% of the model): alone fast 100.1% compact 100.1% | against the base fast 0.1% compact 0.1%, card ladder 1-16 6.2% | against the base or expert 0, whichever is smaller: compact 0.1%, ladder 6.2%
+                  steps to the base: unchanged 100.0%, within 1 100.0%, within 7 100.0%, within 127 100.0%
+  router and new       0 M values ( 0.6% of the model): alone fast 100.5% compact 100.5% | against the base fast 100.5% compact 100.5%, card ladder 16 100.0% | against the base or expert 0, whichever is smaller: compact 100.5%, ladder 100.0%
+                  steps to the base: unchanged 0.0%, within 1 0.0%, within 7 0.0%, within 127 0.0%
+  == whole MoE (0.0 GB as bfloat16): alone compact 100.0%; with the base already present: compact 13.4% (best of base / expert 0: 13.4%); on a card without a decoder, ladder 22.1% (best 22.1%)
+     in units of one base model (0.0 GB): MoE as it is 3.52; base + MoE stored against it, compact 1.47, card ladder 1.78
+ALL DONE (0 s)

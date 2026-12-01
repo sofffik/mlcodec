@@ -1,0 +1,15 @@
+system: MINGW64_NT-10.0-26100 x86_64; Python 3.12.10
+Installing collected packages: mlcodec
+Successfully installed mlcodec-0.1.0
+installed mlcodec 0.1.0 library fdl4.dll
+all tests passed
+single file:
+281.7 MB -> 118.0 MB (41.9%); compress 237 MB/s, decompress 98 MB/s; restored file identical: True
+against previous:
+281.7 MB -> 85.4 MB (30.3%); compress 238 MB/s, decompress 101 MB/s; restored file identical: True
+against previous, compact:
+281.7 MB -> 85.0 MB (30.2%); compress 231 MB/s, decompress 89 MB/s; restored file identical: True
+c.fdlt: 281.7 MB -> 85.4 MB (30.3%) in 0.82 s (343 MB/s)
+back.safetensors: 281.7 MB in 0.65 s (432 MB/s)
+command line round trip: identical file
+ALL DONE

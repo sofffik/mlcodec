@@ -1,0 +1,24 @@
+22:15:19 === 17 jobs
+22:17:02 new machine: A100
+22:17:55 data upload rc 1
+22:18:06 started fused1 attempt 1
+22:19:50 done fused1 in 2 min
+22:19:57 started abl_M0_W16_11 attempt 1
+22:26:29 done abl_M0_W16_11 in 7 min
+22:26:39 started abl_M0_W16_12 attempt 1
+22:32:46 done abl_M0_W16_12 in 6 min
+22:32:53 started abl_VF_T16m8_11 attempt 1
+22:43:04 done abl_VF_T16m8_11 in 10 min
+22:43:15 started abl_VF_T16m8_12 attempt 1
+22:49:51 done abl_VF_T16m8_12 in 7 min
+22:49:57 started abl_T12m8_clip_11 attempt 1
+22:57:43 done abl_T12m8_clip_11 in 8 min
+22:57:56 started abl_T12m8_clip_12 attempt 1
+23:12:35 done abl_T12m8_clip_12 in 15 min
+23:12:47 started mom_rest_12 attempt 1
+23:18:54 done mom_rest_12 in 6 min
+23:19:07 started fused2_11 attempt 1
+23:33:36 done fused2_11 in 14 min
+23:33:47 started fused2_12 attempt 1
+23:46:02 machine vanished during fused2_12
+23:47:19 started fused2_12 attempt 2

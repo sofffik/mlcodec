@@ -1,0 +1,14 @@
+m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+add = """
+## Zero / mixed-width wrappers + optimizer prediction (2026-11-25, rounds 27-28; unreleased, version still says 0.2.9)
+- **Where the code lives:** `C:\\tmp\\mlcodec-pkg` is now a git repo (was not under git before 2026-11-25). Pushed to Sofi's PRIVATE repo `sofffik/ffmpeg-dcx`, branch `mlcodec` (remote name `private`). She pointed at that repo herself ("i do have on git codec folder"). Server tooling `C:\\tmp\\ckpt-pub` is NOT in git; `key.txt` must never be committed.
+- **Block modes 9 (zero wrapper) and 10 (mixed 16/32-bit wrapper)**, single mode only. Round 27 (EPYC 9V74 + Neoverse-N2): ASAN/UBSAN 56 runs + 70 edge-size runs, TSAN 14 runs, all clean on both; coded bytes identical on Linux x86/ARM, macOS, Windows; 7 test files pass on all four.
+- Sizes vs ZipNN, 1 thread fast: 31% zero rows 57.7% vs 68.7%; 37% of rows 16-bit-valued 68.2% vs 74.7%; both 55.1% vs 66.7%; half zeros at random 44.7% vs 53.9%; bfloat16 with 30% zero rows 45.8% vs 56.1%.
+- Real Adam arrays alone (Pythia-70m fine-tune): m 60.3% vs ZipNN 64.1%, v 60.8% vs 62.6% (were 83.8 / 84.5). **Weights alone still lose: 82.15% vs 72.85%.** My round-26 guess "37% of weights are fp16-valued" was WRONG (measured 0.0%). Working explanation, not yet verified: weights were fp16 originally, so after small updates / weight decay the middle mantissa byte is far from uniform; ZipNN's per-byte coding catches it, our fp32 single mode stores the low 16 bits raw. Round 28 measures byte-plane entropies before anything is built.
+- Cost found in round 27: the unconditional count pass slowed single encode 6-20% on plain data; wrappers active: decode 0.5-0.8 of the unwrapped speed. Fixed locally (sample of 64 per 1024 before counting; groups of eight in split/join; bytes unchanged), server check = round 28.
+- ARM `always_inline` fix confirmed: delta decode x1.00 vs 0.2.9 on Neoverse-N2.
+- **Checkpoint writer (`torch_ckpt.py`) predicts optimizer state from the earlier checkpoint.** Round 27 with one float64 multiplication (beta2^K) on v only: whole checkpoint 35.1 -> 31.7% (1 step), 42.5 -> 39.0% (10), 48.6 -> 45.5% (100); save +5-10%. Then rebuilt: replaying the optimizer's own float32 multiplications K times reproduces untouched v values bit for bit (toy embedding model: 96-99.7% exact, v 1.3-7.4% -> 0.1-0.6%); for m the fused form x - c*x matches 97.5% at 1 step but depends on the training CPU/torch version. Candidates pow / mul32 (K<=256) / fma (K<=64) chosen on a sample, record kept in the footer (`pred`). Real-model numbers = round 28.
+"""
+if "Zero / mixed-width wrappers + optimizer prediction" not in t:
+    open(m, "w", encoding="utf-8", newline="\n").write(t.rstrip("\n") + "\n" + add)
+print("saved")

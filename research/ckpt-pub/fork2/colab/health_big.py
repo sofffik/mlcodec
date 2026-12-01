@@ -1,0 +1,2 @@
+import subprocess
+print(subprocess.run("echo $(date +%H:%M:%S) up=$(cut -d. -f1 /proc/uptime)s mem_used_gb=$(free -g | awk '/Mem/{print $3}') disk=$(df -h /content | awk 'END{print $3}') gpu=$(nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv,noheader | tr -d ' ') ck=$(ls -la /content/ck_* 2>/dev/null | awk '{s+=$5} END{print s/1e9}')GB py=$(pgrep -fc big_scratch) last=\"$(tail -n1 /content/big_out/curve.jsonl 2>/dev/null | cut -c30-80)\"", shell=True, capture_output=True, text=True, executable="/bin/bash").stdout.strip())

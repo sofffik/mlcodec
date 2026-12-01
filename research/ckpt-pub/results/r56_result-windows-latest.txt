@@ -1,0 +1,8 @@
+system: MINGW64_NT-10.0-26100 x86_64
+integer variant: replay driver: 1672 calls; NaN outputs 838596; digest raw 724c8378eba07e8d canon 724c8378eba07e8d
+  ns/value old / float rule / integer rule: 3.6 / 3.7 / 4.6
+  ns/value old / float rule / integer rule: 3.7 / 3.6 / 4.7
+  ns/value old / float rule / integer rule: 3.6 / 4.0 / 4.0
+  ns/value old / float rule / integer rule: 3.6 / 3.7 / 4.5
+  ns/value old / float rule / integer rule: 3.5 / 3.7 / 4.5
+ALL DONE

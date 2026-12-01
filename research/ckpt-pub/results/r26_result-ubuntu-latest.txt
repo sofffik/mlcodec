@@ -1,0 +1,59 @@
+system: Linux x86_64
+machine: 4 threads; Intel(R) Xeon(R) 6975P-C; RAM 15 GB; free disk   83G
+Successfully installed mlcodec-0.2.9
+
+######## check 1: is the fine-tune difference low-rank? ########
+SmolLM2-360M -> Instruct: 25 of 224 matrices sampled (71 MB), 10 s
+   share of the difference's energy in the top 4 / 16 / 64 singular directions: median 9.0% / 20.8% / 44.8%, largest 30.8% / 42.0% / 65.2%; weights left unchanged: 2.95%
+   size, % of raw:  plain delta 44.00%  |  with rank-4 prediction 44.77%  |  rank-16 48.44%  |  rank-64 63.72%   (factors included)
+Qwen2.5-0.5B -> Instruct: 14 of 120 matrices sampled (79 MB), 9 s
+   share of the difference's energy in the top 4 / 16 / 64 singular directions: median 1.7% / 5.3% / 15.9%, largest 8.8% / 23.2% / 55.8%; weights left unchanged: 2.20%
+   size, % of raw:  plain delta 44.84%  |  with rank-4 prediction 45.91%  |  rank-16 49.17%  |  rank-64 62.26%   (factors included)
+MADE-UP rank-16 update on real SmolLM2 matrices (shows the mechanism, not a real model): 4 of 4 matrices sampled (12 MB), 2 s
+   share of the difference's energy in the top 4 / 16 / 64 singular directions: median 30.6% / 99.9% / 99.9%, largest 33.6% / 99.9% / 99.9%; weights left unchanged: 3.60%
+   size, % of raw:  plain delta 40.58%  |  with rank-4 prediction 40.12%  |  rank-16 9.35%  |  rank-64 26.70%   (factors included)
+
+######## check 3: exponent given its neighbours ########
+SmolLM2-360M (bfloat16): 225 matrices, 362 M weights
+   exponent alone                        2.599 bits per weight  ->  file 66.25% of raw
+   exponent given left                   2.597 bits per weight  ->  file 66.23% of raw
+   exponent given above                  2.595 bits per weight  ->  file 66.22% of raw
+   exponent given row and column class   2.568 bits per weight  ->  file 66.05% of raw
+   exponent given left and above         2.592 bits per weight  ->  file 66.20% of raw
+Qwen2.5-0.5B (bfloat16): 169 matrices, 494 M weights
+   exponent alone                        2.616 bits per weight  ->  file 66.35% of raw
+   exponent given left                   2.612 bits per weight  ->  file 66.33% of raw
+   exponent given above                  2.612 bits per weight  ->  file 66.33% of raw
+   exponent given row and column class   2.574 bits per weight  ->  file 66.09% of raw
+   exponent given left and above         2.609 bits per weight  ->  file 66.31% of raw
+OLMo-2 7B, part of one shard (float32): 4 matrices, 152 M weights
+   exponent alone                        2.560 bits per weight  ->  file 83.00% of raw
+   exponent given left                   2.559 bits per weight  ->  file 83.00% of raw
+   exponent given above                  2.560 bits per weight  ->  file 83.00% of raw
+   exponent given row and column class   2.554 bits per weight  ->  file 82.98% of raw
+   exponent given left and above         2.559 bits per weight  ->  file 83.00% of raw
+
+######## check 2: real Adam state ########
+Loading weights:   0%|          | 0/76 [00:00<?, ?it/s]Loading weights: 100%|██████████| 76/76 [00:00<00:00, 12587.55it/s]
+training text: 340240 tokens; model: 70 M parameters
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  loss = model(x, labels=x).loss; loss.backward(); opt.step(); opt.zero_grad(set_to_none=True); return float(loss)
+0.36 s per step; snapshots at steps 1000, 1001, 1010, 1100
+trained 1100 steps in 389 s; loss 4.295 -> 3.889
+sizes as % of raw (compact profile). A checkpoint holds weights + m + v: the two moment arrays are two thirds of it.
+                          alone  vs 1 step ago      vs 10 ago     vs 100 ago
+weights                  82.07%         22.98%         33.01%         42.17%
+first moments m          83.84%         50.16%         54.34%         56.18%
+second moments v         84.52%         32.04%         40.12%         47.15%
+second moments: smallest value 0, share of exact zeros 31.2166% (never negative -> the sign bit carries nothing: 1 bit of 32 = 3.1%)
+against a prediction from the earlier snapshot instead of the earlier snapshot itself:
+    1 step(s) apart:  weights  16.38% (plain delta  22.98%)   m  47.76% (plain  50.16%)   v  22.00% (plain  32.04%)
+   10 step(s) apart:  weights  29.14% (plain delta  33.01%)   m  52.39% (plain  54.34%)   v  30.66% (plain  40.12%)
+  100 step(s) apart:  weights  40.71% (plain delta  42.17%)   m  56.80% (plain  56.18%)   v  38.90% (plain  47.15%)
+whole checkpoint (weights + m + v), % of raw:
+  each array alone: 83.48%
+  against the checkpoint   1 step(s) earlier: 35.06%
+  against the checkpoint  10 step(s) earlier: 42.49%
+  against the checkpoint 100 step(s) earlier: 48.50%
+  ZipNN, each array alone: weights 72.84%  m 64.05%  v 62.61%
+ALL DONE

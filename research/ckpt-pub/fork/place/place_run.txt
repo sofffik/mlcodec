@@ -1,0 +1,102 @@
+model: width 2048, 6 blocks + unembedding = 25 tensors, 0.810 GB bf16 offloadable (embedding 0.21 GB resident); compressed 68.0% (exponent code + offsets 18.0%, raw byte 50.0%); NVIDIA GeForce RTX 4050 Laptop GPU
+decoder bit-exact on every tensor: True
+measured: upload (pinned) 10.4 GB/s; GPU decode 57.8 GB/s; all-resident pass 1x512 16.2 ms, 8x512 118.9 ms; compute per block 1x512: 2.5 2.5 2.6 2.5 2.8 2.6 1.5; 8x512: 19.0 19.1 19.0 19.2 19.2 19.0 1.9
+
+extra ms per GB of model per pass (median of 9, warm GPU), measured / predicted by the planner's cost model; and the tiers used
+   card 25%  1x512  ordinary A+P           sync          68.1 ms/GB (model   72.0)  card weights 0.20 GB  [A6 P19]  exact True
+   card 25%  1x512  ordinary A+P           overlap       50.9 ms/GB (model   52.9)  card weights 0.20 GB  [A6 P19]  exact True
+   card 25%  1x512  B+P                    sync          62.8 ms/GB (model   66.9)  card weights 0.20 GB  [B4 P21]  exact True
+   card 25%  1x512  B+P                    overlap       45.6 ms/GB (model   49.1)  card weights 0.20 GB  [B4 P21]  exact True
+   card 25%  1x512  all C                  sync          79.9 ms/GB (model   82.4)  card weights 0.00 GB  [C25]  exact True
+   card 25%  1x512  all C                  overlap       48.5 ms/GB (model   50.5)  card weights 0.00 GB  [C25]  exact True
+   card 25%  1x512  D+C                    sync          56.2 ms/GB (model   58.9)  card weights 0.20 GB  [D7 C18]  exact True
+   card 25%  1x512  D+C                    overlap       27.3 ms/GB (model   29.0)  card weights 0.20 GB  [D7 C18]  exact True
+   card 25%  1x512  table mix              sync          56.2 ms/GB (model   58.9)  card weights 0.20 GB  [D7 C18]  exact True
+   card 25%  1x512  table mix              overlap       26.7 ms/GB (model   29.0)  card weights 0.20 GB  [D7 C18]  exact True
+   card 25%  1x512  planner (no overlap)   sync          54.9 ms/GB (model   58.8)  card weights 0.20 GB  [B7 D1 C17]  exact True
+   card 25%  1x512  planner (overlap)      overlap       27.4 ms/GB (model   28.2)  card weights 0.20 GB  [A2 B9 D2 C12]  exact True
+   card 25%  8x512  ordinary A+P           sync          60.4 ms/GB (model   72.0)  card weights 0.20 GB  [A6 P19]  exact True
+   card 25%  8x512  ordinary A+P           overlap        2.5 ms/GB (model    4.8)  card weights 0.20 GB  [A6 P19]  exact True
+   card 25%  8x512  B+P                    sync          53.8 ms/GB (model   66.9)  card weights 0.20 GB  [B4 P21]  exact True
+   card 25%  8x512  B+P                    overlap       -1.3 ms/GB (model    7.4)  card weights 0.20 GB  [B4 P21]  exact True
+   card 25%  8x512  all C                  sync          68.3 ms/GB (model   82.4)  card weights 0.00 GB  [C25]  exact True
+   card 25%  8x512  all C                  overlap       14.3 ms/GB (model   25.4)  card weights 0.00 GB  [C25]  exact True
+   card 25%  8x512  D+C                    sync          46.9 ms/GB (model   58.9)  card weights 0.20 GB  [D7 C18]  exact True
+   card 25%  8x512  D+C                    overlap       10.5 ms/GB (model   19.9)  card weights 0.20 GB  [D7 C18]  exact True
+   card 25%  8x512  table mix              sync          46.8 ms/GB (model   58.9)  card weights 0.20 GB  [D7 C18]  exact True
+   card 25%  8x512  table mix              overlap       10.0 ms/GB (model   19.9)  card weights 0.20 GB  [D7 C18]  exact True
+   card 25%  8x512  planner (no overlap)   sync          45.2 ms/GB (model   58.8)  card weights 0.20 GB  [B8 D1 C16]  exact True
+   card 25%  8x512  planner (overlap)      overlap        5.0 ms/GB (model   13.0)  card weights 0.20 GB  [A10 C15]  exact True
+   card 40%  1x512  ordinary A+P           sync          52.9 ms/GB (model   57.5)  card weights 0.32 GB  [A6 P19]  exact True
+   card 40%  1x512  ordinary A+P           overlap       38.4 ms/GB (model   41.7)  card weights 0.32 GB  [A6 P19]  exact True
+   card 40%  1x512  B+P                    sync          46.2 ms/GB (model   49.8)  card weights 0.32 GB  [B9 P16]  exact True
+   card 40%  1x512  B+P                    overlap       26.0 ms/GB (model   29.9)  card weights 0.32 GB  [B9 P16]  exact True
+   card 40%  1x512  all C                  sync          78.9 ms/GB (model   82.4)  card weights 0.00 GB  [C25]  exact True
+   card 40%  1x512  all C                  overlap       48.3 ms/GB (model   50.5)  card weights 0.00 GB  [C25]  exact True
+   card 40%  1x512  D+C                    sync          42.2 ms/GB (model   44.5)  card weights 0.32 GB  [D15 C10]  exact True
+   card 40%  1x512  D+C                    overlap       21.2 ms/GB (model   19.4)  card weights 0.32 GB  [D15 C10]  exact True
+   card 40%  1x512  table mix              sync          42.5 ms/GB (model   44.5)  card weights 0.32 GB  [D15 C10]  exact True
+   card 40%  1x512  table mix              overlap       21.0 ms/GB (model   19.4)  card weights 0.32 GB  [D15 C10]  exact True
+   card 40%  1x512  planner (no overlap)   sync          41.9 ms/GB (model   44.3)  card weights 0.32 GB  [B11 D2 C12]  exact True
+   card 40%  1x512  planner (overlap)      overlap       18.3 ms/GB (model   16.1)  card weights 0.32 GB  [A5 B7 D2 C11]  exact True
+   card 40%  8x512  ordinary A+P           sync          43.0 ms/GB (model   57.5)  card weights 0.32 GB  [A6 P19]  exact True
+   card 40%  8x512  ordinary A+P           overlap       -3.8 ms/GB (model    3.0)  card weights 0.32 GB  [A6 P19]  exact True
+   card 40%  8x512  B+P                    sync          35.9 ms/GB (model   49.8)  card weights 0.32 GB  [B9 P16]  exact True
+   card 40%  8x512  B+P                    overlap        3.8 ms/GB (model   14.1)  card weights 0.32 GB  [B9 P16]  exact True
+   card 40%  8x512  all C                  sync          71.6 ms/GB (model   82.4)  card weights 0.00 GB  [C25]  exact True
+   card 40%  8x512  all C                  overlap       14.6 ms/GB (model   25.4)  card weights 0.00 GB  [C25]  exact True
+   card 40%  8x512  D+C                    sync          31.0 ms/GB (model   44.5)  card weights 0.32 GB  [D15 C10]  exact True
+   card 40%  8x512  D+C                    overlap        9.7 ms/GB (model   19.4)  card weights 0.32 GB  [D15 C10]  exact True
+   card 40%  8x512  table mix              sync          31.3 ms/GB (model   44.5)  card weights 0.32 GB  [D15 C10]  exact True
+   card 40%  8x512  table mix              overlap       10.0 ms/GB (model   19.4)  card weights 0.32 GB  [D15 C10]  exact True
+   card 40%  8x512  planner (no overlap)   sync          32.8 ms/GB (model   44.2)  card weights 0.32 GB  [B11 D5 C9]  exact True
+   card 40%  8x512  planner (overlap)      overlap        2.6 ms/GB (model   10.5)  card weights 0.32 GB  [A14 C11]  exact True
+   card 50%  1x512  ordinary A+P           sync          44.6 ms/GB (model   48.6)  card weights 0.40 GB  [A7 P18]  exact True
+   card 50%  1x512  ordinary A+P           overlap       30.2 ms/GB (model   32.8)  card weights 0.40 GB  [A7 P18]  exact True
+   card 50%  1x512  B+P                    sync          35.4 ms/GB (model   38.4)  card weights 0.40 GB  [B14 P11]  exact True
+   card 50%  1x512  B+P                    overlap       15.9 ms/GB (model   18.6)  card weights 0.40 GB  [B14 P11]  exact True
+   card 50%  1x512  all C                  sync          79.1 ms/GB (model   82.4)  card weights 0.00 GB  [C25]  exact True
+   card 50%  1x512  all C                  overlap       48.9 ms/GB (model   50.5)  card weights 0.00 GB  [C25]  exact True
+   card 50%  1x512  D+C                    sync          33.1 ms/GB (model   34.6)  card weights 0.41 GB  [D25]  exact True
+   card 50%  1x512  D+C                    overlap       20.9 ms/GB (model   19.4)  card weights 0.41 GB  [D25]  exact True
+   card 50%  1x512  table mix              sync          33.1 ms/GB (model   34.6)  card weights 0.41 GB  [D25]  exact True
+   card 50%  1x512  table mix              overlap       19.5 ms/GB (model   19.4)  card weights 0.41 GB  [D25]  exact True
+   card 50%  1x512  planner (no overlap)   sync          33.1 ms/GB (model   34.6)  card weights 0.40 GB  [B16 D1 C8]  exact True
+   card 50%  1x512  planner (overlap)      overlap       14.6 ms/GB (model   13.6)  card weights 0.40 GB  [A10 B4 D3 C8]  exact True
+   card 50%  8x512  ordinary A+P           sync          38.0 ms/GB (model   48.6)  card weights 0.40 GB  [A7 P18]  exact True
+   card 50%  8x512  ordinary A+P           overlap       -7.2 ms/GB (model    1.0)  card weights 0.40 GB  [A7 P18]  exact True
+   card 50%  8x512  B+P                    sync          24.7 ms/GB (model   38.4)  card weights 0.40 GB  [B14 P11]  exact True
+   card 50%  8x512  B+P                    overlap        5.9 ms/GB (model   15.6)  card weights 0.40 GB  [B14 P11]  exact True
+   card 50%  8x512  all C                  sync          69.2 ms/GB (model   82.4)  card weights 0.00 GB  [C25]  exact True
+   card 50%  8x512  all C                  overlap       15.1 ms/GB (model   25.4)  card weights 0.00 GB  [C25]  exact True
+   card 50%  8x512  D+C                    sync          22.2 ms/GB (model   34.6)  card weights 0.41 GB  [D25]  exact True
+   card 50%  8x512  D+C                    overlap        9.9 ms/GB (model   19.4)  card weights 0.41 GB  [D25]  exact True
+   card 50%  8x512  table mix              sync          22.5 ms/GB (model   34.6)  card weights 0.41 GB  [D25]  exact True
+   card 50%  8x512  table mix              overlap       10.2 ms/GB (model   19.4)  card weights 0.41 GB  [D25]  exact True
+   card 50%  8x512  planner (no overlap)   sync          23.3 ms/GB (model   34.6)  card weights 0.40 GB  [B13 D9 C3]  exact True
+   card 50%  8x512  planner (overlap)      overlap        1.4 ms/GB (model    8.8)  card weights 0.40 GB  [A10 C15]  exact True
+   card 60%  1x512  ordinary A+P           sync          36.0 ms/GB (model   38.7)  card weights 0.48 GB  [A10 P15]  exact True
+   card 60%  1x512  ordinary A+P           overlap       19.1 ms/GB (model   22.9)  card weights 0.48 GB  [A10 P15]  exact True
+   card 60%  1x512  B+P                    sync          25.3 ms/GB (model   27.0)  card weights 0.48 GB  [B17 P8]  exact True
+   card 60%  1x512  B+P                    overlap       16.9 ms/GB (model   16.1)  card weights 0.48 GB  [B17 P8]  exact True
+   card 60%  1x512  all C                  sync          78.7 ms/GB (model   82.4)  card weights 0.00 GB  [C25]  exact True
+   card 60%  1x512  all C                  overlap       48.1 ms/GB (model   50.5)  card weights 0.00 GB  [C25]  exact True
+   card 60%  1x512  D+C                    sync          32.7 ms/GB (model   34.6)  card weights 0.41 GB  [D25]  exact True
+   card 60%  1x512  D+C                    overlap       19.5 ms/GB (model   19.4)  card weights 0.41 GB  [D25]  exact True
+   card 60%  1x512  table mix              sync          24.6 ms/GB (model   25.8)  card weights 0.48 GB  [B8 D16 C1]  exact True
+   card 60%  1x512  table mix              overlap       17.5 ms/GB (model   18.1)  card weights 0.48 GB  [B8 D16 C1]  exact True
+   card 60%  1x512  planner (no overlap)   sync          23.8 ms/GB (model   25.2)  card weights 0.48 GB  [B19 D1 C5]  exact True
+   card 60%  1x512  planner (overlap)      overlap        9.9 ms/GB (model    9.5)  card weights 0.49 GB  [A11 B4 D1 C9]  exact True
+   card 60%  8x512  ordinary A+P           sync          28.6 ms/GB (model   38.7)  card weights 0.48 GB  [A10 P15]  exact True
+   card 60%  8x512  ordinary A+P           overlap       -6.3 ms/GB (model    3.0)  card weights 0.48 GB  [A10 P15]  exact True
+   card 60%  8x512  B+P                    sync          15.3 ms/GB (model   27.0)  card weights 0.48 GB  [B17 P8]  exact True
+   card 60%  8x512  B+P                    overlap        6.9 ms/GB (model   16.1)  card weights 0.48 GB  [B17 P8]  exact True
+   card 60%  8x512  all C                  sync          73.8 ms/GB (model   82.4)  card weights 0.00 GB  [C25]  exact True
+   card 60%  8x512  all C                  overlap       14.9 ms/GB (model   25.4)  card weights 0.00 GB  [C25]  exact True
+   card 60%  8x512  D+C                    sync          22.1 ms/GB (model   34.6)  card weights 0.41 GB  [D25]  exact True
+   card 60%  8x512  D+C                    overlap        9.7 ms/GB (model   19.4)  card weights 0.41 GB  [D25]  exact True
+   card 60%  8x512  table mix              sync          14.5 ms/GB (model   25.8)  card weights 0.48 GB  [B8 D16 C1]  exact True
+   card 60%  8x512  table mix              overlap        8.9 ms/GB (model   18.1)  card weights 0.48 GB  [B8 D16 C1]  exact True
+   card 60%  8x512  planner (no overlap)   sync          14.8 ms/GB (model   25.2)  card weights 0.48 GB  [B19 D6]  exact True
+   card 60%  8x512  planner (overlap)      overlap       -0.7 ms/GB (model    7.0)  card weights 0.48 GB  [A13 C12]  exact True
+DONE

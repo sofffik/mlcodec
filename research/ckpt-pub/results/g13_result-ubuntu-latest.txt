@@ -1,0 +1,23 @@
+system: Linux x86_64
+machine: 4 threads; AMD EPYC 7763 64-Core Processor; RAM 15 GB
+
+================ learning rate 1e-05 (458 s) ================
+chain of 3 changes of 100 steps; held-out loss at the last checkpoint 4.1375; calibration: 32 batches per checkpoint, 60 s for all three
+mean squared gradient per tensor (calibration), smallest / median / largest: 8.11e-07 / 2.01e-05 / 1.28e-03
+   rule                                     size                                  measured jump, mean over 3 random roundings
+   uniform step 1e-03                        0.55 bits/weight/change ( 1.7% of 32)   jump +0.00625 +- 0.00069 (standard error) [+0.0060 +0.0079 +0.0068 +0.0059 +0.0073 +0.0082 +0.0032 +0.0034 +0.0084 +0.0104 +0.0047 +0.0028]   predicted 1/2 sum F err^2 = 1.71e-04   ratio 36
+   per tensor from optimizer's v, median step 1e-03  0.62 bits/weight/change ( 1.9% of 32)   jump +0.00487 +- 0.00074 (standard error) [+0.0023 +0.0103 +0.0045 +0.0062 +0.0059 +0.0075 +0.0009 +0.0029 +0.0049 +0.0064 +0.0035 +0.0032]   predicted 1/2 sum F err^2 = 7.30e-05   ratio 67
+   per tensor from calibration, median step 1e-03  0.62 bits/weight/change ( 1.9% of 32)   jump +0.00477 +- 0.00078 (standard error) [+0.0027 +0.0102 +0.0035 +0.0060 +0.0064 +0.0078 +0.0003 +0.0021 +0.0049 +0.0062 +0.0031 +0.0039]   predicted 1/2 sum F err^2 = 7.29e-05   ratio 65
+   ratio measured / predicted for jumps above 0.002 (the noise of the measurement): uniform step 1e-03 36, optimizer's v @ 1e-03 67, calibration @ 1e-03 65
+
+================ learning rate 3e-05 (1709 s) ================
+chain of 3 changes of 100 steps; held-out loss at the last checkpoint 4.4297; calibration: 32 batches per checkpoint, 58 s for all three
+mean squared gradient per tensor (calibration), smallest / median / largest: 1.01e-06 / 2.21e-05 / 9.59e-04
+   rule                                     size                                  measured jump, mean over 3 random roundings
+   uniform step 1e-03                        0.77 bits/weight/change ( 2.4% of 32)   jump +0.00798 +- 0.00098 (standard error) [+0.0065 +0.0097 +0.0080 +0.0105 +0.0131 +0.0072 +0.0014 +0.0116 +0.0092 +0.0093 +0.0065 +0.0028]   predicted 1/2 sum F err^2 = 1.81e-04   ratio 44
+   per tensor from optimizer's v, median step 1e-03  0.82 bits/weight/change ( 2.6% of 32)   jump +0.00323 +- 0.00132 (standard error) [+0.0009 +0.0012 -0.0013 +0.0137 +0.0054 +0.0016 -0.0039 +0.0023 +0.0041 +0.0085 +0.0019 +0.0043]   predicted 1/2 sum F err^2 = 8.35e-05   ratio 39
+   per tensor from calibration, median step 1e-03  0.83 bits/weight/change ( 2.6% of 32)   jump +0.00355 +- 0.00135 (standard error) [+0.0014 +0.0022 -0.0032 +0.0136 +0.0053 +0.0028 -0.0027 +0.0030 +0.0033 +0.0101 +0.0031 +0.0036]   predicted 1/2 sum F err^2 = 8.27e-05   ratio 43
+   ratio measured / predicted for jumps above 0.002 (the noise of the measurement): uniform step 1e-03 44, optimizer's v @ 1e-03 39, calibration @ 1e-03 43
+
+total 2519 s
+ALL DONE

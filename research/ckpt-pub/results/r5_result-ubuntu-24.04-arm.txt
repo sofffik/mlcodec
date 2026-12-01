@@ -1,0 +1,26 @@
+machine: 4 threads; Neoverse-N2; aarch64; compiler cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+  70.4 M weights stored as 32-bit (282 MB); other data 0.00 MB; every value is exactly a 16-bit float: True
+
+--- 1 thread(s) --- columns: size % of raw, encode / decode MB/s
+7B model (OLMo-2), true 32-bit, 1 GB
+  from previous  old  76.61%   366 /   412 | NEW  76.62%   747 /   811 | ZipNN not run
+  single file    old  83.00%   685 /   758 | NEW  83.01%  1148 /  1171 | ZipNN not run
+Pythia-70m as stored: 16-bit values in 32-bit, 282 MB
+  from previous  old  30.14%   327 /   311 | NEW  30.16%   500 /   542 | ZipNN not run
+  single file    old  41.81%   597 /   624 | NEW  41.85%   866 /   989 | ZipNN not run
+Pythia-70m in 16-bit form, 141 MB
+  from previous  old  60.27%   203 /   189 | NEW  60.32%   355 /   387 | ZipNN not run
+  single file    old  83.62%   371 /   365 | NEW  83.70%   605 /   653 | ZipNN not run
+
+--- 4 thread(s) --- columns: size % of raw, encode / decode MB/s
+7B model (OLMo-2), true 32-bit, 1 GB
+  from previous  old  76.61%  1454 /  1644 | NEW  76.62%  2949 /  3216 | ZipNN not run
+  single file    old  83.00%  2706 /  3004 | NEW  83.01%  4550 /  4629 | ZipNN not run
+Pythia-70m as stored: 16-bit values in 32-bit, 282 MB
+  from previous  old  30.14%  1277 /  1216 | NEW  30.16%  1941 /  2117 | ZipNN not run
+  single file    old  41.81%  2322 /  2448 | NEW  41.85%  3350 /  3848 | ZipNN not run
+Pythia-70m in 16-bit form, 141 MB
+  from previous  old  60.27%   795 /   740 | NEW  60.32%  1383 /  1518 | ZipNN not run
+  single file    old  83.62%  1441 /  1446 | NEW  83.70%  2348 /  2548 | ZipNN not run
+
+ALL DONE

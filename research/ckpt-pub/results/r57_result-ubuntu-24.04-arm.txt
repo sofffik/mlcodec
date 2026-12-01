@@ -1,0 +1,35 @@
+system: Linux-aarch64
+/dev/root       145G   32G  113G  23% /
+[notice] To update, run: pip install --upgrade pip
+cpu: Neoverse-N2, 4 threads, 15 GB
+######## share of delta energy in the top-r singular values (energy-weighted over all 2-D matrices; median per matrix)
+  Qwen/Qwen2.5-0.5B-Instruct                   rank 16  14.8%  64  25.3%  256  53.7%  (median per matrix 8.9% / 27.7% / 71.7%)  plain delta vs base 44.57% of 16-bit size  [169 matrices, 41 s]
+      rank 64 holds < 50%% of the delta energy: lossless low-rank test not run for this model
+  numind/NuExtract-1.5-tiny                    rank 16   8.6%  64  20.7%  256  52.3%  (median per matrix 11.3% / 30.5% / 73.2%)  plain delta vs base 7.86% of 16-bit size  [169 matrices, 42 s]
+      rank 64 holds < 50%% of the delta energy: lossless low-rank test not run for this model
+  HuggingFaceTB/SmolLM2-360M-Instruct          rank 16  14.5%  64  31.2%  256  66.0%  (median per matrix 19.6% / 42.6% / 82.7%)  plain delta vs base 43.74% of 16-bit size  [225 matrices, 42 s]
+      rank 64 holds < 50%% of the delta energy: lossless low-rank test not run for this model
+  saheedniyi/YarnGPT2                          rank 16   9.7%  64  26.3%  256  62.4%  (median per matrix 12.1% / 32.1% / 73.5%)  plain delta vs base 35.25% of 16-bit size  [224 matrices, 41 s]
+      rank 64 holds < 50%% of the delta energy: lossless low-rank test not run for this model
+  ShadyAdham0/smol-sft-test                    rank 16  41.4%  64  63.0%  256  85.6%  (median per matrix 36.6% / 64.9% / 89.8%)  plain delta vs base 18.27% of 16-bit size  [225 matrices, 44 s]
+      rank  16: residual 16.24% + factors 1.75% = 17.99% of 16-bit size (plain delta 18.27%)
+      rank  64: residual 14.27% + factors 7.00% = 21.28% of 16-bit size (plain delta 18.27%)
+      rank 256: residual 10.22% + factors 28.06% = 38.27% of 16-bit size (plain delta 18.27%)
+  adiitya0929/SmolLM2-360M-WikiSQL-baseline    rank 16  40.0%  64  62.1%  256  85.4%  (median per matrix 32.5% / 59.6% / 89.6%)  plain delta vs base 33.70% of 16-bit size  [225 matrices, 46 s]
+      rank  16: residual 31.67% + factors 1.75% = 33.42% of 16-bit size (plain delta 33.70%)
+      rank  64: residual 29.33% + factors 6.98% = 36.31% of 16-bit size (plain delta 33.70%)
+      rank 256: residual 24.30% + factors 28.02% = 52.32% of 16-bit size (plain delta 33.70%)
+  trantam31/smollm2-360m-e2-pilot-lr1e-5       rank 16  30.6%  64  43.6%  256  69.9%  (median per matrix 28.3% / 44.8% / 77.2%)  plain delta vs base 6.26% of 16-bit size  [225 matrices, 47 s]
+      rank 64 holds < 50%% of the delta energy: lossless low-rank test not run for this model
+  trantam31/smollm2-360m-e2-pilot-lr1e-4       rank 16  32.4%  64  50.8%  256  77.4%  (median per matrix 31.2% / 56.2% / 85.9%)  plain delta vs base 19.13% of 16-bit size  [225 matrices, 47 s]
+      rank  16: residual 17.65% + factors 1.75% = 19.40% of 16-bit size (plain delta 19.13%)
+      rank  64: residual 16.27% + factors 6.98% = 23.25% of 16-bit size (plain delta 19.13%)
+      rank 256: residual 12.73% + factors 27.92% = 40.65% of 16-bit size (plain delta 19.13%)
+  trantam31/smollm2-360m-e2-pilot-lr5e-5       rank 16  33.9%  64  50.9%  256  75.9%  (median per matrix 32.0% / 54.3% / 82.9%)  plain delta vs base 14.39% of 16-bit size  [225 matrices, 47 s]
+      rank  16: residual 12.99% + factors 1.75% = 14.74% of 16-bit size (plain delta 14.39%)
+      rank  64: residual 11.79% + factors 6.99% = 18.78% of 16-bit size (plain delta 14.39%)
+      rank 256: residual 8.83% + factors 27.91% = 36.74% of 16-bit size (plain delta 14.39%)
+  Qwen/Qwen2.5-1.5B-Instruct                   rank 16  38.1%  64  48.1%  256  66.5%  (median per matrix 18.1% / 41.3% / 75.9%)  plain delta vs base 27.35% of 16-bit size  [197 matrices, 176 s]
+      rank 64 holds < 50%% of the delta energy: lossless low-rank test not run for this model
+LR DONE
+ALL DONE

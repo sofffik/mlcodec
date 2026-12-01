@@ -1,0 +1,12 @@
+00:08:17 new machine, card T4
+00:08:42 upload versions_bench.py 0
+00:08:46 upload mlcodec_src_whole.tar.gz 0
+00:08:49 upload all_whole.sh 0
+00:08:55 watchdog: watchdog started
+00:14:13 launch attempt 1: timeout
+00:16:28 launch attempt 2: all_whole.sh started
+00:17:01 chain is running (its log exists)
+00:28:16 === ALL JOBS FINISHED
+00:28:21 stop rc 0
+00:28:24 machine alive after stop: False
+00:28:24 === collector finished

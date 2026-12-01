@@ -1,0 +1,18 @@
+# fork 2 job list, 2026-11-26 evening. Order = priority. Each job is short so a vanishing machine loses little.
+fused1|python /content/test_fused.py /content/fused_out 1
+abl_M0_W16_11|SEEDS=11 VARIANTS=M0,W16 EXPS=scratch TAG=_abl800 FIXED_STEPS=800 python /content/lossy_gpu5.py /content/out 300 0
+abl_M0_W16_12|SEEDS=12 VARIANTS=M0,W16 EXPS=scratch TAG=_abl800 FIXED_STEPS=800 python /content/lossy_gpu5.py /content/out 300 0
+abl_VF_T16m8_11|SEEDS=11 VARIANTS=VF,T16m8 EXPS=scratch TAG=_abl800 FIXED_STEPS=800 python /content/lossy_gpu5.py /content/out 300 0
+abl_VF_T16m8_12|SEEDS=12 VARIANTS=VF,T16m8 EXPS=scratch TAG=_abl800 FIXED_STEPS=800 python /content/lossy_gpu5.py /content/out 300 0
+abl_T12m8_clip_11|SEEDS=11 VARIANTS=T12m8,M0clip,T12clip EXPS=scratch TAG=_abl800 FIXED_STEPS=800 python /content/lossy_gpu5.py /content/out 300 0
+abl_T12m8_clip_12|SEEDS=12 VARIANTS=T12m8,M0clip,T12clip EXPS=scratch TAG=_abl800 FIXED_STEPS=800 python /content/lossy_gpu5.py /content/out 300 0
+mom_rest_12|SEEDS=12 VARIANTS=T12mom400,mom400 EXPS=scratch TAG=_mom FIXED_STEPS=800 python /content/lossy_gpu5.py /content/out 300 0
+fused2_11|SEEDS=11 python /content/test_fused.py /content/fused_out 2
+fused2_12|SEEDS=12 python /content/test_fused.py /content/fused_out 2
+fused3|python /content/test_fused.py /content/fused_out 3
+ft7b_full16_11|MODEL=Qwen/Qwen2.5-7B CAP_GB=24 STEPS=150 METHODS=full16 SEEDS=11 python /content/ft_home.py /content/ft_out
+ft7b_lora_11|MODEL=Qwen/Qwen2.5-7B CAP_GB=24 STEPS=150 METHODS=lora SEEDS=11 python /content/ft_home.py /content/ft_out
+ft7b_qlora_11|MODEL=Qwen/Qwen2.5-7B CAP_GB=24 STEPS=150 METHODS=qlora SEEDS=11 python /content/ft_home.py /content/ft_out
+ft7b_full16_12|MODEL=Qwen/Qwen2.5-7B CAP_GB=24 STEPS=150 METHODS=full16 SEEDS=12 python /content/ft_home.py /content/ft_out
+ft7b_lora_12|MODEL=Qwen/Qwen2.5-7B CAP_GB=24 STEPS=150 METHODS=lora SEEDS=12 python /content/ft_home.py /content/ft_out
+ft7b_qlora_12|MODEL=Qwen/Qwen2.5-7B CAP_GB=24 STEPS=150 METHODS=qlora SEEDS=12 python /content/ft_home.py /content/ft_out

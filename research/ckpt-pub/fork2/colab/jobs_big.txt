@@ -1,0 +1,7 @@
+# Pythia-1b architecture from scratch, 4000 steps x 8 x 512 tokens (exact 96 bits, T12m8 ~28 bits per weight); plus a learning-rate check of the 7B full fine-tune that lost to LoRA at lr 1e-5
+big_exact_11|python /content/prep_wiki.py && ARM=exact SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_T12m8_11|python /content/prep_wiki.py && ARM=T12m8 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+ft7b_full16_lr3e-6_11|MODEL=Qwen/Qwen2.5-7B CAP_GB=24 STEPS=150 METHODS=full16 SEEDS=11 LR_FULL=3e-6 python /content/ft_home.py /content/ft_out_lr3e-6
+ft7b_full16_lr1e-6_11|MODEL=Qwen/Qwen2.5-7B CAP_GB=24 STEPS=150 METHODS=full16 SEEDS=11 LR_FULL=1e-6 python /content/ft_home.py /content/ft_out_lr1e-6
+big_exact_12|python /content/prep_wiki.py && ARM=exact SEED=12 STEPS=4000 python /content/big_scratch.py /content/big_out
+big_T12m8_12|python /content/prep_wiki.py && ARM=T12m8 SEED=12 STEPS=4000 python /content/big_scratch.py /content/big_out

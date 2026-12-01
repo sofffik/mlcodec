@@ -1,0 +1,180 @@
+system: Linux aarch64; Python 3.12.16
+machine: 4 threads; Neoverse-N2; Ubuntu clang version 18.1.3 (1ubuntu1)
+compiler warnings for the new source: 0
+  70.4 M weights stored as 32-bit (282 MB); other data 0.00 MB; every value is exactly a 16-bit float: True
+
+######## 1. sanitizer build (address + undefined behaviour) on damaged inputs: 1,200,003 values = 2 blocks ########
+  level 0, 16 s16t.bin s16r.bin:  [exit 1]
+==2296==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 12140334 byte(s) leaked in 4 allocation(s).
+  level 0, 16 s16t.bin -:  [exit 1]
+==2308==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 9740312 byte(s) leaked in 3 allocation(s).
+  level 0, 32 s32t.bin s32r.bin:  [exit 1]
+==2319==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 21740358 byte(s) leaked in 4 allocation(s).
+  level 0, 32 s32t.bin -:  [exit 1]
+==2334==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 16940330 byte(s) leaked in 3 allocation(s).
+  level 0, 32 q32t.bin q32r.bin:  [exit 1]
+==2347==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 21740358 byte(s) leaked in 4 allocation(s).
+  level 0, 32 q32t.bin -:  [exit 1]
+==2359==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 16940330 byte(s) leaked in 3 allocation(s).
+  level 1, 16 s16t.bin s16r.bin:  [exit 1]
+==2371==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 7200066 byte(s) leaked in 3 allocation(s).
+  level 1, 16 s16t.bin -:  [exit 1]
+==2383==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 9740312 byte(s) leaked in 3 allocation(s).
+  level 1, 32 s32t.bin s32r.bin:  [exit 1]
+==2396==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 21740358 byte(s) leaked in 4 allocation(s).
+  level 1, 32 s32t.bin -:  [exit 1]
+==2412==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 16940330 byte(s) leaked in 3 allocation(s).
+  level 1, 32 q32t.bin q32r.bin:  [exit 1]
+==2428==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 21740358 byte(s) leaked in 4 allocation(s).
+  level 1, 32 q32t.bin -:  [exit 1]
+==2469==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 16940330 byte(s) leaked in 3 allocation(s).
+  level 2, 16 s16t.bin s16r.bin:  [exit 1]
+==2479==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 12140334 byte(s) leaked in 4 allocation(s).
+  level 2, 16 s16t.bin -:  [exit 1]
+==2495==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 9740312 byte(s) leaked in 3 allocation(s).
+  level 2, 32 s32t.bin s32r.bin:  [exit 1]
+==2509==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 21740358 byte(s) leaked in 4 allocation(s).
+  level 2, 32 s32t.bin -:  [exit 1]
+==2524==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 16940330 byte(s) leaked in 3 allocation(s).
+  level 2, 32 q32t.bin q32r.bin:  [exit 1]
+==2540==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 21740358 byte(s) leaked in 4 allocation(s).
+  level 2, 32 q32t.bin -:  [exit 1]
+==2552==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 16940330 byte(s) leaked in 3 allocation(s).
+  4 threads, level 0, 16 s16t.bin s16r.bin:  [exit 1]
+==2562==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 12140334 byte(s) leaked in 4 allocation(s).
+  4 threads, level 0, 32 q32t.bin q32r.bin:  [exit 1]
+==3320==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 21740358 byte(s) leaked in 4 allocation(s).
+  sanitizer verdict: PROBLEMS FOUND
+
+######## 2. speed: old = round 12 source, new = merged source, noshort8 = new built with -DSHORT8=0 ########
+
+--- 1 thread(s) --- columns: size % of raw, encode / decode MB/s
+7B model (OLMo-2), true 32-bit, 512 MB
+  from previous   ZipNN not run
+      fdl4_old       turbo     76.90%   526 /  1212
+      fdl4_old       fast      76.90%   524 /  1212
+      fdl4_new       turbo     76.91%   508 /   982
+      fdl4_new       fast      76.91%   509 /   987
+      fdl4_new       compact   76.65%   394 /   555
+  single file   ZipNN not run
+      fdl4_old       turbo     83.15%   926 /  1778
+      fdl4_old       fast      83.15%   925 /  1779
+      fdl4_new       turbo     83.15%   876 /  1523
+      fdl4_new       fast      83.15%   878 /  1524
+      fdl4_new       compact   83.01%   666 /  1195
+Pythia-70m as stored: 16-bit values in 32-bit, 282 MB
+  from previous   ZipNN not run
+      fdl4_old       turbo     32.68%   494 /   862
+      fdl4_old       fast      30.30%   394 /   681
+      fdl4_new       turbo     32.68%   486 /   801
+      fdl4_new       fast      30.30%   387 /   616
+      fdl4_new       compact   30.16%   318 /   385
+  single file   ZipNN not run
+      fdl4_old       turbo     41.94%   704 /  2196
+      fdl4_old       fast      41.93%   706 /  1935
+      fdl4_new       turbo     41.94%   682 /  1995
+      fdl4_new       fast      41.93%   681 /  1698
+      fdl4_new       compact   41.85%   554 /   765
+Pythia-70m in 16-bit form, 141 MB
+  from previous   ZipNN not run
+      fdl4_old       turbo     65.37%   493 /   924
+      fdl4_old       fast      60.60%   323 /   586
+      fdl4_new       turbo     65.37%   476 /   823
+      fdl4_new       fast      60.60%   317 /   505
+      fdl4_new       compact   60.32%   235 /   292
+      fdl4_noshort8  turbo     65.37%   477 /   817
+  single file   ZipNN not run
+      fdl4_old       turbo     83.87%   567 /  2659
+      fdl4_old       fast      83.85%   571 /  1990
+      fdl4_new       turbo     83.87%   544 /  2289
+      fdl4_new       fast      83.85%   552 /  1644
+      fdl4_new       compact   83.70%   401 /   489
+      fdl4_noshort8  turbo     83.87%   546 /  2293
+
+--- 4 thread(s) --- columns: size % of raw, encode / decode MB/s
+7B model (OLMo-2), true 32-bit, 512 MB
+  from previous   ZipNN not run
+      fdl4_old       turbo     76.90%  2053 /  4811
+      fdl4_old       fast      76.90%  2055 /  4824
+      fdl4_new       turbo     76.91%  1990 /  3908
+      fdl4_new       fast      76.91%  1986 /  3879
+      fdl4_new       compact   76.65%  1542 /  2195
+  single file   ZipNN not run
+      fdl4_old       turbo     83.15%  3601 /  7071
+      fdl4_old       fast      83.15%  3603 /  7077
+      fdl4_new       turbo     83.15%  3411 /  5977
+      fdl4_new       fast      83.15%  3406 /  5983
+      fdl4_new       compact   83.01%  2588 /  4706
+Pythia-70m as stored: 16-bit values in 32-bit, 282 MB
+  from previous   ZipNN not run
+      fdl4_old       turbo     32.68%  1907 /  3344
+      fdl4_old       fast      30.30%  1523 /  2663
+      fdl4_new       turbo     32.68%  1865 /  3103
+      fdl4_new       fast      30.30%  1500 /  2397
+      fdl4_new       compact   30.16%  1238 /  1655
+  single file   ZipNN not run
+      fdl4_old       turbo     41.94%  2725 /  8447
+      fdl4_old       fast      41.93%  2719 /  7490
+      fdl4_new       turbo     41.94%  2616 /  7446
+      fdl4_new       fast      41.93%  2614 /  6479
+      fdl4_new       compact   41.85%  2144 /  2960
+Pythia-70m in 16-bit form, 141 MB
+  from previous   ZipNN not run
+      fdl4_old       turbo     65.37%  1905 /  3610
+      fdl4_old       fast      60.60%  1250 /  2300
+      fdl4_new       turbo     65.37%  1843 /  3175
+      fdl4_new       fast      60.60%  1225 /  1975
+      fdl4_new       compact   60.32%   913 /  1137
+      fdl4_noshort8  turbo     65.37%  1837 /  3147
+  single file   ZipNN not run
+      fdl4_old       turbo     83.87%  2175 / 10145
+      fdl4_old       fast      83.85%  2190 /  7722
+      fdl4_new       turbo     83.87%  2104 /  8389
+      fdl4_new       fast      83.85%  2116 /  6213
+      fdl4_new       compact   83.70%  1551 /  1896
+      fdl4_noshort8  turbo     83.87%  2100 /  8436
+
+######## 3. package: install from source, run its tests ########
+Successfully installed mlcodec-0.2.6
+installed mlcodec 0.2.6 library libfdl4.so
+  test_roundtrip: exit 0; all tests passed
+  test_robustness: exit 0; PASS: 122   BUG/FAIL: 0   WARN: 0
+  test_streaming: exit 0; streaming tests passed: 30 checks
+  test_torch_ckpt: exit 0; torch checkpoint tests passed
+  test_integrations: exit 0; integrations tests passed
+  test_hooks: exit 0; hook tests passed
+single file:
+281.7 MB -> 118.0 MB (41.9%); compress 1001 MB/s, decompress 1588 MB/s; restored file identical: True
+against previous:
+281.7 MB -> 85.4 MB (30.3%); compress 638 MB/s, decompress 972 MB/s; restored file identical: True
+Traceback (most recent call last):
+  File "/home/runner/work/bench-runner/bench-runner/w/run/../module_speed.py", line 4, in <module>
+    import mlcodec
+  File "/home/runner/work/bench-runner/bench-runner/w/mlcodec.py", line 26, in <module>
+    _lib = _load()
+           ^^^^^^^
+  File "/home/runner/work/bench-runner/bench-runner/w/mlcodec.py", line 25, in _load
+    raise OSError("fdl4 library not found; build it with: cc -O3 -pthread -shared -fPIC -o libfdl4.so fdl4.c")
+OSError: fdl4 library not found; build it with: cc -O3 -pthread -shared -fPIC -o libfdl4.so fdl4.c
+
+ALL DONE

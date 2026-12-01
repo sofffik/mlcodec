@@ -1,0 +1,17 @@
+=== 2026-11-30 21:29 | Tesla T4 | torch 2.14.1+cu130 | s = 8192
+--- Qwen/Qwen2.5-3B (SiLU): s = 8192, layers [0, 9, 18, 27, 35] of 36; activation output recomputed from its input bit for bit on cuda: True
+   ln_in       168 MB | zeros  0.07% near-zero  2.86% | H(exponent) 3.53 bits, H(value) 11.36 bits = 1.41x | ours fast 1.49x compact 1.49x (10.71 bits/value) | LCT-style 1.49x | bit-plane 1.44x | 1 thread ours fast  547/1769 MB/s, compact  254/ 320
+   qkv_in      168 MB | zeros  0.07% near-zero  0.14% | H(exponent) 2.76 bits, H(value) 10.69 bits = 1.50x | ours fast 1.49x compact 1.50x (10.69 bits/value) | LCT-style 1.49x | bit-plane 1.66x | 1 thread ours fast  577/1808 MB/s, compact  273/ 332
+   ln2_in      168 MB | zeros  0.05% near-zero  0.89% | H(exponent) 3.32 bits, H(value) 11.17 bits = 1.43x | ours fast 1.48x compact 1.48x (10.79 bits/value) | LCT-style 1.48x | bit-plane 1.22x | 1 thread ours fast  564/1723 MB/s, compact  265/ 349
+   act_in      902 MB | zeros  0.00% near-zero  0.23% | H(exponent) 3.01 bits, H(value) 10.50 bits = 1.52x | ours fast 1.53x compact 1.54x (10.41 bits/value) | LCT-style 1.54x | bit-plane 1.41x | 1 thread ours fast  520/1024 MB/s, compact  293/ 348
+   act_out     902 MB | zeros  0.00% near-zero  0.03% | H(exponent) 2.66 bits, H(value)  9.27 bits = 1.73x | ours fast 1.52x compact 1.53x (10.46 bits/value) | LCT-style 1.51x | bit-plane 1.49x | 1 thread ours fast  509/1134 MB/s, compact  271/ 331
+   down_in     902 MB | zeros  0.00% near-zero  0.45% | H(exponent) 3.31 bits, H(value) 11.27 bits = 1.42x | ours fast 1.43x compact 1.44x (11.12 bits/value) | LCT-style 1.43x | bit-plane 1.36x | 1 thread ours fast  685/1977 MB/s, compact  302/ 372
+   ALL TYPES, weighted by bytes: ours compact 1.50x | LCT-style 1.49x | bit-plane 1.42x
+--- microsoft/phi-2 (GELU): s = 2048, layers [0, 8, 16, 24, 31] of 32; activation output recomputed from its input bit for bit on cuda: True
+   ln_in        52 MB | zeros  0.05% near-zero  1.85% | H(exponent) 3.38 bits, H(value) 11.22 bits = 1.43x | ours fast 1.48x compact 1.49x (10.75 bits/value) | LCT-style 1.48x | bit-plane 1.34x | 1 thread ours fast  678/2165 MB/s, compact  296/ 373
+   qkv_in       52 MB | zeros  0.00% near-zero  0.14% | H(exponent) 2.72 bits, H(value) 10.65 bits = 1.50x | ours fast 1.49x compact 1.50x (10.67 bits/value) | LCT-style 1.50x | bit-plane 1.65x | 1 thread ours fast  696/2200 MB/s, compact  300/ 369
+   act_in      210 MB | zeros  0.00% near-zero  1.48% | H(exponent) 2.78 bits, H(value) 10.02 bits = 1.60x | ours fast 1.51x compact 1.52x (10.56 bits/value) | LCT-style 1.49x | bit-plane 1.48x | 1 thread ours fast  550/1436 MB/s, compact  299/ 370
+   act_out     210 MB | zeros  2.77% near-zero  2.98% | H(exponent) 2.83 bits, H(value)  8.81 bits = 1.82x | ours fast 1.50x compact 1.51x (10.62 bits/value) | LCT-style 1.48x | bit-plane 1.75x | 1 thread ours fast  514/1329 MB/s, compact  271/ 331
+   down_in     210 MB | zeros  2.77% near-zero  2.98% | H(exponent) 2.83 bits, H(value)  8.81 bits = 1.82x | ours fast 1.50x compact 1.51x (10.62 bits/value) | LCT-style 1.48x | bit-plane 1.75x | 1 thread ours fast  548/1363 MB/s, compact  270/ 335
+   ALL TYPES, weighted by bytes: ours compact 1.51x | LCT-style 1.49x | bit-plane 1.62x
+ACT DONE

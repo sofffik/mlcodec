@@ -1,0 +1,36 @@
+system: Linux aarch64; Python 3.12.16
+######## replay.c driver (normal build, -O2, clang) ########
+BUILD FAILED
+/usr/bin/ld: /tmp/replay_san-ceccc7.o: in function `mlr_adamw_fused':
+replay_san.c:(.text+0x118): undefined reference to `sqrtf'
+/usr/bin/ld: /tmp/replay_san-ceccc7.o: in function `mlr_adamw_fused32':
+replay_san.c:(.text+0x248): undefined reference to `sqrtf'
+/usr/bin/ld: /tmp/replay_san-ceccc7.o: in function `mlr_adamw_foreach':
+zig build: replay driver: 1672 calls; NaN outputs 838596; digest raw 773d90868c878868 canon 724c8378eba07e8d
+machine: 4 threads; Neoverse-N2; Ubuntu clang version 18.1.3 (1ubuntu1)
+######## replay.c driver under address + undefined sanitizer ########
+  exit 0: replay driver: 1672 calls; NaN outputs 838596; digest raw ea00271240f59cbc canon 724c8378eba07e8d
+######## sanitizer-built libraries, Python tests and damaged step files ########
+  asan runtime: /usr/lib/llvm-18/lib/clang/18/lib/linux/libclang_rt.asan-aarch64.so; asan symbols in the libraries: 38 / 13
+  test_replay with sanitizer libraries: exit 0; [PASS] test_torch_recorder_restores_exactly
+   damaged-input test: 750 trials, 750 rejected, 0 harmless, 0 WRONG
+[PASS] test_damaged_input
+  fuzz exit 0
+replay random damage: 5000 trials, 4995 rejected, 5 harmless, 0 WRONG
+replay crafted damage: 5000 trials, 4352 rejected, 648 harmless, 0 WRONG
+WRONG by crafted field: none
+######## package ########
+Successfully installed mlcodec-0.2.11
+  test_roundtrip: exit 0; 0 PASS lines; all tests passed
+  test_robustness: exit 0; 123 PASS lines; 
+  test_streaming: exit 0; 30 PASS lines; streaming tests passed: 30 checks
+  test_torch_ckpt: exit 0; 0 PASS lines; torch checkpoint tests passed
+  test_integrations: exit 0; 0 PASS lines; integrations tests passed
+  test_hooks: exit 0; 0 PASS lines; hook tests passed
+  test_checkpoint_parts: exit 0; 0 PASS lines; checkpoint-part tests passed
+  test_reference_blocks: exit 0; 0 PASS lines; reference-block tests passed
+  test_auto_profile: exit 0; 0 PASS lines; auto profile tests passed
+  test_distributed_resharded: exit 1; 0 PASS lines; 
+ModuleNotFoundError: No module named 'torch'
+  test_replay: exit 0; 8 PASS lines; 
+ALL DONE

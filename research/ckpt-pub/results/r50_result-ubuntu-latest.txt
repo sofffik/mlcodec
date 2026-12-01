@@ -1,0 +1,38 @@
+system: Linux x86_64
+FM-Delta build: error: Command '['g++', '-fno-strict-overflow', '-Wsign-compare', '-DNDEBUG', '-g', '-O3', '-Wall', '-fPIC', '-Ipackage/
+ModuleNotFoundError: No module named 'fmd'
+FM-Delta commit: 23b2d42
+built: ['A', 'B', 'C', 'D']
+FM-Delta not available: ModuleNotFoundError("No module named 'fmd'")
+machine: Intel(R) Xeon(R) 6975P-C
+
+######## checkpoint against the previous checkpoint (pairs of ULPack Table 2) ########
+  Pythia-70m 100k -> 101k (as float16) (float16, 141 MB, one thread)
+      ours compact: A 0.6030  B 0.6030  C 0.6030  D 0.5994   | ours fast: A 0.6080  B 0.6080  C 0.6080  D 0.6080
+      speed MB/s encode/decode: D compact 308/473, D fast 694/1003, FM-Delta -, ZipNN 299/629
+      FM-Delta   -    | ZipNN 0.6791 | zstd-3 0.9133 (XOR 0.7684) | zstd-19 0.9124 (XOR 0.7678) | xz-6 0.8882 (XOR 0.7198)
+  MultiBERTs 80k -> 100k (float32, 534 MB, one thread)
+      ours compact: A 0.7978  B 0.7978  C 0.7978  D 0.7820   | ours fast: A 0.8003  B 0.8003  C 0.8003  D 0.8003
+      speed MB/s encode/decode: D compact 521/873, D fast 562/1105, FM-Delta -, ZipNN 351/726
+      FM-Delta   -    | ZipNN 0.8099 | zstd-3 0.9278 (XOR 0.9035) | zstd-19 0.9272 (XOR 0.9031) | xz-6 0.9208 (XOR 0.8882)
+
+######## fine-tunes against their base (as served, bfloat16) ########
+  trantam31/smollm2-360m-e2-pilot-lr1e-5: nothing comparable
+  ShadyAdham0/smol-sft-test: nothing comparable
+  HuggingFaceTB/SmolLM2-360M-Instruct (bfloat16, 724 MB, one thread)
+      ours compact: A 0.4486  B 0.4486  C 0.4486  D 0.4374   | ours fast: A 0.4604  B 0.4605  C 0.4605  D 0.4605
+      speed MB/s encode/decode: D compact 344/529, D fast 686/1073, FM-Delta -, ZipNN 469/696
+      FM-Delta   -    | ZipNN 0.5325 | zstd-3 0.7815 (XOR 0.6173) | zstd-19   -    (XOR   -   ) | xz-6   -    (XOR   -   )
+
+######## larger checkpoint pairs (no zstd-19 / xz: too slow) ########
+  Amber ckpt_100 -> ckpt_101, shard 2 (bfloat16+float32, 3500 MB, one thread)
+      ours compact: A 0.4220  B 0.4220  C 0.4220  D 0.4095   | ours fast: A 0.4352  B 0.4351  C 0.4351  D 0.4351
+      speed MB/s encode/decode: D compact 337/511, D fast 526/816, FM-Delta -, ZipNN 259/407
+      FM-Delta   -    | ZipNN 0.5152 | zstd-3 0.7630 (XOR 0.5992) | zstd-19   -    (XOR   -   ) | xz-6   -    (XOR   -   )
+
+######## weights alone, float32 (no reference) ########
+  SmolLM2-360M-WikiSQL (float32 fine-tune) (1447 MB): ours compact A 0.8314 B 0.8314 C 0.8314 D 0.8314 | fast A 0.8328 B 0.8328 C 0.8328 D 0.8328 | ZipNN 0.8328 | zstd-3 0.9274
+  Pythia-70m step 100k, float32 (282 MB): ours compact A 0.4182 B 0.4182 C 0.4182 D 0.4182 | fast A 0.4190 B 0.4190 C 0.4190 D 0.4190 | ZipNN 0.4219 | zstd-3 0.5852
+total time 20 min
+ALL DONE
+ALL DONE

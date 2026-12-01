@@ -1,0 +1,206 @@
+system: Linux-x86_64
+machine: 4 threads; RAM 15 GB; disk free   79G
+Successfully installed mlcodec-0.2.11
+EleutherAI/neox-ckpt-deep-ignorance-unfiltered bf16_zero_pp_rank_0_mp_rank_00_optim_states.pt RANK 0: mlcodec 0.2.11, torch 2.15.0+cu132, 4 threads
+structure of step 11921 (pickle with stubs for ['deepspeed.runtime.fp16.loss_scaler.LossScaler', 'deepspeed.runtime.zero.config.ZeroStageEnum', 'deepspeed.utils.tensor_fragment.fragment_address']):
+   /optimizer_state_dict/loss_scaler/__stub__                             'LossScaler'
+   /optimizer_state_dict/loss_scaler/state/cur_scale                      1.0
+   /optimizer_state_dict/loss_scaler/state/dynamic                        False
+   /optimizer_state_dict/dynamic_loss_scale                               False
+   /optimizer_state_dict/overflow                                         False
+   /optimizer_state_dict/clip_grad                                        0.0
+   /optimizer_state_dict/base_optimizer_state/state/0/exp_avg             tensor (53558272,) float32
+   /optimizer_state_dict/base_optimizer_state/state/0/exp_avg_sq          tensor (53558272,) float32
+   /optimizer_state_dict/base_optimizer_state/state/1/exp_avg             tensor (8256,) float32
+   /optimizer_state_dict/base_optimizer_state/state/1/exp_avg_sq          tensor (8256,) float32
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/lr           0.0
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/betas/0      0.9
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/betas/1      0.95
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/eps          1e-08
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/weight_decay 0.1
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/step         11921
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/weight_decay 0.0
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/lr           0.0
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/betas/0      0.9
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/betas/1      0.95
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/eps          1e-08
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/step         11921
+   /optimizer_state_dict/single_partition_of_fp32_groups/0                tensor (53558272,) float32
+   /optimizer_state_dict/single_partition_of_fp32_groups/1                tensor (8256,) float32
+   /optimizer_state_dict/zero_stage/__stub__                              'ZeroStageEnum'
+   /optimizer_state_dict/zero_stage/state                                 None
+   /optimizer_state_dict/zero_stage/args/0                                1
+   /optimizer_state_dict/partition_count/0                                128
+   /optimizer_state_dict/partition_count/1                                128
+   /ds_config/optimizer/params/lr                                         0.0003
+   /ds_config/optimizer/params/betas/0                                    0.9
+   /ds_config/optimizer/params/betas/1                                    0.95
+   /ds_config/optimizer/params/eps                                        1e-08
+   /ds_config/zero_optimization/stage                                     1
+pair step 11920 -> 11921 (optimizer step counter {} -> {}), 643 MB of tensors:
+   alone     whole file  82.96% | Adam m (exp_avg) 83.65% {'-': 2} | Adam v (exp_avg_sq) 82.16% {'-': 2} | fp32 master weights 83.05% {'-': 2} | encode 1472 MB/s, decode 1522 MB/s, 1 process | bit-exact: True
+   delta     whole file  48.62% | Adam m (exp_avg) 79.44% {'-': 2} | Adam v (exp_avg_sq) 66.39% {'-': 2} | fp32 master weights 0.02% {'-': 2} | encode  791 MB/s, decode 1243 MB/s, 1 process | bit-exact: True
+   predicted whole file  48.62% | Adam m (exp_avg) 79.44% {'-': 2} | Adam v (exp_avg_sq) 66.39% {'-': 2} | fp32 master weights 0.02% {'-': 2} | encode  789 MB/s, decode 1235 MB/s, 1 process | bit-exact: True
+pair step 10728 -> 11920 (optimizer step counter {} -> {}), 643 MB of tensors:
+   alone     whole file  82.96% | Adam m (exp_avg) 83.65% {'-': 2} | Adam v (exp_avg_sq) 82.16% {'-': 2} | fp32 master weights 83.05% {'-': 2} | encode 1398 MB/s, decode 1534 MB/s, 1 process | bit-exact: True
+   delta     whole file  72.39% | Adam m (exp_avg) 83.54% {'-': 2} | Adam v (exp_avg_sq) 75.75% {'-': 2} | fp32 master weights 57.86% {'-': 2} | encode  854 MB/s, decode 1200 MB/s, 1 process | bit-exact: True
+   predicted whole file  72.39% | Adam m (exp_avg) 83.54% {'-': 2} | Adam v (exp_avg_sq) 75.75% {'-': 2} | fp32 master weights 57.86% {'-': 2} | encode  875 MB/s, decode 1210 MB/s, 1 process | bit-exact: True
+pair step 1192 -> 2384 (optimizer step counter {} -> {}), 643 MB of tensors:
+   alone     whole file  82.95% | Adam m (exp_avg) 83.64% {'-': 2} | Adam v (exp_avg_sq) 82.17% {'-': 2} | fp32 master weights 83.05% {'-': 2} | encode 1472 MB/s, decode 1510 MB/s, 1 process | bit-exact: True
+   delta     whole file  80.01% | Adam m (exp_avg) 83.61% {'-': 2} | Adam v (exp_avg_sq) 80.07% {'-': 2} | fp32 master weights 76.34% {'-': 2} | encode  894 MB/s, decode 1161 MB/s, 1 process | bit-exact: True
+   predicted whole file  80.01% | Adam m (exp_avg) 83.61% {'-': 2} | Adam v (exp_avg_sq) 80.07% {'-': 2} | fp32 master weights 76.34% {'-': 2} | encode  842 MB/s, decode 1165 MB/s, 1 process | bit-exact: True
+DONE
+EleutherAI/neox-ckpt-deep-ignorance-unfiltered bf16_zero_pp_rank_64_mp_rank_00_optim_states.pt RANK 64: mlcodec 0.2.11, torch 2.15.0+cu132, 4 threads
+structure of step 11921 (pickle with stubs for ['deepspeed.runtime.fp16.loss_scaler.LossScaler', 'deepspeed.runtime.zero.config.ZeroStageEnum', 'deepspeed.utils.tensor_fragment.fragment_address']):
+   /optimizer_state_dict/loss_scaler/__stub__                             'LossScaler'
+   /optimizer_state_dict/loss_scaler/state/cur_scale                      1.0
+   /optimizer_state_dict/loss_scaler/state/dynamic                        False
+   /optimizer_state_dict/dynamic_loss_scale                               False
+   /optimizer_state_dict/overflow                                         False
+   /optimizer_state_dict/clip_grad                                        0.0
+   /optimizer_state_dict/base_optimizer_state/state/0/exp_avg             tensor (53558272,) float32
+   /optimizer_state_dict/base_optimizer_state/state/0/exp_avg_sq          tensor (53558272,) float32
+   /optimizer_state_dict/base_optimizer_state/state/1/exp_avg             tensor (8256,) float32
+   /optimizer_state_dict/base_optimizer_state/state/1/exp_avg_sq          tensor (8256,) float32
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/lr           0.0
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/betas/0      0.9
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/betas/1      0.95
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/eps          1e-08
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/weight_decay 0.1
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/step         11921
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/weight_decay 0.0
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/lr           0.0
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/betas/0      0.9
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/betas/1      0.95
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/eps          1e-08
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/step         11921
+   /optimizer_state_dict/single_partition_of_fp32_groups/0                tensor (53558272,) float32
+   /optimizer_state_dict/single_partition_of_fp32_groups/1                tensor (8256,) float32
+   /optimizer_state_dict/zero_stage/__stub__                              'ZeroStageEnum'
+   /optimizer_state_dict/zero_stage/state                                 None
+   /optimizer_state_dict/zero_stage/args/0                                1
+   /optimizer_state_dict/partition_count/0                                128
+   /optimizer_state_dict/partition_count/1                                128
+   /ds_config/optimizer/params/lr                                         0.0003
+   /ds_config/optimizer/params/betas/0                                    0.9
+   /ds_config/optimizer/params/betas/1                                    0.95
+   /ds_config/optimizer/params/eps                                        1e-08
+   /ds_config/zero_optimization/stage                                     1
+pair step 11920 -> 11921 (optimizer step counter {} -> {}), 643 MB of tensors:
+   alone     whole file  82.69% | Adam m (exp_avg) 83.55% {'-': 2} | Adam v (exp_avg_sq) 81.46% {'-': 2} | fp32 master weights 83.07% {'-': 2} | encode 1505 MB/s, decode 1519 MB/s, 1 process | bit-exact: True
+   delta     whole file  49.03% | Adam m (exp_avg) 80.28% {'-': 2} | Adam v (exp_avg_sq) 66.77% {'-': 2} | fp32 master weights 0.02% {'-': 2} | encode  717 MB/s, decode 1221 MB/s, 1 process | bit-exact: True
+   predicted whole file  49.03% | Adam m (exp_avg) 80.28% {'-': 2} | Adam v (exp_avg_sq) 66.77% {'-': 2} | fp32 master weights 0.02% {'-': 2} | encode  742 MB/s, decode 1244 MB/s, 1 process | bit-exact: True
+pair step 10728 -> 11920 (optimizer step counter {} -> {}), 643 MB of tensors:
+   alone     whole file  82.69% | Adam m (exp_avg) 83.55% {'-': 2} | Adam v (exp_avg_sq) 81.46% {'-': 2} | fp32 master weights 83.07% {'-': 2} | encode 1356 MB/s, decode 1512 MB/s, 1 process | bit-exact: True
+   delta     whole file  72.22% | Adam m (exp_avg) 83.55% {'-': 2} | Adam v (exp_avg_sq) 74.86% {'-': 2} | fp32 master weights 58.24% {'-': 2} | encode  870 MB/s, decode 1225 MB/s, 1 process | bit-exact: True
+   predicted whole file  72.22% | Adam m (exp_avg) 83.55% {'-': 2} | Adam v (exp_avg_sq) 74.86% {'-': 2} | fp32 master weights 58.24% {'-': 2} | encode  867 MB/s, decode 1217 MB/s, 1 process | bit-exact: True
+pair step 1192 -> 2384 (optimizer step counter {} -> {}), 643 MB of tensors:
+   alone     whole file  82.83% | Adam m (exp_avg) 83.50% {'-': 2} | Adam v (exp_avg_sq) 81.91% {'-': 2} | fp32 master weights 83.07% {'-': 2} | encode 1424 MB/s, decode 1519 MB/s, 1 process | bit-exact: True
+   delta     whole file  80.30% | Adam m (exp_avg) 83.50% {'-': 2} | Adam v (exp_avg_sq) 80.33% {'-': 2} | fp32 master weights 77.05% {'-': 2} | encode  920 MB/s, decode 1102 MB/s, 1 process | bit-exact: True
+   predicted whole file  80.30% | Adam m (exp_avg) 83.50% {'-': 2} | Adam v (exp_avg_sq) 80.33% {'-': 2} | fp32 master weights 77.05% {'-': 2} | encode  841 MB/s, decode 1186 MB/s, 1 process | bit-exact: True
+DONE
+EleutherAI/neox-ckpt-deep_ignorance_pretraining_baseline_small bf16_zero_pp_rank_0_mp_rank_00_optim_states.pt RANK 0: mlcodec 0.2.11, torch 2.15.0+cu132, 4 threads
+structure of step 119209 (pickle with stubs for ['deepspeed.runtime.fp16.loss_scaler.LossScaler', 'deepspeed.runtime.zero.config.ZeroStageEnum', 'deepspeed.utils.tensor_fragment.fragment_address']):
+   /optimizer_state_dict/loss_scaler/__stub__                             'LossScaler'
+   /optimizer_state_dict/loss_scaler/state/cur_scale                      1.0
+   /optimizer_state_dict/loss_scaler/state/dynamic                        False
+   /optimizer_state_dict/dynamic_loss_scale                               False
+   /optimizer_state_dict/overflow                                         False
+   /optimizer_state_dict/clip_grad                                        0.0
+   /optimizer_state_dict/base_optimizer_state/state/0/step                119209
+   /optimizer_state_dict/base_optimizer_state/state/0/exp_avg             tensor (43354880,) float32
+   /optimizer_state_dict/base_optimizer_state/state/0/exp_avg_sq          tensor (43354880,) float32
+   /optimizer_state_dict/base_optimizer_state/state/1/step                119209
+   /optimizer_state_dict/base_optimizer_state/state/1/exp_avg             tensor (10320,) float32
+   /optimizer_state_dict/base_optimizer_state/state/1/exp_avg_sq          tensor (10320,) float32
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/lr           1.6e-05
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/betas/0      0.9
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/betas/1      0.95
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/eps          1e-08
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/weight_decay 0.1
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/step         0
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/weight_decay 0.0
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/lr           1.6e-05
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/betas/0      0.9
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/betas/1      0.95
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/eps          1e-08
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/step         0
+   /optimizer_state_dict/single_partition_of_fp32_groups/0                tensor (43354880,) float32
+   /optimizer_state_dict/single_partition_of_fp32_groups/1                tensor (10320,) float32
+   /optimizer_state_dict/zero_stage/__stub__                              'ZeroStageEnum'
+   /optimizer_state_dict/zero_stage/state                                 None
+   /optimizer_state_dict/zero_stage/args/0                                1
+   /optimizer_state_dict/partition_count/0                                64
+   /optimizer_state_dict/partition_count/1                                64
+   /ds_config/optimizer/params/lr                                         0.00016
+   /ds_config/optimizer/params/betas/0                                    0.9
+   /ds_config/optimizer/params/betas/1                                    0.95
+   /ds_config/optimizer/params/eps                                        1e-08
+   /ds_config/zero_optimization/stage                                     1
+   /ds_config/steps_per_print                                             1
+pair step 119200 -> 119209 (optimizer step counter {'step': 119200} -> {'step': 119209}), 520 MB of tensors:
+   alone     whole file  83.22% | Adam m (exp_avg) 83.81% {'-': 2} | Adam v (exp_avg_sq) 82.82% {'-': 2} | fp32 master weights 83.01% {'-': 2} | encode 1484 MB/s, decode 1455 MB/s, 1 process | bit-exact: True
+   delta     whole file  69.86% | Adam m (exp_avg) 83.45% {'-': 2} | Adam v (exp_avg_sq) 73.21% {'-': 2} | fp32 master weights 52.90% {'-': 2} | encode  869 MB/s, decode 1099 MB/s, 1 process | bit-exact: True
+   predicted whole file  69.86% | Adam m (exp_avg) 83.45% {'-': 2} | Adam v (exp_avg_sq) 73.21% {'-': 2} | fp32 master weights 52.90% {'-': 2} | encode  837 MB/s, decode 1080 MB/s, 1 process | bit-exact: True
+pair step 116816 -> 119200 (optimizer step counter {'step': 116816} -> {'step': 119200}), 520 MB of tensors:
+   alone     whole file  83.22% | Adam m (exp_avg) 83.81% {'-': 2} | Adam v (exp_avg_sq) 82.83% {'-': 2} | fp32 master weights 83.01% {'-': 2} | encode 1400 MB/s, decode 1538 MB/s, 1 process | bit-exact: True
+   delta     whole file  75.63% | Adam m (exp_avg) 83.72% {'-': 2} | Adam v (exp_avg_sq) 76.17% {'-': 2} | fp32 master weights 66.99% {'-': 2} | encode  862 MB/s, decode 1166 MB/s, 1 process | bit-exact: True
+   predicted whole file  75.63% | Adam m (exp_avg) 83.72% {'-': 2} | Adam v (exp_avg_sq) 76.17% {'-': 2} | fp32 master weights 66.99% {'-': 2} | encode  857 MB/s, decode 1158 MB/s, 1 process | bit-exact: True
+pair step 2384 -> 4768 (optimizer step counter {'step': 2384} -> {'step': 4768}), 520 MB of tensors:
+   alone     whole file  83.42% | Adam m (exp_avg) 83.90% {'-': 2} | Adam v (exp_avg_sq) 83.37% {'-': 2} | fp32 master weights 82.97% {'-': 2} | encode 1507 MB/s, decode 1441 MB/s, 1 process | bit-exact: True
+   delta     whole file  79.54% | Adam m (exp_avg) 83.83% {'-': 2} | Adam v (exp_avg_sq) 78.02% {'-': 2} | fp32 master weights 76.76% {'-': 2} | encode  837 MB/s, decode 1115 MB/s, 1 process | bit-exact: True
+   predicted whole file  79.54% | Adam m (exp_avg) 83.83% {'-': 2} | Adam v (exp_avg_sq) 78.02% {'-': 2} | fp32 master weights 76.76% {'-': 2} | encode  848 MB/s, decode 1123 MB/s, 1 process | bit-exact: True
+DONE
+EleutherAI/neox-ckpt-deep_ignorance_pretraining_baseline_small bf16_zero_pp_rank_32_mp_rank_00_optim_states.pt RANK 32: mlcodec 0.2.11, torch 2.15.0+cu132, 4 threads
+structure of step 119209 (pickle with stubs for ['deepspeed.runtime.fp16.loss_scaler.LossScaler', 'deepspeed.runtime.zero.config.ZeroStageEnum', 'deepspeed.utils.tensor_fragment.fragment_address']):
+   /optimizer_state_dict/loss_scaler/__stub__                             'LossScaler'
+   /optimizer_state_dict/loss_scaler/state/cur_scale                      1.0
+   /optimizer_state_dict/loss_scaler/state/dynamic                        False
+   /optimizer_state_dict/dynamic_loss_scale                               False
+   /optimizer_state_dict/overflow                                         False
+   /optimizer_state_dict/clip_grad                                        0.0
+   /optimizer_state_dict/base_optimizer_state/state/0/step                119209
+   /optimizer_state_dict/base_optimizer_state/state/0/exp_avg             tensor (43354880,) float32
+   /optimizer_state_dict/base_optimizer_state/state/0/exp_avg_sq          tensor (43354880,) float32
+   /optimizer_state_dict/base_optimizer_state/state/1/step                119209
+   /optimizer_state_dict/base_optimizer_state/state/1/exp_avg             tensor (10320,) float32
+   /optimizer_state_dict/base_optimizer_state/state/1/exp_avg_sq          tensor (10320,) float32
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/lr           1.6e-05
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/betas/0      0.9
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/betas/1      0.95
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/eps          1e-08
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/weight_decay 0.1
+   /optimizer_state_dict/base_optimizer_state/param_groups/0/step         0
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/weight_decay 0.0
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/lr           1.6e-05
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/betas/0      0.9
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/betas/1      0.95
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/eps          1e-08
+   /optimizer_state_dict/base_optimizer_state/param_groups/1/step         0
+   /optimizer_state_dict/single_partition_of_fp32_groups/0                tensor (43354880,) float32
+   /optimizer_state_dict/single_partition_of_fp32_groups/1                tensor (10320,) float32
+   /optimizer_state_dict/zero_stage/__stub__                              'ZeroStageEnum'
+   /optimizer_state_dict/zero_stage/state                                 None
+   /optimizer_state_dict/zero_stage/args/0                                1
+   /optimizer_state_dict/partition_count/0                                64
+   /optimizer_state_dict/partition_count/1                                64
+   /ds_config/optimizer/params/lr                                         0.00016
+   /ds_config/optimizer/params/betas/0                                    0.9
+   /ds_config/optimizer/params/betas/1                                    0.95
+   /ds_config/optimizer/params/eps                                        1e-08
+   /ds_config/zero_optimization/stage                                     1
+   /ds_config/steps_per_print                                             1
+pair step 119200 -> 119209 (optimizer step counter {'step': 119200} -> {'step': 119209}), 520 MB of tensors:
+   alone     whole file  82.80% | Adam m (exp_avg) 83.47% {'-': 2} | Adam v (exp_avg_sq) 81.85% {'-': 2} | fp32 master weights 83.06% {'-': 2} | encode 1435 MB/s, decode 1535 MB/s, 1 process | bit-exact: True
+   delta     whole file  69.74% | Adam m (exp_avg) 83.47% {'-': 2} | Adam v (exp_avg_sq) 72.59% {'-': 2} | fp32 master weights 53.16% {'-': 2} | encode  916 MB/s, decode 1235 MB/s, 1 process | bit-exact: True
+   predicted whole file  69.74% | Adam m (exp_avg) 83.47% {'-': 2} | Adam v (exp_avg_sq) 72.59% {'-': 2} | fp32 master weights 53.16% {'-': 2} | encode  893 MB/s, decode 1239 MB/s, 1 process | bit-exact: True
+pair step 116816 -> 119200 (optimizer step counter {'step': 116816} -> {'step': 119200}), 520 MB of tensors:
+   alone     whole file  82.80% | Adam m (exp_avg) 83.47% {'-': 2} | Adam v (exp_avg_sq) 81.86% {'-': 2} | fp32 master weights 83.06% {'-': 2} | encode 1502 MB/s, decode 1530 MB/s, 1 process | bit-exact: True
+   delta     whole file  75.10% | Adam m (exp_avg) 83.47% {'-': 2} | Adam v (exp_avg_sq) 74.93% {'-': 2} | fp32 master weights 66.89% {'-': 2} | encode  856 MB/s, decode 1205 MB/s, 1 process | bit-exact: True
+   predicted whole file  75.10% | Adam m (exp_avg) 83.47% {'-': 2} | Adam v (exp_avg_sq) 74.93% {'-': 2} | fp32 master weights 66.89% {'-': 2} | encode  856 MB/s, decode 1198 MB/s, 1 process | bit-exact: True
+pair step 2384 -> 4768 (optimizer step counter {'step': 2384} -> {'step': 4768}), 520 MB of tensors:
+   alone     whole file  83.28% | Adam m (exp_avg) 83.60% {'-': 2} | Adam v (exp_avg_sq) 83.25% {'-': 2} | fp32 master weights 82.99% {'-': 2} | encode 1504 MB/s, decode 1539 MB/s, 1 process | bit-exact: True
+   delta     whole file  80.01% | Adam m (exp_avg) 83.60% {'-': 2} | Adam v (exp_avg_sq) 78.24% {'-': 2} | fp32 master weights 78.17% {'-': 2} | encode  828 MB/s, decode 1166 MB/s, 1 process | bit-exact: True
+   predicted whole file  80.01% | Adam m (exp_avg) 83.60% {'-': 2} | Adam v (exp_avg_sq) 78.24% {'-': 2} | fp32 master weights 78.17% {'-': 2} | encode  821 MB/s, decode 1154 MB/s, 1 process | bit-exact: True
+DONE
+ALL DONE

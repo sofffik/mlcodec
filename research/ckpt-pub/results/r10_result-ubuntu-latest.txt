@@ -1,0 +1,111 @@
+machine: 4 threads; Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz; x86_64; gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0; Ubuntu clang version 21.1.8 (6ubuntu1)
+  70.4 M weights stored as 32-bit (282 MB); other data 0.00 MB; every value is exactly a 16-bit float: True
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+
+--- 1 thread(s) --- columns: size % of raw, encode / decode MB/s
+7B model (OLMo-2), true 32-bit, 512 MB
+  from previous   ZipNN  79.19%   261 /   479
+      fdl4_gcc     fast      77.10%   518 /   837   vs ZipNN: encode x1.99, decode x1.75
+      fdl4_gcc     compact   76.65%   434 /   539   vs ZipNN: encode x1.66, decode x1.12
+      fdl4_clang   fast      77.10%   457 /   878   vs ZipNN: encode x1.75, decode x1.83
+      fdl4_clang   compact   76.65%   398 /   709   vs ZipNN: encode x1.53, decode x1.48
+  single file   ZipNN  83.16%   389 /  1592
+      fdl4_gcc     fast      83.15%   825 /  1877   vs ZipNN: encode x2.12, decode x1.18
+      fdl4_gcc     compact   83.01%   666 /   947   vs ZipNN: encode x1.71, decode x0.59
+      fdl4_clang   fast      83.15%   744 /  1507   vs ZipNN: encode x1.91, decode x0.95
+      fdl4_clang   compact   83.01%   699 /  1587   vs ZipNN: encode x1.80, decode x1.00
+Pythia-70m as stored: 16-bit values in 32-bit, 282 MB
+  from previous   ZipNN  35.10%   217 /   580
+      fdl4_gcc     fast      30.42%   381 /   467   vs ZipNN: encode x1.76, decode x0.81
+      fdl4_gcc     compact   30.16%   311 /   364   vs ZipNN: encode x1.44, decode x0.63
+      fdl4_clang   fast      30.42%   353 /   477   vs ZipNN: encode x1.63, decode x0.82
+      fdl4_clang   compact   30.16%   303 /   446   vs ZipNN: encode x1.40, decode x0.77
+  single file   ZipNN  42.17%   631 /  2197
+      fdl4_gcc     fast      41.86%   651 /   804   vs ZipNN: encode x1.03, decode x0.37
+      fdl4_gcc     compact   41.85%   650 /   799   vs ZipNN: encode x1.03, decode x0.36
+      fdl4_clang   fast      41.86%   660 /  1212   vs ZipNN: encode x1.05, decode x0.55
+      fdl4_clang   compact   41.85%   657 /  1217   vs ZipNN: encode x1.04, decode x0.55
+Pythia-70m in 16-bit form, 141 MB
+  from previous   ZipNN  67.92%   300 /  1043
+      fdl4_gcc     fast      60.83%   275 /   376   vs ZipNN: encode x0.92, decode x0.36
+      fdl4_gcc     compact   60.32%   212 /   257   vs ZipNN: encode x0.71, decode x0.25
+      fdl4_clang   fast      60.83%   249 /   376   vs ZipNN: encode x0.83, decode x0.36
+      fdl4_clang   compact   60.32%   209 /   338   vs ZipNN: encode x0.70, decode x0.32
+  single file   ZipNN  83.78%   786 /  2136
+      fdl4_gcc     fast      83.71%   444 /   624   vs ZipNN: encode x0.57, decode x0.29
+      fdl4_gcc     compact   83.70%   456 /   617   vs ZipNN: encode x0.58, decode x0.29
+      fdl4_clang   fast      83.71%   470 /  1011   vs ZipNN: encode x0.60, decode x0.47
+      fdl4_clang   compact   83.70%   470 /  1018   vs ZipNN: encode x0.60, decode x0.48
+
+--- 4 thread(s) --- columns: size % of raw, encode / decode MB/s
+7B model (OLMo-2), true 32-bit, 512 MB
+  from previous   ZipNN  79.19%   338 /   625
+      fdl4_gcc     fast      77.10%   977 /  1889   vs ZipNN: encode x2.89, decode x3.02
+      fdl4_gcc     compact   76.65%   820 /  1442   vs ZipNN: encode x2.43, decode x2.31
+      fdl4_clang   fast      77.10%   888 /  1796   vs ZipNN: encode x2.63, decode x2.88
+      fdl4_clang   compact   76.65%   837 /  1366   vs ZipNN: encode x2.48, decode x2.19
+  single file   ZipNN  83.16%   618 /  4049
+      fdl4_gcc     fast      83.15%  1513 /  3774   vs ZipNN: encode x2.45, decode x0.93
+      fdl4_gcc     compact   83.01%  1359 /  2281   vs ZipNN: encode x2.20, decode x0.56
+      fdl4_clang   fast      83.15%  1457 /  3283   vs ZipNN: encode x2.36, decode x0.81
+      fdl4_clang   compact   83.01%  1576 /  2812   vs ZipNN: encode x2.55, decode x0.69
+Pythia-70m as stored: 16-bit values in 32-bit, 282 MB
+  from previous   ZipNN  35.10%   351 /   634
+      fdl4_gcc     fast      30.42%   676 /   905   vs ZipNN: encode x1.93, decode x1.43
+      fdl4_gcc     compact   30.16%   589 /   774   vs ZipNN: encode x1.68, decode x1.22
+      fdl4_clang   fast      30.42%   600 /   889   vs ZipNN: encode x1.71, decode x1.40
+      fdl4_clang   compact   30.16%   572 /   764   vs ZipNN: encode x1.63, decode x1.21
+  single file   ZipNN  42.17%   645 /  3331
+      fdl4_gcc     fast      41.86%  1217 /  1541   vs ZipNN: encode x1.89, decode x0.46
+      fdl4_gcc     compact   41.85%  1219 /  1552   vs ZipNN: encode x1.89, decode x0.47
+      fdl4_clang   fast      41.86%  1211 /  2003   vs ZipNN: encode x1.88, decode x0.60
+      fdl4_clang   compact   41.85%  1225 /  2015   vs ZipNN: encode x1.90, decode x0.60
+Pythia-70m in 16-bit form, 141 MB
+  from previous   ZipNN  67.92%   374 /  1206
+      fdl4_gcc     fast      60.83%   483 /   801   vs ZipNN: encode x1.29, decode x0.66
+      fdl4_gcc     compact   60.32%   396 /   660   vs ZipNN: encode x1.06, decode x0.55
+      fdl4_clang   fast      60.83%   437 /   764   vs ZipNN: encode x1.17, decode x0.63
+      fdl4_clang   compact   60.32%   393 /   623   vs ZipNN: encode x1.05, decode x0.52
+  single file   ZipNN  83.78%  1247 /  5129
+      fdl4_gcc     fast      83.71%   854 /  1454   vs ZipNN: encode x0.68, decode x0.28
+      fdl4_gcc     compact   83.70%   866 /  1455   vs ZipNN: encode x0.69, decode x0.28
+      fdl4_clang   fast      83.71%   886 /  1785   vs ZipNN: encode x0.71, decode x0.35
+      fdl4_clang   compact   83.70%   901 /  1800   vs ZipNN: encode x0.72, decode x0.35
+
+######## application test (library built with clang, fast profile) ########
+torch tensors (bfloat16, float32): ok
+self-test passed: single 4211702 bytes, against previous 2413768 bytes, raw 5063200 bytes
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+machine: 4 threads; x86_64
+this server's disk: write 439 MB/s, read 527 MB/s (512 MB of random bytes, synced)
+
+=== A. Checkpoint save and load (Pythia-410m, steps 100000 -> 101000, 1.6 GB as stored) ===
+  plain write (no compression)                   file  1621.3 MB (100.0%) | save  4.05 s | load  3.85 s 
+  mlcodec, single file                           file   685.1 MB ( 42.3%) | save  3.16 s | load  1.57 s | exact: True
+  mlcodec, against previous (copy in memory)     file   468.5 MB ( 28.9%) | save  4.03 s | load  2.47 s | exact: True
+  mlcodec, against previous, 1 thread            file   468.5 MB ( 28.9%) | save  5.94 s | load  4.12 s 
+  ZipNN, single file, 1 thread(s)                size   689.9 MB ( 42.6%) | compress  3.54 s | decompress  0.91 s (in memory, no disk)
+  ZipNN, single file, 4 thread(s)                size   689.9 MB ( 42.6%) | compress  2.31 s | decompress  0.42 s (in memory, no disk)
+  ZipNN, against previous, 1 thread(s)           size   551.1 MB ( 34.0%) | compress  5.21 s | decompress  2.72 s (in memory, no disk)
+  ZipNN, against previous, 4 thread(s)           size   551.1 MB ( 34.0%) | compress  3.72 s | decompress  2.09 s (in memory, no disk)
+  mlcodec, against previous                      compress  3.26 s (in memory, no disk, 4 threads) for comparison with the ZipNN lines
+
+=== B. Model hub: a fine-tuned model stored against its base ===
+  SmolLM2-360M -> SmolLM2-360M-Instruct: 724 MB, formats ['bfloat16'], 290 of 290 tensors have a partner in the base, 0.0% of bytes identical to the base
+      mlcodec: single file 66.6% | against the base 45.6% (exact: True) | ZipNN: single 67.2%, against the base 54.4%
+  Qwen2.5-0.5B -> Qwen2.5-0.5B-Instruct: 988 MB, formats ['bfloat16'], 290 of 290 tensors have a partner in the base, 0.0% of bytes identical to the base
+      mlcodec: single file 66.6% | against the base 46.6% (exact: True) | ZipNN: single 67.2%, against the base 54.9%
+
+=== C. Embedding vectors (vector stores) ===
+  KShivendu/dbpedia-entities-openai-1M: 38462 vectors x 1536 numbers, stored as list<item: double> (367 MB parquet incl. text); every value is exactly a float32: True; as float32 236 MB
+      mlcodec 83.2% (exact: True, 1276 / 3298 MB/s on 4 threads) | zstd-3 92.5%, zstd-19 83.2% | ZipNN 83.2%
+      share of values that are exactly 16-bit floats: 0.01%; distinct values 23703551 of 30720000
+  Qdrant/dbpedia-entities-openai3-text-embedding-3-large-1536-1M: 38462 vectors x 1536 numbers, stored as list<element: double> (367 MB parquet incl. text); every value is exactly a float32: True; as float32 236 MB
+      mlcodec 83.1% (exact: True, 781 / 2767 MB/s on 4 threads) | zstd-3 92.7%, zstd-19 83.4% | ZipNN 83.2%
+      share of values that are exactly 16-bit floats: 0.01%; distinct values 23861086 of 30720000
+
+ALL DONE
+
+ALL DONE

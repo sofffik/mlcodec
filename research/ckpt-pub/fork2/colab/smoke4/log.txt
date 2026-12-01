@@ -1,0 +1,33 @@
+
+==== start 2026-11-26 20:49 | GPU NVIDIA GeForce RTX 4050 Laptop GPU, 6 GB | torch 2.5.1+cu121
+
+######## scratch: EleutherAI/pythia-160m, 0 M parameters, 4 x 32 tokens per step, lr 0.003; 2.65 s per step, 0.0 s per evaluation -> 200 steps x 4 variants x 2 data orders
+   exact    data order 11: held-out loss 0:7.6688  25:5.9179  50:5.2082  100:4.6344  200:4.3091  (3 s)
+   T12mom200 data order 11: held-out loss 0:7.6688  25:5.9451  50:5.2078  100:4.6432  200:4.3142  (2 s)
+   T12mom400 data order 11: held-out loss 0:7.6688  25:5.9451  50:5.2078  100:4.6432  200:4.3142  (3 s)
+   mom400   data order 11: held-out loss 0:7.6688  25:5.9179  50:5.2082  100:4.6344  200:4.3091  (2 s)
+scratch (EleutherAI/pythia-160m), data orders done: [11]
+   exact AdamW after     0 steps: 7.6688   spread 0.0000
+   exact AdamW after    25 steps: 5.9179   spread 0.0000
+   exact AdamW after    50 steps: 5.2082   spread 0.0000
+   exact AdamW after   100 steps: 4.6344   spread 0.0000
+   exact AdamW after   200 steps: 4.3091   spread 0.0000
+   exact training lowered the held-out loss by 3.3597
+   T12mom200 12+32 then 12+0 bits   +25: +0.0272 [+0.027]   +50: -0.0004 [-0.000]   +100: +0.0088 [+0.009]   +200: +0.0052 [+0.005]   progress kept  99.8%
+   T12mom400 12+32 then 12+0 bits   +25: +0.0272 [+0.027]   +50: -0.0004 [-0.000]   +100: +0.0088 [+0.009]   +200: +0.0052 [+0.005]   progress kept  99.8%
+   mom400 32+64 then 32+32 bits   +25: +0.0000 [+0.000]   +50: +0.0000 [+0.000]   +100: +0.0000 [+0.000]   +200: +0.0000 [+0.000]   progress kept 100.0%
+   exact    data order 12: held-out loss 0:7.6688  25:5.9898  50:5.1656  100:4.6404  200:4.2447  (1 s)
+   T12mom200 data order 12: held-out loss 0:7.6688  25:6.0170  50:5.1720  100:4.6533  200:4.2479  (2 s)
+   T12mom400 data order 12: held-out loss 0:7.6688  25:6.0170  50:5.1720  100:4.6533  200:4.2479  (2 s)
+   mom400   data order 12: held-out loss 0:7.6688  25:5.9898  50:5.1656  100:4.6404  200:4.2447  (1 s)
+scratch (EleutherAI/pythia-160m), data orders done: [11, 12]
+   exact AdamW after     0 steps: 7.6688  7.6688   spread 0.0000
+   exact AdamW after    25 steps: 5.9179  5.9898   spread 0.0719
+   exact AdamW after    50 steps: 5.2082  5.1656   spread 0.0426
+   exact AdamW after   100 steps: 4.6344  4.6404   spread 0.0060
+   exact AdamW after   200 steps: 4.3091  4.2447   spread 0.0643
+   exact training lowered the held-out loss by 3.3919
+   T12mom200 12+32 then 12+0 bits   +25: +0.0272 [+0.027 +0.027]   +50: +0.0030 [-0.000 +0.006]   +100: +0.0108 [+0.009 +0.013]   +200: +0.0042 [+0.005 +0.003]   progress kept  99.9%
+   T12mom400 12+32 then 12+0 bits   +25: +0.0272 [+0.027 +0.027]   +50: +0.0030 [-0.000 +0.006]   +100: +0.0108 [+0.009 +0.013]   +200: +0.0042 [+0.005 +0.003]   progress kept  99.9%
+   mom400 32+64 then 32+32 bits   +25: +0.0000 [+0.000 +0.000]   +50: +0.0000 [+0.000 +0.000]   +100: +0.0000 [+0.000 +0.000]   +200: +0.0000 [+0.000 +0.000]   progress kept 100.0%
+==== all done 2026-11-26 20:49

@@ -1,0 +1,1 @@
+import subprocess; print(subprocess.run("ps -eo pid,etime,cmd | grep -i [p]ython | grep -v ipykernel | grep -v colab_kernel | head; nvidia-smi --query-gpu=memory.used --format=csv,noheader", shell=True, capture_output=True, text=True).stdout)

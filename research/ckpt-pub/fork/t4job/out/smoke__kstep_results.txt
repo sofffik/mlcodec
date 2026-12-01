@@ -1,0 +1,17 @@
+=== 2026-11-29 07:02, torch 2.14.1+cu130, mlcodec 0.2.11, Tesla T4, EleutherAI/pythia-70m 70.4M params, warm 3, 8 captured steps, K = (1, 4, 8)
+  step 4 done (loss 7.016)
+  step 5 done (loss 7.011)
+  step 6 done (loss 7.367)
+  step 7 done (loss 7.622)
+  step 8 done (loss 7.591)
+  step 9 done (loss 7.440)
+  step 10 done (loss 7.772)
+  step 11 done (loss 7.778)
+gradient (bf16, coded): 0.9273 bytes/param per step; CPU replay 0.59 s per step and recipe
+adamw_fused32  K=1 : correction 0.6667 B/param per step -> total 1.5940 B/param per step; exact values 90.53% (mean of 8)
+adamw_fused32  K=4 : correction 2.6450 B/param per checkpoint (3.97x K=1's), 0.6613 per step -> total 1.5885 B/param per step; exact values at the chain end 62.18%
+adamw_fused32  K=8 : correction 5.2053 B/param per checkpoint (7.81x K=1's), 0.6507 per step -> total 1.5779 B/param per step; exact values at the chain end 24.38%
+adamw_fused    K=1 : correction 0.9056 B/param per step -> total 1.8329 B/param per step; exact values 76.40% (mean of 8)
+adamw_fused    K=4 : correction 2.8531 B/param per checkpoint (3.15x K=1's), 0.7133 per step -> total 1.6405 B/param per step; exact values at the chain end 47.26%
+adamw_fused    K=8 : correction 5.2095 B/param per checkpoint (5.75x K=1's), 0.6512 per step -> total 1.5785 B/param per step; exact values at the chain end 23.97%
+KSTEP DONE

@@ -1,0 +1,9 @@
+system: Linux aarch64
+cpu: Neoverse-N2
+integer variant: replay driver: 1672 calls; NaN outputs 838596; digest raw 724c8378eba07e8d canon 724c8378eba07e8d
+  ns/value old / float rule / integer rule: 2.9 / 4.0 / 4.2
+  ns/value old / float rule / integer rule: 2.9 / 4.0 / 4.2
+  ns/value old / float rule / integer rule: 2.9 / 4.0 / 4.2
+  ns/value old / float rule / integer rule: 2.9 / 4.0 / 4.2
+  ns/value old / float rule / integer rule: 2.9 / 4.0 / 4.2
+ALL DONE

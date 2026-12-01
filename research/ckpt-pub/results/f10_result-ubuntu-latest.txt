@@ -1,0 +1,138 @@
+system: Linux-x86_64
+machine: 4 threads; RAM 15 GB; disk free   83G
+Successfully installed mlcodec-0.2.11
+RANK 0: mlcodec 0.2.11, torch 2.15.0+cu132, 4 threads
+structure of step 2 (pickle with stubs for ['deepspeed.runtime.fp16.loss_scaler.DynamicLossScaler']):
+   /optimizer_state_dict/loss_scaler/__stub__                             'DynamicLossScaler'
+   /optimizer_state_dict/loss_scaler/state/cur_scale                      16384.0
+   /optimizer_state_dict/loss_scaler/state/cur_iter                       143000
+   /optimizer_state_dict/loss_scaler/state/last_overflow_iter             142699
+   /optimizer_state_dict/loss_scaler/state/scale_factor                   2.0
+   /optimizer_state_dict/loss_scaler/state/scale_window                   1000
+   /optimizer_state_dict/loss_scaler/state/min_scale                      1
+   /optimizer_state_dict/loss_scaler/state/delayed_shift                  2
+   /optimizer_state_dict/loss_scaler/state/cur_hysteresis                 1
+   /optimizer_state_dict/loss_scaler/state/consecutive_hysteresis         False
+   /optimizer_state_dict/loss_scaler/state/raise_error_at_min_scale       True
+   /optimizer_state_dict/dynamic_loss_scale                               True
+   /optimizer_state_dict/overflow                                         False
+   /optimizer_state_dict/base_optimizer_state/0/0/exp_avg                 tensor (7935956,) float32
+   /optimizer_state_dict/base_optimizer_state/0/0/exp_avg_sq              tensor (7935956,) float32
+   /optimizer_state_dict/base_optimizer_state/0/1/exp_avg                 tensor (7935956,) float32
+   /optimizer_state_dict/base_optimizer_state/0/1/exp_avg_sq              tensor (7935956,) float32
+   /optimizer_state_dict/base_optimizer_state/1/0/exp_avg                 tensor (6720,) float32
+   /optimizer_state_dict/base_optimizer_state/1/0/exp_avg_sq              tensor (6720,) float32
+   /optimizer_state_dict/zero_stage                                       1
+   /optimizer_state_dict/partition_count                                  64
+   /optimizer_state_dict/local_sub_partitions_of_fp32_groups/0/0          tensor (7935956,) float32
+   /optimizer_state_dict/local_sub_partitions_of_fp32_groups/0/1          tensor (7935956,) float32
+   /optimizer_state_dict/local_sub_partitions_of_fp32_groups/1/0          tensor (6720,) float32
+pair step 1 -> 2 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  83.09% | Adam m (exp_avg) 83.69% {'-': 3} | Adam v (exp_avg_sq) 82.40% {'-': 3} | fp32 master weights 83.08% {'-': 3} | encode 1375 MB/s, decode 2015 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9693 MB/s, decode 8143 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 8896 MB/s, decode 7708 MB/s, 1 process | bit-exact: True
+pair step 2 -> 4 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  83.09% | Adam m (exp_avg) 83.69% {'-': 3} | Adam v (exp_avg_sq) 82.40% {'-': 3} | fp32 master weights 83.08% {'-': 3} | encode 1386 MB/s, decode 2061 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9569 MB/s, decode 7772 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9111 MB/s, decode 7765 MB/s, 1 process | bit-exact: True
+pair step 4 -> 8 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  83.09% | Adam m (exp_avg) 83.69% {'-': 3} | Adam v (exp_avg_sq) 82.40% {'-': 3} | fp32 master weights 83.08% {'-': 3} | encode 1403 MB/s, decode 2839 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9867 MB/s, decode 9957 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 8683 MB/s, decode 9931 MB/s, 1 process | bit-exact: True
+pair step 8 -> 16 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  83.09% | Adam m (exp_avg) 83.69% {'-': 3} | Adam v (exp_avg_sq) 82.40% {'-': 3} | fp32 master weights 83.08% {'-': 3} | encode 1407 MB/s, decode 2800 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9878 MB/s, decode 9788 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9145 MB/s, decode 9749 MB/s, 1 process | bit-exact: True
+pair step 64 -> 128 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  83.09% | Adam m (exp_avg) 83.69% {'-': 3} | Adam v (exp_avg_sq) 82.40% {'-': 3} | fp32 master weights 83.08% {'-': 3} | encode 1405 MB/s, decode 2833 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9659 MB/s, decode 9866 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9116 MB/s, decode 9831 MB/s, 1 process | bit-exact: True
+pair step 256 -> 512 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  83.09% | Adam m (exp_avg) 83.69% {'-': 3} | Adam v (exp_avg_sq) 82.40% {'-': 3} | fp32 master weights 83.08% {'-': 3} | encode 1402 MB/s, decode 2798 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9857 MB/s, decode 9772 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9257 MB/s, decode 9898 MB/s, 1 process | bit-exact: True
+pair step 512 -> 1000 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  83.09% | Adam m (exp_avg) 83.69% {'-': 3} | Adam v (exp_avg_sq) 82.40% {'-': 3} | fp32 master weights 83.08% {'-': 3} | encode 1390 MB/s, decode 2847 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9952 MB/s, decode 9882 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9181 MB/s, decode 9743 MB/s, 1 process | bit-exact: True
+pair step 1000 -> 2000 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  83.09% | Adam m (exp_avg) 83.69% {'-': 3} | Adam v (exp_avg_sq) 82.40% {'-': 3} | fp32 master weights 83.08% {'-': 3} | encode 1406 MB/s, decode 2829 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9778 MB/s, decode 9807 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9170 MB/s, decode 9525 MB/s, 1 process | bit-exact: True
+pair step 71000 -> 72000 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  83.09% | Adam m (exp_avg) 83.69% {'-': 3} | Adam v (exp_avg_sq) 82.40% {'-': 3} | fp32 master weights 83.08% {'-': 3} | encode 1389 MB/s, decode 2837 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9838 MB/s, decode 9940 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9250 MB/s, decode 9875 MB/s, 1 process | bit-exact: True
+pair step 142000 -> 143000 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  83.09% | Adam m (exp_avg) 83.69% {'-': 3} | Adam v (exp_avg_sq) 82.40% {'-': 3} | fp32 master weights 83.08% {'-': 3} | encode 1386 MB/s, decode 2778 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9817 MB/s, decode 9783 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9287 MB/s, decode 9342 MB/s, 1 process | bit-exact: True
+DONE
+RANK 5: mlcodec 0.2.11, torch 2.15.0+cu132, 4 threads
+structure of step 2 (pickle with stubs for ['deepspeed.runtime.fp16.loss_scaler.DynamicLossScaler']):
+   /optimizer_state_dict/loss_scaler/__stub__                             'DynamicLossScaler'
+   /optimizer_state_dict/loss_scaler/state/cur_scale                      16384.0
+   /optimizer_state_dict/loss_scaler/state/cur_iter                       143000
+   /optimizer_state_dict/loss_scaler/state/last_overflow_iter             142699
+   /optimizer_state_dict/loss_scaler/state/scale_factor                   2.0
+   /optimizer_state_dict/loss_scaler/state/scale_window                   1000
+   /optimizer_state_dict/loss_scaler/state/min_scale                      1
+   /optimizer_state_dict/loss_scaler/state/delayed_shift                  2
+   /optimizer_state_dict/loss_scaler/state/cur_hysteresis                 1
+   /optimizer_state_dict/loss_scaler/state/consecutive_hysteresis         False
+   /optimizer_state_dict/loss_scaler/state/raise_error_at_min_scale       True
+   /optimizer_state_dict/dynamic_loss_scale                               True
+   /optimizer_state_dict/overflow                                         False
+   /optimizer_state_dict/base_optimizer_state/0/0/exp_avg                 tensor (7935956,) float32
+   /optimizer_state_dict/base_optimizer_state/0/0/exp_avg_sq              tensor (7935956,) float32
+   /optimizer_state_dict/base_optimizer_state/0/1/exp_avg                 tensor (7935956,) float32
+   /optimizer_state_dict/base_optimizer_state/0/1/exp_avg_sq              tensor (7935956,) float32
+   /optimizer_state_dict/base_optimizer_state/1/0/exp_avg                 tensor (6720,) float32
+   /optimizer_state_dict/base_optimizer_state/1/0/exp_avg_sq              tensor (6720,) float32
+   /optimizer_state_dict/zero_stage                                       1
+   /optimizer_state_dict/partition_count                                  64
+   /optimizer_state_dict/local_sub_partitions_of_fp32_groups/0/0          tensor (7935956,) float32
+   /optimizer_state_dict/local_sub_partitions_of_fp32_groups/0/1          tensor (7935956,) float32
+   /optimizer_state_dict/local_sub_partitions_of_fp32_groups/1/0          tensor (6720,) float32
+pair step 1 -> 2 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  82.33% | Adam m (exp_avg) 83.31% {'-': 3} | Adam v (exp_avg_sq) 80.53% {'-': 3} | fp32 master weights 83.03% {'-': 3} | encode 1306 MB/s, decode 1934 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9813 MB/s, decode 8219 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9078 MB/s, decode 7602 MB/s, 1 process | bit-exact: True
+pair step 2 -> 4 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  82.33% | Adam m (exp_avg) 83.31% {'-': 3} | Adam v (exp_avg_sq) 80.53% {'-': 3} | fp32 master weights 83.03% {'-': 3} | encode 1395 MB/s, decode 2044 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9806 MB/s, decode 7400 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 8771 MB/s, decode 7727 MB/s, 1 process | bit-exact: True
+pair step 4 -> 8 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  82.33% | Adam m (exp_avg) 83.31% {'-': 3} | Adam v (exp_avg_sq) 80.53% {'-': 3} | fp32 master weights 83.03% {'-': 3} | encode 1387 MB/s, decode 2863 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9675 MB/s, decode 9811 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9127 MB/s, decode 9870 MB/s, 1 process | bit-exact: True
+pair step 8 -> 16 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  82.33% | Adam m (exp_avg) 83.31% {'-': 3} | Adam v (exp_avg_sq) 80.53% {'-': 3} | fp32 master weights 83.03% {'-': 3} | encode 1412 MB/s, decode 2858 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 10012 MB/s, decode 9783 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9220 MB/s, decode 9927 MB/s, 1 process | bit-exact: True
+pair step 64 -> 128 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  82.33% | Adam m (exp_avg) 83.31% {'-': 3} | Adam v (exp_avg_sq) 80.53% {'-': 3} | fp32 master weights 83.03% {'-': 3} | encode 1412 MB/s, decode 2840 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9971 MB/s, decode 9901 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9313 MB/s, decode 9777 MB/s, 1 process | bit-exact: True
+pair step 256 -> 512 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  82.33% | Adam m (exp_avg) 83.31% {'-': 3} | Adam v (exp_avg_sq) 80.53% {'-': 3} | fp32 master weights 83.03% {'-': 3} | encode 1416 MB/s, decode 2819 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9768 MB/s, decode 9995 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9129 MB/s, decode 9888 MB/s, 1 process | bit-exact: True
+pair step 512 -> 1000 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  82.33% | Adam m (exp_avg) 83.31% {'-': 3} | Adam v (exp_avg_sq) 80.53% {'-': 3} | fp32 master weights 83.03% {'-': 3} | encode 1418 MB/s, decode 2840 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9277 MB/s, decode 9867 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9277 MB/s, decode 9890 MB/s, 1 process | bit-exact: True
+pair step 1000 -> 2000 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  82.33% | Adam m (exp_avg) 83.31% {'-': 3} | Adam v (exp_avg_sq) 80.53% {'-': 3} | fp32 master weights 83.03% {'-': 3} | encode 1414 MB/s, decode 2864 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9722 MB/s, decode 10068 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9319 MB/s, decode 9782 MB/s, 1 process | bit-exact: True
+pair step 71000 -> 72000 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  82.33% | Adam m (exp_avg) 83.31% {'-': 3} | Adam v (exp_avg_sq) 80.53% {'-': 3} | fp32 master weights 83.03% {'-': 3} | encode 1393 MB/s, decode 2845 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9853 MB/s, decode 9962 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9287 MB/s, decode 9976 MB/s, 1 process | bit-exact: True
+pair step 142000 -> 143000 (optimizer step counter ? -> ?), 191 MB of tensors:
+   alone     whole file  82.33% | Adam m (exp_avg) 83.31% {'-': 3} | Adam v (exp_avg_sq) 80.53% {'-': 3} | fp32 master weights 83.03% {'-': 3} | encode 1422 MB/s, decode 2840 MB/s, 1 process | bit-exact: True
+   delta     whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9748 MB/s, decode 9776 MB/s, 1 process | bit-exact: True
+   predicted whole file   0.03% | Adam m (exp_avg) 0.00% {'-': 3} | Adam v (exp_avg_sq) 0.00% {'-': 3} | fp32 master weights 0.00% {'-': 3} | encode 9192 MB/s, decode 9854 MB/s, 1 process | bit-exact: True
+DONE
+ALL DONE

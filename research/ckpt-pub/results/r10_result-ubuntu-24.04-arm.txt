@@ -1,0 +1,102 @@
+machine: 4 threads; Neoverse-N2; aarch64; gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0; Ubuntu clang version 18.1.3 (1ubuntu1)
+  70.4 M weights stored as 32-bit (282 MB); other data 0.00 MB; every value is exactly a 16-bit float: True
+
+--- 1 thread(s) --- columns: size % of raw, encode / decode MB/s
+7B model (OLMo-2), true 32-bit, 512 MB
+  from previous   ZipNN not run
+      fdl4_gcc     fast      77.10%   706 /  1215
+      fdl4_gcc     compact   76.65%   607 /   845
+      fdl4_clang   fast      77.10%   648 /  1202
+      fdl4_clang   compact   76.65%   478 /   683
+  single file   ZipNN not run
+      fdl4_gcc     fast      83.15%  1174 /  2703
+      fdl4_gcc     compact   83.01%  1179 /  1430
+      fdl4_clang   fast      83.15%  1100 /  2477
+      fdl4_clang   compact   83.01%   803 /  1318
+Pythia-70m as stored: 16-bit values in 32-bit, 282 MB
+  from previous   ZipNN not run
+      fdl4_gcc     fast      30.42%   496 /   606
+      fdl4_gcc     compact   30.16%   436 /   532
+      fdl4_clang   fast      30.42%   466 /   607
+      fdl4_clang   compact   30.16%   371 /   474
+  single file   ZipNN not run
+      fdl4_gcc     fast      41.86%   969 /  1430
+      fdl4_gcc     compact   41.85%   976 /  1436
+      fdl4_clang   fast      41.86%   625 /   826
+      fdl4_clang   compact   41.85%   622 /   814
+Pythia-70m in 16-bit form, 141 MB
+  from previous   ZipNN not run
+      fdl4_gcc     fast      60.83%   356 /   482
+      fdl4_gcc     compact   60.32%   294 /   400
+      fdl4_clang   fast      60.83%   325 /   492
+      fdl4_clang   compact   60.32%   240 /   339
+  single file   ZipNN not run
+      fdl4_gcc     fast      83.71%   703 /  1347
+      fdl4_gcc     compact   83.70%   713 /  1357
+      fdl4_clang   fast      83.71%   400 /   552
+      fdl4_clang   compact   83.70%   399 /   543
+
+--- 4 thread(s) --- columns: size % of raw, encode / decode MB/s
+7B model (OLMo-2), true 32-bit, 512 MB
+  from previous   ZipNN not run
+      fdl4_gcc     fast      77.10%  2767 /  4822
+      fdl4_gcc     compact   76.65%  2378 /  3359
+      fdl4_clang   fast      77.10%  2535 /  4745
+      fdl4_clang   compact   76.65%  1887 /  2721
+  single file   ZipNN not run
+      fdl4_gcc     fast      83.15%  4592 / 10798
+      fdl4_gcc     compact   83.01%  4601 /  5693
+      fdl4_clang   fast      83.15%  4298 /  9950
+      fdl4_clang   compact   83.01%  3159 /  5239
+Pythia-70m as stored: 16-bit values in 32-bit, 282 MB
+  from previous   ZipNN not run
+      fdl4_gcc     fast      30.42%  1925 /  2380
+      fdl4_gcc     compact   30.16%  1689 /  2078
+      fdl4_clang   fast      30.42%  1803 /  2383
+      fdl4_clang   compact   30.16%  1443 /  1851
+  single file   ZipNN not run
+      fdl4_gcc     fast      41.86%  3697 /  5551
+      fdl4_gcc     compact   41.85%  3744 /  5568
+      fdl4_clang   fast      41.86%  2418 /  3202
+      fdl4_clang   compact   41.85%  2408 /  3188
+Pythia-70m in 16-bit form, 141 MB
+  from previous   ZipNN not run
+      fdl4_gcc     fast      60.83%  1377 /  1945
+      fdl4_gcc     compact   60.32%  1142 /  1570
+      fdl4_clang   fast      60.83%  1262 /  1946
+      fdl4_clang   compact   60.32%   934 /  1329
+  single file   ZipNN not run
+      fdl4_gcc     fast      83.71%  2663 /  5218
+      fdl4_gcc     compact   83.70%  2712 /  5282
+      fdl4_clang   fast      83.71%  1547 /  2133
+      fdl4_clang   compact   83.70%  1541 /  2127
+
+######## application test (library built with clang, fast profile) ########
+torch tensors (bfloat16, float32): ok
+self-test passed: single 4211702 bytes, against previous 2413768 bytes, raw 5063200 bytes
+machine: 4 threads; aarch64
+this server's disk: write 334 MB/s, read 300 MB/s (512 MB of random bytes, synced)
+
+=== A. Checkpoint save and load (Pythia-410m, steps 100000 -> 101000, 1.6 GB as stored) ===
+  plain write (no compression)                   file  1621.3 MB (100.0%) | save  5.13 s | load  4.60 s 
+  mlcodec, single file                           file   685.1 MB ( 42.3%) | save  3.70 s | load  2.22 s | exact: True
+  mlcodec, against previous (copy in memory)     file   468.5 MB ( 28.9%) | save  2.66 s | load  2.52 s | exact: True
+  mlcodec, against previous, 1 thread            file   468.5 MB ( 28.9%) | save  5.38 s | load  3.98 s 
+
+=== B. Model hub: a fine-tuned model stored against its base ===
+  SmolLM2-360M -> SmolLM2-360M-Instruct: 724 MB, formats ['bfloat16'], 290 of 290 tensors have a partner in the base, 0.0% of bytes identical to the base
+      mlcodec: single file 66.6% | against the base 45.6% (exact: True)
+  Qwen2.5-0.5B -> Qwen2.5-0.5B-Instruct: 988 MB, formats ['bfloat16'], 290 of 290 tensors have a partner in the base, 0.0% of bytes identical to the base
+      mlcodec: single file 66.6% | against the base 46.6% (exact: True)
+
+=== C. Embedding vectors (vector stores) ===
+  KShivendu/dbpedia-entities-openai-1M: 38462 vectors x 1536 numbers, stored as list<item: double> (367 MB parquet incl. text); every value is exactly a float32: True; as float32 236 MB
+      mlcodec 83.2% (exact: True, 3471 / 9352 MB/s on 4 threads) | zstd-3 92.5%, zstd-19 83.2%
+      share of values that are exactly 16-bit floats: 0.01%; distinct values 23703551 of 30720000
+  Qdrant/dbpedia-entities-openai3-text-embedding-3-large-1536-1M: 38462 vectors x 1536 numbers, stored as list<element: double> (367 MB parquet incl. text); every value is exactly a float32: True; as float32 236 MB
+      mlcodec 83.1% (exact: True, 1707 / 5169 MB/s on 4 threads) | zstd-3 92.7%, zstd-19 83.4%
+      share of values that are exactly 16-bit floats: 0.01%; distinct values 23861086 of 30720000
+
+ALL DONE
+
+ALL DONE

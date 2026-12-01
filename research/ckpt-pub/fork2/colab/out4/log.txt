@@ -1,0 +1,21 @@
+
+==== start 2026-11-26 18:50 | GPU NVIDIA A100-SXM4-40GB, 39 GB | torch 2.14.1+cu130
+WikiText-103: 59.4 M training tokens, 0.3 M held-out tokens (tokenised once, cached in OUT)
+
+######## scratch: EleutherAI/pythia-160m, 162 M parameters, 16 x 512 tokens per step, lr 0.0006; 0.39 s per step, 2.0 s per evaluation -> 800 steps x 4 variants x 2 data orders
+   exact    data order 11: held-out loss 0:10.9417  100:6.3967  200:5.9161  400:5.4513  800:4.9878  (224 s)
+   T12mom200 data order 11: held-out loss 0:10.9417  100:6.4028  200:5.9403  400:5.6982  800:5.2161  (242 s)
+   T12mom400 data order 11: held-out loss 0:10.9417  100:6.4028  200:5.9412  400:5.4775  800:5.1628  (207 s)
+   mom400   data order 11: held-out loss 0:10.9417  100:6.3967  200:5.9162  400:5.4522  800:5.2969  (153 s)
+scratch (EleutherAI/pythia-160m), data orders done: [11]
+   exact AdamW after     0 steps: 10.9417   spread 0.0000
+   exact AdamW after   100 steps: 6.3967   spread 0.0000
+   exact AdamW after   200 steps: 5.9161   spread 0.0000
+   exact AdamW after   400 steps: 5.4513   spread 0.0000
+   exact AdamW after   800 steps: 4.9878   spread 0.0000
+   exact training lowered the held-out loss by 5.9539
+   T12mom200 12+32 then 12+0 bits   +100: +0.0060 [+0.006]   +200: +0.0242 [+0.024]   +400: +0.2469 [+0.247]   +800: +0.2284 [+0.228]   progress kept  96.2%
+   T12mom400 12+32 then 12+0 bits   +100: +0.0060 [+0.006]   +200: +0.0251 [+0.025]   +400: +0.0261 [+0.026]   +800: +0.1750 [+0.175]   progress kept  97.1%
+   mom400 32+64 then 32+32 bits   +100: -0.0000 [-0.000]   +200: +0.0001 [+0.000]   +400: +0.0009 [+0.001]   +800: +0.3091 [+0.309]   progress kept  94.8%
+   exact    data order 12: held-out loss 0:10.9417  100:6.3884  200:5.9209  400:5.4473  800:4.9698  (153 s)
+   T12mom200 data order 12: held-out loss 0:10.9417  100:6.3985  200:5.9488  400:5.8006  800:5.2317  (205 s)

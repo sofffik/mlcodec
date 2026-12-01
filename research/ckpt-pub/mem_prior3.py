@@ -1,0 +1,14 @@
+m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+add = """
+## PRIOR ART CHECK 3: Sofi's CPU+GPU placement idea, on HER formulation (2026-11-26, helper with web search; many rows from abstracts only; patents only spot-checked)
+- **The full combination was not found.** Every ingredient exists separately.
+- **Closest single system: ZipMoE (arXiv 2601.21198, ICML 2026):** lossless; CPU worker threads decode the compressible exponent stream, the sign-mantissa stream stays raw, the GPU only reassembles; four DRAM pools by compression state + SSD; pool sizes planned from profiled costs. BUT: MoE experts only, Jetson unified memory (no PCIe link), overlap is with SSD I/O not GPU compute.
+- Others: IBP (arXiv 2605.30728, lossless, compressed in host RAM, decoded on GPU during transfer, plugs into FlexGen, argues against CPU-side work); DFloat11 `cpu_offload` (compressed tensors in pinned RAM, uploaded per module, no prefetch); Cloudflare Unweight (decodes the next layer ahead on separate CUDA streams, per-matrix autotuner, GPU only); MINE (per-tensor codec tuning under a memory budget, GPU only); FlexGen (LP placement GPU/CPU/disk, but LOSSY 4-bit; CPU delegation off when quantization is on); diffusers `use_stream`, AirLLM prefetch, TensorRT weight streaming (schedule-aware, no compression); ZeRO-Offload / ZeRO-Infinity / ZenFlow / Deep Optimizer States / MemFerry (optimizer state off-GPU, always UNCOMPRESSED); DeltaZip (base resident on GPU + deltas across disk/CPU/GPU with a scheduler, but LOSSY deltas); ZipLLM/BitX, FM-Delta (lossless deltas, storage only).
+- **Not found in what was searched:** (1) a planner choosing tier AND compressed form per tensor from next-use time and measured costs on a discrete GPU; (2) uploading only the entropy-coded part while the incompressible part stays resident on the GPU (my "tier D" in the placement table); (3) losslessly compressed optimizer state held off-GPU or updated lazily (the IBP authors' July 2026 SIGARCH post lists lossless compression for training as open); (4) bit-exact deltas of many fine-tunes served from one GPU-resident base.
+- **Evidence against CPU decoding** (agrees with our table): ENDOR found CPU decompression with 12 cores slower than GPU decode; IBP reports CPU-side copying slower even with 32 threads; DFloat11 advertises "no CPU decompression".
+- Patents (weak spot check, three queries): Microsoft US11715002B2 (Gist: schedule-aware encoding of "data structures" in training, examples are feature maps) is the nearest; nothing found claiming tiered placement of losslessly compressed weights across CPU and GPU. For the patent attorney, not a clearance.
+- The field moves monthly (ZipMoE, IBP, MINE, LoomKV, LazyWeights all 2026).
+"""
+if "PRIOR ART CHECK 3" not in t:
+    open(m, "w", encoding="utf-8", newline="\n").write(t.rstrip("\n") + "\n" + add)
+print("saved")

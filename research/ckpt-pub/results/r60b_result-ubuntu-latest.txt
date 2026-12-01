@@ -1,0 +1,41 @@
+system: Linux-x86_64
+/dev/root       145G   48G   98G  33% /
+cpu: AMD EPYC 7763 64-Core Processor, 4 threads, 15 GB RAM
+building llama.cpp (CPU only, for llama-quantize)
+llama.cpp 3e23348 built
+### Qwen/Qwen2.5-0.5B-Instruct-GGUF: (a) codes + block law, (b) chained references
+  qwen2.5-0.5b-instruct-q6_k.gguf          Q6_K  ref Q8_0    104594864 codes | residual 0.39 bits/code (94.0% zero) | codes only: ~14.5% of its size | codes + block law (6.49 + 2.80 bits per sub-block): ~15.7%
+  qwen2.5-0.5b-instruct-q5_k_m.gguf        Q5_K  ref Q8_0     52297504 codes | residual 0.19 bits/code (97.5% zero) | codes only: ~12.6% of its size | codes + block law (7.70 + 6.94 bits per sub-block): ~14.1%
+  qwen2.5-0.5b-instruct-q5_k_m.gguf        Q5_K  ref Q6_K     52297504 codes | residual 0.52 bits/code (91.1% zero) | codes only: ~18.6% of its size | codes + block law (7.81 + 6.88 bits per sub-block): ~20.1%
+  qwen2.5-0.5b-instruct-q5_k_m.gguf        Q6_K  ref Q8_0     52297376 codes | residual 0.39 bits/code (94.0% zero) | codes only: ~14.5% of its size | codes + block law (6.48 + 2.79 bits per sub-block): ~15.7%
+  qwen2.5-0.5b-instruct-q5_k_m.gguf        Q6_K  ref Q6_K     52297376 codes | residual -0.00 bits/code (100.0% zero) | codes only: ~8.6% of its size | codes + block law (3.25 + 1.00 bits per sub-block): ~5.0%
+  qwen2.5-0.5b-instruct-q4_k_m.gguf        Q4_K  ref Q8_0     52297504 codes | residual 0.08 bits/code (99.2% zero) | codes only: ~12.9% of its size | codes + block law (8.86 + 7.81 bits per sub-block): ~16.1%
+  qwen2.5-0.5b-instruct-q4_k_m.gguf        Q4_K  ref Q6_K     52297504 codes | residual 0.23 bits/code (96.9% zero) | codes only: ~16.3% of its size | codes + block law (8.90 + 7.74 bits per sub-block): ~19.5%
+  qwen2.5-0.5b-instruct-q4_k_m.gguf        Q6_K  ref Q8_0     52297376 codes | residual 0.39 bits/code (94.0% zero) | codes only: ~14.5% of its size | codes + block law (6.48 + 2.79 bits per sub-block): ~15.7%
+  qwen2.5-0.5b-instruct-q4_k_m.gguf        Q6_K  ref Q6_K     52297376 codes | residual -0.00 bits/code (100.0% zero) | codes only: ~8.6% of its size | codes + block law (3.25 + 1.00 bits per sub-block): ~5.0%
+### Qwen/Qwen2.5-0.5B-Instruct-GGUF: (c) can the published quant be reproduced from the repo's own F16?
+  F16 source: qwen2.5-0.5b-instruct-fp16.gguf (1266 MB)
+  Q4_K_M     re-quantised 491 MB vs published 491 MB | byte-identical: False -> NOT a plain function of the F16 (importance matrix, or another quantiser version)
+  Q6_K       re-quantised 650 MB vs published 650 MB | byte-identical: False -> NOT a plain function of the F16 (importance matrix, or another quantiser version)
+  Q8_0       re-quantised 676 MB vs published 676 MB | byte-identical: False -> NOT a plain function of the F16 (importance matrix, or another quantiser version)
+Traceback (most recent call last):
+  File "/home/runner/work/bench-runner/bench-runner/w/repo_store.py", line 70, in <module>
+    repo, files = spec.split(":"); fs = {}
+    ^^^^^^^^^^^
+ValueError: not enough values to unpack (expected 2, got 1)
+### bartowski/Llama-3.2-1B-Instruct-GGUF: (a) codes + block law, (b) chained references
+  Llama-3.2-1B-Instruct-Q6_K.gguf          Q6_K  ref Q8_0   1235746816 codes | residual 0.35 bits/code (94.8% zero) | codes only: ~13.9% of its size | codes + block law (6.51 + 3.52 bits per sub-block): ~15.8%
+  Llama-3.2-1B-Instruct-Q4_K_M.gguf        Q4_K  ref Q8_0    830472192 codes | residual 0.08 bits/code (99.1% zero) | codes only: ~12.9% of its size | codes + block law (9.09 + 8.15 bits per sub-block): ~16.5%
+  Llama-3.2-1B-Instruct-Q4_K_M.gguf        Q4_K  ref Q6_K    830472192 codes | residual 0.23 bits/code (96.9% zero) | codes only: ~16.2% of its size | codes + block law (9.13 + 7.84 bits per sub-block): ~19.6%
+  Llama-3.2-1B-Instruct-Q4_K_M.gguf        Q6_K  ref Q8_0    405274624 codes | residual 0.37 bits/code (94.3% zero) | codes only: ~14.2% of its size | codes + block law (6.54 + 3.16 bits per sub-block): ~15.8%
+  Llama-3.2-1B-Instruct-Q4_K_M.gguf        Q6_K  ref Q6_K    405274624 codes | residual -0.00 bits/code (100.0% zero) | codes only: ~8.6% of its size | codes + block law (3.27 + 1.00 bits per sub-block): ~5.0%
+### bartowski/Llama-3.2-1B-Instruct-GGUF: (c) can the published quant be reproduced from the repo's own F16?
+  F16 source: Llama-3.2-1B-Instruct-f16.gguf (2480 MB)
+  Q4_K_M     re-quantised 808 MB vs published 808 MB | byte-identical: False -> NOT a plain function of the F16 (importance matrix, or another quantiser version)
+  Q6_K       re-quantised 1022 MB vs published 1022 MB | byte-identical: False -> NOT a plain function of the F16 (importance matrix, or another quantiser version)
+Traceback (most recent call last):
+  File "/home/runner/work/bench-runner/bench-runner/w/repo_store.py", line 70, in <module>
+    repo, files = spec.split(":"); fs = {}
+    ^^^^^^^^^^^
+ValueError: not enough values to unpack (expected 2, got 1)
+ALL DONE

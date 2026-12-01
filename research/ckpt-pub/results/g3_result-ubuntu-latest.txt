@@ -1,0 +1,29 @@
+system: Linux x86_64
+machine: 4 threads; INTEL(R) XEON(R) PLATINUM 8573C; RAM 15 GB
+0.85 s per step, 2.8 s per evaluation; 6 variants x 2 data orders x 250 steps
+  data order 11 done (1035 s)
+  data order 12 done (2112 s)
+
+held-out loss, exact AdamW, by data order:
+   after   0 steps: 4.5831  4.5831   spread 0.0000
+   after  50 steps: 4.2599  4.2896   spread 0.0296
+   after 125 steps: 4.2731  4.2976   spread 0.0245
+   after 250 steps: 4.2074  4.2631   spread 0.0557
+   exact training lowered the held-out loss by 0.3478 in 250 steps
+
+difference to exact AdamW with the SAME data order: mean [each data order]
+   D     13 of 64 bits   after  50: -0.0454 [-0.023 -0.067]   after 125: -0.0398 [-0.036 -0.043]   after 250: -0.0047 [+0.019 -0.028]   progress kept 101.4%
+   F      9 of 64 bits   after  50: -0.0363 [-0.015 -0.057]   after 125: -0.0221 [-0.015 -0.029]   after 250: +0.0013 [+0.033 -0.030]   progress kept  99.6%
+   v0s   41 of 64 bits   after  50: +0.0189 [+0.022 +0.016]   after 125: +0.0171 [+0.024 +0.010]   after 250: +0.0229 [+0.028 +0.018]   progress kept  93.4%
+   vfac  32 of 64 bits   after  50: -0.0047 [-0.010 +0.001]   after 125: -0.0021 [-0.007 +0.003]   after 250: -0.0020 [-0.003 -0.002]   progress kept 100.6%
+   E      0 of 64 bits   after  50: -0.0454 [-0.024 -0.067]   after 125: -0.0407 [-0.037 -0.044]   after 250: -0.0086 [+0.015 -0.032]   progress kept 102.5%
+
+why 'one value per row' failed: second moments of the exact run after 250 steps, matrices only.
+How far is each stored value from the approximation, as a factor (2.0 = off by a factor of two either way):
+   one value per row          median factor 1.93, for a tenth of the values more than 7.4, for one in a hundred more than 101
+   row value x column value   median factor 1.11, for a tenth of the values more than 1.9, for one in a hundred more than 11
+   (the step size goes with one over the square root of this value, so a factor of 4 here is a step twice too big or too small)
+
+memory while training, float32 everywhere: weights 32 + gradient 32 + optimizer state 64 = 128 bits per weight; D: 77 (-40%), F: 73 (-43%), E: 64 (-50%)
+total 2117 s
+ALL DONE

@@ -1,0 +1,13 @@
+machine: 48 threads visible; AMD EPYC-Milan Processor; x86_64; cpu limit: 100000 100000; memory limit: 2147483648
+  70.4 M weights stored as 32-bit (282 MB); other data 0.00 MB; every value is exactly a 16-bit float: True
+16-bit form, from previous checkpoint (expected pct=60.27 hash=05d01cf7aeb178a4):
+bytes=84893588 pct=60.27 enc_MBps=169 dec_MBps=243 delta_blocks=68/68 narrowed_to_16bit=0 threads=1 hash=05d01cf7aeb178a4 BIT-EXACT
+bytes=84893588 pct=60.27 enc_MBps=161 dec_MBps=195 delta_blocks=68/68 narrowed_to_16bit=0 threads=2 hash=05d01cf7aeb178a4 BIT-EXACT
+bytes=84893588 pct=60.27 enc_MBps=77 dec_MBps=112 delta_blocks=68/68 narrowed_to_16bit=0 threads=4 hash=05d01cf7aeb178a4 BIT-EXACT
+32-bit as stored, from previous checkpoint (expected pct=30.14 hash=a0bacf8135394772):
+bytes=84893656 pct=30.14 enc_MBps=264 dec_MBps=357 delta_blocks=68/68 narrowed_to_16bit=68 threads=1 hash=a0bacf8135394772 BIT-EXACT
+bytes=84893656 pct=30.14 enc_MBps=253 dec_MBps=341 delta_blocks=68/68 narrowed_to_16bit=68 threads=2 hash=a0bacf8135394772 BIT-EXACT
+bytes=84893656 pct=30.14 enc_MBps=119 dec_MBps=152 delta_blocks=68/68 narrowed_to_16bit=68 threads=4 hash=a0bacf8135394772 BIT-EXACT
+32-bit as stored, single file (expected pct=41.81 hash=c17d7de71b96f1ec):
+bytes=117787423 pct=41.81 enc_MBps=546 dec_MBps=589 delta_blocks=0/68 narrowed_to_16bit=68 threads=1 hash=c17d7de71b96f1ec BIT-EXACT
+ALL DONE

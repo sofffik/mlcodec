@@ -1,0 +1,23 @@
+system: Darwin arm64; Python 3.12.10
+######## replay.c driver (normal build, -O2, clang) ########
+replay driver: 1672 calls; NaN outputs 838596; digest raw 724c8378eba07e8d canon 724c8378eba07e8d
+zig build: replay driver: 1672 calls; NaN outputs 838596; digest raw 724c8378eba07e8d canon 724c8378eba07e8d
+######## replay speed, one thread, adamw_fused32, ns per value (best of 5, 20M values): old (no NaN rule) / new ########
+  try 1: 1.2 / 0.8
+  try 2: 1.0 / 1.0
+  try 3: 1.3 / 1.1
+######## package ########
+Successfully installed mlcodec-0.2.11
+  test_roundtrip: exit 0; 0 PASS lines; all tests passed
+  test_robustness: exit 0; 123 PASS lines; 
+  test_streaming: exit 0; 30 PASS lines; streaming tests passed: 30 checks
+  test_torch_ckpt: exit 0; 0 PASS lines; torch checkpoint tests passed
+  test_integrations: exit 0; 0 PASS lines; integrations tests passed
+  test_hooks: exit 0; 0 PASS lines; hook tests passed
+  test_checkpoint_parts: exit 0; 0 PASS lines; checkpoint-part tests passed
+  test_reference_blocks: exit 0; 0 PASS lines; reference-block tests passed
+  test_auto_profile: exit 0; 0 PASS lines; auto profile tests passed
+  test_distributed_resharded: exit 1; 0 PASS lines; 
+ModuleNotFoundError: No module named 'torch'
+  test_replay: exit 0; 9 PASS lines; 
+ALL DONE

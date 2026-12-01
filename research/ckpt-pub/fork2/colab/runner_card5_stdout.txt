@@ -1,0 +1,15 @@
+06:35:34 === 8 jobs (the list is re-read before every job, so lines can be appended while it runs)
+06:37:15 started x_exact_12 attempt 1
+06:40:15 keepalive exec rc -1 timeout
+06:53:59 keepalive exec rc -1 timeout
+08:43:30 keepalive exec rc -1 timeout
+08:45:57 done x_exact_12 in 129 min
+08:48:15 started x_D8w10_12 attempt 1
+08:51:16 keepalive exec rc -1 timeout
+08:59:51 keepalive exec rc -1 timeout
+10:10:54 keepalive exec rc -1 timeout
+10:19:36 keepalive exec rc -1 timeout
+10:51:58 done x_D8w10_12 in 124 min
+10:53:54 started x_exact_cos_12 attempt 1
+11:02:43 keepalive exec rc -1 timeout
+11:28:00 keepalive exec rc -1 timeout

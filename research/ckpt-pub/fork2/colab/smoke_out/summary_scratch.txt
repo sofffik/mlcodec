@@ -1,0 +1,10 @@
+scratch (EleutherAI/pythia-160m), data orders done: [11, 12]
+   exact AdamW after     0 steps: 7.6688  7.6688   spread 0.0000
+   exact AdamW after    25 steps: 5.9178  5.9897   spread 0.0719
+   exact AdamW after    50 steps: 5.2083  5.1657   spread 0.0426
+   exact AdamW after   100 steps: 4.6344  4.6405   spread 0.0060
+   exact AdamW after   200 steps: 4.3091  4.2447   spread 0.0643
+   exact training lowered the held-out loss by 3.3919
+   T16    16+0 bits   +25: -0.3874 [-0.369 -0.406]   +50: -0.2015 [-0.197 -0.206]   +100: -0.0896 [-0.104 -0.075]   +200: -0.0058 [-0.012 -0.000]   progress kept 100.2%
+   T12    12+0 bits   +25: -0.3875 [-0.369 -0.406]   +50: -0.2014 [-0.196 -0.207]   +100: -0.0901 [-0.105 -0.076]   +200: -0.0059 [-0.012 -0.000]   progress kept 100.2%
+   D     32+13 bits   +25: -0.4388 [-0.416 -0.461]   +50: -0.2125 [-0.206 -0.219]   +100: -0.1015 [-0.117 -0.086]   +200: -0.0108 [-0.020 -0.002]   progress kept 100.3%

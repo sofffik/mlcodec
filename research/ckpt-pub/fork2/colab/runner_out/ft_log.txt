@@ -1,0 +1,30 @@
+
+==== start 2026-11-26 22:09 | NVIDIA A100-SXM4-40GB 39 GB, capped at 24 GB | model Qwen/Qwen2.5-7B | torch 2.14.1+cu130
+dolly-15k: 5273 training sequences of 512 tokens, 32 held-out sequences
+   full16  data order 11: held-out 0:1.8877  25:1.7466  50:1.7416  100:1.7522  150:1.7542 | peak 18.2 GB | 1449 tokens/s | state 3.2 M numbers (0.0004 per weight)
+==== all done 2026-11-26 22:13
+
+==== start 2026-11-26 22:15 | NVIDIA A100-SXM4-40GB 39 GB, capped at 24 GB | model Qwen/Qwen2.5-7B | torch 2.14.1+cu130
+dolly-15k: 5273 training sequences of 512 tokens, 32 held-out sequences
+   lora    data order 11: held-out 0:1.8877  25:1.7370  50:1.7236  100:1.7190  150:1.7167 | peak 18.6 GB | 2670 tokens/s | 40.4 M trainable weights
+==== all done 2026-11-26 22:18
+
+==== start 2026-11-26 22:19 | NVIDIA A100-SXM4-40GB 39 GB, capped at 24 GB | model Qwen/Qwen2.5-7B | torch 2.14.1+cu130
+dolly-15k: 5273 training sequences of 512 tokens, 32 held-out sequences
+   qlora   data order 11: held-out 0:1.9243  25:1.7672  50:1.7552  100:1.7486  150:1.7465 | peak 11.9 GB | 1758 tokens/s | 40.4 M trainable weights
+==== all done 2026-11-26 22:22
+
+==== start 2026-11-26 22:24 | NVIDIA A100-SXM4-40GB 39 GB, capped at 24 GB | model Qwen/Qwen2.5-7B | torch 2.14.1+cu130
+dolly-15k: 5273 training sequences of 512 tokens, 32 held-out sequences
+   full16  data order 12: held-out 0:1.8877  25:1.7439  50:1.7421  100:1.7459  150:1.7428 | peak 18.2 GB | 1448 tokens/s | state 3.2 M numbers (0.0004 per weight)
+==== all done 2026-11-26 22:28
+
+==== start 2026-11-26 22:29 | NVIDIA A100-SXM4-40GB 39 GB, capped at 24 GB | model Qwen/Qwen2.5-7B | torch 2.14.1+cu130
+dolly-15k: 5273 training sequences of 512 tokens, 32 held-out sequences
+   lora    data order 12: held-out 0:1.8877  25:1.7338  50:1.7258  100:1.7147  150:1.7099 | peak 18.6 GB | 2672 tokens/s | 40.4 M trainable weights
+==== all done 2026-11-26 22:31
+
+==== start 2026-11-26 22:32 | NVIDIA A100-SXM4-40GB 39 GB, capped at 24 GB | model Qwen/Qwen2.5-7B | torch 2.14.1+cu130
+dolly-15k: 5273 training sequences of 512 tokens, 32 held-out sequences
+   qlora   data order 12: held-out 0:1.9243  25:1.7637  50:1.7572  100:1.7439  150:1.7406 | peak 11.9 GB | 1759 tokens/s | 40.4 M trainable weights
+==== all done 2026-11-26 22:36

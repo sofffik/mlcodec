@@ -1,0 +1,12 @@
+# Another card (Sofi: "try another card"): H100, else G4, else L4. Every gap is measured against exact on the SAME card. A probe first (40 steps: peak memory, s/step).
+x_probe|cd /content && python /content/prep_wiki.py && NO_W0D=1 SCHED=cos ARM=exact SEED=11 STEPS=40 python /content/big_scratch.py /content/probe_out && NO_W0D=1 SCHED=cos ARM=D8w12 SEED=11 STEPS=40 python /content/big_scratch.py /content/probe_out
+x_exact_cos_11|python /content/prep_wiki.py && NO_W0D=1 SCHED=cos ARM=exact SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+x_D8w12_cos_11|python /content/prep_wiki.py && NO_W0D=1 SCHED=cos ARM=D8w12 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+x_D8w10_cos_11|python /content/prep_wiki.py && NO_W0D=1 SCHED=cos ARM=D8w10 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+x_D8b16_cos_11|python /content/prep_wiki.py && NO_W0D=1 SCHED=cos ARM=D8b16 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+x_D8b16s_cos_11|python /content/prep_wiki.py && NO_W0D=1 SCHED=cos ARM=D8b16s SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
+x_exact_12|python /content/prep_wiki.py && NO_W0D=1 ARM=exact SEED=12 STEPS=4000 python /content/big_scratch.py /content/big_out
+x_D8w10_12|python /content/prep_wiki.py && NO_W0D=1 ARM=D8w10 SEED=12 STEPS=4000 python /content/big_scratch.py /content/big_out
+x_exact_cos_12|python /content/prep_wiki.py && NO_W0D=1 SCHED=cos ARM=exact SEED=12 STEPS=4000 python /content/big_scratch.py /content/big_out
+x_D8w10_cos_12|python /content/prep_wiki.py && NO_W0D=1 SCHED=cos ARM=D8w10 SEED=12 STEPS=4000 python /content/big_scratch.py /content/big_out
+x_D4b16s_cos_11|( [ -d /content/torchao_pkg/torchao ] || pip -q install --no-deps --target /content/torchao_pkg torchao ) && python /content/prep_wiki.py && PYTHONPATH=/content/torchao_pkg NO_W0D=1 SCHED=cos ARM=D4b16s SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out

@@ -1,0 +1,33 @@
+system: Linux x86_64
+machine: 4 threads; AMD EPYC 9V45 96-Core Processor
+columns: size as %% of raw; delta = against the earlier checkpoint (fast profile), single = no reference
+
+== A. same distance (1000 steps), late in training, by model size ==
+1B   has no pair 1000 steps apart
+7B   step  928000  gap   1000  at  99.9% of training  F32   median change / median weight 0.0792  unchanged  0.00%  | delta  72.51%  delta compact  72.23%  single  83.16%  | ZipNN delta  76.60%  single  83.16%
+13B  step  595000  gap   1000  at  99.8% of training  F32   median change / median weight 0.0966  unchanged  0.00%  | delta  73.55%  delta compact  73.27%  single  83.17%  | ZipNN delta  77.21%  single  83.18%
+32B  step  721000  gap   1000  at  99.9% of training  F32   median change / median weight 0.0861  unchanged  0.00%  | delta  72.93%  delta compact  72.65%  single  83.15%  | ZipNN delta  76.86%  single  83.16%
+
+== B. same distance (10000 steps), late in training, by model size ==
+1B   step 1900000  gap  10000  at  99.6% of training  F32   median change / median weight 0.1568  unchanged  0.00%  | delta  76.30%  delta compact  76.04%  single  83.29%  | ZipNN delta  78.80%  single  83.29%
+7B   step  928000  gap  10000  at  99.9% of training  F32   median change / median weight 0.1841  unchanged  0.00%  | delta  77.05%  delta compact  76.78%  single  83.16%  | ZipNN delta  79.25%  single  83.16%
+13B  step  595000  gap  10000  at  99.8% of training  F32   median change / median weight 0.2121  unchanged  0.00%  | delta  77.83%  delta compact  77.59%  single  83.17%  | ZipNN delta  79.72%  single  83.18%
+32B  step  721000  gap  10000  at  99.9% of training  F32   median change / median weight 0.2082  unchanged  0.00%  | delta  77.71%  delta compact  77.45%  single  83.15%  | ZipNN delta  79.64%  single  83.16%
+
+== C. the 7B and 32B models through training, 1000 steps apart ==
+7B   step   46000  gap   1000  at   5.0% of training  F32   median change / median weight 0.1902  unchanged  0.00%  | delta  77.23%  delta compact  76.97%  single  83.13%  | ZipNN delta  79.37%  single  83.14%
+7B   step  232000  gap   1000  at  25.0% of training  F32   median change / median weight 0.1782  unchanged  0.00%  | delta  76.84%  delta compact  76.58%  single  83.15%  | ZipNN delta  79.15%  single  83.16%
+7B   step  464000  gap   1000  at  50.0% of training  F32   median change / median weight 0.1565  unchanged  0.00%  | delta  76.09%  delta compact  75.86%  single  83.13%  | ZipNN delta  78.74%  single  83.14%
+7B   step  696000  gap   1000  at  74.9% of training  F32   median change / median weight 0.1216  unchanged  0.00%  | delta  74.75%  delta compact  74.48%  single  83.11%  | ZipNN delta  77.91%  single  83.12%
+32B  step   36000  gap   1000  at   5.0% of training  F32   median change / median weight 0.2840  unchanged  0.00%  | delta  79.58%  delta compact  79.33%  single  83.17%  | ZipNN delta  80.60%  single  83.18%
+32B  step  180000  gap   1000  at  24.9% of training  F32   median change / median weight 0.2597  unchanged  0.00%  | delta  79.01%  delta compact  78.78%  single  83.16%  | ZipNN delta  80.30%  single  83.17%
+32B  step  360000  gap   1000  at  49.9% of training  F32   median change / median weight 0.2163  unchanged  0.00%  | delta  77.95%  delta compact  77.69%  single  83.15%  | ZipNN delta  79.74%  single  83.16%
+32B  step  541000  gap   1000  at  74.9% of training  F32   median change / median weight 0.1481  unchanged  0.00%  | delta  75.80%  delta compact  75.53%  single  83.11%  | ZipNN delta  78.55%  single  83.12%
+
+== D. the closest pair of checkpoints each model has ==
+1B   step   23100  gap   3100  at   1.2% of training  F32   median change / median weight 0.2810  unchanged  0.00%  | delta  79.70%  delta compact  79.48%  single  83.21%  | ZipNN delta  80.68%  single  83.23%
+7B   step     900  gap     50  at   0.1% of training  F32   median change / median weight 0.0181  unchanged  0.00%  | delta  65.58%  delta compact  65.33%  single  83.08%  | ZipNN delta  71.44%  single  83.09%
+13B  step  476858  gap     10  at  80.0% of training  F32   median change / median weight 0.0104  unchanged  0.00%  | delta  62.70%  delta compact  62.45%  single  83.11%  | ZipNN delta  69.05%  single  83.12%
+32B  step    5001  gap      1  at   0.7% of training  F32   median change / median weight 0.0038  unchanged  0.00%  | delta  58.07%  delta compact  57.82%  single  83.07%  | ZipNN delta  64.84%  single  83.08%
+
+ALL DONE

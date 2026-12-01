@@ -1,0 +1,17 @@
+system: Linux-x86_64
+machine: 4 threads; RAM 15 GB
+numpy 2.5.5, torch 2.15.0+cu132. Measured in fork run 2 / published ULPack are printed for reference.
+   MultiBERTs 80k->100k       0.13 G values | ours as modelled 0.7975 | + 1 bit 0.7931 | + 2 bits 0.7897 (-0.79 points, -0.99%) | 2 bits, one table set per tensor 0.7896 | table charge: 0.016% -> 0.048% of output | measured compact 0.7978, ULPack 0.7920 | 0 s
+      (208 tensors, 6 s)
+   Amber ckpt_100->101        1.75 G values | ours as modelled 0.4218 | + 1 bit 0.4173 | + 2 bits 0.4147 (-0.71 points, -1.68%) | 2 bits, one table set per tensor 0.4146 | table charge: 0.028% -> 0.079% of output | measured compact 0.4220, ULPack 0.4167 | 0 s
+      (82 tensors, 51 s)
+   BLOOM 90k->91k             2.47 G values | ours as modelled 0.3325 | + 1 bit 0.3287 | + 2 bits 0.3273 (-0.51 points, -1.55%) | 2 bits, one table set per tensor 0.3275 | table charge: 0.036% -> 0.101% of output | measured compact 0.3327, ULPack 0.3294 | 0 s
+      (12 tensors, 83 s)
+   BLOOM 80k->90k             2.47 G values | ours as modelled 0.4657 | + 1 bit 0.4608 | + 2 bits 0.4582 (-0.75 points, -1.60%) | 2 bits, one table set per tensor 0.4583 | table charge: 0.027% -> 0.077% of output | measured compact 0.4659, ULPack 0.4605 | 0 s
+      (12 tensors, 78 s)
+   BLOOM 20k->30k             2.47 G values | ours as modelled 0.6558 | + 1 bit 0.6430 | + 2 bits 0.6325 (-2.32 points, -3.54%) | 2 bits, one table set per tensor 0.6325 | table charge: 0.019% -> 0.058% of output | measured compact 0.6533, ULPack 0.6348 | 0 s
+      (12 tensors, 81 s)
+   BLOOM 10k->20k             2.47 G values | ours as modelled 0.6955 | + 1 bit 0.6795 | + 2 bits 0.6659 (-2.95 points, -4.25%) | 2 bits, one table set per tensor 0.6660 | table charge: 0.018% -> 0.054% of output | measured compact 0.6594, ULPack 0.6682 | 0 s
+      (12 tensors, 79 s)
+DONE rows
+ALL DONE

@@ -1,0 +1,32 @@
+system: Linux aarch64; Python 3.12.16
+######## self-test: coded-bytes hash per case (must equal on every system), damaged inputs ########
+  32 g32t.bin g32r.bin: 4f7239c6cabaedd1 BIT-EXACT | 197 rejected (codes 1..5: 4 11 36 3 143), 3 harmless, 0 SILENTLY WRONG [exit 0]
+  16 g16t.bin -: d044805c8be27277 BIT-EXACT | 200 rejected (codes 1..5: 4 11 36 9 140), 0 harmless, 0 SILENTLY WRONG [exit 0]
+  32 grnd.bin -: 1161f0d9c11eef78 BIT-EXACT | 200 rejected (codes 1..5: 4 11 36 3 146), 0 harmless, 0 SILENTLY WRONG [exit 0]
+address/undefined sanitizer: 30 runs of 300 damaged inputs, 0 with a sanitizer report, 0 without a clean 'silently wrong = 0' line
+thread sanitizer: 12 runs (4 threads, 5 blocks, encode + decode + 150 damaged inputs), 0 with a report
+######## package ########
+Successfully installed mlcodec-0.2.7
+  test_roundtrip: exit 0; all tests passed
+  test_robustness: exit 0; PASS: 122   BUG/FAIL: 0   WARN: 0
+  test_streaming: exit 0; streaming tests passed: 30 checks
+  test_torch_ckpt: exit 0; torch checkpoint tests passed
+  test_integrations: exit 0; integrations tests passed
+  test_hooks: exit 0; hook tests passed
+
+SmolLM2-360M-Instruct against its base (bfloat16): 290 tensors, 724 MB, 16-bit; 193 of them smaller than one codec block (2^20 values), holding 22% of the bytes
+  1 thread(s); MB/s as compress / decompress
+    single                        mlcodec  66.55%  in memory   510 /  1410   save_state / load_state on a RAM disk   512 /  1394 (exact: True)
+    against the other checkpoint  mlcodec  45.19%  in memory   324 /   579   save_state / load_state on a RAM disk   308 /   548 (exact: True)
+  4 thread(s); MB/s as compress / decompress
+    single                        mlcodec  66.55%  in memory  1287 /  3926   save_state / load_state on a RAM disk  1035 /  2578 (exact: True)
+    against the other checkpoint  mlcodec  45.19%  in memory   784 /  1419   save_state / load_state on a RAM disk   700 /  1227 (exact: True)
+
+SmolLM2-360M-Instruct against its base (bfloat16): 290 tensors, 724 MB, 16-bit; 193 of them smaller than one codec block (2^20 values), holding 22% of the bytes
+  1 thread(s); MB/s as compress / decompress
+    single                        mlcodec  66.55%  in memory   509 /  1405   save_state / load_state on a RAM disk   500 /  1379 (exact: True)
+    against the other checkpoint  mlcodec  45.19%  in memory   324 /   582   save_state / load_state on a RAM disk   309 /   551 (exact: True)
+  4 thread(s); MB/s as compress / decompress
+    single                        mlcodec  66.55%  in memory  1291 /  3906   save_state / load_state on a RAM disk  1030 /  2536 (exact: True)
+    against the other checkpoint  mlcodec  45.19%  in memory   787 /  1417   save_state / load_state on a RAM disk   699 /  1220 (exact: True)
+ALL DONE

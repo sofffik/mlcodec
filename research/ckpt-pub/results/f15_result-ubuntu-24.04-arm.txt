@@ -1,0 +1,16 @@
+system: Linux-aarch64
+built /home/runner/work/bench-runner/bench-runner/w/pkg/mlcodec/_lib/libfdl4.so with clang
+built /home/runner/work/bench-runner/bench-runner/w/pkg/mlcodec/_lib/libmlreplay.so with clang
+replay digest: c4537b4b3940f4bd0f2d1aa03684f833
+test_auto_profile.py: exit 0, 2 s, PASS 0, BUG 0, traceback 0 
+test_checkpoint_parts.py: exit 0, 4 s, PASS 0, BUG 0, traceback 0 
+test_distributed_resharded.py: exit 0, 10 s, PASS 0, BUG 0, traceback 0 
+test_hooks.py: exit 0, 3 s, PASS 0, BUG 0, traceback 0 
+test_integrations.py: exit 0, 1 s, PASS 0, BUG 0, traceback 0 
+test_reference_blocks.py: exit 0, 3 s, PASS 0, BUG 0, traceback 0 
+test_replay.py: exit 0, 3 s, PASS 8, BUG 0, traceback 0    damaged-input test: 750 trials, 750 rejected, 0 harmless, 0 WRONG
+test_robustness.py: exit 0, 3 s, PASS 129, BUG 0, traceback 0 
+test_roundtrip.py: exit 0, 6 s, PASS 0, BUG 0, traceback 0 
+test_streaming.py: exit 0, 1 s, PASS 30, BUG 0, traceback 0 
+test_torch_ckpt.py: exit 0, 1 s, PASS 0, BUG 0, traceback 0 
+ALL DONE

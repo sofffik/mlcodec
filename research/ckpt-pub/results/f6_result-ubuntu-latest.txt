@@ -1,0 +1,11 @@
+system: Linux-x86_64
+machine: 4 threads; RAM 15 GB
+   MultiBERTs 80k->100k    0.13 G values | ours as modelled 0.7975 | C: 2 extra bits 0.7897 | D: sign flip coded directly + 2 bits 0.7809 (-1.66 points vs ours, -0.88 vs C) | sign flipped in 9.90% of values; their difference is 32.0 bits long today, 24.8 as magnitudes | measured compact 0.7978, ULPack 0.7920
+   Amber ckpt_100->101     1.75 G values | ours as modelled 0.4218 | C: 2 extra bits 0.4147 | D: sign flip coded directly + 2 bits 0.4090 (-1.28 points vs ours, -0.57 vs C) | sign flipped in 3.04% of values; their difference is 16.0 bits long today, 8.8 as magnitudes | measured compact 0.4220, ULPack 0.4167
+   BLOOM 90k->91k          2.47 G values | ours as modelled 0.3325 | C: 2 extra bits 0.3273 | D: sign flip coded directly + 2 bits 0.3256 (-0.69 points vs ours, -0.17 vs C) | sign flipped in 0.81% of values; their difference is 16.0 bits long today, 8.8 as magnitudes | measured compact 0.3327, ULPack 0.3294
+   BLOOM 80k->90k          2.47 G values | ours as modelled 0.4657 | C: 2 extra bits 0.4582 | D: sign flip coded directly + 2 bits 0.4524 (-1.33 points vs ours, -0.59 vs C) | sign flipped in 3.12% of values; their difference is 16.0 bits long today, 8.8 as magnitudes | measured compact 0.4659, ULPack 0.4605
+   BLOOM 85k->90k          2.47 G values | ours as modelled 0.4198 | C: 2 extra bits 0.4135 | D: sign flip coded directly + 2 bits 0.4096 (-1.02 points vs ours, -0.39 vs C) | sign flipped in 1.99% of values; their difference is 16.0 bits long today, 8.8 as magnitudes | measured compact 0.4200, ULPack 0.4157
+   BLOOM 20k->30k          2.47 G values | ours as modelled 0.6558 | C: 2 extra bits 0.6325 | D: sign flip coded directly + 2 bits 0.6044 (-5.13 points vs ours, -2.81 vs C) | sign flipped in 15.55% of values; their difference is 16.0 bits long today, 8.8 as magnitudes | measured compact 0.6533, ULPack 0.6348
+   BLOOM 10k->20k          2.47 G values | ours as modelled 0.6955 | C: 2 extra bits 0.6659 | D: sign flip coded directly + 2 bits 0.6288 (-6.67 points vs ours, -3.71 vs C) | sign flipped in 20.39% of values; their difference is 16.0 bits long today, 8.8 as magnitudes | measured compact 0.6594 (mostly without the reference), ULPack 0.6682
+DONE rows
+ALL DONE

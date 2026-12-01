@@ -1,0 +1,63 @@
+
+==== start 2026-11-26 19:19 | GPU NVIDIA GeForce RTX 4050 Laptop GPU, 6 GB | torch 2.5.1+cu121
+
+######## scratch: EleutherAI/pythia-160m, 0 M parameters, 4 x 32 tokens per step, lr 0.003; 0.81 s per step, 0.0 s per evaluation -> 200 steps x 4 variants x 2 data orders
+   exact    data order 11: held-out loss 0:7.6688  25:5.9178  50:5.2083  100:4.6344  200:4.3091  (1 s)
+   T16      data order 11: held-out loss 0:7.6688  25:5.5491  50:5.0115  100:4.5300  200:4.2976  (1 s)
+   T12      data order 11: held-out loss 0:7.6688  25:5.5492  50:5.0122  100:4.5297  200:4.2972  (1 s)
+   D        data order 11: held-out loss 0:7.6688  25:5.5014  50:5.0024  100:4.5177  200:4.2890  (1 s)
+scratch (EleutherAI/pythia-160m), data orders done: [11]
+   exact AdamW after     0 steps: 7.6688   spread 0.0000
+   exact AdamW after    25 steps: 5.9178   spread 0.0000
+   exact AdamW after    50 steps: 5.2083   spread 0.0000
+   exact AdamW after   100 steps: 4.6344   spread 0.0000
+   exact AdamW after   200 steps: 4.3091   spread 0.0000
+   exact training lowered the held-out loss by 3.3597
+   T16    16+0 bits   +25: -0.3687 [-0.369]   +50: -0.1967 [-0.197]   +100: -0.1045 [-0.104]   +200: -0.0115 [-0.012]   progress kept 100.3%
+   T12    12+0 bits   +25: -0.3686 [-0.369]   +50: -0.1961 [-0.196]   +100: -0.1047 [-0.105]   +200: -0.0118 [-0.012]   progress kept 100.4%
+   D     32+13 bits   +25: -0.4164 [-0.416]   +50: -0.2059 [-0.206]   +100: -0.1167 [-0.117]   +200: -0.0201 [-0.020]   progress kept 100.6%
+   exact    data order 12: held-out loss 0:7.6688  25:5.9897  50:5.1657  100:4.6405  200:4.2447  (1 s)
+   T16      data order 12: held-out loss 0:7.6688  25:5.5837  50:4.9594  100:4.5657  200:4.2447  (1 s)
+   T12      data order 12: held-out loss 0:7.6688  25:5.5832  50:4.9590  100:4.5649  200:4.2447  (1 s)
+   D        data order 12: held-out loss 0:7.6688  25:5.5287  50:4.9465  100:4.5541  200:4.2432  (1 s)
+scratch (EleutherAI/pythia-160m), data orders done: [11, 12]
+   exact AdamW after     0 steps: 7.6688  7.6688   spread 0.0000
+   exact AdamW after    25 steps: 5.9178  5.9897   spread 0.0719
+   exact AdamW after    50 steps: 5.2083  5.1657   spread 0.0426
+   exact AdamW after   100 steps: 4.6344  4.6405   spread 0.0060
+   exact AdamW after   200 steps: 4.3091  4.2447   spread 0.0643
+   exact training lowered the held-out loss by 3.3919
+   T16    16+0 bits   +25: -0.3874 [-0.369 -0.406]   +50: -0.2015 [-0.197 -0.206]   +100: -0.0896 [-0.104 -0.075]   +200: -0.0058 [-0.012 -0.000]   progress kept 100.2%
+   T12    12+0 bits   +25: -0.3875 [-0.369 -0.406]   +50: -0.2014 [-0.196 -0.207]   +100: -0.0901 [-0.105 -0.076]   +200: -0.0059 [-0.012 -0.000]   progress kept 100.2%
+   D     32+13 bits   +25: -0.4388 [-0.416 -0.461]   +50: -0.2125 [-0.206 -0.219]   +100: -0.1015 [-0.117 -0.086]   +200: -0.0108 [-0.020 -0.002]   progress kept 100.3%
+
+######## finetune: EleutherAI/pythia-410m, 0 M parameters, 4 x 32 tokens per step, lr 0.001; 0.01 s per step, 0.0 s per evaluation -> 400 steps x 4 variants x 2 data orders
+   exact    data order 11: held-out loss 0:7.6688  50:6.2619  100:5.2304  200:4.7820  400:4.4656  (1 s)
+   T16      data order 11: held-out loss 0:7.6688  50:5.9699  100:5.1369  200:4.7583  400:4.4694  (2 s)
+   T12      data order 11: held-out loss 0:7.6688  50:5.9696  100:5.1377  200:4.7591  400:4.4707  (2 s)
+   D        data order 11: held-out loss 0:7.6688  50:5.8851  100:5.1208  200:4.7534  400:4.4637  (1 s)
+finetune (EleutherAI/pythia-410m), data orders done: [11]
+   exact AdamW after     0 steps: 7.6688   spread 0.0000
+   exact AdamW after    50 steps: 6.2619   spread 0.0000
+   exact AdamW after   100 steps: 5.2304   spread 0.0000
+   exact AdamW after   200 steps: 4.7820   spread 0.0000
+   exact AdamW after   400 steps: 4.4656   spread 0.0000
+   exact training lowered the held-out loss by 3.2032
+   T16    16+0 bits   +50: -0.2920 [-0.292]   +100: -0.0935 [-0.094]   +200: -0.0237 [-0.024]   +400: +0.0038 [+0.004]   progress kept  99.9%
+   T12    12+0 bits   +50: -0.2923 [-0.292]   +100: -0.0926 [-0.093]   +200: -0.0230 [-0.023]   +400: +0.0051 [+0.005]   progress kept  99.8%
+   D     32+13 bits   +50: -0.3768 [-0.377]   +100: -0.1096 [-0.110]   +200: -0.0286 [-0.029]   +400: -0.0019 [-0.002]   progress kept 100.1%
+   exact    data order 12: held-out loss 0:7.6688  50:6.3273  100:5.2409  200:4.7777  400:4.4314  (1 s)
+   T16      data order 12: held-out loss 0:7.6688  50:6.0377  100:5.1552  200:4.7532  400:4.4354  (2 s)
+   T12      data order 12: held-out loss 0:7.6688  50:6.0361  100:5.1547  200:4.7537  400:4.4353  (2 s)
+   D        data order 12: held-out loss 0:7.6688  50:5.9422  100:5.1367  200:4.7480  400:4.4262  (1 s)
+finetune (EleutherAI/pythia-410m), data orders done: [11, 12]
+   exact AdamW after     0 steps: 7.6688  7.6688   spread 0.0000
+   exact AdamW after    50 steps: 6.2619  6.3273   spread 0.0655
+   exact AdamW after   100 steps: 5.2304  5.2409   spread 0.0106
+   exact AdamW after   200 steps: 4.7820  4.7777   spread 0.0044
+   exact AdamW after   400 steps: 4.4656  4.4314   spread 0.0342
+   exact training lowered the held-out loss by 3.2203
+   T16    16+0 bits   +50: -0.2908 [-0.292 -0.290]   +100: -0.0896 [-0.094 -0.086]   +200: -0.0241 [-0.024 -0.024]   +400: +0.0039 [+0.004 +0.004]   progress kept  99.9%
+   T12    12+0 bits   +50: -0.2917 [-0.292 -0.291]   +100: -0.0894 [-0.093 -0.086]   +200: -0.0235 [-0.023 -0.024]   +400: +0.0045 [+0.005 +0.004]   progress kept  99.9%
+   D     32+13 bits   +50: -0.3809 [-0.377 -0.385]   +100: -0.1069 [-0.110 -0.104]   +200: -0.0291 [-0.029 -0.030]   +400: -0.0036 [-0.002 -0.005]   progress kept 100.1%
+==== all done 2026-11-26 19:20

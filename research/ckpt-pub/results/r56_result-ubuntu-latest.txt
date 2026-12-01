@@ -1,0 +1,9 @@
+system: Linux x86_64
+cpu: AMD EPYC 9V45 96-Core Processor
+integer variant: replay driver: 1672 calls; NaN outputs 838596; digest raw 724c8378eba07e8d canon 724c8378eba07e8d
+  ns/value old / float rule / integer rule: 2.4 / 2.4 / 2.8
+  ns/value old / float rule / integer rule: 2.5 / 2.4 / 2.8
+  ns/value old / float rule / integer rule: 2.4 / 2.4 / 2.8
+  ns/value old / float rule / integer rule: 2.4 / 2.4 / 2.8
+  ns/value old / float rule / integer rule: 2.4 / 2.4 / 2.9
+ALL DONE

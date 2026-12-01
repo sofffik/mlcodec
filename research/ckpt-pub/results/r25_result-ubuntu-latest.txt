@@ -1,0 +1,63 @@
+system: Linux x86_64; Python 3.12.16
+######## self-test: coded-bytes hash per case (must be the same on every system), 200 damaged inputs each ########
+  32 g32t.bin g32r.bin: 50.68% 4f7239c6cabaedd1 BIT-EXACT | 197 rejected (codes 1..5: 4 11 36 3 143), 3 harmless, 0 SILENTLY WRONG [exit 0]
+  16 g16t.bin g16r.bin: 20.33% 300439f675fa98c3 BIT-EXACT | 200 rejected (codes 1..5: 4 11 35 58 92), 0 harmless, 0 SILENTLY WRONG [exit 0]
+  16 g16t.bin -: 84.33% 72604aa829fcfd39 BIT-EXACT | 200 rejected (codes 1..5: 4 11 37 3 145), 0 harmless, 0 SILENTLY WRONG [exit 0]
+  32 grnd.bin -: 100.00% 1161f0d9c11eef78 BIT-EXACT | 200 rejected (codes 1..5: 4 11 36 3 146), 0 harmless, 0 SILENTLY WRONG [exit 0]
+machine: 4 threads; INTEL(R) XEON(R) PLATINUM 8573C; Ubuntu clang version 21.1.8 (6ubuntu1)
+compiler warnings for the new source: 0
+address/undefined sanitizer: 80 runs of 700 damaged inputs, 0 with a report, 0 without a clean 'silently wrong = 0' line
+thread sanitizer: 6 runs (4 threads, 5 blocks, encode + decode + 150 damaged inputs), 0 with a report
+######## speed on 16-bit data ########
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+
+--- 1 thread(s) --- columns: size % of raw, encode / decode MB/s
+float16 (Pythia-70m), 141 MB
+  from previous   ZipNN  67.92%   350 /   631
+      0.2.9          60.81%   502 /   924   vs ZipNN: encode x1.43, decode x1.46
+      new, no AVX2   60.81%   516 /   918   vs ZipNN: encode x1.47, decode x1.45
+      new            60.81%   624 /   980   vs ZipNN: encode x1.78, decode x1.55
+bfloat16 (same weights), 141 MB
+  from previous   ZipNN  52.72%   326 /   516
+      0.2.9          43.14%   379 /   685   vs ZipNN: encode x1.16, decode x1.33
+      new, no AVX2   43.15%   381 /   678   vs ZipNN: encode x1.17, decode x1.31
+      new            43.15%   440 /   698   vs ZipNN: encode x1.35, decode x1.35
+
+--- 4 thread(s) --- columns: size % of raw, encode / decode MB/s
+float16 (Pythia-70m), 141 MB
+  from previous   ZipNN  67.92%   477 /   910
+      0.2.9          60.81%  1025 /  1965   vs ZipNN: encode x2.15, decode x2.16
+      new, no AVX2   60.81%  1096 /  1967   vs ZipNN: encode x2.30, decode x2.16
+      new            60.81%  1268 /  2064   vs ZipNN: encode x2.66, decode x2.27
+bfloat16 (same weights), 141 MB
+  from previous   ZipNN  52.72%   471 /   819
+      0.2.9          43.14%   738 /  1453   vs ZipNN: encode x1.57, decode x1.77
+      new, no AVX2   43.15%   768 /  1456   vs ZipNN: encode x1.63, decode x1.78
+      new            43.15%   860 /  1492   vs ZipNN: encode x1.83, decode x1.82
+######## package ########
+Successfully installed mlcodec-0.2.9
+  test_roundtrip: exit 0; all tests passed
+  test_robustness: exit 0; PASS: 129   BUG/FAIL: 0   WARN: 0
+  test_streaming: exit 0; streaming tests passed: 30 checks
+  test_torch_ckpt: exit 0; torch checkpoint tests passed
+  test_integrations: exit 0; integrations tests passed
+  test_hooks: exit 0; hook tests passed
+######## whole 16-bit models through the module ########
+
+Pythia-70m, step 101000 against step 100000 [profile level 0]: 76 tensors, 282 MB, 32-bit; 74 of them smaller than one codec block (2^20 values), holding 27% of the bytes
+  1 thread(s); MB/s as compress / decompress
+    single                        mlcodec  41.87%  in memory   767 /  1272   save_state / load_state on a RAM disk   768 /  1098 (exact: True)   | ZipNN, one call per tensor  42.16%    509 /  1356 (exact: True)
+    against the other checkpoint  mlcodec  30.40%  in memory   461 /   707   save_state / load_state on a RAM disk   453 /   686 (exact: True)   | ZipNN, one call per tensor  35.09%    356 /   601 (exact: True)
+  4 thread(s); MB/s as compress / decompress
+    single                        mlcodec  41.87%  in memory  1401 /  3116   save_state / load_state on a RAM disk  1385 /  1968 (exact: True)   | ZipNN, one call per tensor  42.16%    925 /  3504 (exact: True)
+    against the other checkpoint  mlcodec  30.40%  in memory   936 /  1503   save_state / load_state on a RAM disk   908 /  1288 (exact: True)   | ZipNN, one call per tensor  35.09%    552 /   974 (exact: True)
+
+SmolLM2-360M-Instruct against its base (bfloat16) [profile level 0]: 290 tensors, 724 MB, 16-bit; 193 of them smaller than one codec block (2^20 values), holding 22% of the bytes
+  1 thread(s); MB/s as compress / decompress
+    single                        mlcodec  66.54%  in memory   866 /  1900   save_state / load_state on a RAM disk   905 /  1873 (exact: True)   | ZipNN, one call per tensor  67.19%    911 /  1972 (exact: True)
+    against the other checkpoint  mlcodec  46.05%  in memory   542 /   855   save_state / load_state on a RAM disk   505 /   794 (exact: True)   | ZipNN, one call per tensor  54.38%    581 /   747 (exact: True)
+  4 thread(s); MB/s as compress / decompress
+    single                        mlcodec  66.54%  in memory  1590 /  4342   save_state / load_state on a RAM disk  1216 /  2753 (exact: True)   | ZipNN, one call per tensor  67.19%   1584 /  4337 (exact: True)
+    against the other checkpoint  mlcodec  46.05%  in memory   803 /  1462   save_state / load_state on a RAM disk   721 /  1270 (exact: True)   | ZipNN, one call per tensor  54.38%    931 /  1423 (exact: True)
+ALL DONE

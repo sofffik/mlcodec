@@ -1,0 +1,22 @@
+system: Linux-x86_64
+/dev/root       145G   48G   98G  33% /
+[notice] To update, run: pip install --upgrade pip
+cpu: AMD EPYC 9V45 96-Core Processor, 4 threads, 15 GB
+/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+zipnn ok
+gear table: 256 constants
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+reference files: ['Electric_Vehicle_Population_Data_20250917.csv', 'Electric_Vehicle_Population_Data_20250917.csv.chunks', 'Electric_Vehicle_Population_Data_20250917.csv.shard', 'Electric_Vehicle_Population_Data_20250917.csv.shard.dedupe', 'Electric_Vehicle_Population_Data_20250917.csv.shard.verification', 'Electric_Vehicle_Population_Data_20250917.csv.shard.verification-no-footer', 'Electric_Vehicle_Population_Data_20250917.csv.xet-file-hash', 'Electric_Vehicle_Population_Data_20250917.csv.xet-xorb-hash']
+ours: 796 chunks, first sizes [131072, 106099, 61389, 36538, 50482]
+reference head: b10aa1dc71c61661de92280c41a188aabc47981739b785724a099945d8dc5ce4 131072 | 26255591fa803b6baf25d88c315b8a6f5153d5bcfdf18ec5ef526264e0ccc907 106099 | 099cb228194fe640e36a6c7d274ee5ed3a714ccd557a0951d9b6b43a7292b5d1 61389 | 22d3d36a172cfcdcd8c850083f9e2200409595a89b2a4a17c30b3511e888166c 36538 | 622161064744ad
+CHUNKER MATCH
+######## bf16 safetensors: % of raw | BG4-LZ4 (Xet) | zstd -19 | ZipNN | ours fast | ours compact; then MB/s encode/decode, 1 thread
+  Qwen/Qwen2.5-0.5B                               988 MB |  86.27% |  75.88% |  66.62% |  66.62% |  66.39%   speeds: Xet 695/1983 zstd 2.6/703 ZipNN 534/2092 ours fast 1720/2366 compact 837/1316; exact True True; chunks 15339 (none/LZ4/BG4 [0, 0, 15339])
+  HuggingFaceTB/SmolLM2-360M                      724 MB |  86.27% |  76.25% |  66.54% |  66.55% |  66.29%   speeds: Xet 692/1987 zstd 2.1/657 ZipNN 527/1963 ours fast 1523/2345 compact 780/1300; exact True True; chunks 11311 (none/LZ4/BG4 [0, 0, 11311])
+Traceback (most recent call last):
+  File "/home/runner/work/bench-runner/bench-runner/w/hf_store.py", line 107, in <module>
+    for f in glob.glob(DL + "/**/*.safetensors", recursive=True): os.remove(os.path.realpath(f))
+                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/tmp/dl/blobs/ae/aeb713fdee2a083353a999d46771858f952744509d8af12868a1e95e9c45c7e3'
+ALL DONE

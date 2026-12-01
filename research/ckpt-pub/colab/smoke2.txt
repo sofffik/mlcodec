@@ -1,0 +1,28 @@
+  light (stored as BF16): tensors identical to the base 1.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      changed tensors hold 34 M values: unchanged 80.0%, one step 10.0%, 2-7 steps 10.0%, 8-127 0.0%, more 0.00%
+      on the card: ladder 1-2-4-16 = 11.1% of a full copy (8 MB); version exact: True, base restored: True; working memory on the card during a switch 199 MB [card test on the first 99% of the values, the part that fits; switch times scaled to the whole model]
+      switch to this version: on the card 19 ms (back 20 ms) | full copy uploaded from pinned memory 5 ms (12.8 GB/s) | mlcodec in RAM (fast 7.0%, compact 7.0%): CPU decode 15 ms on 12 threads + upload = 21 ms, exact True   [2 s]
+  heavy (stored as BF16): tensors identical to the base 1.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      changed tensors hold 34 M values: unchanged 0.7%, one step 1.3%, 2-7 steps 8.0%, 8-127 86.7%, more 3.36%
+      on the card: ladder 8-16 = 52.8% of a full copy (36 MB); version exact: True, base restored: True; working memory on the card during a switch 187 MB [card test on the first 99% of the values, the part that fits; switch times scaled to the whole model]
+      switch to this version: on the card 16 ms (back 17 ms) | full copy uploaded from pinned memory 5 ms (12.6 GB/s) | mlcodec in RAM (fast 50.5%, compact 49.6%): CPU decode 14 ms on 12 threads + upload = 19 ms, exact True   [2 s]
+  mixed (stored as BF16): tensors identical to the base 1.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test); base tensors without a partner 0.0 M
+      changed tensors hold 34 M values: unchanged 50.7%, one step 1.4%, 2-7 steps 7.9%, 8-127 40.1%, more 0.00%
+      on the card: ladder 1-8-16 = 30.6% of a full copy (21 MB); version exact: True, base restored: True; working memory on the card during a switch 218 MB [card test on the first 99% of the values, the part that fits; switch times scaled to the whole model]
+      switch to this version: on the card 32 ms (back 32 ms) | full copy uploaded from pinned memory 5 ms (12.9 GB/s) | mlcodec in RAM (fast 28.1%, compact 27.7%): CPU decode 16 ms on 12 threads + upload = 22 ms, exact True   [3 s]
+  same (stored as BF16): tensors identical to the base 100.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      nothing to store: the version is the base (0% of a full copy)
+  light (stored as BF16): tensors identical to the base 1.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      changed tensors hold 34 M values: unchanged 80.0%, one step 10.0%, 2-7 steps 10.0%, 8-127 0.0%, more 0.00%
+      on the card: ladder 1-2-4-16 = 11.1% of a full copy (8 MB); version exact: True, base restored: True; working memory on the card during a switch 198 MB
+      switch to this version: on the card 20 ms (back 20 ms) | full copy uploaded from pinned memory 5 ms (12.6 GB/s) | mlcodec in RAM (fast 7.0%, compact 7.0%): CPU decode 14 ms on 12 threads + upload = 19 ms, exact True   [2 s]
+  heavy (stored as BF16): tensors identical to the base 1.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      changed tensors hold 34 M values: unchanged 0.7%, one step 1.3%, 2-7 steps 8.0%, 8-127 86.7%, more 3.36%
+      on the card: ladder 8-16 = 52.8% of a full copy (36 MB); version exact: True, base restored: True; working memory on the card during a switch 187 MB
+      switch to this version: on the card 17 ms (back 17 ms) | full copy uploaded from pinned memory 5 ms (12.5 GB/s) | mlcodec in RAM (fast 50.5%, compact 49.6%): CPU decode 16 ms on 12 threads + upload = 21 ms, exact True   [2 s]
+  mixed (stored as BF16): tensors identical to the base 1.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test); base tensors without a partner 0.0 M
+      changed tensors hold 34 M values: unchanged 50.7%, one step 1.4%, 2-7 steps 7.9%, 8-127 40.1%, more 0.00%
+      on the card: ladder 1-8-16 = 30.6% of a full copy (21 MB); version exact: True, base restored: True; working memory on the card during a switch 218 MB
+      switch to this version: on the card 32 ms (back 28 ms) | full copy uploaded from pinned memory 5 ms (12.9 GB/s) | mlcodec in RAM (fast 28.1%, compact 27.7%): CPU decode 18 ms on 12 threads + upload = 23 ms, exact True   [3 s]
+  same (stored as BF16): tensors identical to the base 100.0% of the values; new or resized tensors 0.0 M values (kept as full tensors, not in the test)
+      nothing to store: the version is the base (0% of a full copy)

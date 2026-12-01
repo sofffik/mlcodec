@@ -1,0 +1,134 @@
+machine: 4 threads; Neoverse-N2; aarch64; gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0; Ubuntu clang version 18.1.3 (1ubuntu1)
+  70.4 M weights stored as 32-bit (282 MB); other data 0.00 MB; every value is exactly a 16-bit float: True
+
+--- 1 thread(s) --- columns: size % of raw, encode / decode MB/s
+7B model (OLMo-2), true 32-bit, 512 MB
+  from previous   ZipNN not run
+      fastdelta3        76.64%   366 /   413
+      fd4_gcc_n4m0      76.64%   747 /   781
+      fd4_gcc_n8m0      76.65%   733 /   836
+      fd4_gcc_n4m1      76.64%   745 /   819
+      fd4_gcc_n8m1      76.65%   733 /   842
+      fd4_clang_n4m0    76.64%   592 /   690
+      fd4_clang_n8m0    76.65%   550 /   690
+      fd4_clang_n4m1    76.64%   597 /   692
+      fd4_clang_n8m1    76.65%   549 /   690
+  single file   ZipNN not run
+      fastdelta3        83.00%   684 /   763
+      fd4_gcc_n4m0      83.00%  1140 /  1163
+      fd4_gcc_n8m0      83.01%  1114 /  1457
+      fd4_gcc_n4m1      83.00%  1140 /  1120
+      fd4_gcc_n8m1      83.01%  1114 /  1436
+      fd4_clang_n4m0    83.00%   850 /  1062
+      fd4_clang_n8m0    83.01%   765 /  1051
+      fd4_clang_n4m1    83.00%   856 /  1336
+      fd4_clang_n8m1    83.01%   761 /  1333
+Pythia-70m as stored: 16-bit values in 32-bit, 282 MB
+  from previous   ZipNN not run
+      fastdelta3        30.14%   328 /   311
+      fd4_gcc_n4m0      30.16%   496 /   526
+      fd4_gcc_n8m0      30.16%   491 /   554
+      fd4_gcc_n4m1      30.16%   495 /   541
+      fd4_gcc_n8m1      30.16%   490 /   554
+      fd4_clang_n4m0    30.16%   426 /   485
+      fd4_clang_n8m0    30.16%   405 /   485
+      fd4_clang_n4m1    30.16%   419 /   484
+      fd4_clang_n8m1    30.16%   403 /   486
+  single file   ZipNN not run
+      fastdelta3        41.81%   597 /   623
+      fd4_gcc_n4m0      41.85%   863 /   996
+      fd4_gcc_n8m0      41.85%   847 /  1213
+      fd4_gcc_n4m1      41.85%   869 /   960
+      fd4_gcc_n8m1      41.85%   846 /  1182
+      fd4_clang_n4m0    41.85%   667 /   942
+      fd4_clang_n8m0    41.85%   585 /   681
+      fd4_clang_n4m1    41.85%   667 /  1118
+      fd4_clang_n8m1    41.85%   549 /   852
+Pythia-70m in 16-bit form, 141 MB
+  from previous   ZipNN not run
+      fastdelta3        60.27%   203 /   189
+      fd4_gcc_n4m0      60.32%   354 /   368
+      fd4_gcc_n8m0      60.32%   350 /   397
+      fd4_gcc_n4m1      60.32%   354 /   384
+      fd4_gcc_n8m1      60.32%   350 /   398
+      fd4_clang_n4m0    60.32%   290 /   337
+      fd4_clang_n8m0    60.32%   271 /   340
+      fd4_clang_n4m1    60.32%   291 /   338
+      fd4_clang_n8m1    60.32%   271 /   340
+  single file   ZipNN not run
+      fastdelta3        83.62%   370 /   366
+      fd4_gcc_n4m0      83.70%   602 /   658
+      fd4_gcc_n8m0      83.70%   581 /   862
+      fd4_gcc_n4m1      83.70%   602 /   626
+      fd4_gcc_n8m1      83.70%   582 /   830
+      fd4_clang_n4m0    83.70%   437 /   616
+      fd4_clang_n8m0    83.70%   369 /   413
+      fd4_clang_n4m1    83.70%   438 /   788
+      fd4_clang_n8m1    83.70%   341 /   541
+
+--- 4 thread(s) --- columns: size % of raw, encode / decode MB/s
+7B model (OLMo-2), true 32-bit, 512 MB
+  from previous   ZipNN not run
+      fastdelta3        76.64%  1453 /  1643
+      fd4_gcc_n4m0      76.64%  2935 /  3106
+      fd4_gcc_n8m0      76.65%  2888 /  3319
+      fd4_gcc_n4m1      76.64%  2930 /  3250
+      fd4_gcc_n8m1      76.65%  2886 /  3345
+      fd4_clang_n4m0    76.64%  2337 /  2739
+      fd4_clang_n8m0    76.65%  2176 /  2742
+      fd4_clang_n4m1    76.64%  2353 /  2751
+      fd4_clang_n8m1    76.65%  2165 /  2741
+  single file   ZipNN not run
+      fastdelta3        83.00%  2698 /  3049
+      fd4_gcc_n4m0      83.00%  4475 /  4607
+      fd4_gcc_n8m0      83.01%  4381 /  5790
+      fd4_gcc_n4m1      83.00%  4480 /  4442
+      fd4_gcc_n8m1      83.01%  4387 /  5716
+      fd4_clang_n4m0    83.00%  3359 /  4217
+      fd4_clang_n8m0    83.01%  3019 /  4178
+      fd4_clang_n4m1    83.00%  3379 /  5275
+      fd4_clang_n8m1    83.01%  3004 /  5288
+Pythia-70m as stored: 16-bit values in 32-bit, 282 MB
+  from previous   ZipNN not run
+      fastdelta3        30.14%  1278 /  1217
+      fd4_gcc_n4m0      30.16%  1925 /  2052
+      fd4_gcc_n8m0      30.16%  1905 /  2156
+      fd4_gcc_n4m1      30.16%  1924 /  2103
+      fd4_gcc_n8m1      30.16%  1904 /  2154
+      fd4_clang_n4m0    30.16%  1658 /  1894
+      fd4_clang_n8m0    30.16%  1577 /  1895
+      fd4_clang_n4m1    30.16%  1630 /  1886
+      fd4_clang_n8m1    30.16%  1573 /  1903
+  single file   ZipNN not run
+      fastdelta3        41.81%  2324 /  2450
+      fd4_gcc_n4m0      41.85%  3342 /  3888
+      fd4_gcc_n8m0      41.85%  3284 /  4723
+      fd4_gcc_n4m1      41.85%  3365 /  3745
+      fd4_gcc_n8m1      41.85%  3287 /  4604
+      fd4_clang_n4m0    41.85%  2595 /  3670
+      fd4_clang_n8m0    41.85%  2277 /  2664
+      fd4_clang_n4m1    41.85%  2595 /  4359
+      fd4_clang_n8m1    41.85%  2141 /  3327
+Pythia-70m in 16-bit form, 141 MB
+  from previous   ZipNN not run
+      fastdelta3        60.27%   794 /   742
+      fd4_gcc_n4m0      60.32%  1377 /  1447
+      fd4_gcc_n8m0      60.32%  1362 /  1557
+      fd4_gcc_n4m1      60.32%  1376 /  1504
+      fd4_gcc_n8m1      60.32%  1360 /  1562
+      fd4_clang_n4m0    60.32%  1131 /  1323
+      fd4_clang_n8m0    60.32%  1056 /  1333
+      fd4_clang_n4m1    60.32%  1133 /  1327
+      fd4_clang_n8m1    60.32%  1057 /  1332
+  single file   ZipNN not run
+      fastdelta3        83.62%  1442 /  1447
+      fd4_gcc_n4m0      83.70%  2330 /  2574
+      fd4_gcc_n8m0      83.70%  2253 /  3367
+      fd4_gcc_n4m1      83.70%  2332 /  2452
+      fd4_gcc_n8m1      83.70%  2256 /  3250
+      fd4_clang_n4m0    83.70%  1702 /  2414
+      fd4_clang_n8m0    83.70%  1438 /  1622
+      fd4_clang_n4m1    83.70%  1702 /  3082
+      fd4_clang_n8m1    83.70%  1333 /  2123
+
+ALL DONE

@@ -1,0 +1,22 @@
+18:14:30 === 8 jobs (the list is re-read before every job, so lines can be appended while it runs)
+18:18:17 could not get L4 - eff1058e........&variant=GPU&accelerator=L4: Service Unavailable
+18:18:17 no machine available, waiting 5 min
+18:26:40 could not get L4 - 7e8e4d25........&variant=GPU&accelerator=L4: Service Unavailable
+18:26:40 no machine available, waiting 5 min
+18:33:23 could not get L4 - [colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capacity limit for the req
+18:33:24 no machine available, waiting 5 min
+18:38:49 could not get L4 - [colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capacity limit for the req
+18:38:49 no machine available, waiting 5 min
+18:44:01 could not get L4 - [colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capacity limit for the req
+18:44:01 no machine available, waiting 5 min
+18:49:12 could not get L4 - [colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capacity limit for the req
+18:49:12 no machine available, waiting 5 min
+18:54:22 could not get L4 - [colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capacity limit for the req
+18:54:22 no machine available, waiting 5 min
+18:59:33 could not get L4 - [colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capacity limit for the req
+18:59:33 no machine available, waiting 5 min
+19:06:20 new machine: L4
+19:08:56 data upload rc 1
+19:09:26 started x_exact_cos_11 attempt 1
+19:31:20 machine vanished during x_exact_cos_11
+19:31:20 STOP_ON_LOSS: not taking a new machine (it may evict another session); runner exits

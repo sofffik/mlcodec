@@ -1,0 +1,15 @@
+system: Linux aarch64; Python 3.12.16
+Installing collected packages: mlcodec
+Successfully installed mlcodec-0.1.0
+installed mlcodec 0.1.0 library libfdl4.so
+all tests passed
+single file:
+281.7 MB -> 118.0 MB (41.9%); compress 987 MB/s, decompress 1933 MB/s; restored file identical: True
+against previous:
+281.7 MB -> 85.4 MB (30.3%); compress 643 MB/s, decompress 1040 MB/s; restored file identical: True
+against previous, compact:
+281.7 MB -> 85.0 MB (30.2%); compress 551 MB/s, decompress 796 MB/s; restored file identical: True
+c.fdlt: 281.7 MB -> 85.4 MB (30.3%) in 0.43 s (650 MB/s)
+back.safetensors: 281.7 MB in 0.29 s (983 MB/s)
+command line round trip: identical file
+ALL DONE

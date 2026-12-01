@@ -1,0 +1,4 @@
+  File "C:\tmp\ckpt-pub\fork\t4job\collect.py", line 71
+    open(wipe, "w", encoding="utf-8").write("import subprocess
+                                            ^
+SyntaxError: unterminated string literal (detected at line 71)

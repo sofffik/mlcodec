@@ -1,0 +1,57 @@
+
+==== start 2026-11-26 20:18 | NVIDIA A100-SXM4-40GB | torch 2.14.1+cu130
+1. kernel vs PyTorch, random rounding off, 5 steps:
+   first moments mode 0: largest difference 0.00 bfloat16 steps, 0.0000% of weights differ
+   first moments mode 2: largest difference 534.59 bfloat16 steps, 2.2207% of weights differ
+   first moments mode 1: largest difference 18208320.00 bfloat16 steps, 98.5224% of weights differ
+==== all done 2026-11-26 20:18
+
+==== start 2026-11-26 20:20 | NVIDIA A100-SXM4-40GB | torch 2.14.1+cu130
+1. kernel vs PyTorch, random rounding off, 5 steps:
+   first moments mode 0: 0.0000% of weights differ; largest difference 0 = 0.00 learning rates; among weights above 1e-3 the largest is 0.00 bfloat16 steps
+   first moments mode 2: 2.2207% of weights differ; largest difference 0.000488 = 0.49 learning rates; among weights above 1e-3 the largest is 5.77 bfloat16 steps
+   first moments mode 1: 0.5725% of weights differ; largest difference 0.000366 = 0.37 learning rates; among weights above 1e-3 the largest is 8.39 bfloat16 steps
+==== all done 2026-11-26 20:20
+
+==== start 2026-11-26 20:35 | NVIDIA A100-SXM4-40GB | torch 2.14.1+cu130
+1. kernel vs PyTorch, random rounding off, 5 steps:
+   first moments mode 0: 0.0000% of weights differ; largest difference 0 = 0.00 learning rates; among weights above 1e-3 the largest is 0.00 bfloat16 steps
+   first moments mode 2: 2.2226% of weights differ; largest difference 0.000488 = 0.49 learning rates; among weights above 1e-3 the largest is 5.77 bfloat16 steps
+   first moments mode 1: 0.5727% of weights differ; largest difference 0.000366 = 0.37 learning rates; among weights above 1e-3 the largest is 8.39 bfloat16 steps
+==== all done 2026-11-26 20:36
+
+==== start 2026-11-26 21:19 | NVIDIA A100-SXM4-40GB | torch 2.14.1+cu130
+2. Pythia-160m from scratch, 800 steps:
+   exact data order 11: 0:10.9417  100:6.3967  200:5.9160  400:5.4522  800:4.9905 | 0.236 s/step | peak 10.71 GB | weights 32 + optimizer state 64.0 bits per weight
+   amp   data order 11: 0:10.9417  100:6.3972  200:5.9150  400:5.4495  800:4.9889 | 0.169 s/step | peak 9.11 GB | weights 32 + optimizer state 64.0 bits per weight
+   K2    data order 11: 0:10.9417  100:6.4226  200:5.9548  400:5.4722  800:4.9901 | 0.156 s/step | peak 7.52 GB | weights 16 + optimizer state 16.1 bits per weight
+   R2    data order 11: 0:10.9417  100:6.4219  200:5.9559  400:5.4770  800:4.9924 | 0.193 s/step | peak 7.52 GB | weights 16 + optimizer state 16.1 bits per weight
+   K1    data order 11: 0:10.9417  100:6.4228  200:5.9563  400:5.4768  800:4.9921 | 0.143 s/step | peak 7.37 GB | weights 16 + optimizer state 8.2 bits per weight
+   amp   vs exact at 800 steps: -0.0016 [-0.0016]  
+   K2    vs exact at 800 steps: -0.0004 [-0.0004]  
+   R2    vs exact at 800 steps: +0.0019 [+0.0019]  
+   K1    vs exact at 800 steps: +0.0016 [+0.0016]  
+==== all done 2026-11-26 21:32
+
+==== start 2026-11-26 21:33 | NVIDIA A100-SXM4-40GB | torch 2.14.1+cu130
+2. Pythia-160m from scratch, 800 steps:
+   exact data order 12: 0:10.9417  100:6.3884  200:5.9203  400:5.4476  800:4.9687 | 0.235 s/step | peak 10.71 GB | weights 32 + optimizer state 64.0 bits per weight
+   amp   data order 12: 0:10.9417  100:6.3894  200:5.9214  400:5.4467  800:4.9704 | 0.169 s/step | peak 9.11 GB | weights 32 + optimizer state 64.0 bits per weight
+   K2    data order 12: 0:10.9417  100:6.4278  200:5.9546  400:5.4665  800:4.9773 | 0.157 s/step | peak 7.52 GB | weights 16 + optimizer state 16.1 bits per weight
+   R2    data order 12: 0:10.9417  100:6.4248  200:5.9518  400:5.4634  800:4.9745 | 0.187 s/step | peak 7.52 GB | weights 16 + optimizer state 16.1 bits per weight
+   K1    data order 12: 0:10.9417  100:6.4276  200:5.9527  400:5.4630  800:4.9799 | 0.150 s/step | peak 7.37 GB | weights 16 + optimizer state 8.2 bits per weight
+   amp   vs exact at 800 steps: +0.0016 [+0.0016]  
+   K2    vs exact at 800 steps: +0.0086 [+0.0086]  
+   R2    vs exact at 800 steps: +0.0058 [+0.0058]  
+   K1    vs exact at 800 steps: +0.0111 [+0.0111]  
+==== all done 2026-11-26 21:46
+
+==== start 2026-11-26 21:47 | NVIDIA A100-SXM4-40GB | torch 2.14.1+cu130
+2. Pythia-160m from scratch, 800 steps:
+
+==== start 2026-11-26 21:59 | NVIDIA A100-SXM4-40GB | torch 2.14.1+cu130
+3. Pythia-1.4b, 20 steps, memory and speed:
+   exact peak 26.38 GB | 0.288 s/step | weights 32 + optimizer state 64.0 bits per weight | held-out {0: 2.9203234910964966, 20: 2.590685486793518}
+   amp   peak 26.38 GB | 0.222 s/step | weights 32 + optimizer state 64.0 bits per weight | held-out {0: 2.9228250980377197, 20: 2.5923779010772705}
+   K2    peak 9.47 GB | 0.269 s/step | weights 16 + optimizer state 16.0 bits per weight | held-out {0: 2.9245673418045044, 20: 2.600966691970825}
+==== all done 2026-11-26 22:00

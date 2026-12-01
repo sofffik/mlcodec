@@ -1,0 +1,2 @@
+
+==== exact@cos@410m seed 11: EleutherAI/pythia-410m architecture, 405 M weights, 8 x 512 tokens, 4000 steps, 2 micro-batches | Tesla T4

@@ -1,0 +1,47 @@
+system: Linux aarch64
+machine: 4 threads; Neoverse-N2; Ubuntu clang version 18.1.3 (1ubuntu1)
+compiler warnings: 0
+bfloat16 files written
+address/undefined sanitizer: 28 runs of 600 damaged inputs, 0 with a report, 0 without a clean 'silently wrong = 0' line
+same coded bytes from all three builds: 1 distinct hash(es) (1 = the encoder change kept the format)
+
+--- 1 thread(s) --- columns: size % of raw, encode / decode MB/s
+float16 (Pythia-70m), 141 MB
+  from previous   ZipNN not run
+      before        60.81%   510 /   875
+      4 streams     60.81%   608 /  1010
+      8 streams     60.81%   607 /  1004
+  single file   ZipNN not run
+      before        83.84%  1387 /  2051
+      4 streams     83.84%  1395 /  2897
+      8 streams     83.84%  1396 /  2819
+bfloat16 (same weights), 141 MB
+  from previous   ZipNN not run
+      before        43.14%   374 /   637
+      4 streams     43.14%   424 /   699
+      8 streams     43.14%   425 /   698
+  single file   ZipNN not run
+      before        65.65%  1362 /  2286
+      4 streams     65.65%  1379 /  3371
+      8 streams     65.65%  1381 /  3328
+
+--- 4 thread(s) --- columns: size % of raw, encode / decode MB/s
+float16 (Pythia-70m), 141 MB
+  from previous   ZipNN not run
+      before        60.81%  1977 /  3421
+      4 streams     60.81%  2356 /  3951
+      8 streams     60.81%  2347 /  3935
+  single file   ZipNN not run
+      before        83.84%  5274 /  7964
+      4 streams     83.84%  5297 / 11026
+      8 streams     83.84%  5313 / 10869
+bfloat16 (same weights), 141 MB
+  from previous   ZipNN not run
+      before        43.14%  1375 /  2485
+      4 streams     43.14%  1526 /  2706
+      8 streams     43.14%  1535 /  2698
+  single file   ZipNN not run
+      before        65.65%  5243 /  8848
+      4 streams     65.65%  5210 / 12811
+      8 streams     65.65%  5202 / 12620
+ALL DONE

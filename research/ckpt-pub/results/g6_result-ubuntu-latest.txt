@@ -1,0 +1,22 @@
+system: Linux x86_64
+machine: 4 threads; AMD EPYC 7763 64-Core Processor; RAM 15 GB
+row16: one rounding step is 0.38 learning rates for the median row (a tenth of the rows above 0.76); row12: 6; row8: 98
+1.59 s per step, 4.7 s per evaluation; 6 variants x 2 data orders x 250 steps
+  data order 11 done (2057 s)
+  data order 12 done (4104 s)
+
+held-out loss, exact AdamW, by data order:
+   after   0 steps: 4.5831  4.5831   spread 0.0000
+   after  50 steps: 4.2581  4.2901   spread 0.0321
+   after 125 steps: 4.2680  4.2966   spread 0.0286
+   after 250 steps: 4.2094  4.2606   spread 0.0512
+   exact training lowered the held-out loss by 0.3481 in 250 steps
+
+difference to exact AdamW with the SAME data order: mean [each data order]   (bits per weight: weights + optimizer state)
+   bf16s   16+64   after   0: +0.0000 [+0.000 +0.000]   after  50: +0.0051 [+0.011 -0.001]   after 125: +0.0085 [+0.006 +0.011]   after 250: +0.0028 [+0.003 +0.003]   progress kept  99.2%
+   row16   16+64   after   0: +0.0000 [+0.000 +0.000]   after  50: -0.0005 [+0.002 -0.003]   after 125: -0.0058 [-0.001 -0.010]   after 250: -0.0038 [-0.005 -0.002]   progress kept 101.1%
+   row12   12+64   after   0: +0.0000 [+0.000 +0.000]   after  50: +0.0016 [+0.008 -0.004]   after 125: -0.0026 [+0.002 -0.007]   after 250: +0.0039 [+0.005 +0.003]   progress kept  98.9%
+   row8     8+64   after   0: +0.0000 [+0.000 +0.000]   after  50: +0.0718 [+0.094 +0.050]   after 125: +0.0584 [+0.071 +0.046]   after 250: +0.0572 [+0.060 +0.054]   progress kept  83.6%
+   T16      16+0   after   0: +0.0000 [+0.000 +0.000]   after  50: -0.0416 [-0.019 -0.064]   after 125: -0.0352 [-0.032 -0.038]   after 250: -0.0113 [+0.012 -0.035]   progress kept 103.3%
+total 4104 s
+ALL DONE

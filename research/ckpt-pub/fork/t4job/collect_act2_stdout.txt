@@ -1,0 +1,16 @@
+10:40:23 no T4: [colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capaci
+10:40:31 no L4: [colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capaci
+10:43:56 no A100: c40f6f9f........&variant=GPU&accelerator=A100: Service Unavailable
+10:48:05 no T4: [colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capaci
+10:48:12 no L4: [colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capaci
+10:48:20 new machine, card A100
+10:48:25 upload act2_bench.py 0
+10:48:29 upload mlcodec_src_whole.tar.gz 0
+10:48:33 upload all_act2.sh 0
+10:48:38 watchdog: watchdog started
+10:49:29 launch attempt 1: all_act2.sh started
+10:50:02 chain is running (its log exists)
+10:56:08 === ALL JOBS FINISHED
+10:56:15 stop rc 0
+10:56:18 machine alive after stop: False
+10:56:18 === collector finished

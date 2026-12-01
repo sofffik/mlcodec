@@ -1,0 +1,101 @@
+system: Linux-x86_64
+/dev/root       145G   48G   98G  33% /
+cpu: AMD EPYC 9V74 80-Core Processor, 4 threads, 15 GB RAM
+building llama.cpp (CPU only, for llama-quantize)
+llama.cpp 0f72a86 built
+### Part A: the floor for a coder that reads one GGUF file alone
+  == qwen2.5-0.5b-instruct-q8_0.gguf (676 MB)
+     F32    not a quantised block type here (stored as is)
+     Q8_0      669 MB of the file
+        d (fp16 scale)           5.9% of the type | order-0 10.55 | delta 10.25 -> best 10.25 of 16 bits (64.0%)
+        qs (int8 codes)         94.1% of the type | order-0 7.66 | by position 7.66 | order-1 7.65 -> best 7.65 of 8 bits (95.7%)
+     FLOOR for any coder reading this file alone: 93.86% of raw
+  == qwen2.5-0.5b-instruct-q6_k.gguf (650 MB)
+     F32    not a quantised block type here (stored as is)
+     Q6_K       86 MB of the file
+        ql (low 4 bits)         61.0% of the type | order-0 3.98 | by position 3.98 | order-1 3.98 -> best 3.98 of 4 bits (99.6%)
+        qh (high 2 bits)        30.5% of the type | order-0 7.51 | by position 7.51 | order-1 7.51 -> best 7.51 of 8 bits (93.8%)
+        scales (int8)            7.6% of the type | order-0 7.43 | by position 7.43 | order-1 7.20 -> best 7.20 of 8 bits (90.1%)
+        d (fp16)                 1.0% of the type | order-0 8.92 | delta 8.71 -> best 8.71 of 16 bits (54.4%)
+     Q8_0      558 MB of the file
+        d (fp16 scale)           5.9% of the type | order-0 10.15 | delta 10.12 -> best 10.12 of 16 bits (63.2%)
+        qs (int8 codes)         94.1% of the type | order-0 7.66 | by position 7.66 | order-1 7.65 -> best 7.65 of 8 bits (95.7%)
+     FLOOR for any coder reading this file alone: 94.19% of raw
+  == qwen2.5-0.5b-instruct-q5_k_m.gguf (522 MB)
+     F32    not a quantised block type here (stored as is)
+     Q5_1   not a quantised block type here (stored as is)
+     Q5_K       36 MB of the file
+        d (fp16)                 1.1% of the type | order-0 9.46 | delta 8.95 -> best 8.95 of 16 bits (56.0%)
+        dmin (fp16)              1.1% of the type | order-0 11.17 | delta 10.77 -> best 10.77 of 16 bits (67.3%)
+        scales (6-bit packed)    6.8% of the type | order-0 7.14 | by position 6.86 | order-1 6.99 -> best 6.86 of 8 bits (85.7%)
+        qh (5th bits)           18.2% of the type | order-0 8.00 | by position 8.00 | order-1 7.97 -> best 7.97 of 8 bits (99.6%)
+        qs (4-bit codes)        72.7% of the type | order-0 3.99 | by position 3.99 | order-1 3.99 -> best 3.99 of 4 bits (99.7%)
+     Q6_K       43 MB of the file
+        ql (low 4 bits)         61.0% of the type | order-0 3.98 | by position 3.98 | order-1 3.98 -> best 3.98 of 4 bits (99.6%)
+        qh (high 2 bits)        30.5% of the type | order-0 7.51 | by position 7.51 | order-1 7.50 -> best 7.50 of 8 bits (93.7%)
+        scales (int8)            7.6% of the type | order-0 7.44 | by position 7.44 | order-1 7.20 -> best 7.20 of 8 bits (90.0%)
+        d (fp16)                 1.0% of the type | order-0 8.95 | delta 8.77 -> best 8.77 of 16 bits (54.8%)
+     Q8_0      146 MB of the file
+        d (fp16 scale)           5.9% of the type | order-0 7.61 | delta 8.71 -> best 7.61 of 16 bits (47.6%)
+        qs (int8 codes)         94.1% of the type | order-0 7.66 | by position 7.66 | order-1 7.65 -> best 7.65 of 8 bits (95.7%)
+     FLOOR for any coder reading this file alone: 97.58% of raw
+  == qwen2.5-0.5b-instruct-q4_k_m.gguf (491 MB)
+     F32    not a quantised block type here (stored as is)
+     Q4_K       29 MB of the file
+        d (fp16)                 1.4% of the type | order-0 10.50 | delta 9.97 -> best 9.97 of 16 bits (62.3%)
+        dmin (fp16)              1.4% of the type | order-0 11.18 | delta 10.77 -> best 10.77 of 16 bits (67.3%)
+        scales (6-bit packed)    8.3% of the type | order-0 7.16 | by position 6.88 | order-1 7.01 -> best 6.88 of 8 bits (86.0%)
+        qs (4-bit codes)        88.9% of the type | order-0 3.86 | by position 3.86 | order-1 3.86 -> best 3.86 of 4 bits (96.4%)
+     Q5_0   not a quantised block type here (stored as is)
+     Q6_K       43 MB of the file
+        ql (low 4 bits)         61.0% of the type | order-0 3.98 | by position 3.98 | order-1 3.98 -> best 3.98 of 4 bits (99.6%)
+        qh (high 2 bits)        30.5% of the type | order-0 7.51 | by position 7.51 | order-1 7.50 -> best 7.50 of 8 bits (93.7%)
+        scales (int8)            7.6% of the type | order-0 7.44 | by position 7.44 | order-1 7.20 -> best 7.20 of 8 bits (90.0%)
+        d (fp16)                 1.0% of the type | order-0 8.95 | delta 8.77 -> best 8.77 of 16 bits (54.8%)
+     Q8_0      146 MB of the file
+        d (fp16 scale)           5.9% of the type | order-0 7.61 | delta 8.71 -> best 7.61 of 16 bits (47.6%)
+        qs (int8 codes)         94.1% of the type | order-0 7.66 | by position 7.66 | order-1 7.65 -> best 7.65 of 8 bits (95.7%)
+     FLOOR for any coder reading this file alone: 97.26% of raw
+Traceback (most recent call last):
+  File "/home/runner/work/bench-runner/bench-runner/w/repo_store.py", line 12, in <module>
+    from gguf_why import FIELDS, CODEB, CHUNK, ent, codes
+  File "/home/runner/work/bench-runner/bench-runner/w/gguf_why.py", line 154, in <module>
+    repo, files = spec.split(":"); have[repo] = {}
+    ^^^^^^^^^^^
+ValueError: not enough values to unpack (expected 2, got 1)
+### Part A: the floor for a coder that reads one GGUF file alone
+  == Llama-3.2-1B-Instruct-Q8_0.gguf (1321 MB)
+     F32    not a quantised block type here (stored as is)
+     Q8_0     1313 MB of the file
+        d (fp16 scale)           5.9% of the type | order-0 7.82 | delta 8.61 -> best 7.82 of 16 bits (48.9%)
+        qs (int8 codes)         94.1% of the type | order-0 7.66 | by position 7.66 | order-1 7.66 -> best 7.66 of 8 bits (95.7%)
+     FLOOR for any coder reading this file alone: 93.02% of raw
+  == Llama-3.2-1B-Instruct-Q6_K.gguf (1022 MB)
+     F32    not a quantised block type here (stored as is)
+     Q6_K     1014 MB of the file
+        ql (low 4 bits)         61.0% of the type | order-0 3.98 | by position 3.98 | order-1 3.98 -> best 3.98 of 4 bits (99.6%)
+        qh (high 2 bits)        30.5% of the type | order-0 7.52 | by position 7.52 | order-1 7.52 -> best 7.52 of 8 bits (94.0%)
+        scales (int8)            7.6% of the type | order-0 7.26 | by position 7.26 | order-1 7.20 -> best 7.20 of 8 bits (90.0%)
+        d (fp16)                 1.0% of the type | order-0 9.08 | delta 8.96 -> best 8.96 of 16 bits (56.0%)
+     FLOOR for any coder reading this file alone: 96.76% of raw
+  == Llama-3.2-1B-Instruct-Q4_K_M.gguf (808 MB)
+     F32    not a quantised block type here (stored as is)
+     Q4_K      467 MB of the file
+        d (fp16)                 1.4% of the type | order-0 10.62 | delta 10.18 -> best 10.18 of 16 bits (63.6%)
+        dmin (fp16)              1.4% of the type | order-0 10.77 | delta 10.56 -> best 10.56 of 16 bits (66.0%)
+        scales (6-bit packed)    8.3% of the type | order-0 7.16 | by position 6.83 | order-1 7.08 -> best 6.83 of 8 bits (85.4%)
+        qs (4-bit codes)        88.9% of the type | order-0 3.86 | by position 3.86 | order-1 3.86 -> best 3.86 of 4 bits (96.4%)
+     Q6_K      332 MB of the file
+        ql (low 4 bits)         61.0% of the type | order-0 3.98 | by position 3.98 | order-1 3.98 -> best 3.98 of 4 bits (99.6%)
+        qh (high 2 bits)        30.5% of the type | order-0 7.49 | by position 7.49 | order-1 7.49 -> best 7.49 of 8 bits (93.6%)
+        scales (int8)            7.6% of the type | order-0 7.29 | by position 7.29 | order-1 7.22 -> best 7.22 of 8 bits (90.2%)
+        d (fp16)                 1.0% of the type | order-0 8.93 | delta 9.16 -> best 8.93 of 16 bits (55.8%)
+     FLOOR for any coder reading this file alone: 95.52% of raw
+Traceback (most recent call last):
+  File "/home/runner/work/bench-runner/bench-runner/w/repo_store.py", line 12, in <module>
+    from gguf_why import FIELDS, CODEB, CHUNK, ent, codes
+  File "/home/runner/work/bench-runner/bench-runner/w/gguf_why.py", line 154, in <module>
+    repo, files = spec.split(":"); have[repo] = {}
+    ^^^^^^^^^^^
+ValueError: not enough values to unpack (expected 2, got 1)
+ALL DONE

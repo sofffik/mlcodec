@@ -1,0 +1,31 @@
+system: Linux x86_64
+machine: 4 threads; AMD EPYC 7763 64-Core Processor; RAM 15 GB
+
+================ learning rate 1e-05 (408 s) ================
+held-out loss at the four checkpoints (every 100 steps): 4.1587  4.1424  4.1289  4.1148; one step moved it by about 0.00015
+   rule            parameter   size (bits/weight/change, %% of 32)   loss jump: mean over 3 roundings [each]   1/2 sum v err^2   in advance: n c^2/12
+   uniform step    q=3e-05       2.37    7.4%                       -0.00002 [-0.00026 +0.00004 +0.00017]   1.09e-07
+   uniform step    q=1e-04       1.40    4.4%                       -0.00021 [-0.00088 +0.00046 -0.00021]   1.19e-06
+   uniform step    q=2e-04       1.04    3.2%                       +0.00050 [-0.00011 +0.00183 -0.00021]   4.52e-06
+   uniform step    q=3e-04       0.92    2.9%                       +0.00085 [-0.00114 +0.00340 +0.00029]   9.43e-06
+   per weight      c=3e-08       1.95    6.1%                       +0.14444 [+0.17971 +0.19339 +0.06021]   2.39e-09          5.28e-09
+   per weight      c=1e-07       1.29    4.0%                       +8.89794 [+12.97227 +5.85037 +7.87117]   2.39e-08          5.87e-08
+   per weight      c=3e-07       0.80    2.5%                       +33.45597 [+69.07610 +30.82372 +0.46810]   1.97e-07          5.28e-07
+   per weight      c=1e-06       0.45    1.4%                       +73.38229 [+51.38863 +135.83408 +32.92416]   1.65e-06          5.87e-06
+   per weight      c=3e-06       0.24    0.7%                       +167.76413 [+198.78046 +158.48387 +146.02806]   8.13e-06          5.28e-05
+
+================ learning rate 3e-05 (1207 s) ================
+held-out loss at the four checkpoints (every 100 steps): 4.4643  4.4759  4.4260  4.4019; one step moved it by about 0.00021
+   rule            parameter   size (bits/weight/change, %% of 32)   loss jump: mean over 3 roundings [each]   1/2 sum v err^2   in advance: n c^2/12
+   uniform step    q=3e-05       3.05    9.5%                       -0.00013 [-0.00005 -0.00002 -0.00031]   8.18e-08
+   uniform step    q=1e-04       1.97    6.2%                       -0.00071 [-0.00045 -0.00047 -0.00120]   9.16e-07
+   uniform step    q=2e-04       1.47    4.6%                       +0.00008 [+0.00113 -0.00079 -0.00009]   3.68e-06
+   uniform step    q=3e-04       1.24    3.9%                       +0.00130 [+0.00144 +0.00072 +0.00174]   7.78e-06
+   per weight      c=3e-08       2.46    7.7%                       +10.62898 [+3.13158 +0.19085 +28.56452]   2.27e-09          5.28e-09
+   per weight      c=1e-07       1.81    5.6%                       +81.62017 [+36.98648 +41.76354 +166.11051]   2.31e-08          5.87e-08
+   per weight      c=3e-07       1.24    3.9%                       +25.54880 [+38.46652 +23.38330 +14.79657]   1.99e-07          5.28e-07
+   per weight      c=1e-06       0.73    2.3%                       +102.02954 [+145.75432 +87.47796 +72.85634]   2.09e-06          5.87e-06
+   per weight      c=3e-06       0.43    1.3%                       +193.46477 [+100.02115 +218.15695 +262.21621]   1.46e-05          5.28e-05
+
+total 1602 s
+ALL DONE

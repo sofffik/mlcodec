@@ -1,0 +1,13 @@
+23:20:55 new machine, card T4
+23:21:01 upload act_bench.py 0
+23:21:03 upload versions_bench.py 0
+23:21:06 upload mlcodec_src_next.tar.gz 0
+23:21:09 upload all_act.sh 0
+23:21:14 watchdog: watchdog started
+23:26:20 launch attempt 1: timeout
+23:28:47 launch attempt 2: all_act.sh started
+23:29:20 chain is running (its log exists)
+00:06:21 === ALL JOBS FINISHED
+00:06:26 stop rc 0
+00:06:29 machine alive after stop: False
+00:06:29 === collector finished

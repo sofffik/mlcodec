@@ -1,0 +1,64 @@
+machine: 4 threads; AMD EPYC 9V45 96-Core Processor; x86_64; gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0; Ubuntu clang version 21.1.8 (6ubuntu1)
+  70.4 M weights stored as 32-bit (282 MB); other data 0.00 MB; every value is exactly a 16-bit float: True
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+
+--- 1 thread(s) --- columns: size % of raw, encode / decode MB/s
+7B model (OLMo-2), true 32-bit, 512 MB
+  from previous   ZipNN  79.19%   407 /   843
+      fdl4_clang   turbo     76.90%   818 /  1529   vs ZipNN: encode x2.01, decode x1.81
+      fdl4_clang   fast      76.90%   812 /  1564   vs ZipNN: encode x1.99, decode x1.85
+      fdl4_clang   compact   76.65%   768 /  1225   vs ZipNN: encode x1.89, decode x1.45
+  single file   ZipNN  83.16%   569 /  2330
+      fdl4_clang   turbo     83.15%  1467 /  3652   vs ZipNN: encode x2.58, decode x1.57
+      fdl4_clang   fast      83.15%  1452 /  3616   vs ZipNN: encode x2.55, decode x1.55
+      fdl4_clang   compact   83.01%  1580 /  2827   vs ZipNN: encode x2.78, decode x1.21
+Pythia-70m as stored: 16-bit values in 32-bit, 282 MB
+  from previous   ZipNN  35.10%   366 /  1235
+      fdl4_clang   turbo     32.68%   684 /  1203   vs ZipNN: encode x1.87, decode x0.97
+      fdl4_clang   fast      30.30%   549 /   828   vs ZipNN: encode x1.50, decode x0.67
+      fdl4_clang   compact   30.16%   509 /   708   vs ZipNN: encode x1.39, decode x0.57
+  single file   ZipNN  42.17%  1030 /  4424
+      fdl4_clang   turbo     41.94%  1209 /  2661   vs ZipNN: encode x1.17, decode x0.60
+      fdl4_clang   fast      41.93%  1058 /  1966   vs ZipNN: encode x1.03, decode x0.44
+      fdl4_clang   compact   41.85%  1171 /  2028   vs ZipNN: encode x1.14, decode x0.46
+Pythia-70m in 16-bit form, 141 MB
+  from previous   ZipNN  67.92%   586 /  2872
+      fdl4_clang   turbo     65.37%   662 /  1572   vs ZipNN: encode x1.13, decode x0.55
+      fdl4_clang   fast      60.60%   451 /   716   vs ZipNN: encode x0.77, decode x0.25
+      fdl4_clang   compact   60.32%   399 /   564   vs ZipNN: encode x0.68, decode x0.20
+  single file   ZipNN  83.78%  1388 /  4498
+      fdl4_clang   turbo     83.87%  1045 /  3380   vs ZipNN: encode x0.75, decode x0.75
+      fdl4_clang   fast      83.85%   848 /  1847   vs ZipNN: encode x0.61, decode x0.41
+      fdl4_clang   compact   83.70%  1000 /  1964   vs ZipNN: encode x0.72, decode x0.44
+
+--- 4 thread(s) --- columns: size % of raw, encode / decode MB/s
+7B model (OLMo-2), true 32-bit, 512 MB
+  from previous   ZipNN  79.19%   608 /  1228
+      fdl4_clang   turbo     76.90%  1670 /  3458   vs ZipNN: encode x2.75, decode x2.82
+      fdl4_clang   fast      76.90%  1699 /  3480   vs ZipNN: encode x2.80, decode x2.83
+      fdl4_clang   compact   76.65%  1602 /  2638   vs ZipNN: encode x2.64, decode x2.15
+  single file   ZipNN  83.16%  1026 /  6791
+      fdl4_clang   turbo     83.15%  2889 /  7288   vs ZipNN: encode x2.82, decode x1.07
+      fdl4_clang   fast      83.15%  2928 /  6990   vs ZipNN: encode x2.85, decode x1.03
+      fdl4_clang   compact   83.01%  3113 /  5952   vs ZipNN: encode x3.04, decode x0.88
+Pythia-70m as stored: 16-bit values in 32-bit, 282 MB
+  from previous   ZipNN  35.10%   656 /  1186
+      fdl4_clang   turbo     32.68%  1376 /  2588   vs ZipNN: encode x2.10, decode x2.18
+      fdl4_clang   fast      30.30%  1141 /  1728   vs ZipNN: encode x1.74, decode x1.46
+      fdl4_clang   compact   30.16%  1015 /  1484   vs ZipNN: encode x1.55, decode x1.25
+  single file   ZipNN  42.17%  1184 /  5746
+      fdl4_clang   turbo     41.94%  2506 /  5813   vs ZipNN: encode x2.12, decode x1.01
+      fdl4_clang   fast      41.93%  2176 /  3914   vs ZipNN: encode x1.84, decode x0.68
+      fdl4_clang   compact   41.85%  2393 /  4218   vs ZipNN: encode x2.02, decode x0.73
+Pythia-70m in 16-bit form, 141 MB
+  from previous   ZipNN  67.92%   710 /  2483
+      fdl4_clang   turbo     65.37%  1370 /  3443   vs ZipNN: encode x1.93, decode x1.39
+      fdl4_clang   fast      60.60%   891 /  1524   vs ZipNN: encode x1.26, decode x0.61
+      fdl4_clang   compact   60.32%   780 /  1104   vs ZipNN: encode x1.10, decode x0.44
+  single file   ZipNN  83.78%  1992 /  9667
+      fdl4_clang   turbo     83.87%  2073 /  8062   vs ZipNN: encode x1.04, decode x0.83
+      fdl4_clang   fast      83.85%  1570 /  3476   vs ZipNN: encode x0.79, decode x0.36
+      fdl4_clang   compact   83.70%  1981 /  3957   vs ZipNN: encode x0.99, decode x0.41
+
+ALL DONE

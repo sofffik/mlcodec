@@ -1,0 +1,21 @@
+==== 2026-11-30 18:31 | NVIDIA A100-SXM4-40GB | torch 2.14.1+cu130 | 500 steps, checkpoint every 100, 8x512 tokens
+  order 0 exact    final held-out 5.7284 | bits/weight per change - | 44 s
+  order 0 q1e-4    final held-out 5.7281 | bits/weight per change 6.72 7.32 7.32 7.32 7.31 | 37 s
+  order 0 q3e-4    final held-out 5.7258 | bits/weight per change 5.17 5.75 5.76 5.75 5.75 | 37 s
+  order 0 q1e-3    final held-out 5.7270 | bits/weight per change 3.61 4.10 4.11 4.10 4.10 | 37 s
+  order 0 q3e-3    final held-out 5.7312 | bits/weight per change 2.20 2.68 2.68 2.67 2.66 | 37 s
+  order 0 pkg1e-3  final held-out 5.7407 | bits/weight per change 3.61 4.07 4.08 4.08 4.06 | 37 s
+  order 1 exact    final held-out 5.7384 | bits/weight per change - | 37 s
+  order 1 q1e-4    final held-out 5.7369 | bits/weight per change 6.72 7.32 7.34 7.33 7.30 | 37 s
+  order 1 q3e-4    final held-out 5.7366 | bits/weight per change 5.16 5.75 5.77 5.77 5.73 | 37 s
+  order 1 q1e-3    final held-out 5.7359 | bits/weight per change 3.61 4.11 4.12 4.12 4.08 | 37 s
+  order 1 q3e-3    final held-out 5.7365 | bits/weight per change 2.20 2.68 2.69 2.69 2.65 | 37 s
+  order 1 pkg1e-3  final held-out 5.7561 | bits/weight per change 3.61 4.07 4.10 4.09 4.05 | 37 s
+
+paired gap to exact at the end (order 0 / order 1), and the exact runs' own spread between orders:
+  q1e-4    -0.0003 / -0.0015   (exact order spread 0.0100)
+  q3e-4    -0.0025 / -0.0017   (exact order spread 0.0100)
+  q1e-3    -0.0014 / -0.0025   (exact order spread 0.0100)
+  q3e-3    +0.0029 / -0.0019   (exact order spread 0.0100)
+  pkg1e-3  +0.0123 / +0.0178   (exact order spread 0.0100)
+ITEM1 DONE

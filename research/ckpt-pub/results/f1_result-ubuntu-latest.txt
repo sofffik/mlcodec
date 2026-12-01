@@ -1,0 +1,47 @@
+system: Linux x86_64
+machine: 4 threads; AMD EPYC 9V45 96-Core Processor; RAM 15 GB
+######## part 1: rows of the input embedding a batch touches (counting only) ########
+text: 582510 lines, 269 MB
+EleutherAI/pythia-70m: 45.0 M tokens in 33 s
+Pythia tokenizer (GPT-NeoX): 50304 embedding rows; 15.6% of the rows never occur in these 45 M tokens
+   share of embedding rows NOT touched      over 1 step      over 10 steps    over 100 steps     (direct count; 'est.' = from token frequencies, optimistic for rare tokens)
+   batch of       128 tokens:               99.83%           98.86%           92.57%        
+   batch of      1024 tokens:               99.07%           93.76%           73.38%        
+   batch of      8192 tokens:               94.77%           76.14%           43.54%        
+   batch of     65536 tokens:               78.87%           46.40%           24.85%        
+   batch of    524288 tokens:               49.45%           26.29%           16.90% (est.) 
+   batch of   4194304 tokens:               27.81%           17.37% (est.)    15.58% (est.) 
+Qwen/Qwen2.5-0.5B: 45.0 M tokens in 32 s
+Qwen2.5 tokenizer: 151936 embedding rows; 62.9% of the rows never occur in these 45 M tokens
+   share of embedding rows NOT touched      over 1 step      over 10 steps    over 100 steps     (direct count; 'est.' = from token frequencies, optimistic for rare tokens)
+   batch of       128 tokens:               99.94%           99.67%           97.75%        
+   batch of      1024 tokens:               99.73%           98.11%           91.24%        
+   batch of      8192 tokens:               98.42%           92.31%           79.20%        
+   batch of     65536 tokens:               93.25%           80.55%           69.57%        
+   batch of    524288 tokens:               81.94%           70.41%           64.07% (est.) 
+   batch of   4194304 tokens:               71.24%           64.48% (est.)    62.86% (est.) 
+input embedding as a share of all parameters (models with separate input and output embeddings; with tied embeddings
+every row gets a gradient through the output layer, so nothing is untouched):
+   Pythia-70m    36.6%
+   Pythia-160m   23.8%
+   Pythia-410m   12.7%
+   Pythia-1.4b    7.3%
+   Pythia-2.8b    4.6%
+   Pythia-6.9b    3.0%
+   Pythia-12b     2.2%
+
+######## part 2: real training, second moments equal to the exact replay ########
+
+==== EleutherAI/pythia-160m: 162 M parameters (input embedding 23.8%, other tensors 76.2%); batch 8 x 128 = 1024 tokens; input and output embeddings tied: False
+4.8 s per step; 30 warm-up steps, then snapshots after [1, 10, 50] more steps
+   over   1 step(s): untouched  24.6% of the whole state | input embedding 99.00% (never touched at all 85.0%)   other tensors 1.41% (never touched at all 0.0%) | tokens seen in these steps: 503 of 50304 rows -> 99.00% of rows not in any batch
+   over  10 step(s): untouched  22.6% of the whole state | input embedding 93.22% (never touched at all 82.5%)   other tensors 0.51% (never touched at all 0.0%) | tokens seen in these steps: 3411 of 50304 rows -> 93.22% of rows not in any batch
+   over  50 step(s): untouched  19.4% of the whole state | input embedding 80.37% (never touched at all 74.5%)   other tensors 0.36% (never touched at all 0.0%) | tokens seen in these steps: 9875 of 50304 rows -> 80.37% of rows not in any batch
+   total 386 s
+
+==== EleutherAI/pythia-410m: 405 M parameters (input embedding 12.7%, other tensors 87.3%); batch 4 x 128 = 512 tokens; input and output embeddings tied: False
+8.0 s per step; 20 warm-up steps, then snapshots after [1, 10] more steps
+   over   1 step(s): untouched  13.0% of the whole state | input embedding 99.42% (never touched at all 92.9%)   other tensors 0.37% (never touched at all 0.0%) | tokens seen in these steps: 294 of 50304 rows -> 99.42% of rows not in any batch
+   over  10 step(s): untouched  12.2% of the whole state | input embedding 95.89% (never touched at all 90.8%)   other tensors 0.01% (never touched at all 0.0%) | tokens seen in these steps: 2066 of 50304 rows -> 95.89% of rows not in any batch
+   total 225 s
+ALL DONE

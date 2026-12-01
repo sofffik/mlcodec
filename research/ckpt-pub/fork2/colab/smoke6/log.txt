@@ -1,0 +1,20 @@
+
+==== start 2026-11-26 22:27 | GPU NVIDIA GeForce RTX 4050 Laptop GPU, 6 GB | torch 2.5.1+cu121
+
+######## scratch: EleutherAI/pythia-160m, 0 M parameters, 4 x 32 tokens per step, lr 0.003; 1.25 s per step, 0.0 s per evaluation -> 200 steps x 2 variants x 1 data orders
+   first moments of T16mx saved to smoke6_m.npy
+   T16mx    data order 11: held-out loss 0:7.6688  25:5.9447  50:5.2073  100:4.6428  200:4.3144  (2 s)
+   T12mx    data order 11: held-out loss 0:7.6688  25:5.9451  50:5.2078  100:4.6432  200:4.3142  (2 s)
+EXPERIMENT scratch FAILED: KeyError(('exact', 11))
+Traceback (most recent call last):
+  File "C:\tmp\ckpt-pub\fork2\colab\lossy_gpu6.py", line 180, in <module>
+    try: experiment(kind, BUD[i] if not SMOKE else 0.3)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\tmp\ckpt-pub\fork2\colab\lossy_gpu6.py", line 160, in experiment
+    summary(kind, name, R, evals, seeds, variants)
+  File "C:\tmp\ckpt-pub\fork2\colab\lossy_gpu6.py", line 167, in summary
+    vals = [R["exact", sd].get(s, float("nan")) for sd in done]; lines.append("   exact AdamW after %5d steps: %s   spread %.4f" % (s, "  ".join("%.4f" % x for x in vals), max(vals) - min(vals)))
+            ~^^^^^^^^^^^^^
+KeyError: ('exact', 11)
+
+==== all done 2026-11-26 22:28

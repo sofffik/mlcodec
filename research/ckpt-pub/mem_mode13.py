@@ -1,0 +1,13 @@
+m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+add = """
+## Block mode 13 integrated; round 41 (2026-11-26, night)
+- **Mode 13 = compact DELTA with a wider symbol** (fork's prototype, Sofi said "ok" to the fork that the main session puts it into the format): one rANS symbol = (sign flipped, bit length of z, two bits below the leading one), z = zigzag of the MAGNITUDE difference, context = reference exponent class; 128 symbols (16-bit) / 256 (32-bit); tables as symbol list or bitmap + 11-bit (frequency - 1). Commit e4a98e4. Used by the compact profile for blocks >= 4096 values (below that mode 0 is smaller: 953 vs 986 bytes at 1000 values).
+- Local, compact, before -> after: bf16 pair 42.25 -> 40.63%, float16 60.32 -> 59.95%, 16-bit-valued float32 30.16 -> 29.97%, fine-tuned float32 embedding 50.38 -> 47.45%, 2% changed 1.25 -> 1.05%; same bytes for 1 and 4 threads; 400 damaged inputs per pair clean; fast bytes unchanged; 8 test files pass. Cost: on light fine-tune data compact now takes mode 13 over small-steps-as-bytes (13.13 -> 12.53%) and decodes ~3x slower per thread (952 -> 296 MB/s).
+- Why it gains (fork's analysis): values whose SIGN flipped between checkpoints (small weights crossing zero; 2.6% of values on the laptop pair, 15.6% on BLOOM 20k->30k) look like a 16-bit jump as an ordered-integer difference but are ~9 bits as a magnitude difference. ULPack has the same weakness. Fork's offline estimate: ~0.2 points BELOW ULPack on five of their pairs.
+- Server: round 42 = full verification, round 43 = ULPack table rows with this build. Results pending at the time of this note.
+- **Round 41, real fine-tunes on a card WITHOUT any decoder (fixed-width steps added to the base), % of a full copy:** Qwen-0.5B-Instruct 93.3, SmolLM2-Instruct 90.8, YarnGPT2 100 (no gain), WikiSQL 64.5, NuExtract 61.6, Qwen-1.5B-Instruct 57.6, lr1e-4 52.9, smol-sft-test 52.5, lr5e-5 51.6, lr1e-5 33.6 (the only one that fits 4 bits). Median ~57% against ~24% entropy-coded. So the decoder-free form gives ~1.75x more versions per GB, not 4x; the rest needs a real decoder on the card.
+- Sofi, same evening: "eto slyshitsya kak budto eto neznachitelno sovsem to chto ya sdelala". My reports stress misses (her own rules) without stating scale. Answered with the measured scale, no change of verdict: within 1 point of the best published coder at 6-16x its speed, ahead of both available tools on every row, optimizer-state prediction not found anywhere. Keep giving the scale next to the caveats.
+"""
+if "Block mode 13 integrated; round 41" not in t:
+    open(m, "w", encoding="utf-8", newline="\n").write(t.rstrip("\n") + "\n" + add)
+print("saved")

@@ -1,0 +1,28 @@
+23:49:11 === 9 jobs
+23:49:44 started prep_wiki attempt 1
+23:51:20 FAILED (python error) prep_wiki
+23:52:18 started prep_wiki attempt 2
+23:54:20 FAILED (python error) prep_wiki
+23:54:57 started prep_wiki attempt 3
+23:56:31 FAILED (python error) prep_wiki
+23:57:40 started prep_wiki attempt 4
+23:59:11 FAILED (python error) prep_wiki
+23:59:36 GAVE UP on prep_wiki
+23:59:41 started fused3 attempt 1
+00:02:08 done fused3 in 2 min
+00:02:17 started moe_edu_12 attempt 1
+00:08:54 done moe_edu_12 in 7 min
+00:09:00 started ft7b_full16_11 attempt 1
+00:15:39 done ft7b_full16_11 in 7 min
+00:15:45 started ft7b_lora_11 attempt 1
+00:19:17 done ft7b_lora_11 in 4 min
+00:19:22 started ft7b_qlora_11 attempt 1
+00:24:17 done ft7b_qlora_11 in 5 min
+00:24:23 started ft7b_full16_12 attempt 1
+00:29:12 done ft7b_full16_12 in 5 min
+00:29:17 started ft7b_lora_12 attempt 1
+00:32:37 done ft7b_lora_12 in 3 min
+00:32:43 started ft7b_qlora_12 attempt 1
+00:37:51 done ft7b_qlora_12 in 5 min
+00:37:57 machine stopped
+00:37:57 === all jobs finished

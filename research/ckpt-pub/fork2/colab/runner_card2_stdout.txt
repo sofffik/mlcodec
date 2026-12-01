@@ -1,0 +1,6 @@
+10:43:58 === 8 jobs (the list is re-read before every job, so lines can be appended while it runs)
+10:46:55 new machine: L4
+10:48:51 data upload rc 1
+10:49:41 started x_exact_cos_11 attempt 1
+11:10:48 machine vanished during x_exact_cos_11
+11:14:12 new machine: L4

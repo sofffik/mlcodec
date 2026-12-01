@@ -1,0 +1,20 @@
+system: Linux x86_64
+machine: 4 threads; Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz
+Successfully installed mlcodec-0.2.7
+
+SmolLM2-360M-Instruct against its base (bfloat16) [profile level 2]: 290 tensors, 724 MB, 16-bit; 193 of them smaller than one codec block (2^20 values), holding 22% of the bytes
+  1 thread(s); MB/s as compress / decompress
+    single                        mlcodec  67.21%  in memory   444 /  1345   save_state / load_state on a RAM disk   457 /  1342 (exact: True)   | ZipNN, one call per tensor  67.19%    894 /  2384 (exact: True)
+    against the other checkpoint  mlcodec  57.82%  in memory   389 /   806   save_state / load_state on a RAM disk   361 /   743 (exact: True)   | ZipNN, one call per tensor  54.38%    554 /   815 (exact: True)
+  4 thread(s); MB/s as compress / decompress
+    single                        mlcodec  67.21%  in memory   627 /  2571   save_state / load_state on a RAM disk   560 /  1922 (exact: True)   | ZipNN, one call per tensor  67.19%   1394 /  4472 (exact: True)
+    against the other checkpoint  mlcodec  57.82%  in memory   448 /  1408   save_state / load_state on a RAM disk   427 /  1158 (exact: True)   | ZipNN, one call per tensor  54.38%    839 /  1341 (exact: True)
+
+SmolLM2-360M-Instruct against its base (bfloat16) [profile level 0]: 290 tensors, 724 MB, 16-bit; 193 of them smaller than one codec block (2^20 values), holding 22% of the bytes
+  1 thread(s); MB/s as compress / decompress
+    single                        mlcodec  66.55%  in memory   415 /   780   save_state / load_state on a RAM disk   419 /   766 (exact: True)   | ZipNN, one call per tensor  67.19%    883 /  2365 (exact: True)
+    against the other checkpoint  mlcodec  45.19%  in memory   256 /   416   save_state / load_state on a RAM disk   248 /   401 (exact: True)   | ZipNN, one call per tensor  54.38%    531 /   795 (exact: True)
+  4 thread(s); MB/s as compress / decompress
+    single                        mlcodec  66.55%  in memory   514 /  1386   save_state / load_state on a RAM disk   461 /  1153 (exact: True)   | ZipNN, one call per tensor  67.19%   1381 /  4396 (exact: True)
+    against the other checkpoint  mlcodec  45.19%  in memory   297 /   692   save_state / load_state on a RAM disk   290 /   646 (exact: True)   | ZipNN, one call per tensor  54.38%    818 /  1361 (exact: True)
+ALL DONE

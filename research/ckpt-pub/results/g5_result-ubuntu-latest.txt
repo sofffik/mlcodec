@@ -1,0 +1,33 @@
+system: Linux x86_64
+machine: 4 threads; INTEL(R) XEON(R) PLATINUM 8573C; RAM 15 GB
+
+================ learning rate 1e-05 ================
+0.44 s per step; held-out loss 4.1564 at checkpoint 0 (step 400), 4.1468 at checkpoint 1 (step 500): these 100 steps changed it by -0.0096
+change between the checkpoints, in learning rates: median |change| 4.04, 90% below 10.5, largest 149; 34.9% of the weights changed by less than 1/8 of a learning rate
+  data order 11 done (565 s)
+  data order 12 done (900 s)
+exact resume by data order: +10: 4.1296 4.1451 (spread 0.0155); +40: 4.1014 4.1459 (spread 0.0446); +100: 4.1309 4.1161 (spread 0.0147)
+one step moved the held-out loss by about 0.00010 between the two checkpoints
+difference to the exact resume, same data order: mean [each data order]; then the size
+   e025  +0: -0.0000 [-0.0000 -0.0000]   +10: -0.0000 [-0.0000 -0.0000]   +40: -0.0005 [-0.0006 -0.0003]   +100: -0.0017 [-0.0094 +0.0060] | at resume = -0.0 steps' worth | weights 4.59 bits (+ optimizer state, not counted) -> 4.8% of the 96 raw bits
+   e1    +0: +0.0001 [+0.0001 +0.0001]   +10: +0.0001 [+0.0001 +0.0000]   +40: +0.0009 [+0.0009 +0.0010]   +100: -0.0021 [-0.0113 +0.0071] | at resume = 0.5 steps' worth | weights 3.26 bits (+ optimizer state, not counted) -> 3.4% of the 96 raw bits
+   e4    +0: -0.0006 [-0.0006 -0.0006]   +10: +0.0005 [+0.0010 +0.0001]   +40: -0.0004 [+0.0017 -0.0026]   +100: -0.0025 [-0.0083 +0.0033] | at resume = -6.1 steps' worth | weights 1.97 bits (+ optimizer state, not counted) -> 2.1% of the 96 raw bits
+   e16   +0: -0.0063 [-0.0063 -0.0063]   +10: -0.0061 [-0.0046 -0.0076]   +40: -0.0092 [-0.0071 -0.0114]   +100: -0.0010 [-0.0105 +0.0086] | at resume = -65.5 steps' worth | weights 0.90 bits (+ optimizer state, not counted) -> 0.9% of the 96 raw bits
+   pkg   +0: +0.0001 [+0.0001 +0.0001]   +10: -0.0105 [-0.0087 -0.0123]   +40: -0.0047 [-0.0007 -0.0086]   +100: -0.0007 [-0.0069 +0.0055] | at resume = 0.5 steps' worth | weights 3.26 bits -> 3.4% of the 96 raw bits
+
+================ learning rate 0.0001 ================
+0.45 s per step; held-out loss 5.6391 at checkpoint 0 (step 400), 5.6615 at checkpoint 1 (step 500): these 100 steps changed it by +0.0224
+change between the checkpoints, in learning rates: median |change| 0.65, 90% below 8.2, largest 108; 35.5% of the weights changed by less than 1/8 of a learning rate
+  data order 11 done (1490 s)
+  data order 12 done (1849 s)
+exact resume by data order: +10: 5.6661 5.6981 (spread 0.0320); +40: 5.5610 5.5442 (spread 0.0168); +100: 5.7475 5.7408 (spread 0.0067)
+one step moved the held-out loss by about 0.00022 between the two checkpoints
+difference to the exact resume, same data order: mean [each data order]; then the size
+   e025  +0: +0.0000 [+0.0000 +0.0000]   +10: +0.0117 [+0.0317 -0.0082]   +40: +0.0716 [+0.1199 +0.0234]   +100: -0.0437 [+0.0253 -0.1127] | at resume = 0.2 steps' worth | weights 3.64 bits (+ optimizer state, not counted) -> 3.8% of the 96 raw bits
+   e1    +0: +0.0047 [+0.0047 +0.0047]   +10: +0.0102 [+0.0130 +0.0073]   +40: +0.0586 [+0.0978 +0.0193]   +100: -0.0341 [-0.0016 -0.0666] | at resume = 20.8 steps' worth | weights 2.39 bits (+ optimizer state, not counted) -> 2.5% of the 96 raw bits
+   e4    +0: -0.0398 [-0.0398 -0.0398]   +10: -0.0495 [-0.0381 -0.0608]   +40: +0.0822 [+0.1324 +0.0320]   +100: -0.0373 [+0.0443 -0.1190] | at resume = -178.2 steps' worth | weights 1.17 bits (+ optimizer state, not counted) -> 1.2% of the 96 raw bits
+   e16   +0: +0.7309 [+0.7309 +0.7309]   +10: -0.0114 [-0.0116 -0.0112]   +40: +0.0765 [+0.0433 +0.1098]   +100: -0.0964 [-0.0838 -0.1089] | at resume = 3269.3 steps' worth | weights 0.46 bits (+ optimizer state, not counted) -> 0.5% of the 96 raw bits
+   pkg   +0: +0.0047 [+0.0047 +0.0047]   +10: -0.2579 [-0.2666 -0.2492]   +40: +0.0140 [-0.0101 +0.0380]   +100: -0.0517 [+0.0005 -0.1039] | at resume = 20.8 steps' worth | weights 2.39 bits -> 2.5% of the 96 raw bits
+
+total 1849 s
+ALL DONE

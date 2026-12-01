@@ -1,0 +1,20 @@
+=== 2026-11-30 21:35 | Tesla T4 | torch 2.14.1+cu130 | kernel triton
+--- base SmolLM2-360M: 362 M 16-bit values (0.72 GB)
+   SmolLM2-360M-Instruct                  ladder 8-16        58.4% of a full copy, exact both ways (checksums), packed in 27 s; float32 extras 0, missing 0
+   smol-sft-test                          ladder 2-4-8-16    26.0% of a full copy, exact both ways (checksums), packed in 33 s; float32 extras 0, missing 0
+   smollm2-360m-e2-pilot-lr1e-5           ladder 1-2-4-8-16  12.6% of a full copy, exact both ways (checksums), packed in 54 s; float32 extras 0, missing 0
+   on the card: base 0.72 GB + versions 0.70 GB; a full copy each would take 2.17 GB
+   switch with the kernel: SmolLM2-360M-Instr 7.4 ms, smol-sft-test 10.0 ms, smollm2-360m-e2-pi 9.3 ms | full copy from pinned RAM: 60.8 ms
+   serving 40 requests over 3 versions + base, 16 tokens each: ours 21.0 tok/s, full-copy reload 19.7 tok/s (x1.07); identical outputs: True
+--- base Qwen2.5-1.5B: 1544 M 16-bit values (3.09 GB)
+   Qwen2.5-1.5B-Instruct                  ladder 4-8-16      37.6% of a full copy, exact both ways (checksums), packed in 139 s; float32 extras 0, missing 0
+   Qwen2.5-Math-1.5B                      ladder whole      100.0% of a full copy, exact both ways (checksums), packed in 116 s; float32 extras 0, missing 0
+   on the card: base 3.09 GB + versions 4.25 GB; a full copy each would take 6.17 GB
+   switch with the kernel: Qwen2.5-1.5B-Instr 37.2 ms, Qwen2.5-Math-1.5B 1028.0 ms | full copy from pinned RAM: 250.2 ms
+   serving 40 requests over 2 versions + base, 16 tokens each: ours 13.2 tok/s, full-copy reload 17.6 tok/s (x0.75); identical outputs: True
+--- base Qwen2.5-3B: 3086 M 16-bit values (6.17 GB)
+   Qwen2.5-3B-Instruct                    ladder 4-8-16      38.0% of a full copy, exact both ways (checksums), packed in 775 s; float32 extras 0, missing 0
+   on the card: base 6.17 GB + versions 2.34 GB; a full copy each would take 6.17 GB
+   switch with the kernel: Qwen2.5-3B-Instruc 74.8 ms | full copy from pinned RAM: 503.2 ms
+   serving 40 requests over 1 versions + base, 16 tokens each: ours 15.8 tok/s, full-copy reload 13.1 tok/s (x1.21); identical outputs: True
+VERSIONS DONE

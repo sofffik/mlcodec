@@ -1,0 +1,5 @@
+15:55:54 launch: all.sh started
+15:58:54 === build FAILED on the machine
+15:59:00 stop rc 0
+15:59:02 machine alive after stop: False
+15:59:02 === collector finished

@@ -1,0 +1,17 @@
+=== 2026-12-01 08:49 | NVIDIA A100-SXM4-40GB | torch 2.14.1+cu130 | s = 8192
+--- Qwen/Qwen2.5-7B: s = 8192, 28 layers; types at layer 14; residual stream at all 28 layers + final norm input
+   ln_in (residual)     59 MB | ours token-major 1.483x (10.79 bits), channel-major 1.483x (10.79 bits, +0.0%) | H(exp) 2.79, | channel 2.56 (-0.22), | previous token 2.64 (-0.14)
+   qkv_in               59 MB | ours token-major 1.481x (10.81 bits), channel-major 1.481x (10.80 bits, +0.0%) | H(exp) 2.80, | channel 2.55 (-0.25), | previous token 2.65 (-0.16)
+   ln2_in               59 MB | ours token-major 1.483x (10.79 bits), channel-major 1.484x (10.78 bits, +0.0%) | H(exp) 2.78, | channel 2.56 (-0.22), | previous token 2.64 (-0.14)
+   act_in              310 MB | ours token-major 1.527x (10.48 bits), channel-major 1.527x (10.48 bits, +0.0%) | H(exp) 2.47, | channel 2.25 (-0.22), | previous token 2.21 (-0.27)
+   down_in             310 MB | ours token-major 1.461x (10.95 bits), channel-major 1.461x (10.95 bits, -0.0%) | H(exp) 2.95, | channel 2.89 (-0.05), | previous token 2.87 (-0.07)
+   residual stack: per layer (layer: plain -> difference to the previous layer): 1: 1.49x -> 1.22x, 5: 1.49x -> 1.39x, 9: 1.49x -> 1.37x, 13: 1.48x -> 1.40x, 17: 1.48x -> 1.41x, 21: 1.49x -> 1.40x, 25: 1.50x -> 1.46x, last 28: 1.50x -> 1.47x
+   residual stack, all 29 tensors (1703 MB): ours plain 1.489x | difference to the previous layer 1.398x | XOR with it 1.468x | order-0 entropy, median over layers: value 10.45 bits, difference 10.50 bits
+--- microsoft/phi-2: s = 2048, 32 layers; types at layer 16; residual stream at all 32 layers + final norm input
+   ln_in (residual)     10 MB | ours token-major 1.503x (10.65 bits), channel-major 1.505x (10.63 bits, +0.2%) | H(exp) 2.64, | channel 2.55 (-0.09), | previous token 2.57 (-0.08)
+   qkv_in               10 MB | ours token-major 1.508x (10.61 bits), channel-major 1.509x (10.60 bits, +0.1%) | H(exp) 2.61, | channel 2.54 (-0.07), | previous token 2.54 (-0.07)
+   act_in               42 MB | ours token-major 1.526x (10.48 bits), channel-major 1.543x (10.37 bits, +1.1%) | H(exp) 2.48, | channel 2.07 (-0.41), | previous token 2.04 (-0.44)
+   down_in              42 MB | ours token-major 1.563x (10.23 bits), channel-major 1.566x (10.22 bits, +0.2%) | H(exp) 2.23, | channel 2.07 (-0.16), | previous token 2.07 (-0.16)
+   residual stack: per layer (layer: plain -> difference to the previous layer): 1: 1.49x -> 1.23x, 6: 1.50x -> 1.44x, 11: 1.50x -> 1.46x, 16: 1.50x -> 1.49x, 21: 1.50x -> 1.50x, 26: 1.51x -> 1.52x, 31: 1.50x -> 1.54x, last 32: 1.50x -> 1.60x
+   residual stack, all 33 tensors (346 MB): ours plain 1.502x | difference to the previous layer 1.474x | XOR with it 1.523x | order-0 entropy, median over layers: value 10.36 bits, difference 9.58 bits
+ACT2 DONE

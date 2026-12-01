@@ -1,0 +1,10 @@
+finetune (EleutherAI/pythia-410m), data orders done: [11, 12]
+   exact AdamW after     0 steps: 7.6688  7.6688   spread 0.0000
+   exact AdamW after    50 steps: 6.2619  6.3273   spread 0.0655
+   exact AdamW after   100 steps: 5.2304  5.2409   spread 0.0106
+   exact AdamW after   200 steps: 4.7820  4.7777   spread 0.0044
+   exact AdamW after   400 steps: 4.4656  4.4314   spread 0.0342
+   exact training lowered the held-out loss by 3.2203
+   T16    16+0 bits   +50: -0.2908 [-0.292 -0.290]   +100: -0.0896 [-0.094 -0.086]   +200: -0.0241 [-0.024 -0.024]   +400: +0.0039 [+0.004 +0.004]   progress kept  99.9%
+   T12    12+0 bits   +50: -0.2917 [-0.292 -0.291]   +100: -0.0894 [-0.093 -0.086]   +200: -0.0235 [-0.023 -0.024]   +400: +0.0045 [+0.005 +0.004]   progress kept  99.9%
+   D     32+13 bits   +50: -0.3809 [-0.377 -0.385]   +100: -0.1069 [-0.110 -0.104]   +200: -0.0291 [-0.029 -0.030]   +400: -0.0036 [-0.002 -0.005]   progress kept 100.1%
