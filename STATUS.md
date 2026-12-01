@@ -1,0 +1,108 @@
+# mlcodec - status, 2026-12-01
+
+One page: what the code does, what was measured, what each number means, what is closed and what is open.
+Every number is labelled **measured** (a real run, bit-exact round trip checked), **computed** (entropy or
+arithmetic on real data, no coder built) or **not built**. Raw outputs live under `research/` (path given per row).
+
+Copyright Sofia Budman. Private, not published. Format not frozen. Talk to a patent attorney before any publication.
+
+## 1. What it does
+
+`mlcodec` is a lossless coder for machine-learning tensors: a C library (`src_c/fdl4.c`, `fdl4_tpl.h`,
+`replay.c`) and a Python package (`mlcodec/`). Every decode is bit-for-bit identical to the input.
+
+| Feature | Where | State |
+|---|---|---|
+| Single tensors fp32 / fp16 / bf16, three profiles: `0` fast, `1` compact (rANS), `2` turbo (16-bit), `auto:<storage MB/s>` | `mlcodec/__init__.py`, `src_c/fdl4.c` | working, tested |
+| Delta against a reference tensor (previous checkpoint, base model) | same | working, tested |
+| Whole files: safetensors <-> `.fdlt`, full PyTorch checkpoints, raw files larger than RAM (`FDL4STRM`), random access per tensor | `mlcodec/` , CLI `python -m mlcodec` | working, tested |
+| Framework hooks: Lightning, HF Trainer, FSDP full state, torch DCP resharding, DeepSpeed ZeRO consolidation | `mlcodec/hooks.py`, `integrations.py` | working on CPU/gloo; GPU/NCCL not validated |
+| Reference kept on disk (`ref_dir`): RAM held for the reference 1.18x -> 0.02x of a checkpoint | `mlcodec/` | working |
+| Exact per-step checkpoints: C replay of the optimizer step + stored correction (`mlcodec.replay`) | `src_c/replay.c`, `mlcodec/replay.py` | working, bit-identical on 4 platforms |
+| Many model versions on one GPU, bit-exact switch with a Triton kernel (`mlcodec.versions`) | `mlcodec/versions.py` | working on T4 / L4 |
+| Paper draft | `paper/mlcodec.tex` | draft |
+
+Builds: clang (fastest decoder), gcc, zig on Windows (`build_lib.py`). Platforms run: Linux x86-64, Linux ARM64,
+macOS ARM64, Windows x86-64.
+
+## 2. Tests, as of today
+
+| Run | Result |
+|---|---|
+| Laptop (Windows, zig build), 2026-12-01, all 12 test files in `tests/` | **12 / 12 pass**; `test_robustness.py` 129 PASS / 0 FAIL. `test_hooks.py` once exited 127 (shell could not start the process) and passed when rerun alone. |
+| Four platforms (GitHub runners, fork runs 45909911058 and 45910469789) | 44 / 44 test-file runs exit 0; replay digest identical on all four |
+| GPU, Colab T4, 2026-12-01 (`research/ckpt-pub/fork/t4job/out_whole`) | `test_versions.py` 9 / 9 incl. kernel == CPU fallback for a whole foreign version |
+| Every benchmark row below | round trip checked bit-exact inside the benchmark script |
+
+## 3. Results
+
+### Works (measured)
+
+| What | Ours | Best other | Meaning | Source |
+|---|---|---|---|---|
+| bf16 safetensors, single file (8 files, 0.7-3.1 GB) | 65.1-66.4 % of raw | ZipNN 65.5-66.6 %; HF Xet BG4-LZ4 84.5-86.8 %; zstd -19 74.6-76.3 % | level with the best single-file coder, 20 points under what HF uses today | round 58b |
+| fp32 single file | 76.9 % | ZipNN 79.2 % | slightly smaller; 2-3x faster encode | round 12 |
+| Speed, 4 threads, fp32 change (enc / dec MB/s) | 1699 / 3480 | ZipNN 608 / 1228 | 2.8x | round 12 |
+| Speed, 16-bit single decode, 4 threads | 8062 MB/s | ZipNN 9667 | **the one speed loss** (x0.83) | round 12 |
+| Consecutive checkpoints of one training run (ULPack's Table 2, 6 rows) | 0.5504 / 0.5126 / 0.3221 / 0.4095 / 0.7820 / 0.5994 | ULPack 0.5705 / 0.5267 / 0.3255 / 0.4167 / 0.7920 / 0.6012 | **smaller on all 6 rows** (0.2-2.0 points); ~6-10x ULPack's published speed (not the same machine; ULPack has no code) | round 43 |
+| Fine-tune against its base (bf16) | 44.9-45.8 % | ZipNN 54.4-54.9 % | ~10 points smaller | round 12 |
+| Exact per-step checkpoint (replay + correction), 35.8M model | 1.31 B/param per step (fp32 state = 12 B) | plain delta 7.1 B | 5.4x vs delta; replay not found published as bit-exact (TierCheck states theirs is not) | `fork/replay` |
+| Versions on one card (L4) | switch 7.9-9.7 ms vs 59 ms full upload; whole foreign version 36.7 ms vs 253 ms (T4) | - | switching 6-7x faster; **serving throughput only 1.07-1.25x** | `fork/t4job/out_whole` |
+| Light fine-tunes stored against the base on the card | 3.6-6.4x smaller; Instruct-type 1.7x; Qwen-7B 40.9 % of a copy | - | Sofi's "versions should be 4x smaller": right for light fine-tunes | rounds 47-48 |
+| Lossy checkpoint for resume (Pythia-70m) | no m + v 4 bits + w 16 bits = 2.4x smaller, costs ~5 training steps | - | works at small scale only | g1 |
+| Compact-state training (Triton kernel, bf16 w + stochastic rounding, bf16 m, row x column v) | 4 B/param persistent instead of 12; GPU peak 26.4 -> 9.5 GB (Pythia-1B); ~5 of 800 steps lost (160m) | 8/4-bit Adam already shipped (torchao, Unsloth) | works; neighbouring products exist | fork 2 |
+| Weight-decay low-half dictionary (fine-tuned weights alone) | 70.75 % | ZipNN 72.84 % | small, not found published | wrapper kind 4 |
+
+### Large, but not built (computed)
+
+| What | Number | Meaning | Source |
+|---|---|---|---|
+| GGUF quants of one model against the repo's own F16 (bartowski Llama-3.2-1B, his llama.cpp b3821 + his imatrix) | Q8_0: 147/147 tensors byte-identical; Q6_K / Q4_K_M: 99.79 / 99.05 % of blocks identical -> ~0.3-1.1 % of the file to store | the two largest HF repos are GGUF quantiser repos (6.1 + 1.7 PB); keeping one file per model and rebuilding the rest is worth ~70-80 % of such a repo | round 63b |
+| GGUF quant against the finest quant (no F16, no imatrix needed) | residual 0.08 bits/code (Q4_K), 0.19 (Q5_K), 0.35-0.39 (Q6_K); a smaller quant at 12.6-14.5 % of its size | robust fallback when the quantiser release is unknown | round 59b |
+| Single GGUF file, any coder | floor 93-97 % of raw | not worth a mode of its own | round 59b |
+
+### Closed (measured, with the reason)
+
+| Direction | Result | Why it stops |
+|---|---|---|
+| Activations, lossless | ~1.5x on every tensor type, = LCT-style exponent coding | sign + 7 mantissa bits are noise against every neighbour; channel / token / previous-layer context buys 0.05-0.4 bits; layer difference is *worse* (1.40x vs 1.49x). Outputs of activation functions and norms are recomputed exactly (0 bits). (`fork/t4job/out_act2`) |
+| Activations, "cheap fp8 prediction + exact correction" | computed 2-3x, not run | no buyer: training stack ~1.7 GB vs ~112 GB weights+Adam (7B); pipeline receivers have no weights; KV users accept lossy fp8 |
+| KV cache, lossless | bf16 67 % (1.5x), fp16 85.7 % | same noise floor; lossy 4-bit KV (KIVI) gives 4x and is accepted (round 61b) |
+| Tokenised training data | xz -9 24.8 % is the best generic; our float path 61 %; order-1 models *worse* than order-0 | only an LLM in the loop wins (ts_zip / LLMZip), a different product (round 62) |
+| CPU+GPU placement for generation, real 7B, T4 | ours 1.7-2.0 tok/s vs llama.cpp F16 4.0-5.0, Q4_K_M 24 | llama.cpp computes offloaded layers on the CPU instead of moving them |
+| Low-rank part + lossless residual for fine-tunes | no gain | round 57 |
+| Optimizer state predicted by the optimizer rule, dense large pretraining (6.9B) | no gain | round f12; kept only for sparse / fine-tune state |
+| Fused decode + matmul on GPU | faster than DFloat11 (6.8 vs 10.9 ms) | not new: NWC, MINE, Glyd are faster |
+
+### Running
+
+- Teacher-logit storage for distillation (Qwen2.5-1.5B -> 0.5B), Colab: `fork/t4job/distill_bench.py`,
+  prediction in `PREDICTION_distill.md`. No result yet.
+
+## 4. What it means for ML in general
+
+1. **Single-file lossless coding of weights is nearly exhausted.** In bf16 the sign and the 7 mantissa bits are
+   close to random; only the exponent compresses. Every good coder lands near 65 % of raw, and the best ones
+   differ by 1-2 %. Activations and KV caches hit the same wall at ~1.5x.
+2. **Factors, not percent, come only from a second, related file**: the previous checkpoint, the base model,
+   the finest quant or the F16 of the same weights. The money is in relations between files - model hubs
+   (HF is moving ~20 PB to Xet, which deduplicates identical chunks only), frequent training checkpoints,
+   many fine-tunes of one base.
+3. **Where precision can be dropped, the field already drops it** (fp8, 4-bit Adam, quantisation). Lossless
+   remains where exactness is the product: hubs and archives, reproducibility, bit-exact resume.
+
+## 5. Open work, in order of value
+
+1. GGUF repo mode: integer-residual coding against a decoded reference + rebuild-from-F16 with a stored
+   difference map (started 2026-12-01, branch `gguf`).
+2. Cause of the ~1 % differing blocks when re-quantising (SIMD path, threads, imatrix version).
+3. KV / token rows: re-examined 2026-12-01 (see `research/kv_tokens_2026-12-01.md` when present).
+4. Format freeze, licence and patent decision before anything is published.
+
+## 6. Where things are
+
+- Code: this repository, private `sofffik/ffmpeg-dcx`, branch `mlcodec`.
+- Every benchmark round: `research/ckpt-pub/` (`payload*/` scripts, `results/` decrypted outputs, `fork*/`
+  parallel sessions, `fork/t4job/` Colab jobs with their `PREDICTION_*.md` written before each run).
+- The original checkpoint study: `research/industry-checkpoints/`.
+- History of each release: `CHANGELOG.md`; decoder speed work: `PERFORMANCE.md`; format: `SPEC.md`.

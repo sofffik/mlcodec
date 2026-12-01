@@ -241,6 +241,8 @@ The `fdl4` bitstream did not change in 0.2.x; only new wrappers, containers and 
 
 ## Measured standing (do not treat as marketing until independently reproduced)
 
+**Current full picture (all directions, closed ones included, today's test run): see [STATUS.md](STATUS.md).** The rows below are the 2026-11-24 snapshot.
+
 On public runner CPUs, 2026-11-24, ZipNN timings exclude its input copies:
 
 | data | mlcodec | ZipNN |

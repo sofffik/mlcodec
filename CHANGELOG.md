@@ -2,6 +2,12 @@
 
 All notable changes to `mlcodec` are recorded here.
 
+## Unreleased — versions on one card (`mlcodec.versions`), 2026-12-01
+
+- `mlcodec.versions`: base + fine-tune versions on one GPU, bit-exact switch; one-pass Triton kernel for a whole foreign version (T4: 1028 -> 36.7 ms).
+- `replay.c`: canonical NaN, so replay digests agree across platforms.
+- `STATUS.md`: one-page state of every direction; `research/`: every benchmark round's scripts and results.
+
 ## Unreleased — exact per-step checkpoints (`mlcodec.replay`)
 
 A per-step training checkpoint that stores the step's gradient and, for every state tensor, the correction between a
