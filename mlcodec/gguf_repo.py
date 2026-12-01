@@ -246,6 +246,18 @@ def _predict_iq3s(law_blocks, ref):
     return out
 
 
+def float_bits(ref32, ty):
+    """the reference converted to the tensor's own float type, as raw bits (round to nearest even, deterministic)"""
+    if ty == "F32":
+        return ref32.view(np.uint32)
+    if ty == "F16":
+        with np.errstate(all="ignore"):
+            return ref32.astype(np.float16).view(np.uint16)
+    u = ref32.view(np.uint32)
+    r = ((u + np.uint32(0x7FFF) + ((u >> np.uint32(16)) & np.uint32(1))) >> np.uint32(16)).astype(np.uint16)
+    return np.where(np.isnan(ref32), ((u >> np.uint32(16)) | np.uint32(0x40)).astype(np.uint16), r)
+
+
 # ---------------------------------------------------------------- reading GGUF files
 def _tensors(path):
     """[(name, type name, n elements, absolute data offset, n bytes)] in file order, or None for a file the strict
@@ -285,10 +297,11 @@ def _ref_values(mm, info, w0, w1):
 def _score_ref(path):
     """how good a reference this file is: share of bytes in float tensors, then in Q8_0"""
     ts = _tensors(path)
-    if not ts: return (False, -1.0, -1.0)
+    if not ts: return (False, 0, -1.0, -1.0)
     tot = sum(t[4] for t in ts) or 1
     fl = sum(t[4] for t in ts if t[1] in FLOAT) / tot; q8 = sum(t[4] for t in ts if t[1] == "Q8_0") / tot
-    return (fl >= 0.5, q8, fl)                                       # a float file first, then the most Q8_0
+    rank = max([{"F32": 3, "BF16": 2, "F16": 1}.get(t[1], 0) for t in ts if t[4] >= 0.1 * tot] or [0])
+    return (fl >= 0.5, rank if fl >= 0.5 else 0, q8, fl)             # a float file first (F32 > BF16 > F16), then Q8_0
 
 
 def _variant(path):
@@ -381,6 +394,25 @@ def pack(paths, out_path, threads=None, level=1, log=print):
                     k = o.put(mlcodec.compress(arr, threads=threads, level=level))
                     segs.append({"k": "mlc", "len": nb, "b": k, "dt": {"F16": "float16", "BF16": "bfloat16", "F32": "float32"}[ty], "n": nb // (4 if ty == "F32" else 2)})
                     cost["ref " + ty] = cost.get("ref " + ty, 0) + o.blobs[k][1]
+                elif fi >= nref and ty in FLOAT and name in ref_info and ref_info[name][1][2] == n and (ref_info[name][1][1] in FLOAT or GQ.supported(ref_info[name][1][1])):
+                    rinfo = ref_info[name]; isz = 4 if ty == "F32" else 2; ut = np.uint32 if ty == "F32" else np.uint16
+                    xb = io.BytesIO(); zero = 0; step = 1 << 24
+                    for w0 in range(0, n, step):
+                        w1 = min(n, w0 + step)
+                        act = np.frombuffer(mm, ut, w1 - w0, off + isz * w0)
+                        x = act ^ float_bits(_ref_values(rmms[rinfo[0]], rinfo[1], w0, w1), ty)
+                        zero += int((x == 0).sum()); xb.write(x.tobytes())
+                    xz = zc_plain.compress(xb.getvalue()); xb = None
+                    if zero < 0.5 * n:                                # conversion does not explain it: code the floats alone
+                        raw = np.frombuffer(mm, np.uint16 if ty != "F32" else np.float32, nb // isz, off)
+                        arr = mlcodec.as_bf16(raw.view(np.int16)) if ty == "BF16" else (raw.view(np.float16) if ty == "F16" else raw)
+                        mz = mlcodec.compress(arr, threads=threads, level=level)
+                        if len(mz) < len(xz):
+                            k = o.put(mz)
+                            segs.append({"k": "mlc", "len": nb, "b": k, "dt": {"F16": "float16", "BF16": "bfloat16", "F32": "float32"}[ty], "n": nb // isz})
+                            cost["float " + ty] = cost.get("float " + ty, 0) + o.blobs[k][1]; continue
+                    k = o.put(xz); segs.append({"k": "fx", "len": nb, "b": k, "ty": ty, "name": name})
+                    cost["float %s vs ref" % ty] = cost.get("float %s vs ref" % ty, 0) + o.blobs[k][1]
                 elif fi >= nref and ((ty in BLOCK and GQ.supported(ty)) or (ty in INTERLEAVED and ne0 % 32 == 0 and (n // ne0) % INTERLEAVED[ty][1] == 0)) and name in ref_info and ref_info[name][1][2] == n and (ref_info[name][1][1] in FLOAT or GQ.supported(ref_info[name][1][1])):
                     rinfo = ref_info[name]; ilv = None; src = None; bty = ty
                     if ty in INTERLEAVED:
@@ -423,7 +455,7 @@ def pack(paths, out_path, threads=None, level=1, log=print):
                     cost["plain " + ty] = cost.get("plain " + ty, 0) + o.blobs[k][1]
             gap(pos, size)
             sha = _sha(mm, 0, size)
-            raw = arr = blk = rawt = src = sb = None                    # numpy views on the map must go before it closes
+            raw = arr = blk = rawt = src = sb = act = x = None          # numpy views on the map must go before it closes
             mm.close(); fh.close()
             man["files"].append({"name": os.path.basename(p), "size": size, "sha256": sha, "segs": segs})
             hist = cost.pop("_hist", None); stored = sum(v for v in cost.values())
@@ -479,6 +511,7 @@ def _validate(man, csize):
                 if nr not in (4, 8) or bsi not in (4, 8) or xr not in (0, 0x88) or not isinstance(ne0, int) or ne0 <= 0 or ne0 % 32 or sg["len"] % (ne0 // 32 * 18 * nr):
                     raise ValueError("container: bad interleave parameters")
             if sg["k"] == "mlc" and sg["n"] * (4 if sg["dt"] == "float32" else 2) != sg["len"]: raise ValueError("container: bad float segment")
+            if sg["k"] == "fx" and (sg.get("ty") not in FLOAT or sg["len"] % (4 if sg["ty"] == "F32" else 2)): raise ValueError("container: bad float residual segment")
     rl = man.get("ref")
     if not isinstance(rl, list) or not rl or rl != [x["name"] for x in fs[:len(rl)]]: raise ValueError("container: reference files are not first")
 
@@ -518,8 +551,20 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
                     f.write(zd.decompress(blob(s["b"]), max_output_size=s["len"]))
                 elif s["k"] == "mlc":
                     a = mlcodec.decompress(blob(s["b"]), s["dt"], (s["n"],), threads=threads)
-                    a = a.numpy() if hasattr(a, "numpy") else np.asarray(a)
+                    if hasattr(a, "numpy"):                          # torch tensor; bfloat16 has no numpy dtype
+                        import torch
+                        a = (a.view(torch.int16) if a.dtype == torch.bfloat16 else a).numpy()
+                    else:
+                        a = np.asarray(a)
                     f.write(a.view(np.uint8).tobytes())
+                elif s["k"] == "fx":
+                    ty = s["ty"]; isz = 4 if ty == "F32" else 2; ut = np.uint32 if ty == "F32" else np.uint16; n = s["len"] // isz
+                    xr = np.frombuffer(zd_plain.decompress(blob(s["b"]), max_output_size=s["len"]), ut)
+                    if xr.size != n: raise ValueError("container: float residual has the wrong length")
+                    rinfo = ref_info[s["name"]]; step = 1 << 24
+                    for w0 in range(0, n, step):
+                        w1 = min(n, w0 + step)
+                        f.write((xr[w0:w1] ^ float_bits(_ref_values(rmms[rinfo[0]], rinfo[1], w0, w1), ty)).tobytes())
                 elif s["k"] == "link":
                     f.flush(); src = files[s["f"]]; sp = os.path.join(out_dir, src["name"])
                     so = sum(seg["len"] for seg in src["segs"][:s["s"]])
