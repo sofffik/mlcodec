@@ -1,0 +1,72 @@
+"""Direct test: python tests/test_gguf_repo.py. Needs gguf + zstandard. Builds a tiny fake quantiser repo
+(F16 reference, Q8_0, K-quant files with codes near the prediction, a file of random K blocks, a duplicated tensor)
+and checks: code layouts invert exactly, every file rebuilds byte-identical, near-predicted codes cost little."""
+import os, sys, tempfile
+import numpy as np
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from mlcodec import gguf_repo as G
+
+rng = np.random.default_rng(0)
+FAILS = []
+def check(name, ok):
+    print("[%s] %s" % ("PASS" if ok else "FAIL", name)); ok or FAILS.append(name)
+
+# 1. code layouts: bytes -> codes -> bytes is the identity on random bytes (every bit of the code region is used)
+for ty, (bs, wpb, laws, cs, _) in G.BLOCK.items():
+    cb = rng.integers(0, 256, (64, cs.stop - cs.start), dtype=np.uint8)
+    check("layout round trip %s" % ty, np.array_equal(G.code_bytes(G.codes_of(cb, ty), ty), cb))
+
+def write(path, tensors):
+    import gguf
+    from gguf.constants import GGMLQuantizationType as T
+    w = gguf.GGUFWriter(path, "llama"); w.add_name("fake"); w.add_tokenizer_model("gpt2")
+    w.add_token_list(["tok%d" % i for i in range(300)])
+    for name, arr, ty, shape in tensors:
+        if ty is None: w.add_tensor(name, arr)
+        else: w.add_tensor(name, np.ascontiguousarray(arr).view(np.uint8).reshape(shape[0], -1), raw_dtype=T[ty])
+    w.write_header_to_file(); w.write_kv_data_to_file(); w.write_tensors_to_file(); w.close()
+
+def near(ref, ty, noise):
+    """K-quant blocks with a random law and codes = the prediction from ref, a share `noise` of codes moved by 1"""
+    bs, wpb, laws, cs, (lo, hi) = G.BLOCK[ty]; n = ref.size // wpb
+    blk = rng.integers(0, 256, (n, bs), dtype=np.uint8)
+    if ty in ("Q4_K", "Q5_K"): blk[:, 0:4] = np.frombuffer(np.float16([0.01, 0.005] * n).tobytes(), np.uint8).reshape(n, 4)
+    if ty == "Q6_K": blk[:, 208:210] = np.frombuffer(np.float16([0.003] * n).tobytes(), np.uint8).reshape(n, 2)
+    q = G.predict(blk, ref.reshape(n, wpb), ty).astype(np.int32)
+    q += (rng.random(q.shape) < noise) * rng.choice([-1, 1], q.shape)
+    blk[:, cs] = G.code_bytes(np.clip(q, lo, hi).astype(np.int16), ty)
+    return blk.reshape(-1)
+
+with tempfile.TemporaryDirectory() as d:
+    import gguf
+    from gguf.constants import GGMLQuantizationType as T
+    rows, cols = 64, 1024
+    wa = (rng.standard_normal((rows, cols)) * 0.02).astype(np.float16)
+    wb = (rng.standard_normal((rows, cols)) * 0.05).astype(np.float16)
+    norm = np.ones(cols, np.float32)
+    f16 = os.path.join(d, "m-f16.gguf"); write(f16, [("a.weight", wa, None, None), ("b.weight", wb, None, None), ("norm", norm, None, None)])
+    q8 = os.path.join(d, "m-q8_0.gguf")
+    write(q8, [("a.weight", gguf.quants.quantize(wa.astype(np.float32), T.Q8_0), "Q8_0", (rows, cols)),
+               ("b.weight", gguf.quants.quantize(wb.astype(np.float32), T.Q8_0), "Q8_0", (rows, cols)), ("norm", norm, None, None)])
+    k = os.path.join(d, "m-q4_k_m.gguf"); q6b = near(wb.astype(np.float32).reshape(-1), "Q6_K", 0.0)
+    write(k, [("a.weight", near(wa.astype(np.float32).reshape(-1), "Q4_K", 0.01), "Q4_K", (rows, cols)), ("b.weight", q6b, "Q6_K", (rows, cols)), ("norm", norm, None, None)])
+    k5 = os.path.join(d, "m-q5_k_m.gguf")
+    write(k5, [("a.weight", near(wa.astype(np.float32).reshape(-1), "Q5_K", 0.0), "Q5_K", (rows, cols)), ("b.weight", q6b, "Q6_K", (rows, cols)), ("norm", norm, None, None)])
+    junk = os.path.join(d, "m-junk.gguf")
+    write(junk, [("a.weight", rng.integers(0, 256, rows * cols // 256 * 144, dtype=np.uint8), "Q4_K", (rows, cols)),
+                 ("b.weight", rng.integers(0, 256, rows * cols // 256 * 210, dtype=np.uint8), "Q6_K", (rows, cols)), ("norm", norm, None, None)])
+    out = os.path.join(d, "repo.fdlg")
+    r = G.pack([q8, k, junk, f16, k5], out, log=lambda s: print(s))
+    check("reference is the F16 file", r["files"][0]["file"] == "m-f16.gguf")
+    by = {x["file"]: x for x in r["files"]}
+    check("near-predicted Q4_K/Q6_K file stored small (%.1f %%)" % by["m-q4_k_m.gguf"]["pct"], by["m-q4_k_m.gguf"]["pct"] < 25)
+    check("Q6_K tensor shared between two files is a link", by["m-q5_k_m.gguf"]["pct"] < by["m-q4_k_m.gguf"]["pct"])
+    rb = os.path.join(d, "rebuilt")
+    G.unpack(out, rb, log=lambda s: print(s))
+    for p in (f16, q8, k, k5, junk):
+        check("byte-identical %s" % os.path.basename(p), open(p, "rb").read() == open(os.path.join(rb, os.path.basename(p)), "rb").read())
+    rb2 = os.path.join(d, "one")
+    G.unpack(out, rb2, ["m-q5_k_m.gguf"], log=lambda s: None)
+    check("single-file unpack", open(k5, "rb").read() == open(os.path.join(rb2, "m-q5_k_m.gguf"), "rb").read())
+print("gguf repo tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
+sys.exit(1 if FAILS else 0)
