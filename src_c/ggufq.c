@@ -376,6 +376,10 @@ static uint16_t f2h(float f) {
     return (uint16_t)(sign | tt);
 }
 
+static float h2fv(uint16_t h) {                                                /* the half in a canonical law integer */
+    uint8_t b[2]; b[0] = (uint8_t)h; b[1] = (uint8_t)(h >> 8); return h2f(b);
+}
+
 /* ggml's nearest_int: round half to even through the magic constant */
 static int near_int(float fval) {
     float val = fval + 12582912.0f; int32_t i;
@@ -576,6 +580,82 @@ static float make_q3_quants(int n, int nmax, const float *x) {
     return suml2 != 0.0f ? sumlx / suml2 : 0.0f;
 }
 
+/* The sub-block scales (and mins) the search finds for `x`, before they are quantised against the block's d. Shared by
+ * the plain prediction and the conditional one below. -> how many sub-blocks, 0 for a type without them. */
+static int sub_scales(int t, const float *x, float *scales, float *mins) {
+    int i, j;
+    switch (t) {
+    case T_Q4_K: case T_Q5_K: {
+        int nmax = (t == T_Q4_K) ? 15 : 31, nstep = (t == T_Q4_K) ? 20 : 15;
+        float rmin = (t == T_Q4_K) ? -1.0f : -0.5f, w[32];
+        for (j = 0; j < 8; j++) {
+            float sum_x2 = 0.0f, av_x;
+            for (i = 0; i < 32; i++) sum_x2 += x[32 * j + i] * x[32 * j + i];
+            av_x = sqrtf(sum_x2 / 32.0f);
+            for (i = 0; i < 32; i++) w[i] = av_x + fabsf(x[32 * j + i]);
+            scales[j] = make_qkx2(32, nmax, x + 32 * j, w, &mins[j], rmin, 0.1f, nstep, 0);
+        }
+        return 8;
+    }
+    case T_Q2_K: {
+        float w[16];
+        for (j = 0; j < 16; j++) {
+            for (i = 0; i < 16; i++) w[i] = fabsf(x[16 * j + i]);
+            scales[j] = make_qkx2(16, 3, x + 16 * j, w, &mins[j], -0.5f, 0.1f, 15, 1);
+        }
+        return 16;
+    }
+    case T_Q6_K:
+        for (j = 0; j < 16; j++) { scales[j] = make_qx(16, 32, x + 16 * j); mins[j] = 0.0f; }
+        return 16;
+    case T_Q3_K:
+        for (j = 0; j < 16; j++) { scales[j] = make_q3_quants(16, 4, x + 16 * j); mins[j] = 0.0f; }
+        return 16;
+    default: return 0;
+    }
+}
+
+/* The scale integers predicted from the reference but quantised against the FILE'S OWN d (and dmin), which v already
+ * holds. Measured on real Hub files 2026-12-01: with d predicted too, one bit of difference in d moves every scale of
+ * the block, and the law of a Q6_K file then had to be stored as it is (3.09 % of the file) although 99.9 % of the
+ * fields were right wherever d happened to match. Conditioned on the stored d there is nothing left to pay. */
+static void law_cond(int t, const float *x, uint16_t *v) {
+    float scales[16], mins[16], d, dm;
+    int ns = sub_scales(t, x, scales, mins), j;
+    if (!ns) return;
+    d = h2fv(v[0]);
+    switch (t) {
+    case T_Q4_K: case T_Q5_K: case T_Q2_K: {
+        int hi = (t == T_Q2_K) ? 15 : 63, off = (t == T_Q2_K) ? 18 : 10;
+        dm = h2fv(v[1]);
+        if (!(d > 0.0f) || !(d == d) || !(dm == dm)) return;
+        for (j = 0; j < ns; j++) {
+            int a = near_int(scales[j] / d);
+            v[2 + j] = (uint16_t)(a > hi ? hi : (a < 0 ? 0 : a));
+            if (dm > 0.0f) {
+                int b2 = near_int(mins[j] / dm);
+                v[off + j] = (uint16_t)(b2 > hi ? hi : (b2 < 0 ? 0 : b2));
+            } else v[off + j] = 0;
+        }
+    } break;
+    case T_Q6_K: {
+        if (!(d != 0.0f) || !(d == d)) return;
+        for (j = 0; j < 16; j++) {
+            int l = near_int(scales[j] / d);
+            v[1 + j] = (uint16_t)((l > 127 ? 127 : (l < -128 ? -128 : l)) + 128);
+        }
+    } break;
+    case T_Q3_K: {
+        if (!(d != 0.0f) || !(d == d)) return;
+        for (j = 0; j < 16; j++) {
+            int l = near_int(scales[j] / d);
+            v[1 + j] = (uint16_t)((l < -32 ? -32 : (l > 31 ? 31 : l)) + 32);
+        }
+    } break;
+    default: break;
+    }
+}
+
 static void law_pred(int t, const float *x, uint16_t *v) {
     int i, j;
     switch (t) {
@@ -690,4 +770,20 @@ EXPORT int gq_lawpred(int t, const float *ref, int64_t nblk, uint16_t *out) {
     if (!nl || tinfo(t, &bs, &wpb, &nc, &lo, &hi)) return -1;
     for (i = 0; i < nblk; i++) law_pred(t, ref + i * wpb, out + i * nl);
     return 0;
+}
+
+/* in/out: every block's d (and dmin) must already be the file's own; the scale integers are filled in */
+EXPORT int gq_lawcond(int t, const float *ref, int64_t nblk, uint16_t *v) {
+    int bs, wpb, nc, lo, hi, nl = nlaw(t); int64_t i;
+    if (!nl || tinfo(t, &bs, &wpb, &nc, &lo, &hi)) return -1;
+    for (i = 0; i < nblk; i++) law_cond(t, ref + i * wpb, v + i * nl);
+    return 0;
+}
+
+EXPORT int gq_nhead(int t) {                      /* how many law integers come before the scales (d, dmin) */
+    switch (t) {
+    case T_Q4_K: case T_Q5_K: case T_Q2_K: return 2;
+    case T_Q6_K: case T_Q3_K: return 1;
+    default: return nlaw(t);
+    }
 }

@@ -26,6 +26,8 @@ def _load():
                 lib.gq_lawget.argtypes = [I, P, L, P]; lib.gq_lawget.restype = I
                 lib.gq_lawput.argtypes = [I, P, L, P]; lib.gq_lawput.restype = I
                 lib.gq_lawpred.argtypes = [I, P, L, P]; lib.gq_lawpred.restype = I
+                lib.gq_lawcond.argtypes = [I, P, L, P]; lib.gq_lawcond.restype = I
+                lib.gq_nhead.argtypes = [I]; lib.gq_nhead.restype = I
                 lib.gq_init.argtypes = []; lib.gq_init.restype = None
                 lib.gq_init()
                 return lib
@@ -106,6 +108,27 @@ def lawput(ty, blocks, v):
     v = np.ascontiguousarray(v, np.uint16); assert v.shape == (n, nl)
     if lib().gq_lawput(TID[ty], blocks.ctypes.data, n, v.ctypes.data): raise ValueError("no law for %s" % ty)
     return blocks
+
+
+def nhead(ty):
+    """how many law integers come before the scales (d, dmin): those are predicted on their own, the scales are
+    predicted against whatever d the file itself holds"""
+    return 0 if ty not in TID else int(lib().gq_nhead(TID[ty]))
+
+
+def lawcond(ty, ref, v, threads=None):
+    """v: (n, nlaw) uint16 whose first nhead columns are the FILE's own d (and dmin); fills in the scale columns"""
+    nl = nlaw(ty); n = ref.shape[0]
+    bs, wpb, nc = info(ty)
+    ref = np.ascontiguousarray(ref, np.float32); assert ref.shape == (n, wpb)
+    v = np.ascontiguousarray(v, np.uint16); assert v.shape == (n, nl)
+    t = TID[ty]; L = lib()
+    def run(ab):
+        a, b = ab
+        return L.gq_lawcond(t, ref[a:b].ctypes.data, b - a, v[a:b].ctypes.data)
+    with ThreadPoolExecutor(len(_parts(n, threads))) as ex:
+        if any(ex.map(run, _parts(n, threads))): raise ValueError("no law for %s" % ty)
+    return v
 
 
 def lawpred(ty, ref, threads=None):
