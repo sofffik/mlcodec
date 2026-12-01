@@ -113,11 +113,19 @@ def predict(law_blocks, ref, ty):
 
 # ---------------------------------------------------------------- reading GGUF files
 def _tensors(path):
-    """[(name, type name, n elements, data offset, n bytes)] in file order"""
-    from gguf import GGUFReader
-    r = GGUFReader(path, "r")
-    out = [(t.name, t.tensor_type.name, int(t.n_elements), int(t.data_offset), int(t.n_bytes)) for t in r.tensors]
-    return sorted(out, key=lambda x: x[3])
+    """[(name, type name, n elements, absolute data offset, n bytes)] in file order, or None for a file the strict
+    parser rejects (it is then stored whole, as opaque bytes)"""
+    import mmap
+    from .gguf_parse import parse, Malformed
+    with open(path, "rb") as f:
+        if os.fstat(f.fileno()).st_size == 0: return None
+        mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+        try:
+            return parse(mm)["tensors"]
+        except Malformed:
+            return None
+        finally:
+            mm.close()
 
 
 def _ref_values(mm, info, w0, w1):
@@ -140,7 +148,9 @@ def _ref_values(mm, info, w0, w1):
 
 def _score_ref(path):
     """how good a reference this file is: share of bytes in float tensors, then in Q8_0"""
-    ts = _tensors(path); tot = sum(t[4] for t in ts) or 1
+    ts = _tensors(path)
+    if not ts: return (-1.0, -1.0)
+    tot = sum(t[4] for t in ts) or 1
     return (sum(t[4] for t in ts if t[1] in FLOAT) / tot, sum(t[4] for t in ts if t[1] == "Q8_0") / tot)
 
 
@@ -169,7 +179,7 @@ def pack(paths, out_path, threads=None, level=1, log=print):
     paths = list(paths)
     ref_path = max(paths, key=_score_ref)
     order = [ref_path] + [p for p in paths if p != ref_path]
-    ref_info = {t[0]: t for t in _tensors(ref_path)}
+    ref_info = {t[0]: t for t in (_tensors(ref_path) or [])}
     rf = open(ref_path, "rb"); rmm = mmap.mmap(rf.fileno(), 0, access=mmap.ACCESS_READ)
     first_t = min(t[3] for t in ref_info.values()) if ref_info else len(rmm)
     zdict = zs.ZstdCompressionDict(bytes(rmm[:first_t]), dict_type=zs.DICT_TYPE_RAWCONTENT)
@@ -188,7 +198,10 @@ def pack(paths, out_path, threads=None, level=1, log=print):
                     zc = zc_plain if fi == 0 else zc_dict
                     k = o.put(zc.compress(bytes(mm[a:b]))); segs.append({"k": "z", "len": b - a, "b": k, "d": fi > 0})
                     cost["other"] = cost.get("other", 0) + o.blobs[k][1]
-            for (name, ty, n, off, nb) in _tensors(p):
+            tl = _tensors(p)
+            if tl is None:
+                log("  %s: rejected by the strict GGUF parser, stored whole" % os.path.basename(p)); tl = []
+            for (name, ty, n, off, nb) in tl:
                 gap(pos, off); pos = off + nb
                 h = _sha(mm, off, nb)
                 if h in seen:
@@ -200,7 +213,7 @@ def pack(paths, out_path, threads=None, level=1, log=print):
                     k = o.put(mlcodec.compress(arr, threads=threads, level=level))
                     segs.append({"k": "mlc", "len": nb, "b": k, "dt": {"F16": "float16", "BF16": "bfloat16", "F32": "float32"}[ty], "n": nb // (4 if ty == "F32" else 2)})
                     cost["ref " + ty] = cost.get("ref " + ty, 0) + o.blobs[k][1]
-                elif fi > 0 and ty in BLOCK and name in ref_info and ref_info[name][2] == n:
+                elif fi > 0 and ty in BLOCK and name in ref_info and ref_info[name][2] == n and (ref_info[name][1] in FLOAT or ref_info[name][1] in BLOCK):
                     bs, wpb, laws, cs, _ = BLOCK[ty]; nblk = nb // bs
                     law = io.BytesIO(); res = io.BytesIO(); hist = np.zeros(3, np.int64); wide = False
                     for i0 in range(0, nblk, CHUNK):
@@ -263,6 +276,30 @@ def _manifest(f):
     f.seek(end - 16 - n); return json.loads(f.read(n))
 
 
+def _validate(man, csize):
+    """the container is untrusted too: every blob inside the file, every segment index and length consistent"""
+    bl = man.get("blobs"); fs = man.get("files")
+    if not isinstance(bl, list) or not isinstance(fs, list) or not fs: raise ValueError("container: bad manifest")
+    for a, n in bl:
+        if not (isinstance(a, int) and isinstance(n, int) and 0 <= a and 0 <= n and a + n <= csize): raise ValueError("container: blob out of range")
+    names = set()
+    for fi, x in enumerate(fs):
+        nm = x["name"]
+        if os.path.basename(nm) != nm or nm in ("", ".", "..") or nm in names: raise ValueError("container: bad file name %r" % nm)
+        names.add(nm)
+        if sum(sg["len"] for sg in x["segs"]) != x["size"]: raise ValueError("container: segments of %s do not add up" % nm)
+        for sg in x["segs"]:
+            if sg["len"] < 0: raise ValueError("container: negative length")
+            for key in ("b", "law", "res"):
+                if key in sg and not 0 <= sg[key] < len(bl): raise ValueError("container: blob index out of range")
+            if sg["k"] == "link":
+                if not 0 <= sg["f"] <= fi or not 0 <= sg["s"] < len(fs[sg["f"]]["segs"]) or fs[sg["f"]]["segs"][sg["s"]]["len"] != sg["len"] or (sg["f"] == fi and sg["s"] >= x["segs"].index(sg)):
+                    raise ValueError("container: bad link")
+            if sg["k"] == "q" and (sg["ty"] not in BLOCK or sg["len"] % BLOCK[sg["ty"]][0]): raise ValueError("container: bad quant segment")
+            if sg["k"] == "mlc" and sg["n"] * (4 if sg["dt"] == "float32" else 2) != sg["len"]: raise ValueError("container: bad float segment")
+    if man.get("ref") != fs[0]["name"]: raise ValueError("container: reference is not the first file")
+
+
 def unpack(container, out_dir, names=None, threads=None, log=print):
     import mmap
     import mlcodec
@@ -271,6 +308,7 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
     cf = open(container, "rb"); man = _manifest(cf); blobs = man["blobs"]
     def blob(k):
         a, n = blobs[k]; cf.seek(a); return cf.read(n)
+    _validate(man, os.path.getsize(container))
     files = man["files"]; want = set(names) if names else {x["name"] for x in files}
     need = set(want) | {man["ref"]}
     for x in files:                                                  # files that links point into
@@ -284,7 +322,7 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
         t0 = time.time(); path = os.path.join(out_dir, x["name"])
         if fi > 0 and zdict is None:
             rf = open(ref_out, "rb"); rmm = mmap.mmap(rf.fileno(), 0, access=mmap.ACCESS_READ)
-            ref_info = {t[0]: t for t in _tensors(ref_out)}
+            ref_info = {t[0]: t for t in (_tensors(ref_out) or [])}
             first_t = min(t[3] for t in ref_info.values()) if ref_info else len(rmm)
             zdict = zs.ZstdCompressionDict(bytes(rmm[:first_t]), dict_type=zs.DICT_TYPE_RAWCONTENT)
         zd_plain = zs.ZstdDecompressor(); zd_dict = zs.ZstdDecompressor(dict_data=zdict) if zdict else None
