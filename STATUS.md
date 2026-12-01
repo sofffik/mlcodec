@@ -29,7 +29,7 @@ macOS ARM64, Windows x86-64.
 
 | Run | Result |
 |---|---|
-| Laptop (Windows, zig build), 2026-12-01, all 12 test files in `tests/` | **12 / 12 pass**; `test_robustness.py` 129 PASS / 0 FAIL. `test_hooks.py` once exited 127 (shell could not start the process) and passed when rerun alone. |
+| Laptop (Windows, zig build), 2026-12-01, all 14 test files in `tests/` | **14 / 14 pass** (the two GGUF files print SKIP without the optional `gguf` package: `mlcodec.gguf_repo` dequantises through it and that dependency is undeclared). Before today the suite was red: `test_gguf_repo.py` failed instead of skipping, while this line still said 12 / 12. |
 | Four platforms (GitHub runners, fork runs 45909911058 and 45910469789) | 44 / 44 test-file runs exit 0; replay digest identical on all four |
 | GPU, Colab T4, 2026-12-01 (`research/ckpt-pub/fork/t4job/out_whole`) | `test_versions.py` 9 / 9 incl. kernel == CPU fallback for a whole foreign version |
 | Every benchmark row below | round trip checked bit-exact inside the benchmark script |
@@ -52,6 +52,8 @@ macOS ARM64, Windows x86-64.
 | Lossy checkpoint for resume (Pythia-70m) | no m + v 4 bits + w 16 bits = 2.4x smaller, costs ~5 training steps | - | works at small scale only | g1 |
 | Compact-state training (Triton kernel, bf16 w + stochastic rounding, bf16 m, row x column v) | 4 B/param persistent instead of 12; GPU peak 26.4 -> 9.5 GB (Pythia-1B); ~5 of 800 steps lost (160m) | 8/4-bit Adam already shipped (torchao, Unsloth) | works; neighbouring products exist | fork 2 |
 | Weight-decay low-half dictionary (fine-tuned weights alone) | 70.75 % | ZipNN 72.84 % | small, not found published | wrapper kind 4 |
+| Tied tensors in a checkpoint stored once | a bf16 2048x256 tied pair: 2.78 MB | two coded copies 5.56 MB | tied weights cost one copy; the test is memory identity, so it is free and exact | 747e264 |
+| Integer tensors in a checkpoint coded, not stored raw | int64 token ids 32.4 %, int32 ids 64.0 %, uint16 ids 82.9 %, int32 indices 50.5 %, 0/1 mask 15.8 % of raw | was 100 % each; lzma 22.4 / 44.4 / 80.9 / 26.1 / 3.7 % | a native integer path would be the proper answer; lzma's figures are its bar | 2d07ab1 |
 
 ### Large, but not built (computed)
 
