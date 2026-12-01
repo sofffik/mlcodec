@@ -696,8 +696,10 @@ def check_cli_info(d, state_path, ckpt_path, st_path, large_fdlt, st_src):
 def check_payload_checksums(d, state_path, ckpt_path, st_path):
     """Byte flips in coded and raw payloads must fail at the digest check."""
     ckpt_raw = os.path.join(d, "ckpt_raw.fdls")
+    # one-byte types have no whole-word view, so they are the ones still stored raw (16/32/64-bit integers are coded)
     tc.torch_save(ckpt_raw, {"model": {"w": np.arange(1000, dtype=np.float32)},
-                             "ids": np.arange(200, dtype=np.int64)})
+                             "ids": np.arange(200, dtype=np.int64),
+                             "flags": (np.arange(4000) % 7).astype(np.int8)})
     def st_bytes(p):
         st.decompress_file(p, p + ".out")
         return open(p + ".out", "rb").read()

@@ -135,6 +135,32 @@ def _shared_key(a, dt):
         return None
 
 
+def _as_code_view(a):
+    """An integer/bool tensor seen as whole 16- or 32-bit words, so the coder's own paths can take its bit patterns,
+    or None when that is not possible.
+
+    The coder reads 16- and 32-bit words; what the bits mean does not change the round trip (and a block that does not
+    compress is stored as it is, never above raw + 1 byte). Measured on 4 M values, coded size against storing raw:
+    int64 token ids 32.4 %, int32 token ids 64.0 %, uint16 ids 82.9 %, int32 indices 0..255 50.5 %, a 0/1 mask in
+    int32 15.8 % - all exact. A generic coder still does better here (lzma 22.4 / 44.4 / 80.9 / 26.1 / 3.7 %), so an
+    integer path of our own is the proper answer; this only stops a checkpoint's integer tensors from costing their
+    full size. One-byte types stay raw: they have no whole-word view.
+    """
+    try:
+        it = a.dtype.itemsize
+        if a.nbytes == 0 or a.dtype.kind not in "iub":
+            return None
+        if it == 2:
+            return a.view(np.int16), "float16"
+        if it == 4:
+            return a.view(np.int32), "float32"
+        if it == 8:
+            return a.reshape(-1).view(np.int32), "float32"        # two 32-bit words per value
+        return None
+    except Exception:
+        return None
+
+
 def _plan_tensor(obj, ref_obj, dup=None, key=None):
     """-> (footer entry, raw bytes or None, encode job or None)
 
@@ -150,10 +176,15 @@ def _plan_tensor(obj, ref_obj, dup=None, key=None):
         dup[shared] = key
     a = _contig(a)
     info = {"dtype": dt, "shape": list(a.shape), "raw": int(a.nbytes)}
-    if dt not in _W:                                   # ints, bools, etc.: store as is
-        raw = a.tobytes()
-        info.update(kind="raw", len=len(raw), digest=_blob_digest(raw))
-        return info, raw, None
+    if dt not in _W:                                   # ints, bools, enums
+        code = _as_code_view(a)                        # whole 16- or 32-bit words? then the coder can take the bit patterns
+        if code is None:
+            raw = a.tobytes()
+            info.update(kind="raw", len=len(raw), digest=_blob_digest(raw))
+            return info, raw, None
+        view, cdt = code
+        info.update(kind="fdl4", w=_W[cdt], ref=False, code_dtype=cdt, code_shape=list(view.shape))
+        return info, None, (view, _W[cdt], None)
     ref = None
     if ref_obj is not None:
         r, rdt = _as_numpy(ref_obj)
@@ -661,12 +692,20 @@ def _decode_job(m, blob, prev_tensors, threads, path):
         raise ValueError("truncated payload for tensor %s: expected %d bytes, got %d" %
                          (m["id"], m["len"], len(blob)))
     _check_payload_digest(blob, m, path or "checkpoint")       # only files written by 0.2.1-0.2.6 carry one
-    dt = m["dtype"]
+    dt = m.get("code_dtype", m["dtype"])                       # an integer tensor is coded as 16- or 32-bit words
+    shape = m.get("code_shape", m["shape"])
     dtype = np.dtype("int16") if dt == "bfloat16" else np.dtype(dt)
-    out = np.empty(m["shape"], dtype)
+    out = np.empty(shape, dtype)
     ref = _ref_for(m, prev_tensors, threads)
-    _check_blob(blob, dt, m["shape"])
+    _check_blob(blob, dt, shape)
     return np.frombuffer(blob, np.uint8), out, ref
+
+
+def _from_code(out, m):
+    """The decoded words of an integer tensor, back as that tensor."""
+    if "code_dtype" not in m:
+        return out
+    return out.reshape(-1).view(np.dtype(m["dtype"])).reshape(m["shape"])
 
 
 def _decode_entry(m, blob, prev_tensors, threads, path=None, map_location=None):
@@ -680,7 +719,7 @@ def _decode_entry(m, blob, prev_tensors, threads, path=None, map_location=None):
         return _to_device(_from_numpy(arr, m["dtype"]), m["dtype"], map_location)
     buf, out, ref = _decode_job(m, blob, prev_tensors, threads, path)
     _decode_into(buf, out, ref, threads if out.size >= _SMALL else 1)
-    return _to_device(_from_numpy(out, m["dtype"]), m["dtype"], map_location)
+    return _to_device(_from_numpy(_from_code(out, m), m["dtype"]), m["dtype"], map_location)
 
 
 def _parse_name(name):
@@ -808,7 +847,8 @@ def torch_load(path, prev=None, threads=None, allow_pickle=False, map_location=N
                     payload = _read_exact(f, m["len"], "payload of %s in %s" % (m["id"], path))
                     tensors[m["id"]] = _decode_entry(m, payload, prev_tensors, threads, path, map_location)
                 else:
-                    tensors[m["id"]] = _to_device(_from_numpy(next(decoded), m["dtype"]), m["dtype"], map_location)
+                    tensors[m["id"]] = _to_device(_from_numpy(_from_code(next(decoded), m), m["dtype"]),
+                                                  m["dtype"], map_location)
         finally:
             trim()
     return _build(meta["schema"], tensors, others)

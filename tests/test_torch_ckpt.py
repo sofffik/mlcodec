@@ -223,8 +223,40 @@ def test_tied_tensors_stored_once():
             tc._read_meta = real
 
 
+def test_integer_tensors_are_coded():
+    """Integer tensors used to be stored at their full size; 16/32/64-bit ones now go through the coder, exactly."""
+    r = np.random.default_rng(5)
+    ids = (r.zipf(1.1, 200_000) % 151936)
+    obj = {
+        "ids64": ids.astype(np.int64),
+        "ids32": ids.astype(np.int32),
+        "ids16": (ids % 65536).astype(np.uint16),
+        "mask": r.integers(0, 2, 200_000, dtype=np.int32),
+        "flags": (np.arange(1000) % 7).astype(np.int8),          # one byte: no whole-word view, stays raw
+        "scalar": np.array(7, dtype=np.int64),
+        "w": (r.standard_normal(10_000) * 0.02).astype(np.float32),
+    }
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "ints.fdlc")
+        tc.torch_save(p, obj)
+        rows = {".".join(str(x) for x in e["path"]): e for e in tc.list_tensors(p)}
+        for name in ("ids64", "ids32", "ids16", "mask"):
+            assert rows[name]["kind"] == "fdl4", (name, rows[name]["kind"])
+            assert rows[name]["coded_bytes"] < rows[name]["raw_bytes"], name
+        assert rows["flags"]["kind"] == "raw"
+        back = tc.torch_load(p)
+        for name, v in obj.items():
+            got = np.asarray(back[name])
+            assert got.dtype == v.dtype and got.shape == v.shape, (name, got.dtype, got.shape)
+            assert _bytes(got) == _bytes(v), name
+        # one tensor at a time must give the same
+        for name in ("ids64", "mask", "flags", "scalar"):
+            assert _bytes(tc.load_tensor(p, name)) == _bytes(obj[name]), name
+
+
 if __name__ == "__main__":
     _run()
     test_reference_on_disk()
     test_tied_tensors_stored_once()
+    test_integer_tensors_are_coded()
     print("torch checkpoint tests passed")
