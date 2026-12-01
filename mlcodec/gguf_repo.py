@@ -154,6 +154,35 @@ def _score_ref(path):
     return (sum(t[4] for t in ts if t[1] in FLOAT) / tot, sum(t[4] for t in ts if t[1] == "Q8_0") / tot)
 
 
+def _variant(path):
+    """one quant variant = all shards of it: 'M-Q4_K_M-00001-of-00003.gguf' -> 'M-Q4_K_M.gguf'"""
+    import re
+    return re.sub(r"-\d{5}-of-\d{5}(?=\.gguf$)", "", os.path.basename(path), flags=re.I)
+
+
+def _open_refs(paths):
+    """name -> (shard index, tensor info) over every reference shard, plus their maps"""
+    import mmap
+    info = {}; mms = []; fhs = []
+    for i, p in enumerate(paths):
+        fh = open(p, "rb"); fhs.append(fh)
+        mms.append(mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) if os.path.getsize(p) else b"")
+        for t in (_tensors(p) or []): info.setdefault(t[0], (i, t))
+    return info, mms, fhs
+
+
+def _close_refs(mms, fhs):
+    for m in mms:
+        if hasattr(m, "close"): m.close()
+    for f in fhs: f.close()
+
+
+def _header_dict(zs, mm, path):
+    ts = _tensors(path)
+    first = min(t[3] for t in ts) if ts else len(mm)
+    return zs.ZstdCompressionDict(bytes(mm[:first]) or b"\0", dict_type=zs.DICT_TYPE_RAWCONTENT)
+
+
 # ---------------------------------------------------------------- pack
 class _Out:
     def __init__(self, f):
@@ -177,15 +206,16 @@ def pack(paths, out_path, threads=None, level=1, log=print):
     import mlcodec
     zs = _zstd(); threads = threads or os.cpu_count()
     paths = list(paths)
-    ref_path = max(paths, key=_score_ref)
-    order = [ref_path] + [p for p in paths if p != ref_path]
-    ref_info = {t[0]: t for t in (_tensors(ref_path) or [])}
-    rf = open(ref_path, "rb"); rmm = mmap.mmap(rf.fileno(), 0, access=mmap.ACCESS_READ)
-    first_t = min(t[3] for t in ref_info.values()) if ref_info else len(rmm)
-    zdict = zs.ZstdCompressionDict(bytes(rmm[:first_t]), dict_type=zs.DICT_TYPE_RAWCONTENT)
+    groups = {}
+    for p in paths: groups.setdefault(_variant(p), []).append(p)
+    best = max(groups, key=lambda v: max(_score_ref(p) for p in groups[v]))
+    refs = sorted(groups[best])                                     # every shard of the finest variant
+    order = refs + [p for p in paths if p not in refs]; nref = len(refs)
+    ref_info, rmms, rfs = _open_refs(refs)
+    zdict = _header_dict(zs, rmms[0], refs[0])
     zc_plain = zs.ZstdCompressor(level=9, threads=-1); zc_dict = zs.ZstdCompressor(level=19, dict_data=zdict)
     seen = {}                                                       # sha256 of tensor bytes -> (file index, segment index)
-    man = {"version": 1, "ref": os.path.basename(ref_path), "files": []}
+    man = {"version": 2, "ref": [os.path.basename(p) for p in refs], "files": []}
     stats = []
     with open(out_path, "wb") as f:
         f.write(MAGIC); o = _Out(f); o.pos = len(MAGIC)
@@ -195,8 +225,8 @@ def pack(paths, out_path, threads=None, level=1, log=print):
             segs = []; cost = {}; pos = 0
             def gap(a, b):
                 if b > a:
-                    zc = zc_plain if fi == 0 else zc_dict
-                    k = o.put(zc.compress(bytes(mm[a:b]))); segs.append({"k": "z", "len": b - a, "b": k, "d": fi > 0})
+                    zc = zc_plain if fi < nref else zc_dict
+                    k = o.put(zc.compress(bytes(mm[a:b]))); segs.append({"k": "z", "len": b - a, "b": k, "d": fi >= nref})
                     cost["other"] = cost.get("other", 0) + o.blobs[k][1]
             tl = _tensors(p)
             if tl is None:
@@ -207,19 +237,19 @@ def pack(paths, out_path, threads=None, level=1, log=print):
                 if h in seen:
                     segs.append({"k": "link", "len": nb, "f": seen[h][0], "s": seen[h][1]}); cost["link"] = cost.get("link", 0); continue
                 seen[h] = (fi, len(segs))
-                if fi == 0 and ty in FLOAT:
+                if fi < nref and ty in FLOAT:
                     raw = np.frombuffer(mm, np.uint16 if ty != "F32" else np.float32, nb // (2 if ty != "F32" else 4), off)
                     arr = mlcodec.as_bf16(raw.view(np.int16)) if ty == "BF16" else (raw.view(np.float16) if ty == "F16" else raw)
                     k = o.put(mlcodec.compress(arr, threads=threads, level=level))
                     segs.append({"k": "mlc", "len": nb, "b": k, "dt": {"F16": "float16", "BF16": "bfloat16", "F32": "float32"}[ty], "n": nb // (4 if ty == "F32" else 2)})
                     cost["ref " + ty] = cost.get("ref " + ty, 0) + o.blobs[k][1]
-                elif fi > 0 and ty in BLOCK and name in ref_info and ref_info[name][2] == n and (ref_info[name][1] in FLOAT or ref_info[name][1] in BLOCK):
+                elif fi >= nref and ty in BLOCK and name in ref_info and ref_info[name][1][2] == n and (ref_info[name][1][1] in FLOAT or ref_info[name][1][1] in BLOCK):
                     bs, wpb, laws, cs, _ = BLOCK[ty]; nblk = nb // bs
                     law = io.BytesIO(); res = io.BytesIO(); hist = np.zeros(3, np.int64); wide = False
                     for i0 in range(0, nblk, CHUNK):
                         i1 = min(nblk, i0 + CHUNK)
                         blk = np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
-                        ref = _ref_values(rmm, ref_info[name], i0 * wpb, i1 * wpb).reshape(-1, wpb)
+                        ref = _ref_values(rmms[ref_info[name][0]], ref_info[name][1], i0 * wpb, i1 * wpb).reshape(-1, wpb)
                         q = codes_of(np.ascontiguousarray(blk[:, cs]), ty)
                         r = (q.astype(np.int32) - predict(blk, ref, ty)).reshape(-1)
                         zz = ((r << 1) ^ (r >> 31)).astype(np.uint32)       # zigzag
@@ -258,7 +288,7 @@ def pack(paths, out_path, threads=None, level=1, log=print):
         man["blobs"] = o.blobs
         mj = json.dumps(man).encode()
         f.write(mj); f.write(struct.pack("<Q", len(mj))); f.write(MAGIC)
-    rmm.close(); rf.close()
+    _close_refs(rmms, rfs)
     return {"files": stats, "total_in": sum(s["size"] for s in stats), "total_out": os.path.getsize(out_path)}
 
 
@@ -297,7 +327,8 @@ def _validate(man, csize):
                     raise ValueError("container: bad link")
             if sg["k"] == "q" and (sg["ty"] not in BLOCK or sg["len"] % BLOCK[sg["ty"]][0]): raise ValueError("container: bad quant segment")
             if sg["k"] == "mlc" and sg["n"] * (4 if sg["dt"] == "float32" else 2) != sg["len"]: raise ValueError("container: bad float segment")
-    if man.get("ref") != fs[0]["name"]: raise ValueError("container: reference is not the first file")
+    rl = man.get("ref")
+    if not isinstance(rl, list) or not rl or rl != [x["name"] for x in fs[:len(rl)]]: raise ValueError("container: reference files are not first")
 
 
 def unpack(container, out_dir, names=None, threads=None, log=print):
@@ -310,21 +341,20 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
         a, n = blobs[k]; cf.seek(a); return cf.read(n)
     _validate(man, os.path.getsize(container))
     files = man["files"]; want = set(names) if names else {x["name"] for x in files}
-    need = set(want) | {man["ref"]}
+    nref = len(man["ref"]); need = set(want) | set(man["ref"])
     for x in files:                                                  # files that links point into
         if x["name"] in want:
             for s in x["segs"]:
                 if s["k"] == "link": need.add(files[s["f"]]["name"])
-    ref_out = os.path.join(out_dir, man["ref"]); zdict = None; ref_info = None; rmm = None
+    zdict = None; ref_info = None; rmms = []; rfs = []
     done = []
     for fi, x in enumerate(files):
         if x["name"] not in need: continue
         t0 = time.time(); path = os.path.join(out_dir, x["name"])
-        if fi > 0 and zdict is None:
-            rf = open(ref_out, "rb"); rmm = mmap.mmap(rf.fileno(), 0, access=mmap.ACCESS_READ)
-            ref_info = {t[0]: t for t in (_tensors(ref_out) or [])}
-            first_t = min(t[3] for t in ref_info.values()) if ref_info else len(rmm)
-            zdict = zs.ZstdCompressionDict(bytes(rmm[:first_t]), dict_type=zs.DICT_TYPE_RAWCONTENT)
+        if fi >= nref and zdict is None:
+            rp = [os.path.join(out_dir, nm) for nm in man["ref"]]
+            ref_info, rmms, rfs = _open_refs(rp)
+            zdict = _header_dict(zs, rmms[0], rp[0])
         zd_plain = zs.ZstdDecompressor(); zd_dict = zs.ZstdDecompressor(dict_data=zdict) if zdict else None
         offs = []
         with open(path, "wb") as f:
@@ -355,7 +385,7 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
                         for sl in laws:
                             w = sl.stop - sl.start
                             blk[:, sl] = lawb[lp:lp + m * w].reshape(m, w); lp += m * w
-                        ref = _ref_values(rmm, ref_info[s["name"]], i0 * wpb, i1 * wpb).reshape(-1, wpb)
+                        ref = _ref_values(rmms[ref_info[s["name"]][0]], ref_info[s["name"]][1], i0 * wpb, i1 * wpb).reshape(-1, wpb)
                         zz = res[i0 * wpb:i1 * wpb].astype(np.int32)
                         r = (zz >> 1) ^ -(zz & 1)
                         q = predict(blk, ref, ty).astype(np.int32) + r.reshape(m, wpb)
@@ -370,7 +400,7 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
         log("  %-40s rebuilt %s (%.0f s, %.0f MB/s)" % (x["name"], "EXACT" if ok else "MISMATCH", time.time() - t0, x["size"] / 1e6 / max(time.time() - t0, 1e-9)))
         if not ok: raise ValueError("rebuilt %s does not match its sha256" % x["name"])
         done.append(path)
-    if rmm is not None: rmm.close()
+    _close_refs(rmms, rfs)
     cf.close()
     return done
 

@@ -37,9 +37,15 @@ def near(ref, ty, noise):
     blk[:, cs] = G.code_bytes(np.clip(q, lo, hi).astype(np.int16), ty)
     return blk.reshape(-1)
 
-with tempfile.TemporaryDirectory() as d:
+try:                                        # the repo cases need the optional gguf module to build the fake files
     import gguf
     from gguf.constants import GGMLQuantizationType as T
+except ImportError:
+    print("[SKIP] repo pack / rebuild cases: the optional 'gguf' module is not installed")
+    print("gguf repo tests %s" % ("passed (layouts only)" if not FAILS else "FAILED: " + ", ".join(FAILS)))
+    sys.exit(1 if FAILS else 0)
+
+with tempfile.TemporaryDirectory() as d:
     rows, cols = 64, 1024
     wa = (rng.standard_normal((rows, cols)) * 0.02).astype(np.float16)
     wb = (rng.standard_normal((rows, cols)) * 0.05).astype(np.float16)
@@ -68,5 +74,18 @@ with tempfile.TemporaryDirectory() as d:
     rb2 = os.path.join(d, "one")
     G.unpack(out, rb2, ["m-q5_k_m.gguf"], log=lambda s: None)
     check("single-file unpack", open(k5, "rb").read() == open(os.path.join(rb2, "m-q5_k_m.gguf"), "rb").read())
+    # sharded repo: the F16 and the Q4_K_M are each split in two files; the reference must be BOTH F16 shards
+    s1 = os.path.join(d, "s-F16-00001-of-00002.gguf"); s2 = os.path.join(d, "s-F16-00002-of-00002.gguf")
+    write(s1, [("a.weight", wa, None, None)]); write(s2, [("b.weight", wb, None, None), ("norm", norm, None, None)])
+    t1 = os.path.join(d, "s-Q4_K_M-00001-of-00002.gguf"); t2 = os.path.join(d, "s-Q4_K_M-00002-of-00002.gguf")
+    write(t1, [("b.weight", q6b, "Q6_K", (rows, cols))])
+    write(t2, [("a.weight", near(wa.astype(np.float32).reshape(-1), "Q4_K", 0.01), "Q4_K", (rows, cols)), ("norm", norm, None, None)])
+    box2 = os.path.join(d, "shards.fdlg"); r2 = G.pack([t2, s2, t1, s1], box2, log=lambda s: print(s))
+    check("reference = both F16 shards", [x["file"] for x in r2["files"][:2]] == ["s-F16-00001-of-00002.gguf", "s-F16-00002-of-00002.gguf"])
+    by2 = {x["file"]: x for x in r2["files"]}
+    check("quant shards predicted across reference shards (%.1f / %.1f %%)" % (by2["s-Q4_K_M-00001-of-00002.gguf"]["pct"], by2["s-Q4_K_M-00002-of-00002.gguf"]["pct"]),
+          by2["s-Q4_K_M-00001-of-00002.gguf"]["pct"] < 25 and by2["s-Q4_K_M-00002-of-00002.gguf"]["pct"] < 25)
+    rb3 = os.path.join(d, "shards"); G.unpack(box2, rb3, log=lambda s: None)
+    check("sharded repo byte-identical", all(open(p, "rb").read() == open(os.path.join(rb3, os.path.basename(p)), "rb").read() for p in (s1, s2, t1, t2)))
 print("gguf repo tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
 sys.exit(1 if FAILS else 0)
