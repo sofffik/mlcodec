@@ -15,6 +15,21 @@ def check(name, ok):
 for ty, (bs, wpb, laws, cs, _) in G.BLOCK.items():
     cb = rng.integers(0, 256, (64, cs.stop - cs.start), dtype=np.uint8)
     check("layout round trip %s" % ty, np.array_equal(G.code_bytes(G.codes_of(cb, ty), ty), cb))
+    # weight order agrees with gguf's own dequantisation: value(w) == value of a block whose every code is code(w)
+    blk = rng.integers(0, 256, (64, bs), dtype=np.uint8)
+    if ty != "Q8_0":
+        for s in laws:
+            if s.stop - s.start >= 2: blk[:, s.stop - 2:s.stop] = np.frombuffer(np.float16([0.01] * 64).tobytes(), np.uint8).reshape(64, 2)
+        if ty in ("Q4_K", "Q5_K", "Q2_K"): blk[:, 2:4] = np.frombuffer(np.float16([0.003] * 64).tobytes(), np.uint8).reshape(64, 2) if ty != "Q2_K" else blk[:, 2:4]
+    else:
+        blk[:, 0:2] = np.frombuffer(np.float16([0.01] * 64).tobytes(), np.uint8).reshape(64, 2)
+    v = G._dequant(blk, ty); q = G.codes_of(np.ascontiguousarray(blk[:, cs]), ty); lo, hi = G.BLOCK[ty][4]
+    ok = True
+    for c in range(lo, hi + 1):
+        t = blk.copy(); t[:, cs] = G.code_bytes(np.full((64, wpb), c, np.int16), ty)
+        m = q == c
+        if m.any(): ok &= bool(np.allclose(G._dequant(t, ty)[m], v[m], equal_nan=True))
+    check("weight order matches gguf dequant %s" % ty, ok)
 
 def write(path, tensors):
     import gguf

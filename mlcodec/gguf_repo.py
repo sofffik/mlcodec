@@ -21,13 +21,22 @@ import numpy as np
 
 MAGIC = b"FDLGGUF1"
 CHUNK = 1 << 15                                                    # blocks per chunk
-# block bytes, weights per block, law byte slices, code byte slice, code range
+# block bytes, weights per block, law byte slices, code byte slice, code range (ggml struct layouts)
 BLOCK = {
     "Q8_0": (34, 32, [slice(0, 2)], slice(2, 34), (-128, 127)),
+    "Q4_0": (18, 32, [slice(0, 2)], slice(2, 18), (0, 15)),
+    "Q4_1": (20, 32, [slice(0, 4)], slice(4, 20), (0, 15)),
+    "Q5_0": (22, 32, [slice(0, 2)], slice(2, 22), (0, 31)),
+    "Q5_1": (24, 32, [slice(0, 4)], slice(4, 24), (0, 31)),
+    "IQ4_NL": (18, 32, [slice(0, 2)], slice(2, 18), (0, 15)),
+    "Q2_K": (84, 256, [slice(0, 16), slice(80, 84)], slice(16, 80), (0, 3)),
+    "Q3_K": (110, 256, [slice(96, 110)], slice(0, 96), (0, 7)),
     "Q4_K": (144, 256, [slice(0, 16)], slice(16, 144), (0, 15)),
     "Q5_K": (176, 256, [slice(0, 16)], slice(16, 176), (0, 31)),
     "Q6_K": (210, 256, [slice(192, 210)], slice(0, 192), (0, 63)),
+    "IQ4_XS": (136, 256, [slice(0, 8)], slice(8, 136), (0, 15)),
 }
+TABLE = {"IQ4_NL", "IQ4_XS"}                                       # non-linear codebook: predict the nearest code value
 FLOAT = {"F16": np.float16, "F32": np.float32, "BF16": None}
 
 
@@ -42,6 +51,26 @@ def codes_of(cb, ty):
     n = cb.shape[0]
     if ty == "Q8_0":
         return cb.view(np.int8).astype(np.int16)
+    if ty in ("Q4_0", "Q4_1", "IQ4_NL", "Q5_0", "Q5_1"):
+        qs = cb[:, -16:]; q = np.empty((n, 32), np.int16)
+        q[:, 0:16] = qs & 15; q[:, 16:32] = qs >> 4
+        if ty in ("Q5_0", "Q5_1"):
+            qh = np.ascontiguousarray(cb[:, 0:4]).view("<u4").reshape(n, 1)
+            q += (((qh >> np.arange(32, dtype=np.uint32)) & 1) << 4).astype(np.int16)
+        return q
+    if ty == "IQ4_XS":
+        q = np.empty((n, 256), np.int16)
+        for ib in range(8):
+            s = cb[:, 16 * ib:16 * ib + 16]; q[:, 32 * ib:32 * ib + 16] = s & 15; q[:, 32 * ib + 16:32 * ib + 32] = s >> 4
+        return q
+    if ty in ("Q2_K", "Q3_K"):
+        qs = cb[:, 0:64] if ty == "Q2_K" else cb[:, 32:96]; q = np.empty((n, 256), np.int16)
+        for h in range(2):
+            for j in range(4):
+                v = ((qs[:, h * 32:(h + 1) * 32] >> (2 * j)) & 3).astype(np.int16)
+                if ty == "Q3_K": v += (((cb[:, 0:32] >> (4 * h + j)) & 1) << 2).astype(np.int16)
+                q[:, h * 128 + j * 32:h * 128 + (j + 1) * 32] = v
+        return q
     if ty in ("Q4_K", "Q5_K"):
         qs = cb[:, 0:128] if ty == "Q4_K" else cb[:, 32:160]
         q = np.empty((n, 256), np.int16)
@@ -69,6 +98,25 @@ def code_bytes(q, ty):
     n = q.shape[0]
     if ty == "Q8_0":
         return q.astype(np.int8).view(np.uint8)
+    if ty in ("Q4_0", "Q4_1", "IQ4_NL", "Q5_0", "Q5_1"):
+        qs = ((q[:, 0:16] & 15) | ((q[:, 16:32] & 15) << 4)).astype(np.uint8)
+        if ty not in ("Q5_0", "Q5_1"):
+            return qs
+        qh = ((((q >> 4) & 1).astype(np.uint32)) << np.arange(32, dtype=np.uint32)).sum(axis=1, dtype=np.uint32)
+        return np.concatenate([qh.astype("<u4").view(np.uint8).reshape(n, 4), qs], axis=1)
+    if ty == "IQ4_XS":
+        out = np.empty((n, 128), np.uint8)
+        for ib in range(8):
+            out[:, 16 * ib:16 * ib + 16] = (q[:, 32 * ib:32 * ib + 16] & 15) | ((q[:, 32 * ib + 16:32 * ib + 32] & 15) << 4)
+        return out
+    if ty in ("Q2_K", "Q3_K"):
+        qs = np.zeros((n, 64), np.uint8); hm = np.zeros((n, 32), np.uint8)
+        for h in range(2):
+            for j in range(4):
+                v = q[:, h * 128 + j * 32:h * 128 + (j + 1) * 32]
+                qs[:, h * 32:(h + 1) * 32] |= ((v & 3) << (2 * j)).astype(np.uint8)
+                if ty == "Q3_K": hm |= (((v >> 2) & 1) << (4 * h + j)).astype(np.uint8)
+        return qs if ty == "Q2_K" else np.concatenate([hm, qs], axis=1)
     if ty in ("Q4_K", "Q5_K"):
         qs = np.empty((n, 128), np.uint8)
         for g in range(4):
@@ -101,6 +149,15 @@ def predict(law_blocks, ref, ty):
     """law_blocks: whole blocks whose code bytes are ignored; ref: float32 (blocks, weights). -> predicted codes int16"""
     bs, wpb, laws, cs, (lo, hi) = BLOCK[ty]
     n = law_blocks.shape[0]
+    if ty in TABLE:                                                  # value of every code, nearest one wins
+        best = np.zeros((n, wpb), np.int16); err = np.full((n, wpb), np.inf, np.float32)
+        for c in range(lo, hi + 1):
+            t = law_blocks.copy(); t[:, cs] = code_bytes(np.full((n, wpb), c, np.int16), ty)
+            with np.errstate(all="ignore"):
+                e = np.abs(_dequant(t, ty) - ref)
+            e = np.nan_to_num(e, nan=np.inf)
+            better = e < err; best[better] = c; err[better] = e[better]
+        return best
     z = law_blocks.copy(); z[:, cs] = code_bytes(np.zeros((n, wpb), np.int16), ty)
     o = law_blocks.copy(); o[:, cs] = code_bytes(np.ones((n, wpb), np.int16), ty)
     with np.errstate(all="ignore"):                                  # random law bytes may decode to inf / nan
@@ -149,9 +206,10 @@ def _ref_values(mm, info, w0, w1):
 def _score_ref(path):
     """how good a reference this file is: share of bytes in float tensors, then in Q8_0"""
     ts = _tensors(path)
-    if not ts: return (-1.0, -1.0)
+    if not ts: return (False, -1.0, -1.0)
     tot = sum(t[4] for t in ts) or 1
-    return (sum(t[4] for t in ts if t[1] in FLOAT) / tot, sum(t[4] for t in ts if t[1] == "Q8_0") / tot)
+    fl = sum(t[4] for t in ts if t[1] in FLOAT) / tot; q8 = sum(t[4] for t in ts if t[1] == "Q8_0") / tot
+    return (fl >= 0.5, q8, fl)                                       # a float file first, then the most Q8_0
 
 
 def _variant(path):
@@ -222,7 +280,7 @@ def pack(paths, out_path, threads=None, level=1, log=print):
         for fi, p in enumerate(order):
             t0 = time.time()
             fh = open(p, "rb"); mm = mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ); size = len(mm)
-            segs = []; cost = {}; pos = 0
+            segs = []; cost = {}; pos = 0; linked = [0]
             def gap(a, b):
                 if b > a:
                     zc = zc_plain if fi < nref else zc_dict
@@ -235,7 +293,7 @@ def pack(paths, out_path, threads=None, level=1, log=print):
                 gap(pos, off); pos = off + nb
                 h = _sha(mm, off, nb)
                 if h in seen:
-                    segs.append({"k": "link", "len": nb, "f": seen[h][0], "s": seen[h][1]}); cost["link"] = cost.get("link", 0); continue
+                    segs.append({"k": "link", "len": nb, "f": seen[h][0], "s": seen[h][1]}); linked[0] += nb; continue
                 seen[h] = (fi, len(segs))
                 if fi < nref and ty in FLOAT:
                     raw = np.frombuffer(mm, np.uint16 if ty != "F32" else np.float32, nb // (2 if ty != "F32" else 4), off)
@@ -280,7 +338,7 @@ def pack(paths, out_path, threads=None, level=1, log=print):
             mm.close(); fh.close()
             man["files"].append({"name": os.path.basename(p), "size": size, "sha256": sha, "segs": segs})
             hist = cost.pop("_hist", None); stored = sum(v for v in cost.values())
-            st = {"file": os.path.basename(p), "size": size, "stored": stored, "pct": 100.0 * stored / max(size, 1),
+            st = {"file": os.path.basename(p), "size": size, "stored": stored, "pct": 100.0 * stored / max(size, 1), "linked_pct": 100.0 * linked[0] / max(size, 1),
                   "sec": time.time() - t0, "parts": {k: 100.0 * v / max(size, 1) for k, v in sorted(cost.items())}}
             if hist is not None and hist[2]:
                 st["residual_zero"] = hist[0] / hist[2]; st["residual_within1"] = (hist[0] + hist[1]) / hist[2]
@@ -293,7 +351,7 @@ def pack(paths, out_path, threads=None, level=1, log=print):
 
 
 def _fmt(st):
-    s = "  %-40s %9.1f MB -> %6.2f %% (%.0f s)" % (st["file"], st["size"] / 1e6, st["pct"], st["sec"])
+    s = "  %-40s %9.1f MB -> %6.2f %% (%.0f s) | %.1f %% of the file linked" % (st["file"], st["size"] / 1e6, st["pct"], st["sec"], st["linked_pct"])
     if "residual_zero" in st:
         s += " | codes exact %.2f %%, within 1 %.2f %%" % (100 * st["residual_zero"], 100 * st["residual_within1"])
     return s + " | " + ", ".join("%s %.2f" % kv for kv in st["parts"].items())
