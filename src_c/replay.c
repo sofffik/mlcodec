@@ -18,6 +18,10 @@
  * Copyright (c) 2026 Sofia Budman. GPL-2.0-or-later or commercial license (LICENSE.md). */
 #include <stddef.h>
 #include <math.h>
+/* Every NaN the replay writes is the one canonical quiet NaN (0x7fc00000): which NaN bits an operation produces differs
+   between x86 and ARM (and with the compiler's code path), so without this a state holding NaN would not restore bit for
+   bit on another CPU. The GPU's own NaN bits are kept by the correction. */
+static inline float canon(float x) { return x == x ? x : __builtin_nanf(""); }
 #ifdef _WIN32
 #define API __declspec(dllexport)
 #else
@@ -37,7 +41,7 @@ API void mlr_adamw_fused(size_t n, const float *w, const float *m, const float *
         float m1 = (float)__builtin_fma(b1, (double)m[i], c1 * gd);         /* beta1 * m + (1 - beta1) * g */
         float v1 = (float)__builtin_fma(b2, (double)v[i], (c2 * gd) * gd);  /* beta2 * v + (1 - beta2) * g * g */
         float den = (float)((double)(sqrtf(v1) / bc2s) + eps);              /* sqrt(v) / bc2_sqrt + eps */
-        wo[i] = p1 - (ss * m1) / den; mo[i] = m1; vo[i] = v1;               /* param -= step_size * m / denom */
+        wo[i] = canon(p1 - (ss * m1) / den); mo[i] = canon(m1); vo[i] = canon(v1);   /* param -= step_size * m / denom */
     }
 }
 
@@ -54,7 +58,7 @@ API void mlr_adamw_fused32(size_t n, const float *w, const float *m, const float
         float m1 = __builtin_fmaf(b1, m[i], c1 * g[i]);                     /* beta1 * m + (1 - beta1) * g */
         float v1 = __builtin_fmaf(b2, v[i], c2 * (g[i] * g[i]));            /* beta2 * v + (1 - beta2) * (g * g) */
         float den = sqrtf(v1) / bc2s + eps;
-        wo[i] = p1 - (ss * m1) / den; mo[i] = m1; vo[i] = v1;
+        wo[i] = canon(p1 - (ss * m1) / den); mo[i] = canon(m1); vo[i] = canon(v1);
     }
 }
 
@@ -69,7 +73,7 @@ API void mlr_adamw_foreach(size_t n, const float *w, const float *m, const float
         float m1 = __builtin_fmaf(c1, g[i] - m[i], m[i]);                   /* _foreach_lerp_(m, g, 1 - beta1), weight < 0.5 */
         float v1 = __builtin_fmaf(c2, g[i] * g[i], v[i] * b2);              /* mul_(beta2), addcmul_(g, g, 1 - beta2) */
         float den = sqrtf(v1) / bc2s + eps;                                 /* sqrt, div_(bc2_sqrt), add_(eps) */
-        wo[i] = __builtin_fmaf(step, m1 / den, p1); mo[i] = m1; vo[i] = v1; /* addcdiv_(params, m, denom, step_size) */
+        wo[i] = canon(__builtin_fmaf(step, m1 / den, p1)); mo[i] = canon(m1); vo[i] = canon(v1); /* addcdiv_(params, m, denom, step_size) */
     }
 }
 
@@ -85,9 +89,9 @@ API void mlr_sgd_fused(size_t n, const float *w, const float *b, const float *g,
         float u = gw;
         if (mom != 0.0) {
             float b1 = first ? gw : (float)__builtin_fma(mom, (double)b[i], c * (double)gw);   /* buf = mom * buf + (1 - d) * grad */
-            bo[i] = b1; u = nest ? (float)__builtin_fma(mom, (double)b1, (double)gw) : b1;
+            bo[i] = canon(b1); u = nest ? (float)__builtin_fma(mom, (double)b1, (double)gw) : b1;
         }
-        wo[i] = (float)__builtin_fma(-lr, (double)u, p);                    /* param -= lr * grad */
+        wo[i] = canon((float)__builtin_fma(-lr, (double)u, p));                    /* param -= lr * grad */
     }
 }
 
@@ -101,10 +105,10 @@ API void mlr_sgd_foreach(size_t n, const float *w, const float *b, const float *
         float u = gw;
         if (mom != 0.0f) {
             float b1 = first ? gw : __builtin_fmaf(c, gw, b[i] * mom);      /* mul_(momentum), add_(grads, alpha=1-d) */
-            bo[i] = b1; u = nest ? __builtin_fmaf(mom, b1, gw) : b1;        /* nesterov: add_(bufs, alpha=momentum) */
+            bo[i] = canon(b1); u = nest ? __builtin_fmaf(mom, b1, gw) : b1;        /* nesterov: add_(bufs, alpha=momentum) */
         }
-        wo[i] = __builtin_fmaf(-lr, u, w[i]);                               /* _foreach_add_(params, grads, alpha=-lr) */
+        wo[i] = canon(__builtin_fmaf(-lr, u, w[i]));                               /* _foreach_add_(params, grads, alpha=-lr) */
     }
 }
 
-API int mlr_version(void) { return 1; }
+API int mlr_version(void) { return 2; }

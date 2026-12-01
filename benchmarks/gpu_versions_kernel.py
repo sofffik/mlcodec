@@ -16,7 +16,7 @@ def sync(): torch.cuda.synchronize()
 
 @triton.jit
 def level_kernel(codes, offs, nxt, out, n, W: tl.constexpr, BLOCK: tl.constexpr):
-    pid = tl.program_id(0); i = pid * BLOCK + tl.arange(0, BLOCK); m = i < n
+    pid = tl.program_id(0).to(tl.int64); i = pid * BLOCK + tl.arange(0, BLOCK); m = i < n          # 64-bit: models above 2^31 values (Qwen2.5-3B has 3.09 G) overflowed
     PER: tl.constexpr = 8 // W
     byte = tl.load(codes + i // PER, mask=m, other=0).to(tl.int32)
     c = (byte >> ((i % PER) * W)) & ((1 << W) - 1)
@@ -37,7 +37,7 @@ def level_kernel(codes, offs, nxt, out, n, W: tl.constexpr, BLOCK: tl.constexpr)
 
 @triton.jit
 def apply_kernel(codes, offs, nxt, basebits, n, sign, W: tl.constexpr, BLOCK: tl.constexpr):
-    pid = tl.program_id(0); i = pid * BLOCK + tl.arange(0, BLOCK); m = i < n
+    pid = tl.program_id(0).to(tl.int64); i = pid * BLOCK + tl.arange(0, BLOCK); m = i < n          # 64-bit: models above 2^31 values (Qwen2.5-3B has 3.09 G) overflowed
     PER: tl.constexpr = 8 // W
     byte = tl.load(codes + i // PER, mask=m, other=0).to(tl.int32)
     c = (byte >> ((i % PER) * W)) & ((1 << W) - 1)

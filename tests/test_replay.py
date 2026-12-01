@@ -141,6 +141,27 @@ def test_replay_bits_match_reference():
     if REFERENCE is None: return
     assert replay_digest() == REFERENCE, "replay bits differ from the reference: this CPU / build is not reproducible"
 
+def test_nan_is_canonical_and_restored():
+    """Diverged training: NaN / inf in the state and the gradient. The replay writes one canonical NaN on every CPU (x86
+    and ARM produce different NaN bits otherwise), and the GPU's own NaN bits come back through the correction."""
+    rng = np.random.default_rng(3)
+    for kind in R.KINDS:
+        prev, grads, groups, new = step_data(kind, seed=9, perturb=0.01)
+        for name in prev:
+            for k in prev[name]:
+                a = prev[name][k].reshape(-1); a[rng.random(a.size) < 0.05] = np.float32(np.inf) * rng.choice([-1, 1])
+            g = grads[name].reshape(-1); g[rng.random(g.size) < 0.05] = np.nan
+        for grp in groups:
+            for name in grp["names"]:
+                rp = R.replay(kind, grp["scalars"], prev[name], grads[name])
+                for k, x in rp.items():
+                    nan = np.isnan(x)
+                    assert nan.any() and np.all(x.view(np.uint32)[nan] == 0x7FC00000), "%s: replay NaN bits are not canonical" % kind
+                    y = x.copy(); y.view(np.uint32)[nan] = 0xFFC00001 + rng.integers(0, 1000, int(nan.sum())).astype(np.uint32)   # 'GPU' NaN payloads
+                    new[name][k] = y.reshape(new[name][k].shape)
+        out = R.load_step(R.encode_step(kind, groups, prev, grads, new), prev)
+        assert same(out, new), "%s: NaN payloads not restored bit for bit" % kind
+
 def test_torch_recorder_restores_exactly():
     try: import torch
     except ImportError: return

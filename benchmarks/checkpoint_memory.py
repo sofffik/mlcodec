@@ -1,6 +1,7 @@
 """Peak memory of saving a training checkpoint, beyond the live training state itself. One scenario per process.
 'own' is memory that belongs to the process alone (it cannot be given back without the process freeing it); the working
 set also counts pages of memory-mapped files, which the system takes back when memory is short.
+env DEV=cuda puts the training state on the GPU.
 usage: checkpoint_memory.py <plain | single | writer | lightning | fromfile | writerdisk | lightningdisk | lightningdisk2> <million parameters> <package dir> <work dir>"""
 import os, sys, time
 sys.path.insert(0, sys.argv[3])
@@ -8,12 +9,29 @@ import psutil, torch
 import mlcodec
 from mlcodec import torch_ckpt
 SC, M, WORK = sys.argv[1], int(sys.argv[2]), sys.argv[4]; P = psutil.Process()
+# Windows gives true peaks (peak working set, peak private bytes). Linux does not through psutil: there "own" is the
+# ANONYMOUS resident memory (RssAnon - file-mapped pages such as the on-disk reference are excluded, they are cache the
+# system can take back), its peak is sampled every 10 ms by a thread, and the working-set peak is VmHWM. (A first Linux
+# run on 2026-11-30 read the CURRENT memory as the "peak" and counted the mapped reference file as own memory.)
+LINUX = sys.platform.startswith("linux"); PROC = "/proc/self/status"
+def _status(key):
+    for l in open(PROC):
+        if l.startswith(key + ":"): return int(l.split()[1]) * 1024
+    return 0
+_anon_peak = [0]
+if LINUX:
+    import threading
+    def _sample():
+        while True:
+            _anon_peak[0] = max(_anon_peak[0], _status("RssAnon")); time.sleep(0.01)
+    threading.Thread(target=_sample, daemon=True).start()
 def rss(): return P.memory_info().rss
-def peak(): m = P.memory_info(); return getattr(m, "peak_wset", m.rss)
-def own(): m = P.memory_info(); return getattr(m, "private", None) or P.memory_full_info().uss
-def own_peak(): m = P.memory_info(); return getattr(m, "peak_pagefile", None) or own()
+def peak(): m = P.memory_info(); return getattr(m, "peak_wset", None) or (_status("VmHWM") if LINUX else m.rss)
+def own(): m = P.memory_info(); return getattr(m, "private", None) or (_status("RssAnon") if LINUX else P.memory_full_info().uss)
+def own_peak(): m = P.memory_info(); return getattr(m, "peak_pagefile", None) or (max(_anon_peak[0], own()) if LINUX else own())
 torch.manual_seed(0); torch.set_num_threads(4)
-params = [torch.nn.Parameter(torch.randn(M * 250000) * 0.02) for _ in range(4)]; opt = torch.optim.AdamW(params, lr=1e-4)
+DEV = os.environ.get("DEV", "cpu")                  # DEV=cuda: the training state lives on the GPU, as in real training
+params = [torch.nn.Parameter(torch.randn(M * 250000, device=DEV) * 0.02) for _ in range(4)]; opt = torch.optim.AdamW(params, lr=1e-4)
 def train(steps):
     for _ in range(steps):
         for p in params: p.grad = torch.randn_like(p) * 0.01
