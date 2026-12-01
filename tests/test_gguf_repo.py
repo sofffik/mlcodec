@@ -103,7 +103,27 @@ with tempfile.TemporaryDirectory() as d:
     write(t1, [("b.weight", q6b, "Q6_K", (rows, cols))])
     write(t2, [("a.weight", near(wa.astype(np.float32).reshape(-1), "Q4_K", 0.01), "Q4_K", (rows, cols)), ("norm", norm, None, None)])
     box2 = os.path.join(d, "shards.fdlg"); r2 = G.pack([t2, s2, t1, s1], box2, log=lambda s: print(s))
-    check("reference = both F16 shards", [x["file"] for x in r2["files"][:2]] == ["s-F16-00001-of-00002.gguf", "s-F16-00002-of-00002.gguf"])
+    check("reference = both F16 shards", {x["file"] for x in r2["files"][:2]} == {"s-F16-00001-of-00002.gguf", "s-F16-00002-of-00002.gguf"})
+    # run 3's failures: the only float file is a projector (other tensors), and a second model sits in the same repo.
+    # Every tensor gets its own seat: the main model's Q4_K is predicted from its own Q8_0, the tokenizer's Q8_0 from
+    # its F32, the projector stands alone.
+    proj = (rng.standard_normal((64, 512)) * 0.02).astype(np.float16)
+    tk = (rng.standard_normal((32, 1024)) * 0.05).astype(np.float32)
+    m_pj = os.path.join(d, "mm-mmproj-F16.gguf"); write(m_pj, [("v.proj", proj, None, None)])
+    m_q8 = os.path.join(d, "mm-model-Q8_0.gguf")
+    write(m_q8, [("a.weight", gguf.quants.quantize(wa.astype(np.float32), T.Q8_0), "Q8_0", (rows, cols)), ("norm", norm, None, None)])
+    q8v = G._ref_values(open(m_q8, "rb").read(), [t for t in __import__("mlcodec.gguf_parse", fromlist=["parse"]).parse(open(m_q8, "rb").read())["tensors"] if t[0] == "a.weight"][0], 0, wa.size)
+    m_q4 = os.path.join(d, "mm-model-Q4_K.gguf"); write(m_q4, [("a.weight", near(q8v, "Q4_K", 0.0), "Q4_K", (rows, cols)), ("norm", norm, None, None)])
+    m_tf = os.path.join(d, "mm-tok-F32.gguf"); write(m_tf, [("t.weight", tk, None, None)])
+    m_tq = os.path.join(d, "mm-tok-Q8_0.gguf"); write(m_tq, [("t.weight", gguf.quants.quantize(tk, T.Q8_0), "Q8_0", (32, 1024))])
+    box6 = os.path.join(d, "mm.fdlg"); r6 = G.pack([m_pj, m_q8, m_q4, m_tf, m_tq], box6, log=lambda s: print(s)); by6 = {x["file"]: x for x in r6["files"]}
+    check("model without float file: Q4_K served by its own Q8_0 (%.1f %%)" % by6["mm-model-Q4_K.gguf"]["pct"], by6["mm-model-Q4_K.gguf"]["pct"] < 25)
+    check("second model: its Q8_0 served by its own F32 (%.1f %%)" % by6["mm-tok-Q8_0.gguf"]["pct"], by6["mm-tok-Q8_0.gguf"]["pct"] < 25)
+    rb6 = os.path.join(d, "mm"); G.unpack(box6, rb6, log=lambda s: None)
+    check("multi-model repo byte-identical", all(open(p, "rb").read() == open(os.path.join(rb6, os.path.basename(p)), "rb").read() for p in (m_pj, m_q8, m_q4, m_tf, m_tq)))
+    rb7 = os.path.join(d, "mm1"); got = G.unpack(box6, rb7, ["mm-model-Q4_K.gguf"], log=lambda s: None)
+    check("single file whose seat is in another file: rebuilt, helper files removed", [os.path.basename(g) for g in got] == ["mm-model-Q4_K.gguf"] and sorted(os.listdir(rb7)) == ["mm-model-Q4_K.gguf"]
+          and open(m_q4, "rb").read() == open(os.path.join(rb7, "mm-model-Q4_K.gguf"), "rb").read())
     by2 = {x["file"]: x for x in r2["files"]}
     check("quant shards predicted across reference shards (%.1f / %.1f %%)" % (by2["s-Q4_K_M-00001-of-00002.gguf"]["pct"], by2["s-Q4_K_M-00002-of-00002.gguf"]["pct"]),
           by2["s-Q4_K_M-00001-of-00002.gguf"]["pct"] < 25 and by2["s-Q4_K_M-00002-of-00002.gguf"]["pct"] < 25)

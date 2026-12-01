@@ -241,8 +241,12 @@ with tempfile.TemporaryDirectory() as tmp:
         raw = f.read(); import json as _json
         man = _json.loads(raw[-16 - n:-16])
     pct = 100.0 * sum(s["stored"] for s in out["files"]) / out["total_in"]
+    # container v5: one seat per tensor; every predicted segment of the Q4_K file must point at the Q8_0 file
+    fnames = [x["name"] for x in man["files"]]
+    q4 = man["files"][fnames.index("p-Q4_K.gguf")]
+    seats = {fnames[s["rf"]] for s in q4["segs"] if s["k"] in ("q", "fx")}
     check("the reference is the file that serves the others, not the projector",
-          man["ref"] == ["p-Q8_0.gguf"] and pct < 70, "(reference %s, repo stored %.1f %%)" % (man["ref"], pct))
+          seats == {"p-Q8_0.gguf"} and pct < 70, "(seats %s, repo stored %.1f %%)" % (sorted(seats), pct))
     back = os.path.join(tmp, "pback"); G.unpack(os.path.join(tmp, "p.fdlg"), back, threads=2, log=lambda *a: None)
     check("that repo rebuilt byte for byte",
           all(sha(os.path.join(back, os.path.basename(p))) == sha(p) for p in paths))

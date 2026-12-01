@@ -315,59 +315,21 @@ def _ref_values(mm, info, w0, w1):
     raise KeyError(ty)
 
 
-def _score_ref(path):
-    """how good a reference this file is ON ITS OWN: share of bytes in float tensors, then in Q8_0"""
-    ts = _tensors(path)
-    if not ts: return (False, 0, -1.0, -1.0)
-    tot = sum(t[4] for t in ts) or 1
-    fl = sum(t[4] for t in ts if t[1] in FLOAT) / tot; q8 = sum(t[4] for t in ts if t[1] == "Q8_0") / tot
-    rank = max([{"F32": 3, "BF16": 2, "F16": 1}.get(t[1], 0) for t in ts if t[4] >= 0.1 * tot] or [0])
-    return (fl >= 0.5, rank if fl >= 0.5 else 0, q8, fl)             # a float file first (F32 > BF16 > F16), then Q8_0
+def _seat_key(GQ, t):
+    """how good a reference this occurrence of a tensor is: finer first (FINE), then a float, then a larger dtype"""
+    name, ty, n, off, nb = t[:5]
+    usable = ty in FLOAT or GQ.supported(ty)
+    return (FINE.get(ty, 0.0) if usable else -1.0, ty in FLOAT, nb)
 
 
-def _pick_ref(groups):
-    """Which variant of the repo to keep as the reference: the one that can SERVE the most of the other files' bytes.
-
-    Judging a candidate on its own content is not enough. A repo whose only float file is a vision projector
-    (`mmproj-*-BF16.gguf`, a few hundred MB next to several GB of quantised weights) made that projector the
-    reference, so almost no tensor of the real files had one and the whole repo was stored plain: measured
-    2026-12-01 on ccore/Qwen3.5-4B-3D-Coder 94.1 %, HauhauCS/Gemma4-12B-QAT 95.3 %. A candidate is now scored by the
-    share of every OTHER file's tensor bytes whose tensor it actually holds (same name, same element count, a type
-    the reference path can read), and only then by how fine its own values are.
-
-    The choice minimises an ESTIMATE of the container: the reference costs what coding it alone costs (a float file
-    about 0.70 of its size, a quantised one about 0.95 under zstd), a file whose tensors the reference holds costs
-    about 0.05 (float reference) or 0.13 (quantised reference, round 59b), and anything else about 0.95. A reference
-    is credited only for files that are not FINER than itself: a fine quant predicted from a coarse one was never
-    measured, and round 60b showed that even Q4_K from Q6_K is worse than from Q8_0.
-
-    groups: variant name -> [paths]. -> the chosen variant name."""
-    from . import _ggufq as GQ
-    tl = {}                                                          # path -> tensor list
-    for ps in groups.values():
-        for p in ps: tl[p] = _tensors(p) or []
-    have = {}; size = {}; fine = {}; isfloat = {}
-    for v, ps in groups.items():
-        h = {}; by = {}
-        for p in ps:
-            for (name, ty, n, off, nb, ne0) in tl[p]:
-                by[ty] = by.get(ty, 0) + nb
-                if ty in FLOAT or GQ.supported(ty): h.setdefault(name, n)
-        dom = max(by, key=by.get) if by else "?"
-        have[v] = h; size[v] = sum(by.values()); fine[v] = FINE.get(dom, 1.0); isfloat[v] = dom in FLOAT
-    best = None
-    for v in groups:
-        cost = size[v] * (0.70 if isfloat[v] else 0.95)
-        per = 0.05 if isfloat[v] else 0.13
-        for w, ps in groups.items():
-            if w == v: continue
-            for p in ps:
-                for (name, ty, n, off, nb, ne0) in tl[p]:
-                    ok = have[v].get(name) == n and FINE.get(ty, 1.0) <= fine[v]
-                    cost += nb * (per if ok else 0.95)
-        score = (cost, -int(isfloat[v]), size[v])                    # cheapest, then a float reference, then smaller
-        if best is None or score < best[0]: best = (score, v)
-    return best[1]
+def _layout(tl, size):
+    """the segments a file is cut into: ('gap', a, b) for bytes between tensors, ('t', tensor) for each tensor"""
+    out = []; pos = 0
+    for t in tl:
+        if t[3] > pos: out.append(("gap", pos, t[3]))
+        out.append(("t", t)); pos = t[3] + t[4]
+    if size > pos: out.append(("gap", pos, size))
+    return out
 
 
 def _variant(path):
@@ -376,27 +338,9 @@ def _variant(path):
     return re.sub(r"-\d{5}-of-\d{5}(?=\.gguf$)", "", os.path.basename(path), flags=re.I)
 
 
-def _open_refs(paths):
-    """name -> (shard index, tensor info) over every reference shard, plus their maps"""
-    import mmap
-    info = {}; mms = []; fhs = []
-    for i, p in enumerate(paths):
-        fh = open(p, "rb"); fhs.append(fh)
-        mms.append(mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) if os.path.getsize(p) else b"")
-        for t in (_tensors(p) or []): info.setdefault(t[0], (i, t))
-    return info, mms, fhs
-
-
-def _close_refs(mms, fhs):
-    for m in mms:
-        if hasattr(m, "close"): m.close()
-    for f in fhs: f.close()
-
-
-def _header_dict(zs, mm, path):
-    ts = _tensors(path)
-    first = min(t[3] for t in ts) if ts else len(mm)
-    return zs.ZstdCompressionDict(bytes(mm[:first]) or b"\0", dict_type=zs.DICT_TYPE_RAWCONTENT)
+def _header_dict(zs, mm, tl):
+    first = min(t[3] for t in tl) if tl else len(mm)
+    return zs.ZstdCompressionDict(bytes(mm[:first]) or bytes(1), dict_type=zs.DICT_TYPE_RAWCONTENT)
 
 
 # ---------------------------------------------------------------- pack
@@ -417,132 +361,107 @@ def _sha(mm, off, n):
     return h.hexdigest()
 
 
+def _float_arr(mlcodec, mm, ty, off, nb):
+    raw = np.frombuffer(mm, np.uint16 if ty != "F32" else np.float32, nb // (2 if ty != "F32" else 4), off)
+    return mlcodec.as_bf16(raw.view(np.int16)) if ty == "BF16" else (raw.view(np.float16) if ty == "F16" else raw)
+
+
+DT = {"F16": "float16", "BF16": "bfloat16", "F32": "float32"}
+
+
 def pack(paths, out_path, threads=None, level=1, log=print):
+    """Every tensor (name, element count) gets ONE reference seat: its finest occurrence anywhere in the repo (FINE:
+    a float before Q8_0 before Q6_K ..., so a finer tensor is never predicted from a coarser one; round 60b). The
+    seat is stored on its own (floats with mlcodec, a quantised seat with zstd), never predicted, so references never
+    chain. Every other occurrence is predicted from its seat: a float by rounding, a quantised tensor by its codes and
+    its law against llama.cpp's own search on the seat's values. Byte-identical tensors are linked.
+    One seat per TENSOR, not one reference FILE per repo: a repo with a vision projector, a second model (a voice
+    tokenizer) or no float file at all still gets a reference for every model in it (run 3, 2026-12-01: ccore 94.1 %,
+    HauhauCS 95.3 %, gemma-4-E2B 59.1 %, OmniVoice 50.4 %, Sharp-Spark 81.9 % under one reference file)."""
     import mmap
     import mlcodec
-    zs = _zstd(); threads = threads or os.cpu_count()
-    paths = list(paths)
-    groups = {}
-    for p in paths: groups.setdefault(_variant(p), []).append(p)
-    best = _pick_ref(groups)
-    refs = sorted(groups[best])                                     # every shard of the variant that serves the most
-    order = refs + [p for p in paths if p not in refs]; nref = len(refs)
-    ref_info, rmms, rfs = _open_refs(refs)
-    zdict = _header_dict(zs, rmms[0], refs[0])
-    zc_plain = zs.ZstdCompressor(level=9, threads=-1); zc_dict = zs.ZstdCompressor(level=19, dict_data=zdict)
-    seen = {}                                                       # sha256 of tensor bytes -> (file index, segment index)
     from . import _ggufq as GQ
-    man = {"version": 4, "ref": [os.path.basename(p) for p in refs], "files": []}
+    zs = _zstd(); threads = threads or os.cpu_count()
+    paths = list(dict.fromkeys(paths))
+    tls = {}; sizes = {}
+    for p in paths:
+        tls[p] = _tensors(p); sizes[p] = os.path.getsize(p)
+        if tls[p] is None: log("  %s: rejected by the strict GGUF parser, stored whole" % os.path.basename(p))
+    seat = {}                                                        # (name, n) -> (path, tensor)
+    for p in paths:
+        for t in tls[p] or []:
+            k = (t[0], t[2]); c = seat.get(k)
+            if c is None or _seat_key(GQ, t) > _seat_key(GQ, c[1]): seat[k] = (p, t)
+    held = {p: 0 for p in paths}
+    for p, t in seat.values(): held[p] += t[4]
+    order = sorted(paths, key=lambda p: -held[p])                    # the file holding most seats first (header dict)
+    fidx = {p: i for i, p in enumerate(order)}
+    lay = {p: (_layout(tls[p], sizes[p]) if tls[p] is not None else [("gap", 0, sizes[p])]) for p in order}
+    where = {}                                                       # (name, n) -> segment index of the seat
+    for k, (p, t) in seat.items():
+        where[k] = next(i for i, s in enumerate(lay[p]) if s[0] == "t" and s[1][3] == t[3])
+    fhs = {p: open(p, "rb") for p in order}
+    mms = {p: (mmap.mmap(fhs[p].fileno(), 0, access=mmap.ACCESS_READ) if sizes[p] else b"") for p in order}
+    zdict = _header_dict(zs, mms[order[0]], tls[order[0]] or [])
+    zc_plain = zs.ZstdCompressor(level=9, threads=-1); zc_dict = zs.ZstdCompressor(level=19, dict_data=zdict)
+    seen = {}
+    man = {"version": 5, "files": []}
     stats = []
     with open(out_path, "wb") as f:
         f.write(MAGIC); o = _Out(f); o.pos = len(MAGIC)
         for fi, p in enumerate(order):
-            t0 = time.time()
-            fh = open(p, "rb"); mm = mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ); size = len(mm)
-            segs = []; cost = {}; pos = 0; linked = [0]
-            def gap(a, b):
-                if b > a:
-                    zc = zc_plain if fi < nref else zc_dict
-                    k = o.put(zc.compress(bytes(mm[a:b]))); segs.append({"k": "z", "len": b - a, "b": k, "d": fi >= nref})
-                    cost["other"] = cost.get("other", 0) + o.blobs[k][1]
-            tl = _tensors(p)
-            if tl is None:
-                log("  %s: rejected by the strict GGUF parser, stored whole" % os.path.basename(p)); tl = []
-            for (name, ty, n, off, nb, ne0) in tl:
-                gap(pos, off); pos = off + nb
+            t0 = time.time(); mm = mms[p]; size = sizes[p]
+            segs = []; cost = {}; linked = [0]
+            def add(key, k):
+                cost[key] = cost.get(key, 0) + o.blobs[k][1]
+            for item in lay[p]:
+                if item[0] == "gap":
+                    a, b = item[1], item[2]; zc = zc_plain if fi == 0 else zc_dict
+                    k = o.put(zc.compress(bytes(mm[a:b]))); segs.append({"k": "z", "len": b - a, "b": k, "d": fi > 0, "g": 1}); add("other", k)
+                    continue
+                t = item[1]; name, ty, n, off, nb, ne0 = t
                 h = _sha(mm, off, nb)
-                if h in seen:
+                sp, st_ = seat[(name, n)]
+                is_seat = sp == p and st_[3] == off                      # a seat is always stored, never a link
+                if h in seen and not is_seat:
                     segs.append({"k": "link", "len": nb, "f": seen[h][0], "s": seen[h][1]}); linked[0] += nb; continue
-                seen[h] = (fi, len(segs))
-                if fi < nref and ty in FLOAT:
-                    raw = np.frombuffer(mm, np.uint16 if ty != "F32" else np.float32, nb // (2 if ty != "F32" else 4), off)
-                    arr = mlcodec.as_bf16(raw.view(np.int16)) if ty == "BF16" else (raw.view(np.float16) if ty == "F16" else raw)
-                    k = o.put(mlcodec.compress(arr, threads=threads, level=level))
-                    segs.append({"k": "mlc", "len": nb, "b": k, "dt": {"F16": "float16", "BF16": "bfloat16", "F32": "float32"}[ty], "n": nb // (4 if ty == "F32" else 2)})
-                    cost["ref " + ty] = cost.get("ref " + ty, 0) + o.blobs[k][1]
-                elif fi >= nref and ty in FLOAT and name in ref_info and ref_info[name][1][2] == n and (ref_info[name][1][1] in FLOAT or GQ.supported(ref_info[name][1][1])):
-                    rinfo = ref_info[name]; isz = 4 if ty == "F32" else 2; ut = np.uint32 if ty == "F32" else np.uint16
+                seen.setdefault(h, (fi, len(segs)))
+                if is_seat:
+                    if ty in FLOAT:
+                        k = o.put(mlcodec.compress(_float_arr(mlcodec, mm, ty, off, nb), threads=threads, level=level))
+                        segs.append({"k": "mlc", "len": nb, "b": k, "dt": DT[ty], "n": nb // (4 if ty == "F32" else 2)}); add("seat " + ty, k)
+                    else:
+                        k = o.put(zc_plain.compress(bytes(mm[off:off + nb]))); segs.append({"k": "z", "len": nb, "b": k}); add("seat " + ty, k)
+                    continue
+                rt = st_[1]; rinfo = st_; rmm = mms[sp]
+                rref = {"rf": fidx[sp], "rs": where[(name, n)], "rt": rt}
+                usable = rt in FLOAT or GQ.supported(rt)
+                if usable and ty in FLOAT:
+                    isz = 4 if ty == "F32" else 2; ut = np.uint32 if ty == "F32" else np.uint16
                     xb = io.BytesIO(); zero = 0; step = 1 << 24
                     for w0 in range(0, n, step):
                         w1 = min(n, w0 + step)
                         act = np.frombuffer(mm, ut, w1 - w0, off + isz * w0)
-                        x = act ^ float_bits(_ref_values(rmms[rinfo[0]], rinfo[1], w0, w1), ty)
+                        x = act ^ float_bits(_ref_values(rmm, rinfo, w0, w1), ty)
                         zero += int((x == 0).sum()); xb.write(x.tobytes())
                     xz = zc_plain.compress(xb.getvalue()); xb = None
-                    if zero < 0.5 * n:                                # conversion does not explain it: code the floats alone
-                        raw = np.frombuffer(mm, np.uint16 if ty != "F32" else np.float32, nb // isz, off)
-                        arr = mlcodec.as_bf16(raw.view(np.int16)) if ty == "BF16" else (raw.view(np.float16) if ty == "F16" else raw)
-                        mz = mlcodec.compress(arr, threads=threads, level=level)
+                    if zero < 0.5 * n:
+                        mz = mlcodec.compress(_float_arr(mlcodec, mm, ty, off, nb), threads=threads, level=level)
                         if len(mz) < len(xz):
-                            k = o.put(mz)
-                            segs.append({"k": "mlc", "len": nb, "b": k, "dt": {"F16": "float16", "BF16": "bfloat16", "F32": "float32"}[ty], "n": nb // isz})
-                            cost["float " + ty] = cost.get("float " + ty, 0) + o.blobs[k][1]; continue
-                    k = o.put(xz); segs.append({"k": "fx", "len": nb, "b": k, "ty": ty, "name": name})
-                    cost["float %s vs ref" % ty] = cost.get("float %s vs ref" % ty, 0) + o.blobs[k][1]
-                elif fi >= nref and ((ty in BLOCK and GQ.supported(ty)) or (ty in INTERLEAVED and ne0 % 32 == 0 and (n // ne0) % INTERLEAVED[ty][1] == 0)) and name in ref_info and ref_info[name][1][2] == n and (ref_info[name][1][1] in FLOAT or GQ.supported(ref_info[name][1][1])):
-                    rinfo = ref_info[name]; ilv = None; src = None; bty = ty
-                    if ty in INTERLEAVED:
-                        bty, nr, bsi = INTERLEAVED[ty]; rawt = np.frombuffer(mm, np.uint8, nb, off)
-                        best = None
-                        for xr in (0x88, 0):                             # which XOR the repacker applied
-                            sb = deinterleave(rawt[:min(nb, 18 * nr * (ne0 // 32) * 64)], ne0, nr, bsi, xr)
-                            rv = _ref_values(rmms[rinfo[0]], rinfo[1], 0, sb.shape[0] * 32).reshape(-1, 32)
-                            hit = GQ.encode(bty, sb, rv, threads)[1]
-                            if best is None or hit > best[0]: best = (hit, xr)
-                        ilv = [nr, bsi, best[1]]; src = deinterleave(rawt, ne0, nr, bsi, best[1])
-                    bs, wpb, laws, cs, _ = BLOCK[bty]; nblk = nb // bs
-                    law = io.BytesIO(); res = io.BytesIO(); hist = np.zeros(3, np.int64); wide = False
-                    nl = GQ.nlaw(bty); nh = GQ.nhead(bty); lparts = []; lhist = np.zeros(3, np.int64); lmax = 0
-                    for i0 in range(0, nblk, CHUNK):
-                        i1 = min(nblk, i0 + CHUNK)
-                        blk = src[i0:i1] if src is not None else np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
-                        ref = _ref_values(rmms[rinfo[0]], rinfo[1], i0 * wpb, i1 * wpb).reshape(-1, wpb)
-                        r = GQ.encode(bty, blk, ref, threads)[0].reshape(-1).astype(np.int32)
-                        zz = ((r << 1) ^ (r >> 31)).astype(np.uint32)       # zigzag
-                        wide |= bool(zz.max(initial=0) > 255)
-                        res.write(zz.astype(np.uint16).tobytes())
-                        for s in laws: law.write(np.ascontiguousarray(blk[:, s]).tobytes())
-                        hist += [int((r == 0).sum()), int((np.abs(r) == 1).sum()), r.size]
-                        if nl:                                          # the law too, against llama.cpp's own search
-                            act = GQ.lawget(bty, blk)
-                            pr = _lawfull(GQ, bty, ref, GQ.lawpred(bty, ref, threads), act[:, :nh], nh, nl, threads)
-                            dl = act.astype(np.int32) - pr.astype(np.int32)
-                            zl = ((dl << 1) ^ (dl >> 31)).astype(np.uint32)
-                            lmax = max(lmax, int(zl.max(initial=0)))
-                            lparts.append(zl.astype(np.uint16).T.copy())
-                            lhist += [int((dl == 0).sum()), int((np.abs(dl) <= 1).sum()), dl.size]
-                    rz = np.frombuffer(res.getvalue(), np.uint16)
-                    rz = rz.astype(np.uint8) if not wide else rz
-                    lz = zc_plain.compress(law.getvalue()); rzz = zc_plain.compress(rz.tobytes())
-                    lawp = 0; lwide = False
-                    if nl and lmax < 65536:                             # one column of the law after another
-                        lr = np.concatenate(lparts, axis=1) if lparts else np.zeros((nl, 0), np.uint16)
-                        lwide = lmax > 255
-                        lrz = zc_plain.compress((lr if lwide else lr.astype(np.uint8)).tobytes())
-                        if len(lrz) < len(lz): lz = lrz; lawp = 1
-                        lr = None
-                    lparts = []
-                    if hist[0] < 0.5 * hist[2]:                         # prediction poor: keep plain zstd if smaller
-                        pz = zc_plain.compress(bytes(mm[off:off + nb]))
-                        if len(pz) < len(lz) + len(rzz):
-                            k = o.put(pz); segs.append({"k": "z", "len": nb, "b": k})
-                            cost["plain " + ty] = cost.get("plain " + ty, 0) + o.blobs[k][1]; continue
-                    kl = o.put(lz); kr = o.put(rzz)
-                    segs.append({"k": "q", "len": nb, "ty": bty, "name": name, "law": kl, "res": kr, "wide": wide, "ilv": ilv, "ne0": ne0,
-                                 "lawp": lawp, "lwide": lwide})
-                    cost[("law vs ref " if lawp else "law ") + ty] = cost.get(("law vs ref " if lawp else "law ") + ty, 0) + o.blobs[kl][1]
-                    cost["codes " + ty] = cost.get("codes " + ty, 0) + o.blobs[kr][1]
-                    cost.setdefault("_hist", np.zeros(3, np.int64)); cost["_hist"] += hist
-                    if nl and lawp:
-                        cost.setdefault("_lhist", np.zeros(3, np.int64)); cost["_lhist"] += lhist
-                else:
-                    k = o.put(zc_plain.compress(bytes(mm[off:off + nb])))
-                    segs.append({"k": "z", "len": nb, "b": k})
-                    cost["plain " + ty] = cost.get("plain " + ty, 0) + o.blobs[k][1]
-            gap(pos, size)
+                            k = o.put(mz); segs.append({"k": "mlc", "len": nb, "b": k, "dt": DT[ty], "n": nb // isz}); add("float " + ty, k); continue
+                    k = o.put(xz); segs.append(dict({"k": "fx", "len": nb, "b": k, "ty": ty, "name": name}, **rref)); add("float %s vs seat" % ty, k)
+                    continue
+                if usable and ((ty in BLOCK and GQ.supported(ty)) or (ty in INTERLEAVED and ne0 % 32 == 0 and (n // ne0) % INTERLEAVED[ty][1] == 0)):
+                    seg, parts = _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads)
+                    if seg is not None:
+                        segs.append(dict(seg, **rref))
+                        for key, v in parts.items():
+                            if key.startswith("_"): cost.setdefault(key, np.zeros(3, np.int64)); cost[key] += v
+                            else: cost[key] = cost.get(key, 0) + v
+                        continue
+                k = o.put(zc_plain.compress(bytes(mm[off:off + nb]))); segs.append({"k": "z", "len": nb, "b": k}); add("plain " + ty, k)
             sha = _sha(mm, 0, size)
-            raw = arr = blk = rawt = src = sb = act = x = None          # numpy views on the map must go before it closes
-            mm.close(); fh.close()
+            act = x = None
             man["files"].append({"name": os.path.basename(p), "size": size, "sha256": sha, "segs": segs})
             hist = cost.pop("_hist", None); lhist = cost.pop("_lhist", None); stored = sum(v for v in cost.values())
             st = {"file": os.path.basename(p), "size": size, "stored": stored, "pct": 100.0 * stored / max(size, 1), "linked_pct": 100.0 * linked[0] / max(size, 1),
@@ -555,8 +474,67 @@ def pack(paths, out_path, threads=None, level=1, log=print):
         man["blobs"] = o.blobs
         mj = json.dumps(man).encode()
         f.write(mj); f.write(struct.pack("<Q", len(mj))); f.write(MAGIC)
-    _close_refs(rmms, rfs)
+    for p in order:
+        if hasattr(mms[p], "close"): mms[p].close()
+        fhs[p].close()
     return {"files": stats, "total_in": sum(s["size"] for s in stats), "total_out": os.path.getsize(out_path)}
+
+
+def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads):
+    """one quantised tensor against its seat: codes as residuals, the law against llama.cpp's own search.
+    -> (segment without the seat pointer, cost parts) or (None, None) when plain zstd is smaller"""
+    name, ty, n, off, nb, ne0 = t
+    ilv = None; src = None; bty = ty; parts = {}
+    if ty in INTERLEAVED:
+        bty, nr, bsi = INTERLEAVED[ty]; rawt = np.frombuffer(mm, np.uint8, nb, off)
+        best = None
+        for xr in (0x88, 0):                                         # which XOR the repacker applied
+            sb = deinterleave(rawt[:min(nb, 18 * nr * (ne0 // 32) * 64)], ne0, nr, bsi, xr)
+            rv = _ref_values(rmm, rinfo, 0, sb.shape[0] * 32).reshape(-1, 32)
+            hit = GQ.encode(bty, sb, rv, threads)[1]
+            if best is None or hit > best[0]: best = (hit, xr)
+        ilv = [nr, bsi, best[1]]; src = deinterleave(rawt, ne0, nr, bsi, best[1])
+    bs, wpb, laws, cs, _ = BLOCK[bty]; nblk = nb // bs
+    law = io.BytesIO(); res = io.BytesIO(); hist = np.zeros(3, np.int64); wide = False
+    nl = GQ.nlaw(bty); nh = GQ.nhead(bty); lparts = []; lhist = np.zeros(3, np.int64); lmax = 0
+    for i0 in range(0, nblk, CHUNK):
+        i1 = min(nblk, i0 + CHUNK)
+        blk = src[i0:i1] if src is not None else np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
+        ref = _ref_values(rmm, rinfo, i0 * wpb, i1 * wpb).reshape(-1, wpb)
+        r = GQ.encode(bty, blk, ref, threads)[0].reshape(-1).astype(np.int32)
+        zz = ((r << 1) ^ (r >> 31)).astype(np.uint32)
+        wide |= bool(zz.max(initial=0) > 255)
+        res.write(zz.astype(np.uint16).tobytes())
+        for s in laws: law.write(np.ascontiguousarray(blk[:, s]).tobytes())
+        hist += [int((r == 0).sum()), int((np.abs(r) == 1).sum()), r.size]
+        if nl:
+            act = GQ.lawget(bty, blk)
+            pr = _lawfull(GQ, bty, ref, GQ.lawpred(bty, ref, threads), act[:, :nh], nh, nl, threads)
+            dl = act.astype(np.int32) - pr.astype(np.int32)
+            zl = ((dl << 1) ^ (dl >> 31)).astype(np.uint32)
+            lmax = max(lmax, int(zl.max(initial=0)))
+            lparts.append(zl.astype(np.uint16).T.copy())
+            lhist += [int((dl == 0).sum()), int((np.abs(dl) <= 1).sum()), dl.size]
+    blk = src = rawt = None
+    rz = np.frombuffer(res.getvalue(), np.uint16)
+    rz = rz.astype(np.uint8) if not wide else rz
+    lz = zc_plain.compress(law.getvalue()); rzz = zc_plain.compress(rz.tobytes())
+    lawp = 0; lwide = False
+    if nl and lmax < 65536:
+        lr = np.concatenate(lparts, axis=1) if lparts else np.zeros((nl, 0), np.uint16)
+        lwide = lmax > 255
+        lrz = zc_plain.compress((lr if lwide else lr.astype(np.uint8)).tobytes())
+        if len(lrz) < len(lz): lz = lrz; lawp = 1
+    if hist[0] < 0.5 * hist[2]:
+        if len(zc_plain.compress(bytes(mm[off:off + nb]))) < len(lz) + len(rzz):
+            return None, None
+    kl = o.put(lz); kr = o.put(rzz)
+    parts[("law vs seat " if lawp else "law ") + ty] = o.blobs[kl][1]
+    parts["codes " + ty] = o.blobs[kr][1]
+    parts["_hist"] = hist
+    if nl and lawp: parts["_lhist"] = lhist
+    return {"k": "q", "len": nb, "ty": bty, "name": name, "law": kl, "res": kr, "wide": wide, "ilv": ilv, "ne0": ne0,
+            "lawp": lawp, "lwide": lwide}, parts
 
 
 def _fmt(st):
@@ -575,9 +553,17 @@ def _manifest(f):
     f.seek(end - 16 - n); return json.loads(f.read(n))
 
 
+def _seat_bytes(rt, n):
+    from . import _ggufq as GQ
+    if rt in FLOAT: return n * (4 if rt == "F32" else 2)
+    if not GQ.supported(rt): return None
+    bs, wpb = GQ.info(rt)[:2]
+    return None if n % wpb else n // wpb * bs
+
+
 def _validate(man, csize):
-    """the container is untrusted too: every blob inside the file, every segment index and length consistent"""
-    if man.get("version") != 4: raise ValueError("container: format version %r, this build reads 4" % man.get("version"))
+    """the container is untrusted too: every blob inside the file, every segment index, length and seat consistent"""
+    if man.get("version") != 5: raise ValueError("container: format version %r, this build reads 5" % man.get("version"))
     bl = man.get("blobs"); fs = man.get("files")
     if not isinstance(bl, list) or not isinstance(fs, list) or not fs: raise ValueError("container: bad manifest")
     for a, n in bl:
@@ -588,28 +574,40 @@ def _validate(man, csize):
         if os.path.basename(nm) != nm or nm in ("", ".", "..") or nm in names: raise ValueError("container: bad file name %r" % nm)
         names.add(nm)
         if sum(sg["len"] for sg in x["segs"]) != x["size"]: raise ValueError("container: segments of %s do not add up" % nm)
-        for sg in x["segs"]:
+        for si, sg in enumerate(x["segs"]):
             if sg["len"] < 0: raise ValueError("container: negative length")
             for key in ("b", "law", "res"):
                 if key in sg and not 0 <= sg[key] < len(bl): raise ValueError("container: blob index out of range")
             if sg["k"] == "link":
-                if not 0 <= sg["f"] <= fi or not 0 <= sg["s"] < len(fs[sg["f"]]["segs"]) or fs[sg["f"]]["segs"][sg["s"]]["len"] != sg["len"] or (sg["f"] == fi and sg["s"] >= x["segs"].index(sg)):
+                if not 0 <= sg["f"] <= fi or not 0 <= sg["s"] < len(fs[sg["f"]]["segs"]) or (sg["f"] == fi and sg["s"] >= si):
                     raise ValueError("container: bad link")
-            if sg["k"] == "q" and (sg["ty"] not in BLOCK or sg["len"] % BLOCK[sg["ty"]][0]): raise ValueError("container: bad quant segment")
-            if sg.get("lawp"):
-                from . import _ggufq as _GQ
-                if not _GQ.nlaw(sg["ty"]): raise ValueError("container: %s has no predicted law" % sg["ty"])
-            if sg["k"] == "q" and sg.get("ilv"):
-                nr, bsi, xr = sg["ilv"]; ne0 = sg.get("ne0")
-                if nr not in (4, 8) or bsi not in (4, 8) or xr not in (0, 0x88) or not isinstance(ne0, int) or ne0 <= 0 or ne0 % 32 or sg["len"] % (ne0 // 32 * 18 * nr):
-                    raise ValueError("container: bad interleave parameters")
+                tg = fs[sg["f"]]["segs"][sg["s"]]
+                if tg["len"] != sg["len"] or tg["k"] == "link": raise ValueError("container: bad link target")
+            if sg["k"] in ("q", "fx"):
+                rf, rs, rt = sg.get("rf"), sg.get("rs"), sg.get("rt")
+                if not (isinstance(rf, int) and 0 <= rf < len(fs) and isinstance(rs, int) and 0 <= rs < len(fs[rf]["segs"])):
+                    raise ValueError("container: bad seat pointer")
+                seat = fs[rf]["segs"][rs]
+                if seat["k"] not in ("z", "mlc"): raise ValueError("container: a seat must be stored on its own")
+                n = sg["len"] // (4 if sg.get("ty") == "F32" else 2) if sg["k"] == "fx" else None
+                if sg["k"] == "q":
+                    from . import _ggufq as _GQ
+                    if sg["ty"] not in BLOCK or sg["len"] % BLOCK[sg["ty"]][0]: raise ValueError("container: bad quant segment")
+                    n = sg["len"] // BLOCK[sg["ty"]][0] * BLOCK[sg["ty"]][1]
+                    if sg.get("lawp") and not _GQ.nlaw(sg["ty"]): raise ValueError("container: %s has no predicted law" % sg["ty"])
+                    if sg.get("ilv"):
+                        nr, bsi, xr = sg["ilv"]; ne0 = sg.get("ne0")
+                        if nr not in (4, 8) or bsi not in (4, 8) or xr not in (0, 0x88) or not isinstance(ne0, int) or ne0 <= 0 or ne0 % 32 or sg["len"] % (ne0 // 32 * 18 * nr):
+                            raise ValueError("container: bad interleave parameters")
+                elif sg.get("ty") not in FLOAT or sg["len"] % (4 if sg["ty"] == "F32" else 2):
+                    raise ValueError("container: bad float residual segment")
+                if _seat_bytes(rt, n) != seat["len"]: raise ValueError("container: seat size does not match")
             if sg["k"] == "mlc" and sg["n"] * (4 if sg["dt"] == "float32" else 2) != sg["len"]: raise ValueError("container: bad float segment")
-            if sg["k"] == "fx" and (sg.get("ty") not in FLOAT or sg["len"] % (4 if sg["ty"] == "F32" else 2)): raise ValueError("container: bad float residual segment")
-    rl = man.get("ref")
-    if not isinstance(rl, list) or not rl or rl != [x["name"] for x in fs[:len(rl)]]: raise ValueError("container: reference files are not first")
 
 
 def unpack(container, out_dir, names=None, threads=None, log=print):
+    """Three passes over files of their final size: segments stored on their own (seats among them), then segments
+    predicted from a seat (every seat is already written), then links (their targets are never links)."""
     import mmap
     import mlcodec
     zs = _zstd(); threads = threads or os.cpu_count()
@@ -620,100 +618,139 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
         a, n = blobs[k]; cf.seek(a); return cf.read(n)
     _validate(man, os.path.getsize(container))
     files = man["files"]; want = set(names) if names else {x["name"] for x in files}
-    nref = len(man["ref"]); need = set(want) | set(man["ref"])
-    for x in files:                                                  # files that links point into
-        if x["name"] in want:
-            for s in x["segs"]:
-                if s["k"] == "link": need.add(files[s["f"]]["name"])
-    zdict = None; ref_info = None; rmms = []; rfs = []
-    done = []
-    for fi, x in enumerate(files):
-        if x["name"] not in need: continue
-        t0 = time.time(); path = os.path.join(out_dir, x["name"])
-        if fi >= nref and zdict is None:
-            rp = [os.path.join(out_dir, nm) for nm in man["ref"]]
-            ref_info, rmms, rfs = _open_refs(rp)
-            zdict = _header_dict(zs, rmms[0], rp[0])
-        zd_plain = zs.ZstdDecompressor(); zd_dict = zs.ZstdDecompressor(dict_data=zdict) if zdict else None
-        offs = []
-        with open(path, "wb") as f:
+    need = {i for i, x in enumerate(files) if x["name"] in want}
+    while True:                                                      # files the wanted ones depend on
+        more = set()
+        for i in need:
+            for s in files[i]["segs"]:
+                if s["k"] == "link": more.add(s["f"])
+                if s["k"] in ("q", "fx"): more.add(s["rf"])
+                if s["k"] == "z" and s.get("d"): more.add(0)
+        if more <= need: break
+        need |= more
+    need = sorted(need)
+    offs = {i: np.concatenate([[0], np.cumsum([s["len"] for s in files[i]["segs"]])]).astype(np.int64) for i in need}
+    path = {i: os.path.join(out_dir, files[i]["name"]) for i in need}
+    t0 = time.time()
+    hdr = None
+    for i in need:                                                   # pass 1: everything stored on its own
+        x = files[i]
+        with open(path[i], "wb") as f:
+            f.truncate(x["size"])
             for si, s in enumerate(x["segs"]):
-                offs.append(f.tell())
-                if s["k"] == "z":
-                    zd = zd_dict if s.get("d") else zd_plain
-                    f.write(zd.decompress(blob(s["b"]), max_output_size=s["len"]))
+                if s["k"] == "z" and not s.get("d"):
+                    f.seek(int(offs[i][si])); f.write(zs.ZstdDecompressor().decompress(blob(s["b"]), max_output_size=s["len"]))
                 elif s["k"] == "mlc":
                     a = mlcodec.decompress(blob(s["b"]), s["dt"], (s["n"],), threads=threads)
-                    if hasattr(a, "numpy"):                          # torch tensor; bfloat16 has no numpy dtype
+                    if hasattr(a, "numpy"):
                         import torch
                         a = (a.view(torch.int16) if a.dtype == torch.bfloat16 else a).numpy()
                     else:
                         a = np.asarray(a)
-                    f.write(a.view(np.uint8).tobytes())
-                elif s["k"] == "fx":
+                    f.seek(int(offs[i][si])); f.write(a.view(np.uint8).tobytes())
+    zdict = None
+    if 0 in need:                                                    # the header of the first file is the dictionary
+        with open(path[0], "rb") as g: m0 = g.read(_first_tensor_offset(files[0]))
+        zdict = zs.ZstdCompressionDict(m0 or bytes(1), dict_type=zs.DICT_TYPE_RAWCONTENT)
+    fhs = {}; mms = {}
+    def rmap(i):
+        if i not in mms:
+            fhs[i] = open(path[i], "rb")
+            mms[i] = mmap.mmap(fhs[i].fileno(), 0, access=mmap.ACCESS_READ) if files[i]["size"] else b""
+        return mms[i]
+    zd_plain = zs.ZstdDecompressor(); zd_dict = zs.ZstdDecompressor(dict_data=zdict) if zdict else None
+    for i in need:                                                   # pass 2: dictionary gaps and predicted segments
+        x = files[i]
+        with open(path[i], "r+b") as f:
+            for si, s in enumerate(x["segs"]):
+                if s["k"] == "z" and s.get("d"):
+                    f.seek(int(offs[i][si])); f.write(zd_dict.decompress(blob(s["b"]), max_output_size=s["len"]))
+                if s["k"] not in ("q", "fx"): continue
+                rf, rs, rt = s["rf"], s["rs"], s["rt"]
+                rinfo = (s.get("name", ""), rt, None, int(offs[rf][rs]), files[rf]["segs"][rs]["len"])
+                rmm = rmap(rf); f.seek(int(offs[i][si]))
+                if s["k"] == "fx":
                     ty = s["ty"]; isz = 4 if ty == "F32" else 2; ut = np.uint32 if ty == "F32" else np.uint16; n = s["len"] // isz
                     xr = np.frombuffer(zd_plain.decompress(blob(s["b"]), max_output_size=s["len"]), ut)
                     if xr.size != n: raise ValueError("container: float residual has the wrong length")
-                    rinfo = ref_info[s["name"]]; step = 1 << 24
+                    step = 1 << 24
                     for w0 in range(0, n, step):
                         w1 = min(n, w0 + step)
-                        f.write((xr[w0:w1] ^ float_bits(_ref_values(rmms[rinfo[0]], rinfo[1], w0, w1), ty)).tobytes())
-                elif s["k"] == "link":
-                    f.flush(); src = files[s["f"]]; sp = os.path.join(out_dir, src["name"])
-                    so = sum(seg["len"] for seg in src["segs"][:s["s"]])
-                    with open(sp, "rb") as g:
-                        g.seek(so); left = s["len"]
-                        while left:
-                            c = g.read(min(left, 1 << 26)); f.write(c); left -= len(c)
-                elif s["k"] == "q":
-                    ty = s["ty"]; bs, wpb, laws, cs, _ = BLOCK[ty]; nblk = s["len"] // bs; nc = NCODE.get(ty, wpb)
-                    nl = GQ.nlaw(ty) if s.get("lawp") else 0
-                    nh = GQ.nhead(ty) if nl else 0
-                    if nl:
-                        lw = np.frombuffer(zd_plain.decompress(blob(s["law"]), max_output_size=nblk * nl * 2),
-                                           np.uint16 if s.get("lwide") else np.uint8)
-                        if lw.size != nblk * nl: raise ValueError("container: law residual has the wrong length")
-                        lawb = lw.reshape(nl, nblk)
-                    else:
-                        lawb = np.frombuffer(zd_plain.decompress(blob(s["law"]), max_output_size=nblk * bs), np.uint8)
-                    res = np.frombuffer(zd_plain.decompress(blob(s["res"]), max_output_size=nblk * nc * 2), np.uint16 if s["wide"] else np.uint8)
-                    if res.size != nblk * nc: raise ValueError("container: residual stream has the wrong length")
-                    ilv = s.get("ilv"); parts = []
-                    lw = sum(sl.stop - sl.start for sl in laws); lp = 0
-                    for i0 in range(0, nblk, CHUNK):
-                        i1 = min(nblk, i0 + CHUNK); m = i1 - i0
-                        blk = np.zeros((m, bs), np.uint8)
-                        ref = _ref_values(rmms[ref_info[s["name"]][0]], ref_info[s["name"]][1], i0 * wpb, i1 * wpb).reshape(-1, wpb)
-                        if nl:                                       # the law from llama.cpp's own search + the stored difference
-                            zl = lawb[:, i0:i1].astype(np.int32).T
-                            dl = (zl >> 1) ^ -(zl & 1)
-                            pr = GQ.lawpred(ty, ref, threads)
-                            head = ((pr[:, :nh].astype(np.int32) + dl[:, :nh]) & 0xFFFF).astype(np.uint16)
-                            pr = _lawfull(GQ, ty, ref, pr, head, nh, nl, threads)
-                            GQ.lawput(ty, blk, ((pr.astype(np.int32) + dl) & 0xFFFF).astype(np.uint16))
-                        else:
-                            for sl in laws:
-                                w = sl.stop - sl.start
-                                blk[:, sl] = lawb[lp:lp + m * w].reshape(m, w); lp += m * w
-                        zz = res[i0 * nc:i1 * nc].astype(np.int32)
-                        r = (zz >> 1) ^ -(zz & 1)
-                        GQ.decode(ty, blk, ref, r.reshape(m, nc).astype(np.int16), threads)
-                        if ilv: parts.append(blk)
-                        else: f.write(blk.tobytes())
-                    if ilv:
-                        f.write(interleave(np.concatenate(parts), s["ne0"], ilv[0], ilv[1], ilv[2]).tobytes())
+                        f.write((xr[w0:w1] ^ float_bits(_ref_values(rmm, rinfo, w0, w1), ty)).tobytes())
+                    continue
+                ty = s["ty"]; bs, wpb, laws, cs, _ = BLOCK[ty]; nblk = s["len"] // bs; nc = NCODE.get(ty, wpb)
+                nl = GQ.nlaw(ty) if s.get("lawp") else 0
+                nh = GQ.nhead(ty) if nl else 0
+                if nl:
+                    lw = np.frombuffer(zd_plain.decompress(blob(s["law"]), max_output_size=nblk * nl * 2), np.uint16 if s.get("lwide") else np.uint8)
+                    if lw.size != nblk * nl: raise ValueError("container: law residual has the wrong length")
+                    lawb = lw.reshape(nl, nblk)
                 else:
-                    raise ValueError("unknown segment kind %r" % s["k"])
+                    lawb = np.frombuffer(zd_plain.decompress(blob(s["law"]), max_output_size=nblk * bs), np.uint8)
+                    if lawb.size != nblk * sum(sl.stop - sl.start for sl in laws): raise ValueError("container: law bytes have the wrong length")
+                res = np.frombuffer(zd_plain.decompress(blob(s["res"]), max_output_size=nblk * nc * 2), np.uint16 if s["wide"] else np.uint8)
+                if res.size != nblk * nc: raise ValueError("container: residual stream has the wrong length")
+                ilv = s.get("ilv"); parts = []; lp = 0
+                for i0 in range(0, nblk, CHUNK):
+                    i1 = min(nblk, i0 + CHUNK); m = i1 - i0
+                    blk = np.zeros((m, bs), np.uint8)
+                    ref = _ref_values(rmm, rinfo, i0 * wpb, i1 * wpb).reshape(-1, wpb)
+                    if nl:
+                        zl = lawb[:, i0:i1].astype(np.int32).T
+                        dl = (zl >> 1) ^ -(zl & 1)
+                        pr = GQ.lawpred(ty, ref, threads)
+                        head = ((pr[:, :nh].astype(np.int32) + dl[:, :nh]) & 0xFFFF).astype(np.uint16)
+                        pr = _lawfull(GQ, ty, ref, pr, head, nh, nl, threads)
+                        GQ.lawput(ty, blk, ((pr.astype(np.int32) + dl) & 0xFFFF).astype(np.uint16))
+                    else:
+                        for sl in laws:
+                            w = sl.stop - sl.start
+                            blk[:, sl] = lawb[lp:lp + m * w].reshape(m, w); lp += m * w
+                    zz = res[i0 * nc:i1 * nc].astype(np.int32)
+                    r = (zz >> 1) ^ -(zz & 1)
+                    GQ.decode(ty, blk, ref, r.reshape(m, nc).astype(np.int16), threads)
+                    if ilv: parts.append(blk)
+                    else: f.write(blk.tobytes())
+                if ilv:
+                    f.write(interleave(np.concatenate(parts), s["ne0"], ilv[0], ilv[1], ilv[2]).tobytes())
+    for i in need:                                                   # pass 3: links
+        x = files[i]
+        with open(path[i], "r+b") as f:
+            for si, s in enumerate(x["segs"]):
+                if s["k"] != "link": continue
+                src = rmap(s["f"]); a = int(offs[s["f"]][s["s"]])
+                f.seek(int(offs[i][si]))
+                for c in range(a, a + s["len"], 1 << 26):
+                    f.write(src[c:min(a + s["len"], c + (1 << 26))])
+    for m in mms.values():
+        if hasattr(m, "close"): m.close()
+    for g in fhs.values(): g.close()
+    done = []
+    for i in need:
+        x = files[i]
+        if x["name"] not in want: continue
         h = hashlib.sha256()
-        with open(path, "rb") as g:
+        with open(path[i], "rb") as g:
             for c in iter(lambda: g.read(1 << 26), b""): h.update(c)
         ok = h.hexdigest() == x["sha256"]
-        log("  %-40s rebuilt %s (%.0f s, %.0f MB/s)" % (x["name"], "EXACT" if ok else "MISMATCH", time.time() - t0, x["size"] / 1e6 / max(time.time() - t0, 1e-9)))
+        log("  %-40s rebuilt %s" % (x["name"], "EXACT" if ok else "MISMATCH"))
         if not ok: raise ValueError("rebuilt %s does not match its sha256" % x["name"])
-        done.append(path)
-    _close_refs(rmms, rfs)
+        done.append(path[i])
+    tot = sum(files[i]["size"] for i in need)
+    log("  rebuilt %d files, %.0f MB in %.1f s (%.0f MB/s)" % (len(need), tot / 1e6, time.time() - t0, tot / 1e6 / max(time.time() - t0, 1e-9)))
+    for i in need:                                                   # helper files the wanted ones needed
+        if files[i]["name"] not in want: os.remove(path[i])
     cf.close()
     return done
+
+
+def _first_tensor_offset(x):
+    """where the first tensor segment starts: the bytes before it are the header the dictionary is made of"""
+    pos = 0
+    for s in x["segs"]:
+        if not s.get("g"): return pos
+        pos += s["len"]
+    return pos
 
 
 if __name__ == "__main__":
