@@ -51,6 +51,8 @@ That is why those rows are closed, and it is a result, not a failure.
 | `ref_dir` (reference on disk) + save-memory fixes | RAM held between saves 1.18x -> 0.02x of the checkpoint | without it, a 84 GB checkpoint held ~90 GB |
 | GGUF repo mode v0 | reference = finest file, residuals, links for identical tensors | real-repo run in progress |
 | Checked decoder, stored blocks, per-block checksum | sanitizers clean, bytes identical on 4 systems, damaged input never silently wrong | costs 4-15% decode |
+| **Tied tensors stored once** (2026-12-01, commit 747e264) | one tensor under two names costs one copy: a bf16 2048x256 tied pair writes 2.78 MB where two coded copies are 5.56 | the test is memory identity: exact, free, no digest of every tensor at save time |
+| **Integer tensors coded, not stored raw** (2026-12-01, commit 2d07ab1) | of raw: int64 token ids 32.4 %, int32 ids 64.0 %, uint16 ids 82.9 %, int32 indices 0..255 50.5 %, 0/1 mask in int32 15.8 % (was 100 % each) | lzma still better (22.4 / 44.4 / 80.9 / 26.1 / 3.7 %): a native integer path is the proper answer and these are its bar |
 
 ## 2. PARTLY in: present but gated, or a trade
 
@@ -209,8 +211,10 @@ usable part out. Every row here is "what we now do differently", not "what faile
 - **Exact replay: K>1 saves nothing with the exact recipe**, but it rescues a mismatched kernel (K=16 within 4%).
 - **Zero mantissa bits are still paid for**: rounding to 16 / 8 / 4 / 0 kept bits loses 4 / 2 / 3 / 7 bits per value
   today, because the raw plane is stored raw. One raw-plane skew check fixes all four.
-- **A float16 fine-tune of a bf16 base cannot be delta-coded as stored** (84.85% alone, 19.3% once cast): the
-  package must cast to the base's dtype before coding.
+- **A float16 fine-tune of a bf16 base** (84.85% alone, 19.3% once cast): **already handled** - the file and
+  checkpoint paths cast the reference to the target's float type and record it (`ref_cast`, round 37). Corrected
+  2026-12-01: this note had said the package still must do it, which was read from a note written before the fix.
+  What remains is only the one-tensor `compress(a, ref=...)` API, which still requires the same dtype on both sides.
 - **Tied embeddings have nothing untouched** (the output layer gives every row a gradient), so the lazy-state idea
   never applies to them.
 - **Published fp32 fine-tunes of a bf16 base**: 52-67% of the fp32 file, while the bf16-served form is 48-254 MB -
