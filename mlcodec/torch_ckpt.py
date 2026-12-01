@@ -118,9 +118,36 @@ def _digest(a):
     return h.hexdigest()
 
 
-def _plan_tensor(obj, ref_obj):
-    """-> (footer entry, raw bytes or None, encode job or None)"""
+def _shared_key(a, dt):
+    """Identity of the memory a tensor occupies, or None when it cannot be established cheaply.
+
+    Two tensors of one checkpoint that share the same memory hold the same bytes - that is how tied weights (an output
+    layer tied to the input embedding) appear in a live model. The test costs nothing and is exact: no hashing, and no
+    earlier tensor has to be kept in memory to compare against. Tensors that merely happen to be equal while sitting
+    in separate memory are NOT linked; finding those would mean a digest of every tensor at save time, which costs
+    more than it saves.
+    """
+    try:
+        if not a.flags["C_CONTIGUOUS"] or not a.nbytes:
+            return None
+        return (dt, tuple(a.shape), int(a.ctypes.data), int(a.nbytes))
+    except Exception:
+        return None
+
+
+def _plan_tensor(obj, ref_obj, dup=None, key=None):
+    """-> (footer entry, raw bytes or None, encode job or None)
+
+    `dup` (a dict kept across the tensors of one file) links a tensor that shares its memory with an earlier one: it
+    is then stored as a name instead of as data.
+    """
     a, dt = _as_numpy(obj)
+    shared = _shared_key(a, dt) if dup is not None and key is not None else None
+    if shared is not None:
+        if shared in dup:
+            return {"dtype": dt, "shape": list(a.shape), "raw": int(a.nbytes),
+                    "kind": "same", "src": dup[shared], "len": 0}, b"", None
+        dup[shared] = key
     a = _contig(a)
     info = {"dtype": dt, "shape": list(a.shape), "raw": int(a.nbytes)}
     if dt not in _W:                                   # ints, bools, etc.: store as is
@@ -499,11 +526,12 @@ def torch_save(path, obj, prev=None, threads=None, level=0, fsync=False, allow_p
         f.write(other_blob)
         pending = collections.deque()                   # entries in tensor order: (key, footer entry, raw bytes or None)
 
+        dup = {}                                        # memory already written in this file -> the name it was written under
         def jobs():
             # Lazily, one tensor at a time: a tensor on a GPU is brought to the CPU only when its turn comes, and a
             # predicted reference lives only while it is being used. Nothing of the checkpoint's size is held here.
             for k, val in tensors.items():
-                m, raw, job = _plan_tensor(val, prev_tensors.get(k))
+                m, raw, job = _plan_tensor(val, prev_tensors.get(k), dup, k)
                 pending.append((k, m, raw))
                 if job is None:
                     continue
@@ -692,6 +720,7 @@ def list_tensors(path):
             "delta": bool(m.get("ref")),
             "raw_bytes": m.get("raw", 0),
             "coded_bytes": m.get("len", 0),
+            "same_as": (tuple(_uncomp(c) for c in json.loads(m["src"])) if m.get("src") else None),
         })
     return out
 
@@ -707,6 +736,16 @@ def load_tensor(path, name, prev=None, threads=None, map_location=None):
     entry = next((m for m in meta["tensors"] if m["id"] == key), None)
     if entry is None:
         raise KeyError("no tensor %r in %s; call list_tensors() to see paths" % (name, path))
+    for _ in range(len(meta["tensors"])):               # a tensor stored as a name: read the one that holds the data
+        if entry["kind"] != "same":
+            break
+        src = next((m for m in meta["tensors"] if m["id"] == entry.get("src")), None)
+        if src is None:
+            raise ValueError("tensor %r of %s refers to %r, which the file does not hold"
+                             % (name, path, entry.get("src")))
+        entry = src
+    else:
+        raise ValueError("tensor %r of %s refers to itself through other names" % (name, path))
     prev_tensors = _flatten(prev)[0] if prev is not None else None
     with open(path, "rb") as f:
         f.seek(entry["off"])
@@ -751,14 +790,20 @@ def torch_load(path, prev=None, threads=None, allow_pickle=False, map_location=N
 
         def jobs():
             for m in meta["tensors"]:
-                if m["kind"] != "raw":
+                if m["kind"] not in ("raw", "same"):
                     f.seek(m["off"])
                     payload = _read_exact(f, m["len"], "payload of %s in %s" % (m["id"], path))
                     yield _decode_job(m, payload, prev_tensors, threads, path)
         decoded = _decode_stream(jobs(), threads)
         try:
             for m in meta["tensors"]:
-                if m["kind"] == "raw":
+                if m["kind"] == "same":                 # the same memory as an earlier tensor of this file
+                    src = m.get("src")
+                    if src not in tensors:
+                        raise ValueError("tensor %s of %s refers to %r, which is not an earlier tensor of the file"
+                                         % (m["id"], path, src))
+                    tensors[m["id"]] = _clone(tensors[src])
+                elif m["kind"] == "raw":
                     f.seek(m["off"])
                     payload = _read_exact(f, m["len"], "payload of %s in %s" % (m["id"], path))
                     tensors[m["id"]] = _decode_entry(m, payload, prev_tensors, threads, path, map_location)

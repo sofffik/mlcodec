@@ -180,7 +180,51 @@ def test_reference_on_disk():
         assert glob.glob(os.path.join(ref_dir, "mlcodec-ref-*.raw")) == []
 
 
+def test_tied_tensors_stored_once():
+    """One tensor under two names (tied weights share memory) is stored once and every way of reading gives it back."""
+    r = np.random.default_rng(3)
+    w = (r.standard_normal((2048, 256)) * 0.02).astype(np.float32)
+    raw = w.tobytes()
+    obj = {"model": {"embed.weight": w, "lm_head.weight": w}, "bias": np.zeros(256, np.float32)}
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "tied.fdlc")
+        tc.torch_save(p, obj)
+        rows = {".".join(str(x) for x in e["path"]): e for e in tc.list_tensors(p)}
+        link = rows["model.lm_head.weight"]
+        assert link["kind"] == "same", link["kind"]
+        assert link["coded_bytes"] == 0
+        assert link["same_as"] == ("model", "embed.weight"), link["same_as"]
+        assert rows["model.embed.weight"]["kind"] == "fdl4"
+        assert os.path.getsize(p) < len(raw), "the tied tensor was stored twice"
+
+        back = tc.torch_load(p)
+        for name in ("embed.weight", "lm_head.weight"):
+            assert _bytes(back["model"][name]) == raw, name
+        assert _bytes(tc.load_tensor(p, ("model", "lm_head.weight"))) == raw, "load_tensor on the linked name"
+        a, b = back["model"]["embed.weight"], back["model"]["lm_head.weight"]
+        assert np.asarray(a).ctypes.data != np.asarray(b).ctypes.data, "the two names share memory after loading"
+
+        # a link that points at nothing is refused, never silently wrong
+        real = tc._read_meta
+        meta = real(p)
+        for m in meta["tensors"]:
+            if m["kind"] == "same":
+                m["src"] = "[\"s\",\"gone\"]"
+        tc._read_meta = lambda _p, _m=meta: _m
+        try:
+            for fn in (lambda: tc.torch_load(p), lambda: tc.load_tensor(p, ("model", "lm_head.weight"))):
+                try:
+                    fn()
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError("a broken link was accepted")
+        finally:
+            tc._read_meta = real
+
+
 if __name__ == "__main__":
     _run()
     test_reference_on_disk()
+    test_tied_tensors_stored_once()
     print("torch checkpoint tests passed")
