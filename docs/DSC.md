@@ -24,22 +24,59 @@ It is the same principle as mlcodec's: **find the rule that produced the numbers
 recomputing or storing everything.** mlcodec uses the rule to store files; DSC Core uses it while the network
 computes and trains.
 
-## 2. Results so far
+## 2. The five main findings
+
+The most valuable part of the research is not a particular codec, and not even a new optimizer, but a principle:
+**a mathematical memory for a neural network.**
+
+**1. A neural network does not have to learn every regularity by itself.** If a mathematical algorithm can find the
+structure in the data, the network only needs to be given what is still unknown. On data built with a known structure
+this made a small Transformer up to **5.07x** faster (structural ML stage; author's experiments). On arbitrary data
+the advantage was not confirmed. *Re-check:* her numbers for recovering the hidden structure (a permutation and XOR masks)
+match her files, and her scripts were re-run; the 5.07x speed-up itself has not been re-measured.
+
+**2. The parts of a network share information.** Activations and gradients tell a lot about the curvature of the
+loss. It is like several researchers studying the same object: each can use part of what the others found instead
+of starting alone. On a source built for the purpose (four 64 x 64 operators, each direction used by two of them),
+partly shared maps needed 792 numbers where separate maps needed 1,560: a **49.23 %** saving, exact to 2e-14, while
+a fully shared map of the same size had a 24.21 % error. *Re-check:* the arithmetic matches (792 / 1,560); on trained
+language models the map built from gradients keeps 97.7-99.8 % of the curvature energy, a stronger form of the same
+finding.
+
+**3. Some computation can be removed with no loss of accuracy at all.** When a network repeats mathematically
+identical operations, they can be merged, and the outputs and gradients stay exactly the same, using identities such
+as (X + U V^T) W = X W + U (V^T W). Proved, and checked in experiments: single attention operations up to **5.02x**
+faster on a CPU (author's experiments). *Re-check:* her numbers and the exactness were reproduced (errors ~1e-15);
+this project's notes record the 5.02x as a count of multiplications (33-86 % fewer), so wall-clock time should be
+confirmed. Shared computation between versions of real files: 2.5-3.9x. With full global attention a change spreads
+over the whole sequence and much less can be merged.
+
+**4. The mathematical information does not go stale at once.** It is not necessary to recompute everything after
+every training step: in her experiments, refreshing the map every 10 or even 30 steps was enough, so expensive
+information can be reused many times. *Re-check:* on trained models a map 200-400 steps old still keeps 97.9-99.5 %
+of the energy, so the map can live much longer than 30 steps.
+
+**5. DSC already helps to choose a better training direction.** AdamW is one of the main algorithms used to train
+modern neural networks; **DSC Light** adds information about the model's mathematical structure to it. In the
+author's latest experiments (section 5) it gave a lower validation loss than AdamW **within the same measured
+training time**, in 5 of 6 paired comparisons.
+
+## 3. Results so far
 
 These are results of separate experiments, **not** a combined speed-up of one network.
 
 | Result | Author's experiments | Re-check (this project) |
 |---|---|---|
 | Shared computation in a Transformer with local attention (versions of one input share work) | up to **3.84x** less computation on small models | on real versions of real files (the git history of this repository, attention window 64 tokens): 3.9x at layer 1, 3.2x at layer 4, 2.5x at layer 12. Counts repeated computation, not wall-clock time; needs a model with sliding-window attention |
-| Fewer operations in attention and projections | up to **5.02x** (33-86 % fewer multiplications) | numbers match her files. This is a count of multiplications; wall-clock time is not measured yet |
-| Shared storage of mathematical structures | up to **49.23 %** saving on constructed data | evidence file not yet in this repository. Her shared-basis experiment for four operators (synthetic): sharing helps 3.4-3.9 points, the hybrid parts add at most 0.5; re-run from scratch, 68 of 69 log lines identical |
+| Fewer operations in attention and projections | up to **5.02x** (33-86 % fewer multiplications) | numbers and exactness match her files; this project's notes record it as a count of multiplications, so wall-clock time is still to be confirmed. (The same factor, 1,644 vs 8,256 measured elements, also appears for theorem 50 - a different result) |
+| Shared storage of mathematical structures | up to **49.23 %** saving on constructed data | arithmetic checked: partly shared maps 792 numbers vs 1,560 for separate maps (four 64 x 64 operators, each direction used by two). Her shared-basis experiment for four operators (synthetic): sharing helps 3.4-3.9 points, the hybrid parts add at most 0.5; re-run from scratch, 68 of 69 log lines identical |
 | One shared map of the four components | up to **1.95x** more energy kept at the same dimension budget (synthetic) | on trained language models (277 k and 5.2 M parameters, real text): **1.10x**; the loss against each component's own map is 4.4 / 1.6 points |
 | Reusing old information: coefficients updated without rebuilding the map | shown by bounds (theorems 60-61) | a map 200-400 training steps old keeps 97.9-99.5 % of the energy; the bounds hold everywhere (28-1080x on the safe side) |
 | Curvature from a few anchor neurons plus pairs | error 25-29 % | error 3.8-10.9 % (277 k model) and 1.9-5.1 % (5.2 M): better on real models, and better with size |
 | Automatic choice of the algorithm | implemented and tested (35 of 40 correct choices) | on trained models the choice from control probes was the best one in 8 of 15 cases; a wrong choice cost at most 0.003 |
 | Mathematical results | theorems up to **No. 78** | theorems 20-61 checked by hand: the algebra is correct; on trained models the constructions of theorems 44-61 hold. Theorems 62-78 not yet checked |
 
-## 3. The latest stage: reuse instead of recomputing
+## 4. The latest stage: reuse instead of recomputing
 
 A neural network keeps solving similar mathematical problems with slightly changed input numbers. Instead of solving
 each one from scratch, DSC keeps part of the previous solution and updates only what changed. The mathematics now
@@ -67,21 +104,24 @@ and the updates were synthetic, not a real training trace. Loss, training time, 
 measured. The author claims no novelty for this stage: it is classical matrix-chain reassociation, materialised
 views and ski rental.
 
-## 4. Training against AdamW (measured by this project)
+## 5. Training against AdamW
 
-The DSC Curvature Optimizer itself is not built yet. What has been measured are two simpler optimizers from the
-same line of work:
+The DSC Curvature Optimizer itself is not built yet. Measured so far, by the author (DSC Light) and by this project
+(the two rows below it):
 
 | Optimizer | Model | Result |
 |---|---|---|
+| **DSC Light 10** (author): AdamW plus the DSC correction computed directly, map statistics collected every 10th step | small models, structured data and program code, 120 steps, CPU | time for 120 steps 0.497 s vs AdamW 0.416 s (the earlier DSC 0.627 s). **Within the same measured time** as AdamW's 120 steps, validation loss 4.9791 vs 4.9992 (structured, -0.40 %) and 3.5734 vs 3.6076 (code, -0.95 %), lower in 5 of 6 paired comparisons. Preliminary: tested on the same initialisations as the main experiment; needs independent confirmation |
 | Exact pair rule: Adam's direction corrected within pairs of strongly coupled neurons, coefficient c / (1 + sqrt(1 - c^2)) | 326,592 parameters, 240 steps, 40 seeds, 4 learning rates | loss **-0.92 % ± 0.20** against AdamW at its best learning rate; better in 27 of 40 seeds (sign test p = 0.019); better than AdamW at the same learning rate at all four rates. The author's original setting (strength 0.5): -0.28 %, not significant |
 | Gate-up coupling from the Fisher information (her theorem 42) | 5.2 M parameters, 800 steps, 3-4 seeds | better than plain Adam in 7 of 8 runs at the stable learning rates (-1.0 to -1.1 %); the empirical coupling in 8 of 8 (-1.2 to -1.7 %). Too few seeds for a firm conclusion |
 | Exact pair rule | 21 M parameters | running |
 
-Only the loss is compared so far. **Training speed and memory against AdamW have not been measured yet**; they are
-part of the next runs.
+DSC Light is the first comparison at **equal training time**, not only equal steps. Memory against AdamW has not
+been measured yet, and none of these runs is on a large model. In the same stage the author found that a
+two-dimensional search with the true curvature lost to the simple DSC correction: it added a benefit over AdamW's
+step-length choice in only 17 of 144 cases.
 
-## 5. What it could give
+## 6. What it could give
 
 If DSC Core becomes a complete system, a neural network could:
 
@@ -93,7 +133,7 @@ If DSC Core becomes a complete system, a neural network could:
 
 These are goals, not results.
 
-## 6. How close it is
+## 7. How close it is
 
 | Level | Status |
 |---|---|
@@ -101,18 +141,18 @@ These are goals, not results.
 | Experimental algorithms | in place |
 | Tests on small neural networks | done |
 | One working DSC Core system | in development |
-| Better than AdamW | small but statistically significant gain on a 0.33 M-parameter model; 5-21 M under test; not shown at scale |
+| Better than AdamW | small gains: -0.92 % loss on a 0.33 M-parameter model (40 seeds, significant); DSC Light lower loss at equal time in 5 of 6 pairs (preliminary); 5-21 M under test; not shown at scale |
 | Tests on large LLMs | not done |
-| Confirmed scientific novelty | not yet. Nearest known work: structured second-order optimizers (K-FAC, Shampoo, SONew, mini-block Fisher) |
+| Confirmed scientific novelty | not yet. Nearest known work: structured second-order optimizers (K-FAC, Shampoo, SOAP, SONew, mini-block Fisher) and low-dimensional subspace search during training ("Why Line Search when you can Plane Search?", 2024; a hybrid of Adam and two-dimensional model-based subspace search, November 2026) |
 
 **DSC Core is between mathematical research and a working technology.** The most important next step: train a
 neural network with DSC directly and compare it with AdamW on speed, memory and quality.
 
-## 7. Code
+## 8. Code
 
 | Code | State |
 |---|---|
-| DSC Execution v1 (Python, 1.11 MB: sources, five matrix snapshots, experiment results) | the latest implemented version: automatic choice of the computation strategy, caching, incremental update of operators. Archive verified (all checksums correct) and kept in the research repository; results recomputed (section 3), not yet re-run |
+| DSC Execution v1 (Python, 1.11 MB: sources, five matrix snapshots, experiment results) | the latest implemented version: automatic choice of the computation strategy, caching, incremental update of operators. Archive verified (all checksums correct) and kept in the research repository; results recomputed (section 4), not yet re-run |
 | `dsc-core` 0.1 (Rust, pair graph for the optimizer) | compiles; all tests pass; equal to the Python reference; rebuilding the graph is 14-15x faster than in Python, which is about 2 % of a training step |
 | DSC Curvature Optimizer | the next version, aimed at training. Mathematically grounded, not yet fully implemented |
 
