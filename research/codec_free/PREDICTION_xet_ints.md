@@ -35,44 +35,25 @@ around it (code prediction, packing, interleaving) 15-30 %; zstd and sha256 unde
 Decision: Python share above 40 % -> move that part to C first (no size cost). Search share above 80 % -> only a
 "law stored" fast profile can make unpack fast, at +3..7 points of size.
 
-## Outcomes so far (2026-12-02)
-Integer coder on Linux (ints_linux_result.txt, AMD EPYC 9V74, the code of commit 3f7391a):
-1. HELD: the hash of the coded bytes equals the Windows one (960afe58...): zig cc on Windows and the runner's compiler write the same bytes.
-2. HELD: size equal to pcodec on the independent-draw tensors (19.62 / 39.24 / 74.92 / 25.01 / 3.13 % against 19.63 / 39.24 / 75.05 / 25.00 / 3.13 %); 6.5 % under pcodec on the smooth grid (17.61 against 18.84 %).
-3. Speed, one thread: encode ours 130-766 MB/s against pcodec 104-1659 (ours faster on 3 of 7, slower on 4); DECODE ours 169-1437
-   against pcodec 1098-12125: pcodec is 4.8-11x faster. lzma decodes slower than ours everywhere; zstd decodes faster than ours on
-   every tensor except the position ids. By the rule written above, the integer path needs more decode speed before it is
-   offered for large integer data.
-   The "all threads" column equalled one thread: the arrays (4 M values) were below one piece (2^22 values). Fixed after
-   this run: pieces of 2^20 values, four symbols a step when a block has no context, and values rebuilt straight into the
-   output. Laptop, same table, decode MB/s one thread -> all threads: 533 -> 1672, 283 -> 885, 160 -> 429, 458 -> 1221,
-   942 -> 2327, 1336 -> 3376, 275 -> 701 (pcodec, one thread, same laptop: 2026 / 1688 / 1178 / 3352 / 3453 / 4296 / 1630).
-   Still open: one thread is 3-7x behind pcodec on the streams that carry raw bits per value.
-Real Xet, first repository (xet_bge_result.txt): the build worked at the first attempt (prediction 4: I gave a failure 30 %).
-bge-large 2.57 GB: emulation 80.62 % (identical to run 6), real Xet 81.43 % with shards: +0.81 points, inside prediction 3;
-the real chunker produced exactly my chunk count (39,953) and unique count (39,878).
+## Outcome of the unpack profile, and the second run (written 2026-12-02 before the second run)
+First run (run 46912460446, Xeon 6975P-C, 4 cores): unpack 20.0 s = 176 MB/s, every file exact. My prediction FAILED: the
+scale search (lawpred) is 5.5 s = 27 %, not 60-80 %. Decode of the codes 4.1 s; numpy conversions 2.5 s; sha256 2.2 s on one
+thread; file reads 1.5 s; and a new thread pool per call: 2618 pools, 9514 threads. So about half is wrapper, and by the rule
+above that part goes first.
+Second run, same files, after the four changes (shared pool, unfolding in C, threaded F16 conversion, parallel hashing):
+prediction 13-15 s (1.35-1.55x), every file exact, pack time unchanged or slightly better.
 
-## Outcome: real Xet on all 11 repositories of GGUF run 6 (2026-12-02, runs 46911133822 + 46912631006; xet_real_results/)
-xet-core eb7e66f2, `xtool --endpoint local://... file upload`, one file at a time; bytes = xorb files + shard files.
-| repository | GB | ours (run 6) | my emulation | real Xet | real - emulation |
-|---|---|---|---|---|---|
-| handy-computer/Qwen3-ASR-1.7B-gguf | 14.89 | 18.90 | 90.17 | 90.43 | +0.26 |
-| prism-ml/Ternary-Bonsai-2-9B-gguf | 12.77 | 82.06 (run 7: 66.24) | 79.00 | 79.16 | +0.16 |
-| unsloth/Qwen3.5-0.8B-GGUF | 14.08 | 12.37 | 47.49 | 47.94 | +0.45 |
-| turintech/gemma-4-E2B-it-Artemis-GGUF | 10.39 | 47.83 | 67.48 | 67.76 | +0.28 |
-| peculiar-ragdoll/Sharp-Spark-X2.5-4B-GGUF | 9.54 | 45.95 | 82.60 | 82.74 | +0.15 |
-| HauhauCS/Gemma4-12B-QAT-...-Balanced | 7.81 | 95.29 | 98.52 | 98.69 | +0.16 |
-| Qwen/Qwen2.5-1.5B-Instruct-GGUF | 13.32 | 22.80 | 80.57 | 80.70 | +0.13 |
-| openbmb/MiniCPM5-2B-GGUF | 9.28 | 46.30 | 99.76 | 99.91 | +0.15 |
-| ccore/Qwen3.5-4B-3D-Coder | 7.87 | 64.17 | 98.51 | 98.66 | +0.16 |
-| Serveurperso/OmniVoice-GGUF | 6.40 | 38.87 | 88.19 | 88.88 | +0.69 |
-| CompendiumLabs/bge-large-en-v1.5-gguf | 2.57 | 22.14 | 80.62 | 81.43 | +0.81 |
-| ALL, 108.9 GB | | 43.40 (41.5 with run 7's Ternary) | 81.02 | **81.28** | +0.27 |
-1. HELD: all together the real code stores 81.28 % against the emulation's 81.02 %.
-2. HELD, tighter than predicted: every repository within 0.81 point, also the two where dedup dominates (+0.45, +0.28).
-3. Sign HELD (real above the emulation everywhere); the low end of my range (+0.2) was missed on six repositories (+0.13..+0.16).
-4. The build never failed (I had given 30 %).
-Chunk counts are identical on all 11; unique-chunk counts identical on 7 and 0.0-0.6 % higher in the real code on 4.
-Every earlier "against Xet" figure made with the emulation stands, and can now be quoted as measured with Xet's own code.
-Caveat that remains: this is one repository at a time; the Hub also dedups against chunks of OTHER repositories, which
-no offline run can see - so the real Hub figure can only be lower than 81.28 %.
+## Second profile run: outcome, and a same-machine A/B (written 2026-12-02 before the A/B)
+Run 46915999083 (AMD EPYC 7763, a slower CPU than the first run's Xeon 6975P-C): unpack 17.1 s = 205 MB/s, every file exact.
+My prediction (13-15 s) FAILED as stated: 20.0 -> 17.1 s is 1.17x. But the two runs were on different CPUs: pack, which
+the change barely touches, took 31.0 s on the first and 36.7 s on the second. So neither the 1.17x nor a rescaled
+1.38x is a measurement of the gain. In the profile the wrapper is mostly gone: the two C calls (scale search 5.9 s, code
+decode 3.5 s) are now 53 % of the time; hashing fell from 2.2 s to 0.7 s; the 2618 thread pools are gone.
+A/B on one machine (unpack_ab2.py): the old and the new module unpack the same container, interleaved, 4 times each.
+Prediction: 1.25-1.45x, containers byte-identical, every file exact.
+Integer coder, second Linux run (same CPU model as the first, EPYC 9V74), decode MB/s one thread, before -> after the two
+decode changes: 591 -> 766, 328 -> 429, 169 -> 227, 461 -> 569, 1103 -> 1588, 1437 -> 1676, 237 -> 282, 193 -> 338;
+all threads 2243 / 1216 / 639 / 1464 / 3400 / 4417 / 788 / 805. pcodec, one thread: 4134 / 2393 / 1263 / 5677 / 5765 /
+12502 / 1768: still 3.6-10x ahead of our one thread, 1.7-3.9x ahead of our four threads. Encode with four threads is
+ahead of pcodec on 5 of 7. The hash of the coded bytes changed to 632fb55d... on BOTH Linux and Windows (the piece size
+is written in the frame header and went from 2^22 to 2^20): byte identity across the two systems still holds.

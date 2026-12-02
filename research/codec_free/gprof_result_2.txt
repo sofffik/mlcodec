@@ -1,0 +1,69 @@
+mode gprof job 0 | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+files: qwen2.5-0.5b-instruct-fp16.gguf, qwen2.5-0.5b-instruct-q3_k_m.gguf, qwen2.5-0.5b-instruct-q4_k_m.gguf, qwen2.5-0.5b-instruct-q6_k.gguf, qwen2.5-0.5b-instruct-q8_0.gguf | 3.52 GB | 4 CPUs
+pack: 36.7 s = 96 MB/s, container 31.18 % of the files
+   pack log:   qwen2.5-0.5b-instruct-fp16.gguf             1266.4 MB ->  84.34 % (6 s) | 0.0 % of the file linked | other 0.12, seat F16 84.21, seat F32 0.01
+   pack log:   qwen2.5-0.5b-instruct-q3_k_m.gguf            432.0 MB ->   5.04 % (13 s) | 0.1 % of the file linked | codes exact 99.81 %, within 1 100.00 % | law exact 100.00 %, within 1 100.00 % | codes IQ4_NL 0.
+   pack log:   qwen2.5-0.5b-instruct-q4_k_m.gguf            491.4 MB ->   0.15 % (6 s) | 38.4 % of the file linked | codes exact 99.94 %, within 1 100.00 % | law exact 100.00 %, within 1 100.00 % | codes Q5_0 0.15
+   pack log:   qwen2.5-0.5b-instruct-q6_k.gguf              650.4 MB ->   0.61 % (7 s) | 51.3 % of the file linked | codes exact 99.42 %, within 1 100.00 % | law exact 100.00 %, within 1 100.00 % | codes Q6_K 0.00
+   pack log:   qwen2.5-0.5b-instruct-q8_0.gguf              675.7 MB ->   0.25 % (3 s) | 82.7 % of the file linked | codes exact 99.28 %, within 1 100.00 % | law exact 100.00 %, within 1 100.00 % | codes Q8_0 0.25
+unpack, plain: 17.6 17.1 s = 205 MB/s (best)
+unpack under the profiler: 17.6 s
+   unpack log:   qwen2.5-0.5b-instruct-fp16.gguf          rebuilt EXACT
+   unpack log:   qwen2.5-0.5b-instruct-q3_k_m.gguf        rebuilt EXACT
+   unpack log:   qwen2.5-0.5b-instruct-q4_k_m.gguf        rebuilt EXACT
+   unpack log:   qwen2.5-0.5b-instruct-q6_k.gguf          rebuilt EXACT
+   unpack log:   qwen2.5-0.5b-instruct-q8_0.gguf          rebuilt EXACT
+   unpack log:   rebuilt 5 files, 3516 MB in 17.6 s (200 MB/s)
+--- profile, by own time
+      ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+   4400/1102    5.867    0.001    0.063    0.000 _ggufq.py:160(run)
+   6072/1523    3.533    0.001    0.083    0.000 _ggufq.py:105(run)
+   4428/1118    0.882    0.000    0.046    0.000 gguf_repo.py:305(run)
+         2/1    0.727    0.364   14.736   14.736 gguf_repo.py:627(unpack)
+      212/27    0.687    0.003    0.096    0.004 {method 'update' of '_hashlib.HASH' objects}
+         291    0.660    0.002    0.660    0.002 __init__.py:153(_decode_into)
+        2237    0.629    0.000    0.629    0.000 {method 'write' of '_io.BufferedRandom' objects}
+        1809    0.601    0.000    0.601    0.000 {method 'tobytes' of 'numpy.ndarray' objects}
+   1434/1331    0.550    0.000    0.444    0.000 {method 'read' of '_io.BufferedReader' objects}
+   18505/3373    0.541    0.000    0.148    0.000 {method 'get' of '_queue.SimpleQueue' objects}
+         923    0.387    0.000    0.387    0.000 {method 'decompress' of 'zstandard.backend_c.ZstdDecompressor' objects}
+         292    0.309    0.001    0.309    0.001 {method 'write' of '_io.BufferedWriter' objects}
+   1519/1518    0.291    0.000    1.628    0.001 gguf_repo.py:299(_f16_to_f32)
+   43854/2827    0.184    0.000    0.014    0.000 {method 'acquire' of '_thread.lock' objects}
+   5376/1530    0.130    0.000    0.027    0.000 _ggufq.py:71(run)
+   20161/5154    0.102    0.000    5.247    0.001 thread.py:54(run)
+       20161    0.077    0.000    0.242    0.000 _base.py:537(set_result)
+        4427    0.072    0.000    0.072    0.000 {built-in method numpy.empty}
+        1100    0.070    0.000    0.078    0.000 _ggufq.py:126(lawput)
+       11005    0.067    0.000   12.576    0.001 threading.py:323(wait)
+       20161    0.065    0.000    0.276    0.000 thread.py:165(submit)
+       20161    0.058    0.000   13.208    0.001 _base.py:428(result)
+   
+--- profile, by time including callees
+      ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+   25286/25285    0.053    0.000   21.804    0.001 _base.py:612(result_iterator)
+       20161    0.038    0.000   15.630    0.001 _base.py:314(_result_or_cancel)
+         2/1    0.727    0.364   14.736   14.736 gguf_repo.py:627(unpack)
+       20161    0.058    0.000   13.208    0.001 _base.py:428(result)
+       11005    0.067    0.000   12.576    0.001 threading.py:323(wait)
+   5244/5243    0.017    0.000   12.310    0.002 _ggufq.py:59(_map)
+        1100    0.007    0.000    6.325    0.006 _ggufq.py:155(lawpred)
+   20161/5154    0.102    0.000    5.247    0.001 thread.py:54(run)
+        1518    0.011    0.000    4.219    0.003 _ggufq.py:98(decode)
+           4    0.000    0.000    1.908    0.477 threading.py:1117(join)
+           4    0.000    0.000    1.908    0.477 threading.py:1155(_wait_for_tstate_lock)
+   1519/1518    0.007    0.000    1.639    0.001 gguf_repo.py:317(_ref_values)
+   1519/1518    0.291    0.000    1.628    0.001 gguf_repo.py:299(_f16_to_f32)
+           1    0.000    0.000    0.954    0.954 _base.py:646(__exit__)
+           1    0.000    0.000    0.954    0.954 thread.py:220(shutdown)
+         4/1    0.000    0.000    0.954    0.954 threading.py:1018(_bootstrap)
+         4/1    0.000    0.000    0.954    0.954 threading.py:1058(_bootstrap_inner)
+         5/1    0.000    0.000    0.953    0.953 gguf_repo.py:310(_sha_file)
+     217/114    0.001    0.000    0.724    0.006 gguf_repo.py:313(<lambda>)
+         291    0.003    0.000    0.675    0.002 __init__.py:167(decompress)
+         291    0.660    0.002    0.660    0.002 __init__.py:153(_decode_into)
+        2237    0.629    0.000    0.629    0.000 {method 'write' of '_io.BufferedRandom' objects}
+   
+GPROF DONE
+FILES: result.txt 

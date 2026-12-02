@@ -1,0 +1,27 @@
+mode ints job 0 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+[PASS] 1008 streams exact, none above raw plus headers
+[PASS] int64 token ids         19.63 % of raw (lzma  22.57 %)
+[PASS] int32 token ids         39.25 % of raw (lzma  44.79 %)
+[PASS] uint16 ids              74.94 % of raw (lzma  81.33 %)
+[PASS] int32 indices 0..255    25.01 % of raw (lzma  26.72 %)
+[PASS] 0/1 mask in int32        3.13 % of raw (lzma   3.70 %)
+[PASS] int64 position ids       0.00 % of raw (lzma   3.09 %)
+[PASS] bool lower triangle      0.08 % of raw (lzma   0.10 %)
+[PASS] grid 55083 bytes, as a plain sequence 71165
+[PASS] 600 damaged streams: 600 refused, 0 returned wrong values
+integer coder tests passed
+torch checkpoint tests passed
+rule front-end tests passed
+DETERMINISM sha256 of the 1818953 coded bytes of the fixed set: 632fb55dcaa7301ec551b41dd3843f3b8663797ed4daf8db71cf319d9ac84fd9
+SIZE (%% of raw) and SPEED (MB/s of the original bytes, best of 3, ONE thread for ours) on this machine: encode / decode
+  int64 token ids                        ours  19.62 %   443 /   766 | ours, all threads  1114 /  2243 | pcodec  19.63 %   469 /  4134 | lzma  22.43 %    2 /  139 | zstd-19  24.91 %    2 /   918
+  int32 token ids                        ours  39.24 %   235 /   429 | ours, all threads   586 /  1216 | pcodec  39.24 %   236 /  2393 | lzma  44.43 %    2 /   75 | zstd-19  50.10 %    2 /  1015
+  uint16 ids                             ours  74.92 %   123 /   227 | ours, all threads   301 /   639 | pcodec  75.05 %   119 /  1263 | lzma  81.26 %    3 /   47 | zstd-19  80.68 %    4 /  1630
+  int32 indices 0..255                   ours  25.01 %   279 /   569 | ours, all threads   650 /  1464 | pcodec  25.00 %   400 /  5677 | lzma  25.93 %    2 /   80 | zstd-19  30.32 %    3 /  1090
+  0/1 mask in int32                      ours   3.13 %   403 /  1588 | ours, all threads   877 /  3400 | pcodec   3.13 %  1236 /  5765 | lzma   3.66 %    6 /  917 | zstd-19   4.17 %    2 /  4933
+  int64 position ids                     ours   0.00 %   747 /  1676 | ours, all threads  1617 /  4417 | pcodec   0.00 %  1999 / 12502 | lzma   3.07 %    5 /  163 | zstd-19  11.89 %    3 /   853
+  int32 smooth field 1500x2400 + noise   ours  17.63 %   154 /   282 | ours, all threads   354 /   788 | pcodec  18.84 %   257 /  1768 | lzma  26.64 %    3 /   81 | zstd-19  30.53 %    4 /   510
+  int8 weights, normal sd 20             ours  79.84 %    85 /   338 | ours, all threads   198 /   805 | lzma  81.12 %    5 /   48 | zstd-19  80.33 %   11 /  1236
+INTS BENCH DONE
+FILES: result.txt 
