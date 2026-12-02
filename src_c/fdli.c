@@ -346,6 +346,10 @@ static int decode_block(Wk *W, const uint8_t *in, size_t len, uint64_t *u, size_
     for (int j = 0; j < 4; j++) { x[j] = rd32(rp); rp += 4; }
     uint8_t *nbl = W->nbl;
     size_t i = 0;
+    if (mode == 0 && rmax == 0 && ((W->D[0][0] >> 8) & (PT - 1)) == PT - 1) {   /* one token with the whole range: nothing was coded */
+        uint64_t v = BASE[W->D[0][0] & 255];
+        for (; i < m; i++) u[i] = v;
+    }
     if (rmax <= 56) {
         if (mode == 0) {                                /* no context: the four states are independent */
             const uint32_t *D = W->D[0];

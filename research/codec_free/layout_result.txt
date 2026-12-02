@@ -1,0 +1,53 @@
+mode layout job 0 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+tensors: 427 / 427 / 427 | common to the three files: 427
+   Ternary-Bonsai-2-9B-Q2_0.gguf        type F32     225 tensors     29.4 MB
+   Ternary-Bonsai-2-9B-Q2_0.gguf        type T42     202 tensors   2516.2 MB
+   Ternary-Bonsai-2-9B-PQ2_0.gguf       type F32     225 tensors     29.4 MB
+   Ternary-Bonsai-2-9B-PQ2_0.gguf       type T142    202 tensors   2376.4 MB
+   Ternary-Bonsai-2-9B-PTQ1_0.gguf      type F32     225 tensors     29.4 MB
+   Ternary-Bonsai-2-9B-PTQ1_0.gguf      type T143    202 tensors   1957.0 MB
+TENSOR output.weight
+   Ternary-Bonsai-2-9B-Q2_0.gguf      type T42   1017118720 weights, 286064640 bytes = 2.250 bits a weight | block length candidates (bytes: weights, column-entropy spread): 18: 64, 6.76; 36: 128, 6.12; 576: 2048, 6.08
+      first block: 7c249446a0a48a06622540486181602626a1
+      column entropy, first 6 and last 6 bytes of the block: 7.8 1.1 6.3 6.3 6.3 6.3 ... 6.3 6.3 6.3 6.3 6.3 6.3
+   Ternary-Bonsai-2-9B-PQ2_0.gguf     type T142  1017118720 weights, 270172160 bytes = 2.125 bits a weight | block length candidates (bytes: weights, column-entropy spread): 34: 128, 6.12; 544: 2048, 6.08; 340: 1280, 6.02
+      first block: 7c249446a0a48a06622540486181602626a128854161a06941548489a42619854609
+      column entropy, first 6 and last 6 bytes of the block: 7.9 1.8 6.3 6.3 6.3 6.3 ... 6.3 6.3 6.3 6.3 6.3 6.3
+   Ternary-Bonsai-2-9B-PTQ1_0.gguf    type T143  1017118720 weights, 222494720 bytes = 1.750 bits a weight | block length candidates (bytes: weights, column-entropy spread): 28: 128, 6.12; 560: 2560, 6.10; 448: 2048, 6.08
+      first block: 39915ef1eb8907614a04fdd22b72ecc61e0fb3e167dfce87b5857c24
+      column entropy, first 6 and last 6 bytes of the block: 7.9 7.9 7.9 7.9 7.9 7.8 ... 7.9 7.9 6.3 6.3 7.9 1.8
+   PAIR B-Q2_0 vs B-PQ2_0: best hypothesis equal symbols 1.0000, second file costs 0.0000 bits a weight given the first (1280000 weights) | 2-bit, 2 header bytes, header first, low digit first <-> 2-bit, 2 header bytes, header first, low digit first
+   PAIR B-Q2_0 vs B-PTQ1_0: best hypothesis equal symbols 0.3196, second file costs 1.7957 bits a weight given the first (1280000 weights) | 2-bit, 2 header bytes, header first, high digit first <-> base-3, 2 header bytes, header first, high digit first
+   PAIR B-PQ2_0 vs B-PTQ1_0: best hypothesis equal symbols 0.3195, second file costs 1.7964 bits a weight given the first (2560000 weights) | 2-bit, 2 header bytes, header first, high digit first <-> base-3, 2 header bytes, header first, high digit first
+TENSOR token_embd.weight
+   Ternary-Bonsai-2-9B-Q2_0.gguf      type T42   1017118720 weights, 286064640 bytes = 2.250 bits a weight | block length candidates (bytes: weights, column-entropy spread): 18: 64, 6.38; 576: 2048, 6.27; 36: 128, 6.19
+      first block: bb2205960aaa605406a05604616629098800
+      column entropy, first 6 and last 6 bytes of the block: 7.9 1.5 6.3 6.3 6.3 6.3 ... 6.3 6.3 6.3 6.3 6.3 6.3
+   Ternary-Bonsai-2-9B-PQ2_0.gguf     type T142  1017118720 weights, 270172160 bytes = 2.125 bits a weight | block length candidates (bytes: weights, column-entropy spread): 544: 2048, 6.27; 34: 128, 6.19; 340: 1280, 6.16
+      first block: bb2205960aaa605406a056046166290988008961a60a69604596a4068895112269993d23005198a2869440a6080205a21a66a59a25a4516820552854a596014a260640491623111964a425951460996060542a856a00aa90484688116124a84a62a18a10
+      column entropy, first 6 and last 6 bytes of the block: 7.9 1.6 6.3 6.3 6.3 6.3 ... 6.2 6.2 6.3 6.3 6.2 6.3
+   Ternary-Bonsai-2-9B-PTQ1_0.gguf    type T143  1017118720 weights, 222494720 bytes = 1.750 bits a weight | block length candidates (bytes: weights, column-entropy spread): 560: 2560, 6.32; 448: 2048, 6.27; 28: 128, 6.19
+      first block: 6d684929af8274c9f0cf1612c0b7f7ee73d7bf8c522acd959be1bb22413706396f217b940eb85dcffd25fcfe0f44f91371837c880a333d238438a11675cb864b077be1640360eed225c053e06c3096109f201623ce59ccdbf6b5aeccee2d8d1e11e8ec6b
+      column entropy, first 6 and last 6 bytes of the block: 7.9 7.9 7.9 7.9 7.9 7.9 ... 7.9 7.8 6.3 6.3 7.9 1.6
+   PAIR B-Q2_0 vs B-PQ2_0: best hypothesis equal symbols 0.3607, second file costs 1.5805 bits a weight given the first (1280000 weights) | base-3, 5 header bytes, header last, high digit first <-> base-3, 134 header bytes, header last, high digit first
+   PAIR B-Q2_0 vs B-PTQ1_0: best hypothesis equal symbols 0.3135, second file costs 1.7889 bits a weight given the first (1280000 weights) | 2-bit, 2 header bytes, header last, low digit first <-> base-3, 48 header bytes, header last, high digit first
+   PAIR B-PQ2_0 vs B-PTQ1_0: best hypothesis equal symbols 0.3168, second file costs 1.7868 bits a weight given the first (40960000 weights) | 2-bit, 32 header bytes, header last, low digit first <-> base-3, 48 header bytes, header last, high digit first
+TENSOR blk.2.ffn_gate.weight
+   Ternary-Bonsai-2-9B-Q2_0.gguf      type T42   50331648 weights, 14155776 bytes = 2.250 bits a weight | block length candidates (bytes: weights, column-entropy spread): 36: 128, 6.64; 18: 64, 6.59; 216: 768, 6.58
+      first block: 98226259a42021428a1088991a569514265898226116a95aa141a9010890491911a09a2a
+      column entropy, first 6 and last 6 bytes of the block: 8.0 1.3 6.3 6.3 6.3 6.3 ... 6.3 6.3 6.3 6.3 6.3 6.3
+   Ternary-Bonsai-2-9B-PQ2_0.gguf     type T142  50331648 weights, 13369344 bytes = 2.125 bits a weight | block length candidates (bytes: weights, column-entropy spread): 34: 128, 6.64; 204: 768, 6.58; 544: 2048, 6.58
+      first block: 98226259a42021428a1088991a56951426586116a95aa141a9010890491911a09a2a
+      column entropy, first 6 and last 6 bytes of the block: 8.0 1.3 6.3 6.3 6.3 6.3 ... 6.3 6.3 6.3 6.3 6.3 6.3
+   Ternary-Bonsai-2-9B-PTQ1_0.gguf    type T143  50331648 weights, 11010048 bytes = 1.750 bits a weight | block length candidates (bytes: weights, column-entropy spread): 28: 128, 6.64; 168: 768, 6.58; 448: 2048, 6.58
+      first block: cc17e9709ac2648554a7bde61612d50e7653e5e775070f6be1f79822
+      column entropy, first 6 and last 6 bytes of the block: 7.9 7.9 7.9 7.9 7.9 7.9 ... 7.9 7.9 6.3 6.3 8.0 1.3
+   PAIR B-Q2_0 vs B-PQ2_0: best hypothesis equal symbols 0.8085, second file costs 0.8917 bits a weight given the first (2560000 weights) | base-3, 10 header bytes, header last, high digit first <-> base-3, 8 header bytes, header last, high digit first
+   PAIR B-Q2_0 vs B-PTQ1_0: best hypothesis equal symbols 0.3171, second file costs 1.7947 bits a weight given the first (2560000 weights) | 2-bit, 4 header bytes, header first, low digit first <-> base-3, 2 header bytes, header first, high digit first
+   PAIR B-PQ2_0 vs B-PTQ1_0: best hypothesis equal symbols 0.3189, second file costs 1.7947 bits a weight given the first (2560000 weights) | 2-bit, 2 header bytes, header first, high digit first <-> base-3, 2 header bytes, header first, high digit first
+SUMMARY B-Q2_0 vs B-PQ2_0: equal symbols under the best layout, per tensor: 1.0000 0.3607 0.8085
+SUMMARY B-Q2_0 vs B-PTQ1_0: equal symbols under the best layout, per tensor: 0.3196 0.3135 0.3171
+SUMMARY B-PQ2_0 vs B-PTQ1_0: equal symbols under the best layout, per tensor: 0.3195 0.3168 0.3189
+LAYOUT DONE
+FILES: result.txt 
