@@ -275,6 +275,21 @@ with tempfile.TemporaryDirectory() as d:
     bb_ = os.path.join(d, "u-bad.fdlg"); G.pack([gq4, gq8], bb_, log=lambda s: None, external=[bad]); rb_ = os.path.join(d, "u-rbad"); G.unpack(bb_, rb_, log=lambda s: None, external=[bad])
     check("an unreadable safetensors file is harmless", all(open(p, "rb").read() == open(os.path.join(rb_, os.path.basename(p)), "rb").read() for p in (gq4, gq8)))
     check("an external file with a stored file's name is refused", refused(lambda: G.pack([e4, os.path.join(xd, "..", "e-q5_k_m.gguf")], os.path.join(d, "c.fdlg"), log=lambda s: None, external=[os.path.join(d, "ext", "e-q5_k_m.gguf")]), "name"))
+# the command line: pack with an outside file, list, rank, rebuild
+with tempfile.TemporaryDirectory() as d:
+    import io, contextlib
+    from mlcodec.__main__ import main as cli
+    LEGD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "legacy"); f16, q8, q4 = (os.path.join(LEGD, n) for n in ("l-f16.gguf", "l-q8_0.gguf", "l-q4_k.gguf"))
+    if os.path.isdir(LEGD):
+        box = os.path.join(d, "c.fdlg"); buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            cli(["gguf-pack", box, q8, q4, "--external", f16, "--laws", "fast"]); cli(["gguf-info", box]); cli(["gguf-rank", q4, q8, f16]); cli(["gguf-unpack", box, os.path.join(d, "o"), "--external", f16])
+        txt = buf.getvalue()
+        check("command line: pack, info, rank, unpack", "needs  l-f16.gguf" in txt and "holds  l-q4_k.gguf" in txt and all(open(os.path.join(d, "o", os.path.basename(p)), "rb").read() == open(p, "rb").read() for p in (q8, q4)))
+        try:
+            with contextlib.redirect_stderr(io.StringIO()): cli(["gguf-unpack", box, os.path.join(d, "o2")]); code = 0
+        except SystemExit as e: code = e.code
+        check("command line: a missing outside file gives exit code 1", code == 1)
 # containers written by the code before the file table had a checksum (trailer FDLGGUF1, versions 5 and 6) are still read
 LEG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "legacy")
 if os.path.isdir(LEG):

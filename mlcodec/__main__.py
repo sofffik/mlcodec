@@ -7,6 +7,13 @@
     mlcodec tensor     checkpoint --path model.w                 decode and hash one tensor (random access)
     mlcodec stream-compress raw.bin out.fdl4strm --dtype float32 --shape 1000x4096 [--ref base.bin]
     mlcodec stream-decompress in.fdl4strm raw.bin [--ref base.bin]
+A repository of GGUF files as one container (every file is rebuilt byte for byte):
+    mlcodec gguf-pack   out.fdlg a.gguf [b.gguf ...] [--external ref ...] [--laws fast] [-t threads]
+    mlcodec gguf-unpack in.fdlg out_dir [--name a.gguf ...] [--external ref ...] [--check-external first] [-t threads]
+    mlcodec gguf-rank   a.gguf candidate.gguf [candidate.gguf ...]      which candidate is the nearest relative of a.gguf
+    mlcodec gguf-info   in.fdlg                                         the files a container holds and the files it needs
+--external names files the reader already has (a float GGUF or a quant of the base model from another repository, or
+the model's original .safetensors files): they are used as references and are not stored in the container.
 """
 import argparse, os, sys, time, tempfile
 import numpy as np
@@ -44,7 +51,44 @@ def _info(path):
     else:
         sys.exit("%s is not a recognised mlcodec file" % path)
 
+def _gguf(argv):
+    """the gguf-* commands; returns the process exit code"""
+    from . import gguf_repo as G
+    cmd = argv[0]; q = argparse.ArgumentParser(prog="mlcodec " + cmd)
+    q.add_argument("-t", "--threads", type=int)
+    if cmd == "gguf-pack":
+        q.add_argument("out"); q.add_argument("files", nargs="+"); q.add_argument("--external", nargs="*", default=[])
+        q.add_argument("--laws", choices=["predict", "fast"], default="predict", help="fast: a little larger, rebuilds without the quantiser's scale search")
+        a = q.parse_args(argv[1:]); t0 = time.time()
+        r = G.pack(a.files, a.out, threads=a.threads, external=a.external, laws=a.laws)
+        print("%d files, %.1f MB -> %.1f MB (%.2f %%) in %.1f s" % (len(r["files"]), r["total_in"] / 1e6, r["total_out"] / 1e6, 100.0 * r["total_out"] / max(r["total_in"], 1), time.time() - t0))
+    elif cmd == "gguf-unpack":
+        q.add_argument("container"); q.add_argument("out_dir"); q.add_argument("--name", nargs="*", default=None, help="only these files")
+        q.add_argument("--external", nargs="*", default=[]); q.add_argument("--check-external", choices=["after", "first"], default="after")
+        a = q.parse_args(argv[1:])
+        try: G.unpack(a.container, a.out_dir, names=a.name, threads=a.threads, external=a.external, check_external=a.check_external)
+        except ValueError as e: print("error: %s" % e, file=sys.stderr); return 1
+    elif cmd == "gguf-rank":
+        q.add_argument("file"); q.add_argument("candidates", nargs="+"); a = q.parse_args(argv[1:])
+        for share, c in G.rank_external(a.file, a.candidates, threads=a.threads): print("%.4f  %s" % (share, c))
+    elif cmd == "gguf-info":
+        q.add_argument("container"); a = q.parse_args(argv[1:])
+        with open(a.container, "rb") as f: man = G._manifest(f)
+        print("format: GGUF repository container, version %d, %d bytes" % (man["version"], os.path.getsize(a.container)))
+        for x in man["files"]:
+            if x.get("ext"): print("  needs  %-56s %14d bytes  sha256 %s  (not stored: supply it with --external)" % (x["name"], x["size"], x["sha256"]))
+            else: print("  holds  %-56s %14d bytes  sha256 %s" % (x["name"], x["size"], x["sha256"]))
+    else:
+        print("unknown command %s" % cmd, file=sys.stderr); return 2
+    return 0
+
+
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0].startswith("gguf-"):
+        code = _gguf(argv)
+        if code: sys.exit(code)
+        return
     p = argparse.ArgumentParser(prog="mlcodec", description="lossless codec for machine-learning tensors (version %s)" % __version__)
     p.add_argument("command", choices=["compress", "decompress", "check", "info", "tensors", "tensor",
                                        "stream-compress", "stream-decompress"]); p.add_argument("file"); p.add_argument("out", nargs="?")
