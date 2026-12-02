@@ -1,0 +1,15 @@
+1. window  1048576 values: 2.967 bits a token, 386305 literals
+1. window  4194304 values: 2.401 bits a token, 294517 literals
+   literal stream: 294517 literals, coded by the package 12.489 bits each; order-0 entropy of the literals 10.283 bits each
+2. literals in static windows of   4096: 12.418 bits a literal including the tables (8.908 without)
+2. literals in static windows of  16384: 11.756 bits a literal including the tables (9.585 without)
+2. literals in static windows of  65536: 11.229 bits a literal including the tables (10.014 without)
+2. literals in static windows of 262144: 10.847 bits a literal including the tables (10.222 without)
+3. literal seen within the last    64 tokens: 30.6 % of the literals; coding those by their gap: 10.535 bits a literal overall (now 12.489)
+3. literal seen within the last  1024 tokens: 61.0 % of the literals; coding those by their gap: 10.532 bits a literal overall (now 12.489)
+3. literal seen within the last 16384 tokens: 82.6 % of the literals; coding those by their gap: 11.056 bits a literal overall (now 12.489)
+4. literal given previous token id mod 64: 8.932 bits a literal without tables, 12.169 with
+4. literal given previous token frequency rank, 16 classes: 9.468 bits a literal without tables, 11.333 with
+4. literal given previous token itself (an upper bound on what a context gives; tables not counted): 6.240 bits a literal without tables, 11.747 with
+   matches: 169455, lengths 3.92 bits each, distances 13.79 bits each, runs 2.49 bits each
+   share of matches at the previous distance: 10.7 %; distance bit lengths: median 9

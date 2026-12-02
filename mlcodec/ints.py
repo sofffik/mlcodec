@@ -47,6 +47,8 @@ def _load():
                 lib.fdli_decode.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
                 lib.fdli_lz_parse.restype = ctypes.c_size_t
                 lib.fdli_lz_parse.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int] + [ctypes.c_void_p] * 4 + [ctypes.POINTER(ctypes.c_size_t)]
+                lib.fdli_lz_parse_opt.restype = ctypes.c_size_t
+                lib.fdli_lz_parse_opt.argtypes = lib.fdli_lz_parse.argtypes
                 lib.fdli_lz_expand.restype = ctypes.c_int
                 lib.fdli_lz_expand.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
                 _lib = lib
@@ -74,21 +76,89 @@ def _one(a, signed, stride):
 
 
 LZ = b"FDLZ"                                     # a piece in copy mode: literals + three streams describing the matches
+RK = b"FDLR"                                     # a piece as frequency ranks + its dictionary
+PIECE_COPY = 1 << 22                             # pieces of an array with repeats: a longer window
+
+
+def _rank(a, signed, plain_len):
+    """the piece as ranks by frequency, or None when that cannot pay (frequency already follows magnitude)"""
+    n = a.size
+    if n < 4096:
+        return None
+    s = a[::max(1, n // 65536)][:65536]; _, c = np.unique(s, return_counts=True)
+    if c.size > 0.7 * s.size or 8.0 * plain_len / n - float(-(c * np.log2(c / s.size)).sum()) / s.size < 1.0:
+        return None
+    vals, inv, cnt = np.unique(a, return_inverse=True, return_counts=True)
+    order = np.lexsort((vals, -cnt.astype(np.int64))); rank_of = np.empty(vals.size, np.uint32); rank_of[order] = np.arange(vals.size, dtype=np.uint32)
+    parts = [_one(np.ascontiguousarray(vals), signed, 0), _one(cnt.astype(np.uint32), 0, 0), _one(np.ascontiguousarray(rank_of[inv.reshape(-1)]), 0, 0)]
+    return RK + struct.pack("<IIIII", vals.size, zlib.crc32(a.data) & 0xFFFFFFFF, *map(len, parts)) + b"".join(parts)
+
+
+def _plain(a, signed, stride):
+    """the smaller of the coder as it is and the rank form"""
+    b = _one(a, signed, stride); r = _rank(a, signed, len(b))
+    return r if r is not None and len(r) < len(b) else b
+
+
+def _unrank(src, off, ln, out):
+    lib = _load()
+    if ln < 24:
+        return -1
+    nv, crc, l0, l1, l2 = struct.unpack("<IIIII", bytes(src[off + 4:off + 24]))
+    if 24 + l0 + l1 + l2 != ln or nv > out.size or nv == 0:
+        return -1
+    vals = np.empty(nv, out.dtype); cnt = np.empty(nv, np.uint32); rk = np.empty(out.size, np.uint32); p = off + 24
+    for arr, l in ((vals, l0), (cnt, l1), (rk, l2)):
+        rc = lib.fdli_decode(src.ctypes.data + p, l, arr.ctypes.data, arr.size, arr.dtype.itemsize); p += l
+        if rc:
+            return rc
+    if rk.max(initial=0) >= nv:
+        return -1
+    out[:] = vals[np.lexsort((vals, -cnt.astype(np.int64)))][rk]
+    return 0 if zlib.crc32(out.data) & 0xFFFFFFFF == crc else -7
+
+
+def _part_decode(src, off, ln, out):
+    """one stored stream of any kind -> out (in place); 0 or a decoder code"""
+    kind = bytes(src[off:off + 4]) if ln >= 4 else b""
+    if kind == LZ:
+        return _uncopy(src, off, ln, out)
+    if kind == RK:
+        return _unrank(src, off, ln, out)
+    return _load().fdli_decode(src.ctypes.data + off, ln, out.ctypes.data, out.size, out.dtype.itemsize)
 
 
 def _copy(a, signed):
     """the piece as a LITERAL / COPY parse, or None when it has no repeats worth it"""
     lib = _load(); n = a.size; lit = np.empty(n, a.dtype); run = np.empty(n, np.uint32); ln = np.empty(n, np.uint32); ds = np.empty(n, np.uint32); nl = ctypes.c_size_t(0)
-    nm = lib.fdli_lz_parse(a.ctypes.data, n, a.dtype.itemsize, lit.ctypes.data, run.ctypes.data, ln.ctypes.data, ds.ctypes.data, ctypes.byref(nl))
+    nm = lib.fdli_lz_parse_opt(a.ctypes.data, n, a.dtype.itemsize, lit.ctypes.data, run.ctypes.data, ln.ctypes.data, ds.ctypes.data, ctypes.byref(nl))
     if nm == ctypes.c_size_t(-1).value or nm == 0 or nl.value > 0.9 * n:
         return None
-    parts = [_one(lit[:nl.value], signed, 0), _one(run[:nm], 0, 0), _one(ln[:nm], 0, 0), _one(ds[:nm], 0, 0)]
+    parts = [_plain(np.ascontiguousarray(lit[:nl.value]), signed, 0), _one(run[:nm], 0, 0), _one(ln[:nm], 0, 0), _one(ds[:nm], 0, 0)]
     return LZ + struct.pack("<IIIIIII", nl.value, nm, zlib.crc32(a.data) & 0xFFFFFFFF, *map(len, parts)) + b"".join(parts)
 
 
+PROBE = 1 << 15
+
+
+def _worth_copy(a, plain_bits):
+    """a greedy parse of three windows: is the copy description likely to be at least 15 % smaller than the plain one?"""
+    lib = _load(); n = a.size; m = min(PROBE, n); est = 0.0; raw = 0.0
+    lit = np.empty(m, a.dtype); run = np.empty(m, np.uint32); ln = np.empty(m, np.uint32); ds = np.empty(m, np.uint32); nl = ctypes.c_size_t(0)
+    for start in sorted({0, max(0, (n - m) // 2), max(0, n - m)}):
+        w = np.ascontiguousarray(a[start:start + m])
+        nm = lib.fdli_lz_parse(w.ctypes.data, w.size, w.dtype.itemsize, lit.ctypes.data, run.ctypes.data, ln.ctypes.data, ds.ctypes.data, ctypes.byref(nl))
+        if nm == ctypes.c_size_t(-1).value:
+            return False
+        est += nl.value * plain_bits + nm * 20.0; raw += w.size * plain_bits
+    return est < 0.85 * raw
+
+
 def _piece(a, signed, stride):
-    plain = _one(a, signed, stride)
+    plain = _plain(a, signed, stride)
     if a.size < 64 or len(plain) * 16 < a.size:        # tiny, or already under half a bit a value
+        return plain
+    if not _worth_copy(a, 8.0 * len(plain) / a.size):
         return plain
     c = _copy(a, signed)
     return c if c is not None and len(c) < len(plain) else plain
@@ -104,7 +174,7 @@ def _uncopy(src, off, ln, out):
         return -1
     lit = np.empty(nl, out.dtype); run = np.empty(nm, np.uint32); le = np.empty(nm, np.uint32); ds = np.empty(nm, np.uint32); p = off + 32
     for arr, l in ((lit, l0), (run, l1), (le, l2), (ds, l3)):
-        rc = lib.fdli_decode(src.ctypes.data + p, l, arr.ctypes.data, arr.size, arr.dtype.itemsize); p += l
+        rc = _part_decode(src, p, l, arr) if arr is lit else lib.fdli_decode(src.ctypes.data + p, l, arr.ctypes.data, arr.size, arr.dtype.itemsize); p += l
         if rc:
             return rc
     if lib.fdli_lz_expand(lit.ctypes.data, nl, run.ctypes.data, le.ctypes.data, ds.ctypes.data, nm, out.ctypes.data, out.size, out.dtype.itemsize):
@@ -125,6 +195,8 @@ def encode(a, stride=None, threads=None):
         flat = flat.view(np.uint8)
     stride = int(stride) if 0 < int(stride) < n else 0
     piece = PIECE if not stride or stride >= PIECE else PIECE - PIECE % stride
+    if not stride and n > PIECE and _worth_copy(flat, 12.0):          # repeats across the array: a longer window per piece
+        piece = PIECE_COPY
     cuts = list(range(0, n, piece)) or [0]
     signed = int(v.dtype.kind == "i")
     if len(cuts) == 1:
@@ -157,9 +229,7 @@ def decode(blob, dtype, shape, threads=None):
 
     def one(i):
         o = out[i * piece:(i + 1) * piece]
-        if lens[i] >= 4 and bytes(src[offs[i]:offs[i] + 4]) == LZ:
-            return _uncopy(src, offs[i], lens[i], o)
-        return lib.fdli_decode(src.ctypes.data + offs[i], lens[i], o.ctypes.data, o.size, o.dtype.itemsize)
+        return _part_decode(src, offs[i], lens[i], o)
     if k == 1:
         rcs = [one(0)]
     else:

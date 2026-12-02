@@ -93,6 +93,29 @@ def test_copy_mode():
     print("[PASS] copy mode: chosen on repeating streams (under 30 %% of the plain coder), exact; 600 damaged streams, %d refused, 0 wrong" % refused)
 
 
+def test_rank_form():
+    """a vocabulary whose frequencies do not follow the size of the ids (as token ids): the rank form must be chosen,
+    come within 3 % of the order-0 entropy, stay exact, and refuse damage"""
+    r = np.random.default_rng(11); vocab = r.permutation(60000)[:8000]; p = 1.0 / np.arange(1, 8001) ** 1.1; p /= p.sum()
+    a = vocab[r.choice(8000, 600000, p=p)].astype(np.int32); b = ints.encode(a); assert ints.decode(b, a.dtype, a.shape).tobytes() == a.tobytes()
+    _, c = np.unique(a, return_counts=True); h = float(-(c * np.log2(c / a.size)).sum()) / 8; plain = len(ints._one(a, 1, 0))
+    assert b.count(ints.RK) >= 1 and len(b) < 1.03 * h and len(b) < 0.9 * plain, (len(b), h, plain)
+    for x in (r.choice(np.array([-7, 100000, 3, 2 ** 40, -2 ** 40], np.int64), 200000, p=[.5, .2, .15, .1, .05]), r.choice(r.integers(0, 60000, 3000), 500000).astype(np.uint16)):
+        rt(x)
+    wrong = refused = 0
+    for k in range(600):
+        c2 = bytearray(b); q = int(r.integers(0, len(c2)))
+        if k % 3 == 0: c2[q] ^= 1 << int(r.integers(0, 8))
+        elif k % 3 == 1: c2 = c2[:q]
+        else: c2[q:q + 4] = bytes(r.integers(0, 256, 4, dtype=np.uint8).tolist())[:len(c2) - q]
+        try:
+            o = ints.decode(bytes(c2), a.dtype, a.shape); wrong += int(o.tobytes() != a.tobytes())
+        except ValueError:
+            refused += 1
+    assert wrong == 0, wrong
+    print("[PASS] rank form: %.2f %% of raw (order-0 entropy %.2f %%, plain coder %.2f %%), exact; 600 damaged streams, %d refused, 0 wrong" % (100 * len(b) / a.nbytes, 100 * h / a.nbytes, 100 * plain / a.nbytes, refused))
+
+
 if __name__ == "__main__":
-    test_round_trips(); test_bars(); test_grid(); test_damaged(); test_copy_mode()
+    test_round_trips(); test_bars(); test_grid(); test_damaged(); test_copy_mode(); test_rank_form()
     print("integer coder tests passed")

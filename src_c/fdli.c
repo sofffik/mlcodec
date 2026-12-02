@@ -675,3 +675,103 @@ FDLI_API int fdli_lz_expand(const void *lit, size_t nlit, const uint32_t *litrun
     memcpy(d + pos * W, li + lp * W, (nlit - lp) * W);
     return 0;
 }
+
+/* ---- copy mode, optimal parse: the cheapest LITERAL / COPY description of the piece under a price model ---------- */
+#define LZ_DEPTH 12                /* candidates looked at per position */
+#define LZ_LONG 48                 /* a match this long is taken whole, and ends the search at its position */
+#define LZ_VB 18                   /* value-count table bits */
+static inline uint32_t lg16(uint32_t x) { return ilog2fix(x) >> 12; }           /* log2(x) in 1/16 bit */
+static inline uint32_t lz_mprice(size_t len, size_t d, int rep)
+{
+    uint32_t pl = 16 + 2 * lg16((uint32_t)(len - LZ_MIN + 1)), pd = rep ? 24 : 16 * 3 + lg16((uint32_t)d);
+    return 64 + pl + pd;                                                        /* 4 bits for the literal-run entry */
+}
+
+FDLI_API size_t fdli_lz_parse_opt(const void *src, size_t n, int w, void *lit, uint32_t *litrun, uint32_t *lens, uint32_t *dist, size_t *nlit)
+{
+    const uint8_t *s = (const uint8_t *)src; uint8_t *lo = (uint8_t *)lit;
+    size_t nv = (size_t)1 << LZ_VB, nm = 0, nl = 0;
+    uint64_t *x = (uint64_t *)malloc((n + 4) * 8), *vk = (uint64_t *)malloc(nv * 8);
+    uint32_t *vc = (uint32_t *)calloc(nv, 4), *head = (uint32_t *)calloc((size_t)1 << LZ_HB, 4), *prev = (uint32_t *)malloc((n + 1) * 4);
+    uint32_t *cost = (uint32_t *)malloc((n + 2) * 4), *flen = (uint32_t *)malloc((n + 2) * 4), *fdist = (uint32_t *)malloc((n + 2) * 4), *rep = (uint32_t *)calloc(n + 2, 4);
+    uint16_t *lp = (uint16_t *)malloc((n + 1) * 2);
+    if (!x || !vk || !vc || !head || !prev || !cost || !flen || !fdist || !rep || !lp) { nm = (size_t)-1; goto done; }
+    for (size_t k = 0; k < n; k++) x[k] = lz_load(s, k, w);
+    /* literal price: -log2 of the value's share of the piece (a full table gives every value the mean price) */
+    { size_t used = 0; int full = 0;
+      for (size_t k = 0; k < n && !full; k++) {
+          size_t h = (size_t)((x[k] * 0x9E3779B97F4A7C15ull) >> (64 - LZ_VB));
+          while (vc[h] && vk[h] != x[k]) h = (h + 1) & (nv - 1);
+          if (!vc[h]) { if (used * 2 > nv) { full = 1; break; } vk[h] = x[k]; used++; }
+          vc[h]++;
+      }
+      uint32_t ln = lg16((uint32_t)(n ? n : 1));
+      for (size_t k = 0; k < n; k++) {
+          uint32_t c = 1;
+          if (!full) { size_t h = (size_t)((x[k] * 0x9E3779B97F4A7C15ull) >> (64 - LZ_VB)); while (vk[h] != x[k]) h = (h + 1) & (nv - 1); c = vc[h]; }
+          uint32_t pr = full ? 16 * 12 : ln - lg16(c) + 8;
+          lp[k] = (uint16_t)(pr > 500 ? 500 : pr);                            /* capped: 2^22 values x 500 stays inside 32 bits */
+      } }
+    for (size_t k = 0; k <= n + 1; k++) cost[k] = 0xFFFFFFFFu;
+    cost[0] = 0;
+    for (size_t i = 0; i < n; i++) {
+        uint32_t c0 = cost[i], r0 = rep[i];
+        if (c0 + lp[i] < cost[i + 1]) { cost[i + 1] = c0 + lp[i]; flen[i + 1] = 0; rep[i + 1] = r0; }
+        if (i + LZ_MIN > n) continue;
+        uint32_t h = lz_hash(x + i), c = head[h];
+        prev[i] = c; head[h] = (uint32_t)(i + 1);
+        size_t bestlen = 0, bestd = 0, covered = LZ_MIN - 1;
+        for (int depth = -1; depth < LZ_DEPTH; depth++) {
+            size_t j, d;
+            if (depth < 0) { if (!r0 || r0 > i) continue; d = r0; j = i - d; }           /* the last distance first */
+            else { if (!c) break; j = c - 1; d = i - j; c = prev[j]; if (d == r0) continue; }
+            if (bestlen && x[j + bestlen] != x[i + bestlen] && depth >= 0) continue;     /* cannot be longer than the best so far */
+            size_t L = lz_len(x, j, i, n);
+            if (L < LZ_MIN) continue;
+            int isrep = d == r0;
+            if (isrep || L > covered) {                 /* the nearest candidate sets every length it is the first to reach */
+                size_t from = isrep ? LZ_MIN : covered + 1, top = L > LZ_LONG ? LZ_LONG : L;
+                for (size_t l = from; l <= top; l++) {
+                    uint32_t cc = c0 + lz_mprice(l, d, isrep);
+                    if (cc < cost[i + l]) { cost[i + l] = cc; flen[i + l] = (uint32_t)l; fdist[i + l] = (uint32_t)d; rep[i + l] = (uint32_t)d; }
+                }
+                if (L > LZ_LONG) {
+                    uint32_t cc = c0 + lz_mprice(L, d, isrep);
+                    if (cc < cost[i + L]) { cost[i + L] = cc; flen[i + L] = (uint32_t)L; fdist[i + L] = (uint32_t)d; rep[i + L] = (uint32_t)d; }
+                }
+                if (L > covered) covered = L;
+            }
+            if (L > bestlen) { bestlen = L; bestd = d; }
+            if (L >= LZ_LONG) break;
+        }
+        if (bestlen > LZ_LONG) {                         /* a long match: jump over it, the positions inside cost a literal each */
+            size_t e = i + bestlen;
+            for (size_t q = i + 1; q < e; q++) {
+                if (q + LZ_MIN <= n) { uint32_t hq = lz_hash(x + q); prev[q] = head[hq]; head[hq] = (uint32_t)(q + 1); }
+                if (cost[q] != 0xFFFFFFFFu && cost[q] + lp[q] < cost[q + 1]) { cost[q + 1] = cost[q] + lp[q]; flen[q + 1] = 0; rep[q + 1] = rep[q]; }
+            }
+            i = e - 1; (void)bestd;
+        }
+    }
+    /* walk back, turning the path into the four streams (written in reverse into the tails of the arrays, then moved) */
+    { size_t pos = n, km = 0;
+      while (pos) { if (flen[pos]) { km++; pos -= flen[pos]; } else pos--; }
+      nm = km; pos = n; size_t k = km, run = 0, lastd;
+      while (pos) {
+          if (flen[pos]) { k--; lens[k] = flen[pos] - LZ_MIN; dist[k] = fdist[pos]; if (k + 1 < km) litrun[k + 1] = (uint32_t)run; run = 0; pos -= flen[pos]; }
+          else { run++; pos--; }
+      }
+      if (km) litrun[0] = (uint32_t)run;
+      /* literals in forward order, and the distance stream with 0 for "same as the previous match" */
+      pos = 0; lastd = 0;
+      for (k = 0; k < km; k++) {
+          for (size_t q = 0; q < litrun[k]; q++, pos++) memcpy(lo + (nl++) * (size_t)w, s + pos * (size_t)w, (size_t)w);
+          size_t d = dist[k]; pos += (size_t)lens[k] + LZ_MIN;
+          dist[k] = d == lastd ? 0 : (uint32_t)d; lastd = d;
+      }
+      for (; pos < n; pos++) memcpy(lo + (nl++) * (size_t)w, s + pos * (size_t)w, (size_t)w);
+      *nlit = nl; }
+done:
+    free(x); free(vk); free(vc); free(head); free(prev); free(cost); free(flen); free(fdist); free(rep); free(lp);
+    return nm;
+}
