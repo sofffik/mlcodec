@@ -5,7 +5,7 @@
  * there. This is the integer path of our own.
  *
  * How a stream is coded
- *   1. prediction, exact in 64-bit wrapping arithmetic, one rule for the stream, chosen by coded cost:
+ *   1. prediction, exact in 64-bit wrapping arithmetic, one rule for the stream, chosen by coded cost on a sample:
  *        0 none (values minus the smallest one)      1 (1-L)         2 (1-L)^2        3 (1-L)(1-U)
  *        4 (1-L)^2 (1-U)                             5 median of left, upper, left+upper-diagonal (LOCO-I)
  *        6 (1-U)                 L = the previous value, U = the value one row up (needs a row length)
@@ -15,7 +15,8 @@
  *      256 may use the value itself as the token.
  *   3. context for the token, chosen per block by coded cost: none | bit length of the previous value | mean bit
  *      length of the previous value and the value one row up
- *   4. tokens: static 12-bit frequency tables per block and context, four interleaved rANS states, 16-bit words
+ *   4. tokens: static 12-bit frequency tables per block and context, four interleaved rANS states in [2^15, 2^31),
+ *      16-bit words
  *
  * Whole-number arithmetic only, including the encoder's choices (the cost table is a fixed-point log2 computed with
  * integers), so every compiler and CPU writes and reads the same bytes. Little-endian hosts.
@@ -33,28 +34,36 @@
 #endif
 
 #define BLKV ((size_t)1 << 18)
+#define SAMP ((size_t)1 << 16)   /* values of a sampled block that vote on the predictor */
+#define NSAMP 4                  /* sampled blocks */
 #define PB 12
 #define PT (1u << PB)
 #define NSYM 256
 #define NCTX 16
-#define RLOW (1u << 16)
-#define HDR 48                /* magic, version, width, signed, predictor, n, row length, minimum, blocks, 0, checksum of the values */
+#define RLOW (1u << 15)
+#define HDR 48                   /* magic, version, width, signed, predictor, n, row length, minimum, blocks, 0, checksum of the values */
 #define NPRED 7
 #define PRED_RAW 255
-#define VERSION 1
+#define VERSION 2
 
 static const uint8_t KH[NPRED] = {0, 1, 2, 1, 2, 0, 0}, KV[NPRED] = {0, 0, 0, 1, 1, 0, 1};
 static const uint8_t NEEDS_ROWS[NPRED] = {0, 0, 0, 1, 1, 1, 1};
 
+typedef struct { uint32_t xmax, rcp, bias; uint16_t cmpl, shift; } Enc;
 typedef struct {
-    uint8_t *tok, *dir, *nbl, *ctx, *bits, *rans;
-    uint32_t h[NCTX][NSYM];
-    uint16_t F[NCTX][NSYM], S[NCTX][NSYM];
-    uint8_t slot[NCTX][PT];
+    uint8_t *tok, *dir, *nbl, *bits, *rans;
+    uint32_t h[6][NCTX][NSYM];           /* [context mode + 3 * direct] */
+    uint16_t F[NCTX][NSYM];
+    Enc enc[NCTX][NSYM];
+    uint32_t D[NCTX][PT];                /* decode: symbol | (frequency - 1) << 8 | (slot - start) << 20 */
 } Wk;
 
 static uint32_t LG[PT + 1];
-static int lg_ready;
+static uint8_t NBT[NSYM];                /* token -> bit length class (capped at 15) */
+static int tabs_ready;
+
+static inline int bl64(uint64_t v) { return v ? 64 - __builtin_clzll(v) : 0; }
+static inline int bl32(uint32_t v) { return v ? 32 - __builtin_clz(v) : 0; }
 
 static uint32_t ilog2fix(uint32_t x)                 /* log2(x) * 65536, rounded down, integers only */
 {
@@ -67,15 +76,16 @@ static uint32_t ilog2fix(uint32_t x)                 /* log2(x) * 65536, rounded
     return r;
 }
 
-static void lg_init(void)
+static void tabs_init(void)
 {
-    if (lg_ready) return;
+    if (tabs_ready) return;
     for (uint32_t i = 1; i <= PT; i++) LG[i] = ilog2fix(i);
-    lg_ready = 1;
+    for (int s = 0; s < NSYM; s++) {
+        int n = s < 16 ? bl32((uint32_t)s) : 4 + ((s - 16) >> 2) + 1;
+        NBT[s] = (uint8_t)(n > 15 ? 15 : n);
+    }
+    tabs_ready = 1;
 }
-
-static inline int bl64(uint64_t v) { return v ? 64 - __builtin_clzll(v) : 0; }
-static inline int bl32(uint32_t v) { return v ? 32 - __builtin_clz(v) : 0; }
 
 /* counts -> frequencies that sum to PT, every used symbol at least 1 */
 static void normalise(const uint32_t *cnt, uint32_t total, uint16_t *f)
@@ -115,52 +125,59 @@ static uint64_t tokenise(const uint64_t *u, size_t m, uint8_t *tok, uint8_t *nbl
     *any = mx; return raw;
 }
 
-static void fill_ctx(const uint8_t *nbl, size_t m, size_t stride, int mode, uint8_t *ctx)
+/* the context of value i (i > 0) under mode 1 or 2 */
+static inline unsigned ctx_of(const uint8_t *nbl, size_t i, size_t stride, int mode)
 {
-    if (mode == 0) { memset(ctx, 0, m); return; }
-    ctx[0] = 0;
-    if (mode == 1) { for (size_t i = 1; i < m; i++) ctx[i] = nbl[i - 1]; return; }
-    for (size_t i = 1; i < m; i++) {
-        unsigned up = i >= stride ? nbl[i - stride] : 0;
-        ctx[i] = (uint8_t)((nbl[i - 1] + up + 1) >> 1);
-    }
+    unsigned k = nbl[i - 1];
+    if (mode == 2) k = (k + (i >= stride ? nbl[i - stride] : 0u) + 1) >> 1;
+    return k;
 }
 
-/* coded size of the tokens with the block's own tables, tables included, in 1/65536 bit */
-static uint64_t hist_cost(Wk *W, const uint8_t *sym, size_t m)
+/* coded size of tokens with these counts under their own tables, tables included, in 1/65536 bit */
+static uint64_t tables_cost(const uint32_t h[NCTX][NSYM])
 {
     uint16_t f[NSYM];
     uint64_t c = 0;
-    memset(W->h, 0, sizeof W->h);
-    for (size_t i = 0; i < m; i++) W->h[W->ctx[i]][sym[i]]++;
     for (int k = 0; k < NCTX; k++) {
         uint32_t total = 0; int last = -1;
-        for (int s = 0; s < NSYM; s++) if (W->h[k][s]) { total += W->h[k][s]; last = s; }
+        for (int s = 0; s < NSYM; s++) if (h[k][s]) { total += h[k][s]; last = s; }
         if (!total) continue;
-        normalise(W->h[k], total, f);
+        normalise(h[k], total, f);
         uint64_t tb = 8;
         for (int s = 0; s <= last; s++) {
             if (!f[s]) { tb += 1; continue; }
             tb += 5 + (uint64_t)(bl32(f[s]) - 1);
-            c += (uint64_t)W->h[k][s] * (((uint64_t)PB << 16) - LG[f[s]]);
+            c += (uint64_t)h[k][s] * (((uint64_t)PB << 16) - LG[f[s]]);
         }
         c += tb << 16;
     }
     return c;
 }
 
-/* best configuration of one block: cfg = context mode | direct << 2; returns its cost in 1/65536 bit */
-static uint64_t block_cost(Wk *W, const uint64_t *u, size_t m, size_t stride, int *cfg)
+/* Tokens, bit lengths and the counts of every configuration of one block, in one pass; picks the cheapest.
+   cfg = context mode | direct << 2. Leaves W->tok, W->dir, W->nbl and W->h for encode_block. */
+static uint64_t choose_block(Wk *W, const uint64_t *u, size_t m, size_t stride, int *cfg)
 {
     uint64_t any, raw = tokenise(u, m, W->tok, W->nbl, &any), best = ~(uint64_t)0;
     int direct = any < 256, nm = (stride && stride < m) ? 3 : 2;
+    const uint8_t *tok = W->tok, *nbl = W->nbl;
+    memset(W->h, 0, direct ? sizeof W->h : sizeof W->h / 2);
     if (direct) for (size_t i = 0; i < m; i++) W->dir[i] = (uint8_t)u[i];
+    for (size_t i = 0; i < m; i++) {
+        unsigned c1 = i ? nbl[i - 1] : 0, c2 = (i && nm == 3) ? (c1 + (i >= stride ? nbl[i - stride] : 0u) + 1) >> 1 : 0, t = tok[i];
+        W->h[0][0][t]++; W->h[1][c1][t]++;
+        if (nm == 3) W->h[2][c2][t]++;
+        if (direct) {
+            unsigned d = W->dir[i];
+            W->h[3][0][d]++; W->h[4][c1][d]++;
+            if (nm == 3) W->h[5][c2][d]++;
+        }
+    }
     for (int mode = 0; mode < nm; mode++) {
-        fill_ctx(W->nbl, m, stride, mode, W->ctx);
-        uint64_t c = hist_cost(W, W->tok, m) + (raw << 16);
+        uint64_t c = tables_cost(W->h[mode]) + (raw << 16);
         if (c < best) { best = c; *cfg = mode; }
         if (direct) {
-            c = hist_cost(W, W->dir, m);
+            c = tables_cost(W->h[3 + mode]);
             if (c < best) { best = c; *cfg = mode | 4; }
         }
     }
@@ -204,33 +221,37 @@ static uint64_t hash64(const uint8_t *p, size_t len)          /* checksum of the
     h = (h ^ v) * 0xBF58476D1CE4E5B9ull; h ^= h >> 32; h *= 0x94D049BB133111EBull; return h ^ (h >> 29);
 }
 
-/* block: flags u8, context mask u16, bit-stream bytes u32, rANS bytes u32 | bit stream (tables, raw bits) | rANS */
+/* block: flags u8, context mask u16, bit-stream bytes u32, rANS bytes u32 | bit stream (tables, raw bits) | rANS.
+   Call right after choose_block() on the same block. */
 static size_t encode_block(Wk *W, const uint64_t *u, size_t m, size_t stride, int cfg, uint8_t *out, size_t cap)
 {
-    uint64_t any;
-    tokenise(u, m, W->tok, W->nbl, &any);
     int mode = cfg & 3, direct = cfg >> 2;
-    const uint8_t *sym = W->tok;
-    if (direct) { for (size_t i = 0; i < m; i++) W->dir[i] = (uint8_t)u[i]; sym = W->dir; }
-    fill_ctx(W->nbl, m, stride, mode, W->ctx);
-    memset(W->h, 0, sizeof W->h);
-    for (size_t i = 0; i < m; i++) W->h[W->ctx[i]][sym[i]]++;
+    const uint8_t *sym = direct ? W->dir : W->tok, *nbl = W->nbl;
+    const uint32_t (*h)[NSYM] = W->h[mode + 3 * direct];
     BW bw = {W->bits, 0, 0};
     unsigned mask = 0;
     for (int k = 0; k < NCTX; k++) {
         uint32_t total = 0; int last = -1;
-        for (int s = 0; s < NSYM; s++) if (W->h[k][s]) { total += W->h[k][s]; last = s; }
+        for (int s = 0; s < NSYM; s++) if (h[k][s]) { total += h[k][s]; last = s; }
         if (!total) continue;
         mask |= 1u << k;
-        normalise(W->h[k], total, W->F[k]);
+        normalise(h[k], total, W->F[k]);
         uint32_t acc = 0;
-        for (int s = 0; s < NSYM; s++) { W->S[k][s] = (uint16_t)acc; acc += W->F[k][s]; }
         bw_put(&bw, (uint64_t)last, 8);
         for (int s = 0; s <= last; s++) {
             uint32_t f = W->F[k][s];
             if (!f) { bw_put(&bw, 0, 1); continue; }
             int L = bl32(f);
             bw_put(&bw, 1, 1); bw_put(&bw, (uint64_t)L, 4); bw_put(&bw, f & ((1u << (L - 1)) - 1), L - 1);
+            Enc *e = &W->enc[k][s];
+            e->xmax = f << 19; e->cmpl = (uint16_t)(PT - f);
+            if (f < 2) { e->rcp = ~0u; e->shift = 0; e->bias = acc + PT - 1; }
+            else {
+                uint32_t sh = 0;
+                while (f > (1u << sh)) sh++;
+                e->rcp = (uint32_t)((((uint64_t)1 << (sh + 31)) + f - 1) / f); e->shift = (uint16_t)(sh - 1); e->bias = acc;
+            }
+            acc += f;
         }
     }
     if (!direct)
@@ -247,9 +268,12 @@ static size_t encode_block(Wk *W, const uint64_t *u, size_t m, size_t stride, in
     uint8_t *wend = W->rans + rcap, *wp = wend;
     uint32_t x[4] = {RLOW, RLOW, RLOW, RLOW};
     for (size_t i = m; i-- > 0;) {
-        uint32_t fr = W->F[W->ctx[i]][sym[i]], xi = x[i & 3];
-        if ((uint64_t)xi >= ((uint64_t)fr << 20)) { uint16_t t = (uint16_t)xi; wp -= 2; memcpy(wp, &t, 2); xi >>= 16; }
-        x[i & 3] = ((xi / fr) << PB) + (xi % fr) + W->S[W->ctx[i]][sym[i]];
+        unsigned k = (mode && i) ? ctx_of(nbl, i, stride, mode) : 0;
+        const Enc *e = &W->enc[k][sym[i]];
+        uint32_t xi = x[i & 3];
+        if (xi >= e->xmax) { uint16_t t = (uint16_t)xi; wp -= 2; memcpy(wp, &t, 2); xi >>= 16; }
+        uint32_t q = (uint32_t)(((uint64_t)xi * e->rcp) >> 32) >> e->shift;
+        x[i & 3] = xi + e->bias + q * e->cmpl;
     }
     size_t rlen = 16 + (size_t)(wend - wp), need = 11 + blen + rlen;
     if (need > cap) return 0;
@@ -261,6 +285,17 @@ static size_t encode_block(Wk *W, const uint64_t *u, size_t m, size_t stride, in
     return need;
 }
 
+#define RANS_STEP()                                                                            \
+    uint32_t xi = x[i & 3], t = W->D[k][xi & (PT - 1)];                                        \
+    unsigned s = t & 255;                                                                      \
+    xi = (((t >> 8) & (PT - 1)) + 1) * (xi >> PB) + (t >> 20);                                 \
+    if (xi < RLOW) {                                                                           \
+        if (rend - rp < 2) return -1;                                                          \
+        uint16_t w16; memcpy(&w16, rp, 2); rp += 2;                                            \
+        xi = (xi << 16) | w16;                                                                 \
+    }                                                                                          \
+    x[i & 3] = xi;
+
 static int decode_block(Wk *W, const uint8_t *in, size_t len, uint64_t *u, size_t m, size_t stride)
 {
     if (len < 11) return -1;
@@ -270,19 +305,17 @@ static int decode_block(Wk *W, const uint8_t *in, size_t len, uint64_t *u, size_
     if (cfg > 7 || mode > 2 || (mode == 2 && !stride) || blen > len - 11 || rlen != len - 11 - blen || rlen < 16) return -1;
     BR br = {in + 11, in + 11 + blen, 0, 0};
     for (int k = 0; k < NCTX; k++) {
-        if (!(mask >> k & 1)) continue;
+        if (!(mask >> k & 1)) { memset(W->D[k], 0, sizeof W->D[k]); continue; }   /* an unused context decodes to nothing harmful */
         int last = (int)br_get(&br, 8);
         uint32_t acc = 0;
-        memset(W->F[k], 0, sizeof W->F[k]);
         for (int s = 0; s <= last; s++) {
-            W->S[k][s] = (uint16_t)acc;
             if (!br_get(&br, 1)) continue;
             int L = (int)br_get(&br, 4);
             if (L < 1 || L > 13) return -1;
             uint32_t f = (1u << (L - 1)) | (uint32_t)br_get(&br, L - 1);
             if (f > PT - acc) return -1;
-            W->F[k][s] = (uint16_t)f;
-            memset(W->slot[k] + acc, s, f);
+            uint32_t base = (uint32_t)s | (f - 1) << 8;
+            for (uint32_t j = 0; j < f; j++) W->D[k][acc + j] = base | j << 20;
             acc += f;
         }
         if (acc != PT) return -1;
@@ -291,28 +324,23 @@ static int decode_block(Wk *W, const uint8_t *in, size_t len, uint64_t *u, size_
     uint32_t x[4];
     for (int j = 0; j < 4; j++) { x[j] = rd32(rp); rp += 4; }
     uint8_t *nbl = W->nbl;
-    for (size_t i = 0; i < m; i++) {
-        unsigned k = 0;
-        if (mode && i) {
-            k = nbl[i - 1];
-            if (mode == 2) k = (k + (i >= stride ? nbl[i - stride] : 0u) + 1) >> 1;
+    if (direct) {
+        for (size_t i = 0; i < m; i++) {
+            unsigned k = (mode && i) ? ctx_of(nbl, i, stride, mode) : 0;
+            RANS_STEP()
+            u[i] = s; nbl[i] = (uint8_t)bl32(s);
         }
-        if (!(mask >> k & 1)) return -1;
-        uint32_t xi = x[i & 3], sl = xi & (PT - 1);
-        unsigned s = W->slot[k][sl];
-        xi = (uint32_t)W->F[k][s] * (xi >> PB) + sl - W->S[k][s];
-        if (xi < RLOW) {
-            if (rend - rp < 2) return -1;
-            uint16_t t; memcpy(&t, rp, 2); rp += 2;
-            xi = (xi << 16) | t;
-        }
-        x[i & 3] = xi;
-        if (direct || s < 16) { u[i] = s; nbl[i] = (uint8_t)bl32(s); }
-        else {
-            int n = 4 + (int)((s - 16) >> 2), r = n - 2;
-            uint64_t low = r > 31 ? br_get(&br, 31) | br_get(&br, r - 31) << 31 : br_get(&br, r);
-            u[i] = (uint64_t)1 << n | (uint64_t)((s - 16) & 3) << r | low;
-            nbl[i] = (uint8_t)(n + 1 > 15 ? 15 : n + 1);
+    } else {
+        for (size_t i = 0; i < m; i++) {
+            unsigned k = (mode && i) ? ctx_of(nbl, i, stride, mode) : 0;
+            RANS_STEP()
+            nbl[i] = NBT[s];
+            if (s < 16) u[i] = s;
+            else {
+                int n = 4 + (int)((s - 16) >> 2), r = n - 2;
+                uint64_t low = r > 31 ? br_get(&br, 31) | br_get(&br, r - 31) << 31 : br_get(&br, r);
+                u[i] = (uint64_t)1 << n | (uint64_t)((s - 16) & 3) << r | low;
+            }
         }
     }
     if (rp != rend || x[0] != RLOW || x[1] != RLOW || x[2] != RLOW || x[3] != RLOW) return -1;
@@ -329,21 +357,20 @@ static inline uint64_t med(uint64_t a, uint64_t b, uint64_t c)
 static inline uint64_t zig(uint64_t r) { return (r << 1) ^ (uint64_t)((int64_t)r >> 63); }
 static inline uint64_t unzig(uint64_t z) { return (z >> 1) ^ (0 - (z & 1)); }
 
-/* x -> folded residuals of predictor p (p != 0) */
-static void residuals(const uint64_t *x, uint64_t *r, size_t n, size_t s, int p)
+/* x -> folded residuals of predictor p (p != 0), in place: every step reads only values at lower indices */
+static void residuals(uint64_t *x, size_t n, size_t s, int p)
 {
     if (p == 5) {
-        for (size_t i = 0; i < n; i++) {
+        for (size_t i = n; i-- > 0;) {
             uint64_t a = i ? x[i - 1] : 0, pr = a;
             if (i >= s) pr = med(a, x[i - s], i > s ? x[i - s - 1] : 0);
-            r[i] = zig(x[i] - pr);
+            x[i] = zig(x[i] - pr);
         }
         return;
     }
-    memcpy(r, x, n * 8);
-    for (int k = 0; k < KH[p]; k++) for (size_t i = n; i-- > 1;) r[i] -= r[i - 1];
-    for (int k = 0; k < KV[p]; k++) for (size_t i = n; i-- > s;) r[i] -= r[i - s];
-    for (size_t i = 0; i < n; i++) r[i] = zig(r[i]);
+    for (int k = 0; k < KH[p]; k++) for (size_t i = n; i-- > 1;) x[i] -= x[i - 1];
+    for (int k = 0; k < KV[p]; k++) for (size_t i = n; i-- > s;) x[i] -= x[i - s];
+    for (size_t i = 0; i < n; i++) x[i] = zig(x[i]);
 }
 
 static void rebuild(uint64_t *r, size_t n, size_t s, int p)
@@ -365,9 +392,9 @@ static Wk *wk_new(void)
 {
     Wk *W = (Wk *)calloc(1, sizeof(Wk));
     if (!W) return NULL;
-    W->tok = (uint8_t *)malloc(4 * BLKV); W->bits = (uint8_t *)malloc(8 * BLKV + NCTX * NSYM * 2 + 64); W->rans = (uint8_t *)malloc(2 * BLKV + 64);
+    W->tok = (uint8_t *)malloc(3 * BLKV); W->bits = (uint8_t *)malloc(8 * BLKV + NCTX * NSYM * 2 + 64); W->rans = (uint8_t *)malloc(2 * BLKV + 64);
     if (!W->tok || !W->bits || !W->rans) { free(W->tok); free(W->bits); free(W->rans); free(W); return NULL; }
-    W->dir = W->tok + BLKV; W->nbl = W->dir + BLKV; W->ctx = W->nbl + BLKV;
+    W->dir = W->tok + BLKV; W->nbl = W->dir + BLKV;
     return W;
 }
 static void wk_free(Wk *W) { if (W) { free(W->tok); free(W->bits); free(W->rans); free(W); } }
@@ -383,40 +410,51 @@ static size_t store_raw(const void *src, size_t n, int w, int sgn, uint8_t *o, s
     return HDR + n * (size_t)w;
 }
 
+/* cost of predictor p on a few windows of the stream, in 1/65536 bit. A window is preceded by as many values as the
+   predictor looks back, so its residuals are the ones the whole stream would have. */
+static uint64_t sample_cost(Wk *W, const uint64_t *x, size_t n, size_t stride, int p, uint64_t mn, uint64_t *tmp)
+{
+    size_t nblk = (n + BLKV - 1) / BLKV, ns = nblk < NSAMP ? nblk : NSAMP;
+    size_t pad = p == 0 ? 0 : p == 5 ? stride + 1 : (size_t)KH[p] + (size_t)KV[p] * stride;
+    uint64_t c = 0;
+    for (size_t j = 0; j < ns; j++) {
+        size_t b = ns > 1 ? j * (nblk - 1) / (ns - 1) : 0, a = b * BLKV, m = n - a < SAMP ? n - a : SAMP;
+        size_t start = a > pad ? a - pad : 0, len = a + m - start;
+        int cfg;
+        if (p == 0) for (size_t i = 0; i < len; i++) tmp[i] = x[start + i] - mn;
+        else { memcpy(tmp, x + start, len * 8); residuals(tmp, len, stride, p); }
+        c += choose_block(W, tmp + (a - start), m, stride, &cfg);
+    }
+    return c;
+}
+
 /* -> bytes written, 0 on failure (bad arguments, no memory, cap below fdli_bound) */
 FDLI_API size_t fdli_encode(const void *src, size_t n, int w, int is_signed, size_t stride, void *out, size_t cap)
 {
     if ((w != 1 && w != 2 && w != 4 && w != 8) || cap < fdli_bound(n, w)) return 0;
-    lg_init();
+    tabs_init();
     uint8_t *o = (uint8_t *)out;
     if (stride >= n) stride = 0;
     size_t nblk = (n + BLKV - 1) / BLKV;
-    uint64_t *x = (uint64_t *)malloc((n + 1) * 8), *best = (uint64_t *)malloc((n + 1) * 8), *tr = (uint64_t *)malloc((n + 1) * 8);
+    uint64_t *x = (uint64_t *)malloc((n + 1) * 8), *tmp = (uint64_t *)malloc((SAMP + stride + 8) * 8);
     Wk *W = wk_new();
     size_t res = 0;
-    if (!x || !best || !tr || !W) goto done;
+    if (!x || !tmp || !W) goto done;
     const uint8_t *sp = (const uint8_t *)src;
-    for (size_t i = 0; i < n; i++) {
-        if (w == 1) x[i] = is_signed ? (uint64_t)(int64_t)(int8_t)sp[i] : sp[i];
-        else if (w == 2) { uint16_t t; memcpy(&t, sp + 2 * i, 2); x[i] = is_signed ? (uint64_t)(int64_t)(int16_t)t : t; }
-        else if (w == 4) { uint32_t t; memcpy(&t, sp + 4 * i, 4); x[i] = is_signed ? (uint64_t)(int64_t)(int32_t)t : t; }
-        else memcpy(&x[i], sp + 8 * i, 8);
-    }
+    if (w == 1) { if (is_signed) for (size_t i = 0; i < n; i++) x[i] = (uint64_t)(int64_t)(int8_t)sp[i]; else for (size_t i = 0; i < n; i++) x[i] = sp[i]; }
+    else if (w == 2) for (size_t i = 0; i < n; i++) { uint16_t t; memcpy(&t, sp + 2 * i, 2); x[i] = is_signed ? (uint64_t)(int64_t)(int16_t)t : t; }
+    else if (w == 4) for (size_t i = 0; i < n; i++) { uint32_t t; memcpy(&t, sp + 4 * i, 4); x[i] = is_signed ? (uint64_t)(int64_t)(int32_t)t : t; }
+    else memcpy(x, sp, n * 8);
     int64_t mn = n ? (int64_t)x[0] : 0;
     for (size_t i = 1; i < n; i++) if ((int64_t)x[i] < mn) mn = (int64_t)x[i];
     uint64_t bestc = ~(uint64_t)0; int bp = 0;
-    size_t step = nblk > 8 ? nblk / 8 : 1;
-    for (int p = 0; p < NPRED; p++) {
+    for (int p = 0; p < NPRED && n; p++) {
         if (NEEDS_ROWS[p] && !stride) continue;
-        if (p == 0) for (size_t i = 0; i < n; i++) tr[i] = x[i] - (uint64_t)mn;
-        else residuals(x, tr, n, stride, p);
-        uint64_t c = 0; int cfg;
-        for (size_t b = 0; b < nblk; b += step) {
-            size_t a = b * BLKV, m = n - a < BLKV ? n - a : BLKV;
-            c += block_cost(W, tr + a, m, stride, &cfg);
-        }
-        if (c < bestc) { bestc = c; bp = p; uint64_t *t = best; best = tr; tr = t; }
+        uint64_t c = sample_cost(W, x, n, stride, p, (uint64_t)mn, tmp);
+        if (c < bestc) { bestc = c; bp = p; }
     }
+    if (bp == 0) for (size_t i = 0; i < n; i++) x[i] -= (uint64_t)mn;
+    else residuals(x, n, stride, bp);
     memset(o, 0, HDR); memcpy(o, "FDLI", 4);
     o[4] = VERSION; o[5] = (uint8_t)w; o[6] = (uint8_t)is_signed; o[7] = (uint8_t)bp;
     wr64(o + 8, n); wr64(o + 16, stride); wr64(o + 24, (uint64_t)mn); wr32(o + 32, (uint32_t)nblk); wr64(o + 40, hash64(sp, n * (size_t)w));
@@ -424,14 +462,14 @@ FDLI_API size_t fdli_encode(const void *src, size_t n, int w, int is_signed, siz
     int ok = 1;
     for (size_t b = 0; b < nblk && ok; b++) {
         size_t a = b * BLKV, m = n - a < BLKV ? n - a : BLKV; int cfg;
-        block_cost(W, best + a, m, stride, &cfg);
-        size_t l = pos < lim ? encode_block(W, best + a, m, stride, cfg, o + pos, lim - pos) : 0;
+        choose_block(W, x + a, m, stride, &cfg);
+        size_t l = pos < lim ? encode_block(W, x + a, m, stride, cfg, o + pos, lim - pos) : 0;
         if (!l) { ok = 0; break; }
         wr32(o + HDR + 4 * b, (uint32_t)l); pos += l;
     }
     res = ok ? pos : store_raw(src, n, w, is_signed, o, cap);
 done:
-    free(x); free(best); free(tr); wk_free(W);
+    free(x); free(tmp); wk_free(W);
     return res;
 }
 
@@ -441,6 +479,7 @@ FDLI_API int fdli_decode(const void *in, size_t inlen, void *dst, size_t n, int 
     const uint8_t *p = (const uint8_t *)in;
     if (inlen < HDR || memcmp(p, "FDLI", 4) || p[4] != VERSION || p[5] != w || rd64(p + 8) != n) return -1;
     if (w != 1 && w != 2 && w != 4 && w != 8) return -1;
+    tabs_init();
     int pred = p[7];
     if (pred == PRED_RAW) {
         if (inlen != HDR + n * (size_t)w) return -2;
@@ -464,12 +503,10 @@ FDLI_API int fdli_decode(const void *in, size_t inlen, void *dst, size_t n, int 
     if (pred == 0) for (size_t i = 0; i < n; i++) u[i] += mn;
     else rebuild(u, n, stride, pred);
     uint8_t *d = (uint8_t *)dst;
-    for (size_t i = 0; i < n; i++) {
-        if (w == 1) d[i] = (uint8_t)u[i];
-        else if (w == 2) { uint16_t t = (uint16_t)u[i]; memcpy(d + 2 * i, &t, 2); }
-        else if (w == 4) { uint32_t t = (uint32_t)u[i]; memcpy(d + 4 * i, &t, 4); }
-        else memcpy(d + 8 * i, &u[i], 8);
-    }
+    if (w == 1) for (size_t i = 0; i < n; i++) d[i] = (uint8_t)u[i];
+    else if (w == 2) for (size_t i = 0; i < n; i++) { uint16_t t = (uint16_t)u[i]; memcpy(d + 2 * i, &t, 2); }
+    else if (w == 4) for (size_t i = 0; i < n; i++) { uint32_t t = (uint32_t)u[i]; memcpy(d + 4 * i, &t, 4); }
+    else memcpy(d, u, n * 8);
     rc = hash64(d, n * (size_t)w) == rd64(p + 40) ? 0 : -7;
 done:
     free(u); wk_free(W);
