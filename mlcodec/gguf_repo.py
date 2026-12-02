@@ -840,7 +840,7 @@ def _validate(man, csize):
             if sg["k"] == "mlc" and sg["n"] * (4 if sg["dt"] == "float32" else 2) != sg["len"]: raise ValueError("container: bad float segment")
 
 
-def unpack(container, out_dir, names=None, threads=None, log=print, external=()):
+def unpack(container, out_dir, names=None, threads=None, log=print, external=(), check_external="after"):
     """Three passes over files of their final size: segments stored on their own (seats among them), then segments
     predicted from a seat (every seat is already written), then links (their targets are never links)."""
     import mmap
@@ -872,7 +872,8 @@ def unpack(container, out_dir, names=None, threads=None, log=print, external=())
         x = files[i]
         if not x.get("ext"): continue
         if x["name"] not in given: raise ValueError("this container needs the external file %s (%d bytes, sha256 %s)" % (x["name"], x["size"], x["sha256"]))
-        if os.path.getsize(given[x["name"]]) != x["size"] or _sha_file(given[x["name"]]) != x["sha256"]: raise ValueError("external file %s is not the one this container was packed against" % x["name"])
+        if os.path.getsize(given[x["name"]]) != x["size"] or (check_external == "first" and _sha_file(given[x["name"]]) != x["sha256"]):
+            raise ValueError("external file %s is not the one this container was packed against" % x["name"])
         path[i] = given[x["name"]]
     t0 = time.time()
     hdr = None
@@ -980,7 +981,13 @@ def unpack(container, out_dir, names=None, threads=None, log=print, external=())
         x = files[i]
         ok = digest[i] == x["sha256"]
         log("  %-40s rebuilt %s" % (x["name"], "EXACT" if ok else "MISMATCH"))
-        if not ok: raise ValueError("rebuilt %s does not match its sha256" % x["name"])
+        if not ok:
+            for j in wanted:                                         # no file that failed its check may stay under the real name
+                if digest[j] != files[j]["sha256"] and os.path.exists(path[j]): os.remove(path[j])
+            for j in need:                                           # was it an outside file? say which one
+                if files[j].get("ext") and _sha_file(path[j]) != files[j]["sha256"]:
+                    raise ValueError("external file %s is not the one this container was packed against" % files[j]["name"])
+            raise ValueError("rebuilt %s does not match its sha256" % x["name"])
         done.append(path[i])
     tot = sum(files[i]["size"] for i in need if not files[i].get("ext"))
     log("  rebuilt %d files, %.0f MB in %.1f s (%.0f MB/s)" % (len(need), tot / 1e6, time.time() - t0, tot / 1e6 / max(time.time() - t0, 1e-9)))

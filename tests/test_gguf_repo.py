@@ -203,6 +203,8 @@ with tempfile.TemporaryDirectory() as d:
     check("unpack without the external file is refused, naming it", refused(lambda: G.unpack(boxx, os.path.join(d, "no"), log=lambda s: None), "base-f16.gguf"))
     wd = os.path.join(d, "wrong"); os.makedirs(wd); wf = os.path.join(wd, "base-f16.gguf"); raw = bytearray(open(xf, "rb").read()); raw[-5] ^= 1; open(wf, "wb").write(bytes(raw))
     check("a different file under the same name is refused", refused(lambda: G.unpack(boxx, os.path.join(d, "no2"), log=lambda s: None, external=[wf]), "not the one"))
+    check("... and no wrongly rebuilt file is left behind", not any(f.endswith(".gguf") for f in (os.listdir(os.path.join(d, "no2")) if os.path.isdir(os.path.join(d, "no2")) else [])))
+    check("the same with the reference checked first", refused(lambda: G.unpack(boxx, os.path.join(d, "no2b"), log=lambda s: None, external=[wf], check_external="first"), "not the one"))
     check("asking for the external file itself is refused", refused(lambda: G.unpack(boxx, os.path.join(d, "no3"), ["base-f16.gguf"], log=lambda s: None, external=[xf]), "external"))
     # the external reference may itself be a quantised file (no float file of the base exists anywhere)
     xq = os.path.join(xd, "base-q8_0.gguf")
