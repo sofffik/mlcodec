@@ -275,6 +275,16 @@ with tempfile.TemporaryDirectory() as d:
     bb_ = os.path.join(d, "u-bad.fdlg"); G.pack([gq4, gq8], bb_, log=lambda s: None, external=[bad]); rb_ = os.path.join(d, "u-rbad"); G.unpack(bb_, rb_, log=lambda s: None, external=[bad])
     check("an unreadable safetensors file is harmless", all(open(p, "rb").read() == open(os.path.join(rb_, os.path.basename(p)), "rb").read() for p in (gq4, gq8)))
     check("an external file with a stored file's name is refused", refused(lambda: G.pack([e4, os.path.join(xd, "..", "e-q5_k_m.gguf")], os.path.join(d, "c.fdlg"), log=lambda s: None, external=[os.path.join(d, "ext", "e-q5_k_m.gguf")]), "name"))
+# a pack that fails leaves no container behind
+with tempfile.TemporaryDirectory() as d:
+    LEGD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "legacy")
+    if os.path.isdir(LEGD):
+        def boom(s):
+            if "l-q4_k" in str(s): raise RuntimeError("stop in the middle")
+        bx = os.path.join(d, "half.fdlg")
+        try: G.pack([os.path.join(LEGD, n) for n in ("l-f16.gguf", "l-q8_0.gguf", "l-q4_k.gguf")], bx, log=boom); failed = False
+        except RuntimeError: failed = True
+        check("a pack that fails leaves no half-written container", failed and not os.path.exists(bx))
 # the command line: pack with an outside file, list, rank, rebuild
 with tempfile.TemporaryDirectory() as d:
     import io, contextlib

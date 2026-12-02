@@ -483,6 +483,18 @@ def pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="p
     One seat per TENSOR, not one reference FILE per repo: a repo with a vision projector, a second model (a voice
     tokenizer) or no float file at all still gets a reference for every model in it (run 3, 2026-12-01: ccore 94.1 %,
     HauhauCS 95.3 %, gemma-4-E2B 59.1 %, OmniVoice 50.4 %, Sharp-Spark 81.9 % under one reference file)."""
+    try:
+        return _pack(paths, out_path, threads, level, log, external, laws)
+    except BaseException as e:                                       # no half-written container is left behind
+        import traceback
+        traceback.clear_frames(e.__traceback__)                      # the failed frames hold the open maps and files
+        import gc; gc.collect()
+        try: os.remove(out_path)
+        except OSError: pass
+        raise
+
+
+def _pack(paths, out_path, threads, level, log, external, laws):
     import mmap
     import mlcodec
     from . import _ggufq as GQ
