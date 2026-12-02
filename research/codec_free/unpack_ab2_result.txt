@@ -1,0 +1,8 @@
+mode uab2 job 0 | 4 cpus |  Intel(R) Xeon(R) 6975P-C | Python 3.12.16 | free GB: /   91G /mnt   91G
+mlcodec 0.2.11 integer coder True
+5 files, 3516 MB, 4 CPUs | pack before 30.5 s, after 29.4 s | the two containers are byte-identical: True
+unpack before: 20.2 20.2 20.3 20.6 s | best 174 MB/s, median 174 MB/s, every file exact
+unpack after: 13.7 13.9 13.9 13.9 s | best 258 MB/s, median 254 MB/s, every file exact
+gain (best against best): 1.48x
+UNPACK_AB2 DONE
+FILES: result.txt 

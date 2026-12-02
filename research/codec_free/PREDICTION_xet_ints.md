@@ -57,3 +57,9 @@ all threads 2243 / 1216 / 639 / 1464 / 3400 / 4417 / 788 / 805. pcodec, one thre
 12502 / 1768: still 3.6-10x ahead of our one thread, 1.7-3.9x ahead of our four threads. Encode with four threads is
 ahead of pcodec on 5 of 7. The hash of the coded bytes changed to 632fb55d... on BOTH Linux and Windows (the piece size
 is written in the frame header and went from 2^22 to 2^20): byte identity across the two systems still holds.
+
+## Outcome of the same-machine A/B (run 46926442826, Xeon 6975P-C, 4 cores, Qwen2.5-0.5B-Instruct 5 files, 3.52 GB)
+Old module 20.2 / 20.2 / 20.3 / 20.6 s = 174 MB/s; new module 13.7 / 13.9 / 13.9 / 13.9 s = 258 MB/s: 1.48x, a hair above my
+1.25-1.45x. The two containers are byte-identical and every file is rebuilt exactly by both. On this CPU the first
+prediction (13-15 s) is met: the 17.1 s of the second profile run was the slower machine.
+Next lever, from the second profile: the two C calls (scale search, code decode) are now more than half of the time.
