@@ -473,7 +473,7 @@ def _float_arr(mlcodec, mm, ty, off, nb):
 DT = {"F16": "float16", "BF16": "bfloat16", "F32": "float32"}
 
 
-def pack(paths, out_path, threads=None, level=1, log=print, external=()):
+def pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="predict"):
     """Every tensor (name, element count) gets ONE reference seat: its finest occurrence anywhere in the repo (FINE:
     a float before Q8_0 before Q6_K ..., so a finer tensor is never predicted from a coarser one; round 60b). The
     seat is stored on its own (floats with mlcodec, a quantised seat with zstd), never predicted, so references never
@@ -485,6 +485,12 @@ def pack(paths, out_path, threads=None, level=1, log=print, external=()):
     import mmap
     import mlcodec
     from . import _ggufq as GQ
+    if laws not in ("predict", "fast"): raise ValueError("laws must be 'predict' or 'fast'")
+    # laws="fast": the law of a K-type block (its scales and mins) is stored as it is instead of being predicted by
+    # re-running the quantiser's scale search. The container is a few points larger and the rebuild no longer runs that
+    # search, which is nearly all of its time for K-types (measured on real files: 11-21 MB/s with the search, 207 MB/s
+    # for a file whose law happened to be stored). Laws that cost nothing to predict (Q8_0, Q4_0, ...) are predicted
+    # either way. unpack() needs no flag: each segment says how its law was stored.
     zs = _zstd(); threads = threads or os.cpu_count()
     paths = list(dict.fromkeys(paths)); external = [e for e in dict.fromkeys(external) if e not in paths]
     names = [os.path.basename(p) for p in paths + external]
@@ -582,7 +588,7 @@ def pack(paths, out_path, threads=None, level=1, log=print, external=()):
                         k = o.put(xz); segs.append(dict({"k": "fx", "len": nb, "b": k, "ty": ty, "name": name}, **rref)); add("float %s vs %s" % (ty, tag), k)
                         return True
                     if usable and ((ty in BLOCK and GQ.supported(ty)) or (ty in INTERLEAVED and ne0 % 32 == 0 and (n // ne0) % INTERLEAVED[ty][1] == 0)):
-                        seg, parts = _code_quant(GQ, zc_plain, o, mm, t, rmm, rtens, threads)
+                        seg, parts = _code_quant(GQ, zc_plain, o, mm, t, rmm, rtens, threads, laws == "predict")
                         if seg is not None:
                             segs.append(dict(seg, **rref))
                             for key, v in parts.items():
@@ -696,7 +702,7 @@ def _res_unpack(zd, b, coded, dtype, n, threads):
     return a
 
 
-def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads):
+def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True):
     """one quantised tensor against its seat: codes as residuals, the law against llama.cpp's own search.
     -> (segment without the seat pointer, cost parts) or (None, None) when plain zstd is smaller"""
     name, ty, n, off, nb, ne0 = t
@@ -713,6 +719,7 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads):
     bs, wpb, laws, cs, _ = BLOCK[bty]; nblk = nb // bs
     law = io.BytesIO(); rparts = []; hist = np.zeros(3, np.int64); wide = False
     nl = GQ.nlaw(bty); nh = GQ.nhead(bty); lparts = []; lhist = np.zeros(3, np.int64); lmax = 0
+    if not search and nh < nl: nl = 0                              # a law that needs the scale search: stored, not predicted
     for i0 in range(0, nblk, CHUNK):
         i1 = min(nblk, i0 + CHUNK)
         blk = src[i0:i1] if src is not None else np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
