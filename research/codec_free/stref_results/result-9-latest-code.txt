@@ -1,0 +1,12 @@
+mode stref job 9 | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+Serveurperso/OmniVoice-GGUF: 8 GGUF files, 6.40 GB | upstream: k2-fsa/OmniVoice | 2 of 2 safetensors files, 3.26 GB, chain Serveurperso/OmniVoice-GGUF -> k2-fsa/OmniVoice
+without upstream: 38.80 % of raw | pack 72 s = 89 MB/s
+  upstream weights: 797 of 798 tensors paired with a tensor of model.safetensors, up1__model.safetensors
+   omnivoice-base-F32.gguf                                     81.81 % ->   0.06 % of its size
+   omnivoice-tokenizer-F32.gguf                                62.21 % ->   2.17 % of its size
+   omnivoice-tokenizer-BF16.gguf                                2.71 % ->   0.00 % of its size
+   omnivoice-base-BF16.gguf                                     0.02 % ->   0.00 % of its size
+STREPO Serveurperso/OmniVoice-GGUF | upstream k2-fsa/OmniVoice (3.26 GB, named, not stored) | without it 38.80 % of raw -> with it 0.38 % | pack 76 MB/s (without: 89) | rebuild EXACT (all 8 files, sha256), 164 MB/s | total 232 s
+STREF DONE
+FILES: result.txt 

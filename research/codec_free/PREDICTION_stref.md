@@ -87,3 +87,9 @@ What is left in the 24.3 %: Ternary 7.9 GB, HauhauCS 6.2 GB (0.5 GB with the rig
 ccore 4.4, OmniVoice 2.5, Artemis 2.3, Qwen2.5-1.5B 2.1 of 26.5 GB.
 Decision, as written before the run (a fall of 4 points or more): "name the upstream weights" becomes the advice for
 every GGUF repository; the row order is already built; the survey groups are to be re-ranked.
+
+## Re-run on the final code (2026-12-02 23:10; run 46968021897; container version 7, checksummed file table)
+bartowski Qwen2.5-0.5B 9.82 -> 1.32 % and SmolLM2 10.76 -> 1.30 %: the same sizes as before, rebuilt EXACT, 214 and
+189 MB/s. OmniVoice, skipped in the first run because its upstream has two files of one name (the job now renames
+one): 38.80 -> 0.38 % of raw, 797 of 798 tensors paired, all 8 files EXACT, rebuild 164 MB/s.
+THE ELEVEN with OmniVoice measured: 22.07 % of raw (24.05 of 109.0 GB). Xet 81.27 %; ours before tonight 41.55 %.
