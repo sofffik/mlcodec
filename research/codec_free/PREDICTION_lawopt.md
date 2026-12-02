@@ -23,3 +23,15 @@ Predictions
 Decision: this is a default she chooses. What the run supplies is the price list: points of size against MB/s.
 If 'fast' costs under 4 points and gives 5x or more on K-quant rebuilds, my recommendation will be 'fast' as the
 default for serving (downloads are rebuilt far more often than packed) and 'predict' for cold storage.
+
+## Changed before the run started (2026-12-02 22:25): 'fast' is now the CHEAP prediction, not "store the law"
+The jobs dispatched with the first version of this file were cancelled while still queued; nothing ran.
+laws='fast' now predicts the law from the starting point of the search (see PREDICTION_cheaplaw.md) and no longer
+stores it. New predictions for the same three jobs:
+1. Size cost of 'fast' against 'predict': HauhauCS 8.4 % -> 9.0-10.5 % (its laws were predicted exactly on 72 % of
+   the fields by the full search, so the search has more to lose there than on imatrix files); Sharp-Spark: SMALLER
+   with either setting than the 12.15 % measured before (its Q6_K law was stored then; the cheap prediction and the
+   integer-coded residuals both help): 9-11 %; the whole repository +0.3-1.5 points of raw.
+2. Rebuild speed 'predict' -> 'fast': HauhauCS 11 -> 60-150 MB/s; the whole repository 1.2-2x.
+3. Pack speed: 'predict' 15-25 MB/s on HauhauCS (new code), 'fast' 30-80 MB/s.
+4. Every rebuild exact.

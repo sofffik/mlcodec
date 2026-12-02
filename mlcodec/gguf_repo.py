@@ -637,6 +637,8 @@ def pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="p
         for p in external:                                           # named, not stored
             man["files"].append({"name": os.path.basename(p), "size": sizes[p], "sha256": _sha(mms[p], 0, sizes[p]), "ext": 1,
                                  "segs": [{"k": "ext", "len": (s[1][4] if s[0] == "t" else s[2] - s[1])} for s in lay[p]]})
+        if any(sg.get("rc") or sg.get("lc") or sg.get("lawp") == 2 or "pm" in sg for x in man["files"] for sg in x["segs"]):
+            man["version"] = 7                                       # residuals through the integer coder, a cheap law, or a row order
         man["blobs"] = o.blobs
         mj = json.dumps(man).encode()
         f.write(mj); f.write(struct.pack("<Q", len(mj))); f.write(MAGIC)
@@ -790,7 +792,7 @@ def _seat_bytes(rt, n):
 
 def _validate(man, csize):
     """the container is untrusted too: every blob inside the file, every segment index, length and seat consistent"""
-    if man.get("version") not in (5, 6): raise ValueError("container: format version %r, this build reads 5 and 6" % man.get("version"))
+    if man.get("version") not in (5, 6, 7): raise ValueError("container: format version %r, this build reads 5, 6 and 7" % man.get("version"))
     bl = man.get("blobs"); fs = man.get("files")
     if not isinstance(bl, list) or not isinstance(fs, list) or not fs: raise ValueError("container: bad manifest")
     for a, n in bl:
@@ -801,7 +803,8 @@ def _validate(man, csize):
         if os.path.basename(nm) != nm or nm in ("", ".", "..") or nm in names: raise ValueError("container: bad file name %r" % nm)
         names.add(nm)
         if sum(sg["len"] for sg in x["segs"]) != x["size"]: raise ValueError("container: segments of %s do not add up" % nm)
-        if x.get("ext") and (man["version"] != 6 or any(sg["k"] != "ext" for sg in x["segs"])): raise ValueError("container: bad external file entry")
+        if x.get("ext") and (man["version"] < 6 or any(sg["k"] != "ext" for sg in x["segs"])): raise ValueError("container: bad external file entry")
+        if man["version"] < 7 and any(sg.get("rc") or sg.get("lc") or sg.get("lawp") == 2 or "pm" in sg for sg in x["segs"]): raise ValueError("container: a version-7 segment in an older container")
         if not x.get("ext") and any(sg["k"] == "ext" for sg in x["segs"]): raise ValueError("container: an external segment in a stored file")
         for si, sg in enumerate(x["segs"]):
             if sg["len"] < 0: raise ValueError("container: negative length")

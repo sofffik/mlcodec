@@ -190,7 +190,7 @@ with tempfile.TemporaryDirectory() as d:
     byx = {x["file"]: x for x in rx["files"]}
     check("external reference: container %d bytes against %d alone" % (os.path.getsize(boxx), os.path.getsize(alone)), os.path.getsize(boxx) < 0.6 * os.path.getsize(alone))
     check("external reference is not stored", os.path.getsize(boxx) < os.path.getsize(xf) and "base-f16.gguf" not in byx or byx["base-f16.gguf"].get("stored", 0) == 0)
-    check("a pack without external files is still version 5", ver(alone) == 5 and ver(boxx) == 6)
+    check("container version: 7 when the new residual coding is used (%d, %d); 5 or 6 are still read" % (ver(alone), ver(boxx)), ver(alone) in (5, 7) and ver(boxx) in (6, 7))
     rbx = os.path.join(d, "ext"); G.unpack(boxx, rbx, log=lambda s: None, external=[xf])
     check("external reference: byte-identical", all(open(p, "rb").read() == open(os.path.join(rbx, os.path.basename(p)), "rb").read() for p in (e4, e5)))
     check("external file neither copied nor removed nor changed", not os.path.exists(os.path.join(rbx, "base-f16.gguf")) and G._sha_file(xf) == xsha)
