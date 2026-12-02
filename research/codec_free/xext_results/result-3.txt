@@ -1,0 +1,10 @@
+mode xext job 3 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+target 7.38 GB | reference gemma-4-12B-it-qat-UD-Q4_K_XL.gguf (QAT base, K-type quant) 6.72 GB | downloaded in 76 s | free disk 79 GB
+nearest-relative score 0.9921 (0.7 s)
+   pack log:   Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf    7381.4 MB ->   8.41 % (831 s) | 0.0 % of the file linked | codes exact 98.20 %, within 1 99.82 % | law exact 69.27 %, within 1 80.94 % | codes Q4_K 1.04, codes Q6_K 1.78, law Q6_K 2.19, law vs seat Q4_K 3.35, other 0.05
+XEXT reference: QAT base, K-type quant | score 0.9921 | container 8.42 % of the target (0.621 GB) | in the pair measurement 18.45 % | alone 96.82 % | pack 840 s = 9 MB/s of the target
+rebuild: EXACT (sha256 equal) | 650 s = 11 MB/s | files written: ['Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf'] | reference untouched: True
+without the reference: refused - this container needs the external file gemma-4-12B-it-qat-UD-Q4_K_XL.gguf (6716356800 bytes, sha256 90fd44e29e0d7cffeb0fd00dc73cfdab9ed0b0e9
+XEXT DONE
+FILES: result.txt 

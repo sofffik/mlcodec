@@ -29,6 +29,8 @@ def _load():
                 lib.gq_lawput.argtypes = [I, P, L, P]; lib.gq_lawput.restype = I
                 lib.gq_lawpred.argtypes = [I, P, L, P]; lib.gq_lawpred.restype = I
                 lib.gq_lawcond.argtypes = [I, P, L, P]; lib.gq_lawcond.restype = I
+                lib.gq_lawpred2.argtypes = [I, P, L, P, P]; lib.gq_lawpred2.restype = I
+                lib.gq_lawcond2.argtypes = [I, P, L, P]; lib.gq_lawcond2.restype = I
                 lib.gq_nhead.argtypes = [I]; lib.gq_nhead.restype = I
                 lib.gq_init.argtypes = []; lib.gq_init.restype = None
                 lib.gq_init()
@@ -165,16 +167,33 @@ def lawcond(ty, ref, v, threads=None):
     return v
 
 
-def lawpred(ty, ref, threads=None):
-    """ref float32 (n, weights) -> the law llama.cpp's own search would write for those values, uint16 (n, nlaw)"""
+def lawpred(ty, ref, threads=None, keep=False):
+    """ref float32 (n, weights) -> the law llama.cpp's own search would write for those values, uint16 (n, nlaw).
+    keep=True: -> (law, sm) with sm float32 (n, 32) = the sub-block scales and mins the search found, for lawcond_sm
+    (None for a type without sub-blocks): the search is then not run a second time."""
     bs, wpb, nc = info(ty); nl = nlaw(ty); n = ref.shape[0]
     ref = np.ascontiguousarray(ref, np.float32); assert ref.shape == (n, wpb)
     out = np.empty((n, nl), np.uint16); t = TID[ty]; L = lib()
+    sm = np.empty((n, 32), np.float32) if keep and nhead(ty) < nl else None
     def run(ab):
         a, b = ab
+        if sm is not None: return L.gq_lawpred2(t, ref[a:b].ctypes.data, b - a, out[a:b].ctypes.data, sm[a:b].ctypes.data)
         return L.gq_lawpred(t, ref[a:b].ctypes.data, b - a, out[a:b].ctypes.data)
     if any(_map(run, _parts(n, threads))): raise ValueError("no law for %s" % ty)
-    return out
+    return (out, sm) if keep else out
+
+
+def lawcond_sm(ty, sm, v, threads=None):
+    """as lawcond, from the search results lawpred(keep=True) returned for the same blocks"""
+    nl = nlaw(ty); n = sm.shape[0]
+    sm = np.ascontiguousarray(sm, np.float32); assert sm.shape == (n, 32)
+    v = np.ascontiguousarray(v, np.uint16); assert v.shape == (n, nl)
+    t = TID[ty]; L = lib()
+    def run(ab):
+        a, b = ab
+        return L.gq_lawcond2(t, sm[a:b].ctypes.data, b - a, v[a:b].ctypes.data)
+    if any(_map(run, _parts(n, threads))): raise ValueError("no law for %s" % ty)
+    return v
 
 
 def dequant(ty, blocks, threads=None):

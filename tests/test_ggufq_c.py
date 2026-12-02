@@ -58,5 +58,15 @@ for ty in TYPES:
         for s in G.BLOCK[ty][2]: out[:, s] = blocks[:, s]
         C.decode(ty, out, ref, res)
         check("encode -> decode byte-identical %s, %s" % (ty, label), np.array_equal(out, blocks))
+# the law prediction with the search results kept (one search a block) must give the law of the two-pass path, bit for bit
+for ty in ("Q4_K", "Q5_K", "Q2_K", "Q6_K", "Q3_K", "Q8_0", "Q4_0", "Q4_1", "Q5_0", "Q5_1"):
+    if not C.supported(ty) or not C.nlaw(ty): continue
+    bs, wpb, nc = C.info(ty); n = 6000; nh = C.nhead(ty)
+    ref = (rng.standard_normal((n, wpb)) * rng.choice([1e-3, 0.02, 1.0], (n, 1))).astype(np.float32); ref[::97] = 0; ref[5::131, :16] = 0
+    one = C.lawpred(ty, ref); two, sm = C.lawpred(ty, ref, keep=True); ok = np.array_equal(one, two)
+    if sm is not None:
+        v = one.copy(); v[:, :nh] = (v[:, :nh] + rng.integers(0, 3, (n, nh))).astype(np.uint16)
+        ok &= np.array_equal(C.lawcond(ty, ref, v.copy()), C.lawcond_sm(ty, sm, v.copy()))
+    check("law with the search done once equals the two-pass law %s" % ty, ok)
 print("ggufq C tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
 sys.exit(1 if FAILS else 0)

@@ -196,7 +196,7 @@ def code_bytes(q, ty):
 
 
 # ---------------------------------------------------------------- the prediction (identical in pack and unpack)
-def _lawfull(GQ, ty, ref, pr, head, nh, nl, threads):
+def _lawfull(GQ, ty, ref, pr, head, nh, nl, threads, sm=None):
     """The predicted law, with the scales of any block whose d (or dmin) was NOT predicted right re-derived against the
     d the file itself holds. Where d is right, llama.cpp's own arithmetic is reproduced exactly and nothing is gained
     by conditioning (measured: conditioning every block made Q6_K worse, 1.24 -> 1.86 % of the file, because d / its
@@ -209,7 +209,8 @@ def _lawfull(GQ, ty, ref, pr, head, nh, nl, threads):
     k = int(m.sum())
     if k:
         v = np.concatenate([head[m], pr[m, nh:]], axis=1)
-        pr[m, nh:] = GQ.lawcond(ty, np.ascontiguousarray(ref[m]), v, threads)[:, nh:]
+        if sm is not None: pr[m, nh:] = GQ.lawcond_sm(ty, np.ascontiguousarray(sm[m]), v, threads)[:, nh:]   # the search was done once already
+        else: pr[m, nh:] = GQ.lawcond(ty, np.ascontiguousarray(ref[m]), v, threads)[:, nh:]
     return pr
 
 
@@ -722,7 +723,8 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads):
         hist += [z0, z1, zz.size]
         if nl:
             act = GQ.lawget(bty, blk)
-            pr = _lawfull(GQ, bty, ref, GQ.lawpred(bty, ref, threads), act[:, :nh], nh, nl, threads)
+            pr, sm = GQ.lawpred(bty, ref, threads, keep=True)
+            pr = _lawfull(GQ, bty, ref, pr, act[:, :nh], nh, nl, threads, sm)
             dl = act.astype(np.int32) - pr.astype(np.int32)
             zl = ((dl << 1) ^ (dl >> 31)).astype(np.uint32)
             lmax = max(lmax, int(zl.max(initial=0)))
@@ -930,9 +932,9 @@ def unpack(container, out_dir, names=None, threads=None, log=print, external=())
                     if nl:
                         zl = lawb[:, i0:i1].astype(np.int32).T
                         dl = (zl >> 1) ^ -(zl & 1)
-                        pr = GQ.lawpred(ty, ref, threads)
+                        pr, sm = GQ.lawpred(ty, ref, threads, keep=True)
                         head = ((pr[:, :nh].astype(np.int32) + dl[:, :nh]) & 0xFFFF).astype(np.uint16)
-                        pr = _lawfull(GQ, ty, ref, pr, head, nh, nl, threads)
+                        pr = _lawfull(GQ, ty, ref, pr, head, nh, nl, threads, sm)
                         GQ.lawput(ty, blk, ((pr.astype(np.int32) + dl) & 0xFFFF).astype(np.uint16))
                     else:
                         for sl in laws:

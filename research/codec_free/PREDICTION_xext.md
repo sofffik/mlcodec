@@ -24,3 +24,30 @@ plain base 0.15-0.35.
 Decision: all five exact and the sizes as predicted -> the feature is pushed, and the 7 % of Hub bytes without a float
 file is re-measured with a picker over the files of the base_model tree. A rebuild that differs -> the feature is not
 pushed until the cause is found.
+
+## OUTCOME (2026-12-02 21:40; run 46937553480, five jobs, all finished; `xext_results/`)
+Target alone 96.82 %. Container with the reference NAMED and not stored, % of the target; rebuild from container + reference:
+
+| reference | score | container | predicted | pair measurement | rebuild |
+|---|---|---|---|---|---|
+| sibling fine-tune of the QAT base, float | 1.0000 | 7.16 % | 7.0-7.3 | 7.13 | exact |
+| QAT base, K-type quant | 0.9921 | 8.42 % | 18-25 | 18.45 | exact |
+| QAT base, Google's Q4_0 | 0.7539 | 19.14 % | 21-28 | 21.47 | exact |
+| plain base, float | 0.1294 | 72.29 % | 72-73 | 72.26 | exact |
+| plain base, Q4_K_M | 0.1413 | 74.24 % | 74-80 | 74.06 | exact |
+
+- Sizes: three of five inside the predicted range. The two quantised QAT references came out BETTER than predicted
+  (8.42 and 19.14). Cause, as the prediction itself suspected: in the pair measurement the seat was picked by type,
+  so the reference was predicted from the target; with the direction fixed a K-type quant of the true base is almost
+  as good a reference as the float file (8.4 % against 7.2 %).
+- Rebuild: sha256 equal in all five; the reference untouched; without the reference the unpack is refused. Held.
+- Score against size: 9 of the 10 pairs in order (Kendall 0.8). The one inversion is between the two useless
+  references (0.1413 / 74.24 % and 0.1294 / 72.29 %). The prediction "all 10 in order" FAILED by that pair; the
+  picker's choice is unaffected.
+- Speed FAILED: pack 7-9 MB/s of the target (predicted 15-40), rebuild 11-21 MB/s (predicted 30-60).
+  Cause, measured afterwards on the laptop (`research/packprof/`): the K-quant law is predicted by re-running the
+  quantiser's scale search, in pack AND in unpack, and it ran twice a block; with zstd -9 on the residuals and ten
+  numpy passes on top. I predicted the speed without having profiled this path. Since then: residuals through the
+  integer coder, the fold in C, the search once a block - pack on the laptop 12 -> 21 MB/s (Q4_K), 21 -> 38-41
+  (Q6_K). The search itself remains: about 150 CPU cycles a weight.
+Decision taken: the feature is pushed. The slow rebuild of K-quants is now the main speed debt of the repo mode.
