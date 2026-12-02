@@ -92,4 +92,4 @@ every GGUF repository; the row order is already built; the survey groups are to 
 bartowski Qwen2.5-0.5B 9.82 -> 1.32 % and SmolLM2 10.76 -> 1.30 %: the same sizes as before, rebuilt EXACT, 214 and
 189 MB/s. OmniVoice, skipped in the first run because its upstream has two files of one name (the job now renames
 one): 38.80 -> 0.38 % of raw, 797 of 798 tensors paired, all 8 files EXACT, rebuild 164 MB/s.
-THE ELEVEN with OmniVoice measured: 22.07 % of raw (24.05 of 109.0 GB). Xet 81.27 %; ours before tonight 41.55 %.
+THE ELEVEN with OmniVoice measured: 22.06 % of raw (24.05 of 109.0 GB). Xet 81.27 %; ours before tonight 41.55 %.
