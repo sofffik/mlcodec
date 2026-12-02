@@ -16,9 +16,11 @@ Measured (4 M values, of raw): int64 token ids 19.6 %, int32 ids 39.2 %, uint16 
 fields 8.54 / 7.60 / 5.89 / 4.24 bits a value (median predictor + pcodec: 8.82 / 7.99 / 6.23 / 5.07).
 
 Large arrays are cut into pieces of 2^20 values (whole rows), coded on parallel threads; each piece is its own stream.
+A piece with repeats is stored as a LITERAL / COPY parse (matches of three values or more inside the piece), its
+four streams coded by the same coder, when that is smaller: real token ids fall from 9.4-11.8 to about 3.3-5.9 bits.
 Copyright (c) 2026 Sofia Budman.
 """
-import ctypes, os, struct
+import ctypes, os, struct, zlib
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
@@ -43,6 +45,10 @@ def _load():
                 lib.fdli_encode.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t]
                 lib.fdli_decode.restype = ctypes.c_int
                 lib.fdli_decode.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
+                lib.fdli_lz_parse.restype = ctypes.c_size_t
+                lib.fdli_lz_parse.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int] + [ctypes.c_void_p] * 4 + [ctypes.POINTER(ctypes.c_size_t)]
+                lib.fdli_lz_expand.restype = ctypes.c_int
+                lib.fdli_lz_expand.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
                 _lib = lib
                 return lib
     raise OSError("mlcodec: the fdli library was not found next to the package; reinstall, or build it with build_lib.py")
@@ -67,6 +73,45 @@ def _one(a, signed, stride):
     return out[:n].tobytes()
 
 
+LZ = b"FDLZ"                                     # a piece in copy mode: literals + three streams describing the matches
+
+
+def _copy(a, signed):
+    """the piece as a LITERAL / COPY parse, or None when it has no repeats worth it"""
+    lib = _load(); n = a.size; lit = np.empty(n, a.dtype); run = np.empty(n, np.uint32); ln = np.empty(n, np.uint32); ds = np.empty(n, np.uint32); nl = ctypes.c_size_t(0)
+    nm = lib.fdli_lz_parse(a.ctypes.data, n, a.dtype.itemsize, lit.ctypes.data, run.ctypes.data, ln.ctypes.data, ds.ctypes.data, ctypes.byref(nl))
+    if nm == ctypes.c_size_t(-1).value or nm == 0 or nl.value > 0.9 * n:
+        return None
+    parts = [_one(lit[:nl.value], signed, 0), _one(run[:nm], 0, 0), _one(ln[:nm], 0, 0), _one(ds[:nm], 0, 0)]
+    return LZ + struct.pack("<IIIIIII", nl.value, nm, zlib.crc32(a.data) & 0xFFFFFFFF, *map(len, parts)) + b"".join(parts)
+
+
+def _piece(a, signed, stride):
+    plain = _one(a, signed, stride)
+    if a.size < 64 or len(plain) * 16 < a.size:        # tiny, or already under half a bit a value
+        return plain
+    c = _copy(a, signed)
+    return c if c is not None and len(c) < len(plain) else plain
+
+
+def _uncopy(src, off, ln, out):
+    """a copy-mode piece -> out (in place); a decoder code as from fdli_decode"""
+    lib = _load()
+    if ln < 32:
+        return -1
+    nl, nm, crc, l0, l1, l2, l3 = struct.unpack("<IIIIIII", bytes(src[off + 4:off + 32]))
+    if 32 + l0 + l1 + l2 + l3 != ln or nl > out.size or nm > out.size:
+        return -1
+    lit = np.empty(nl, out.dtype); run = np.empty(nm, np.uint32); le = np.empty(nm, np.uint32); ds = np.empty(nm, np.uint32); p = off + 32
+    for arr, l in ((lit, l0), (run, l1), (le, l2), (ds, l3)):
+        rc = lib.fdli_decode(src.ctypes.data + p, l, arr.ctypes.data, arr.size, arr.dtype.itemsize); p += l
+        if rc:
+            return rc
+    if lib.fdli_lz_expand(lit.ctypes.data, nl, run.ctypes.data, le.ctypes.data, ds.ctypes.data, nm, out.ctypes.data, out.size, out.dtype.itemsize):
+        return -1
+    return 0 if zlib.crc32(out.data) & 0xFFFFFFFF == crc else -7
+
+
 def encode(a, stride=None, threads=None):
     """integer / bool array -> bytes. stride: the row length of a grid (default: the last dimension of a 2-D+ array;
     0 for a plain sequence)."""
@@ -83,10 +128,10 @@ def encode(a, stride=None, threads=None):
     cuts = list(range(0, n, piece)) or [0]
     signed = int(v.dtype.kind == "i")
     if len(cuts) == 1:
-        parts = [_one(flat, signed, stride)]
+        parts = [_piece(flat, signed, stride)]
     else:
         with ThreadPoolExecutor(min(_threads(threads), len(cuts))) as ex:
-            parts = list(ex.map(lambda c: _one(flat[c:c + piece], signed, stride), cuts))
+            parts = list(ex.map(lambda c: _piece(flat[c:c + piece], signed, stride), cuts))
     return MAGIC + struct.pack("<QQI", n, piece, len(parts)) + b"".join(struct.pack("<Q", len(p)) for p in parts) + b"".join(parts)
 
 
@@ -112,6 +157,8 @@ def decode(blob, dtype, shape, threads=None):
 
     def one(i):
         o = out[i * piece:(i + 1) * piece]
+        if lens[i] >= 4 and bytes(src[offs[i]:offs[i] + 4]) == LZ:
+            return _uncopy(src, offs[i], lens[i], o)
         return lib.fdli_decode(src.ctypes.data + offs[i], lens[i], o.ctypes.data, o.size, o.dtype.itemsize)
     if k == 1:
         rcs = [one(0)]

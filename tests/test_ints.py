@@ -68,6 +68,31 @@ def test_damaged():
     print("[PASS] 600 damaged streams: %d refused, 0 returned wrong values" % refused)
 
 
+def test_copy_mode():
+    """a stream that repeats phrases (as token ids do): the copy mode must be chosen, stay exact, and refuse damage"""
+    r = np.random.default_rng(3); phrases = [r.integers(0, 50000, int(r.integers(3, 30))) for _ in range(300)]
+    ids = np.concatenate([phrases[int(k)] if r.random() < .7 else r.integers(0, 50000, 5) for k in r.integers(0, 300, 120000)])
+    for dt in (np.int32, np.int64, np.uint16):
+        a = ids.astype(dt); b = ints.encode(a); assert ints.decode(b, a.dtype, a.shape).tobytes() == a.tobytes()
+        plain = sum(len(ints._one(a[c:c + ints.PIECE], int(a.dtype.kind == "i"), 0)) for c in range(0, a.size, ints.PIECE))
+        assert b.count(ints.LZ) >= 1 and len(b) < 0.3 * plain, (dt, len(b), plain)
+    for a in (np.zeros(100000, np.int32), np.tile(np.arange(7, dtype=np.int64), 50000), np.tile(r.integers(0, 9, 1000), 400).astype(np.int8),
+              np.tile(np.array([2 ** 63 - 1, -2 ** 63, 5], np.int64), 30000), np.tile(r.integers(0, 99, (1, 640)), (500, 1)).astype(np.int16)):
+        rt(a)
+    src = np.tile(r.integers(0, 50000, 5000), 40).astype(np.int32); b = ints.encode(src); assert b.count(ints.LZ) >= 1; wrong = refused = 0
+    for k in range(600):
+        c = bytearray(b); q = int(r.integers(0, len(c)))
+        if k % 3 == 0: c[q] ^= 1 << int(r.integers(0, 8))
+        elif k % 3 == 1: c = c[:q]
+        else: c[q:q + 4] = bytes(r.integers(0, 256, 4, dtype=np.uint8).tolist())[:len(c) - q]
+        try:
+            o = ints.decode(bytes(c), src.dtype, src.shape); wrong += int(o.tobytes() != src.tobytes())
+        except ValueError:
+            refused += 1
+    assert wrong == 0, wrong
+    print("[PASS] copy mode: chosen on repeating streams (under 30 %% of the plain coder), exact; 600 damaged streams, %d refused, 0 wrong" % refused)
+
+
 if __name__ == "__main__":
-    test_round_trips(); test_bars(); test_grid(); test_damaged()
+    test_round_trips(); test_bars(); test_grid(); test_damaged(); test_copy_mode()
     print("integer coder tests passed")

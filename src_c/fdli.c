@@ -603,3 +603,75 @@ done:
     wk_free(W);
     return rc;
 }
+
+/* ---- copy mode: a greedy LITERAL / COPY parse of one piece (values compared whole, matches of 3 values or more) ---- */
+#define LZ_MIN 3
+#define LZ_HB 17
+static inline uint64_t lz_load(const uint8_t *s, size_t i, int w)
+{
+    if (w == 1) return s[i];
+    if (w == 2) { uint16_t v; memcpy(&v, s + 2 * i, 2); return v; }
+    if (w == 4) { uint32_t v; memcpy(&v, s + 4 * i, 4); return v; }
+    uint64_t v; memcpy(&v, s + 8 * i, 8); return v;
+}
+static inline uint32_t lz_hash(const uint64_t *x)
+{
+    uint64_t h = (x[0] * 0x9E3779B97F4A7C15ull) ^ (x[1] * 0xC2B2AE3D27D4EB4Full) ^ (x[2] * 0x165667B19E3779F9ull);
+    return (uint32_t)((h ^ (h >> 29)) * 0x9E3779B97F4A7C15ull >> (64 - LZ_HB));
+}
+static inline size_t lz_len(const uint64_t *x, size_t j, size_t i, size_t n)
+{
+    size_t k = 0;
+    while (i + k < n && x[j + k] == x[i + k]) k++;
+    return k;
+}
+
+/* src: n values of width w. Fills lit (the literal values, width w), and per match: litrun (literals before it),
+   lens (length - 3), dist (distance in values; 0 = the same distance as the previous match). Returns the number of
+   matches, *nlit = number of literals; (size_t)-1 when out of memory. Every output array must hold n entries. */
+FDLI_API size_t fdli_lz_parse(const void *src, size_t n, int w, void *lit, uint32_t *litrun, uint32_t *lens, uint32_t *dist, size_t *nlit)
+{
+    const uint8_t *s = (const uint8_t *)src; uint8_t *lo = (uint8_t *)lit;
+    uint64_t *x = (uint64_t *)malloc((n + 4) * 8); uint32_t *tab = (uint32_t *)calloc((size_t)1 << LZ_HB, 4);
+    size_t nm = 0, nl = 0, i = 0, start = 0, last = 0;
+    if (!x || !tab) { free(x); free(tab); return (size_t)-1; }
+    for (size_t k = 0; k < n; k++) x[k] = lz_load(s, k, w);
+    while (i + LZ_MIN <= n) {
+        uint32_t h = lz_hash(x + i), c = tab[h];
+        size_t best = 0, d = 0;
+        tab[h] = (uint32_t)(i + 1);
+        if (c) { size_t j = c - 1, k = lz_len(x, j, i, n); if (k >= LZ_MIN) { best = k; d = i - j; } }
+        if (last && i >= last) { size_t k = lz_len(x, i - last, i, n); if (k >= LZ_MIN && k + 1 >= best) { best = k; d = last; } }
+        if (best >= LZ_MIN && best < 32 && i + 1 + LZ_MIN <= n) {            /* one step of lazy matching */
+            uint32_t c2 = tab[lz_hash(x + i + 1)];
+            if (c2 && c2 - 1 < i + 1 && lz_len(x, c2 - 1, i + 1, n) > best + 1) best = 0;
+        }
+        if (best < LZ_MIN) { i++; continue; }
+        for (size_t q = start; q < i; q++) memcpy(lo + (nl++) * (size_t)w, s + q * (size_t)w, (size_t)w);
+        litrun[nm] = (uint32_t)(i - start); lens[nm] = (uint32_t)(best - LZ_MIN); dist[nm] = d == last ? 0 : (uint32_t)d; nm++;
+        for (size_t q = i + 1; q < i + best && q + LZ_MIN <= n; q++) tab[lz_hash(x + q)] = (uint32_t)(q + 1);
+        i += best; start = i; last = d;
+    }
+    for (size_t q = start; q < n; q++) memcpy(lo + (nl++) * (size_t)w, s + q * (size_t)w, (size_t)w);
+    *nlit = nl;
+    free(x); free(tab);
+    return nm;
+}
+
+/* the inverse; 0 = rebuilt, negative = the four streams do not describe n values */
+FDLI_API int fdli_lz_expand(const void *lit, size_t nlit, const uint32_t *litrun, const uint32_t *lens, const uint32_t *dist, size_t nm, void *dst, size_t n, int w)
+{
+    const uint8_t *li = (const uint8_t *)lit; uint8_t *d = (uint8_t *)dst;
+    size_t pos = 0, lp = 0, last = 0, W = (size_t)w;
+    for (size_t k = 0; k < nm; k++) {
+        size_t lr = litrun[k], L = (size_t)lens[k] + LZ_MIN, dd = dist[k] ? dist[k] : last;
+        if (lr > nlit - lp || lr > n - pos) return -1;
+        memcpy(d + pos * W, li + lp * W, lr * W); pos += lr; lp += lr;
+        if (!dd || dd > pos || L > n - pos) return -1;
+        for (size_t b = 0; b < L * W; b++) d[pos * W + b] = d[pos * W + b - dd * W];
+        pos += L; last = dd;
+    }
+    if (nlit - lp != n - pos) return -1;
+    memcpy(d + pos * W, li + lp * W, (nlit - lp) * W);
+    return 0;
+}
