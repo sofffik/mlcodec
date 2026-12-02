@@ -345,9 +345,9 @@ re-exported from `mlcodec`.
 
 | function (`ints.py` line) | meaning |
 |---|---|
-| `available() -> bool` (51) | whether the `fdli` library can be loaded |
-| `encode(a, stride=None, threads=None) -> bytes` (70) | `a`: an array of 8/16/32/64-bit integers or bools. `stride`: the row length of a grid; default the last dimension of an array with two or more dimensions, 0 for a plain sequence. Arrays above $2^{22}$ values are cut into pieces (whole rows) coded on `threads` threads. `TypeError` for another dtype; `MemoryError` if the C encoder returns 0 |
-| `decode(blob, dtype, shape, threads=None) -> ndarray` (93) | the array, bit for bit. `TypeError` for an unsupported dtype; `ValueError` for a wrong magic, a value count or piece layout that does not match `shape`, truncated or trailing bytes, a damaged piece, a checksum mismatch, or a bool array holding a value above 1 |
+| `available() -> bool` (59) | whether the `fdli` library can be loaded |
+| `encode(a, stride=None, threads=None) -> bytes` (185) | `a`: an array of 8/16/32/64-bit integers or bools. `stride`: the row length of a grid; default the last dimension of an array with two or more dimensions, 0 for a plain sequence. Arrays above the piece size are cut into pieces (whole rows; $2^{20}$ values, $2^{22}$ when repeats are present, MATH.md 15.14) coded on `threads` threads. `TypeError` for another dtype; `MemoryError` if the C encoder returns 0 |
+| `decode(blob, dtype, shape, threads=None) -> ndarray` (210) | the array, bit for bit. `TypeError` for an unsupported dtype; `ValueError` for a wrong magic, a value count or piece layout that does not match `shape`, truncated or trailing bytes, a damaged piece, a checksum mismatch, or a bool array holding a value above 1 |
 
 ```python
 import numpy as np, mlcodec.ints as ints
@@ -355,6 +355,15 @@ ids = np.random.default_rng(0).integers(0, 50000, (300, 700))
 blob = ints.encode(ids)                       # 411504 bytes for 1680000 (checked while writing this document)
 assert ints.decode(blob, ids.dtype, ids.shape).tobytes() == ids.tobytes()
 ```
+
+**Signatures are unchanged.** `encode(a, stride=None, threads=None) -> bytes` and `decode(blob, dtype, shape,
+threads=None) -> ndarray` are the same as before. The blob may now contain, per piece, **copy pieces** (magic
+`FDLZ`, a LITERAL / COPY parse) and **rank pieces** (magic `FDLR`, values renumbered by frequency with a stored
+dictionary) in addition to plain `FDLI` pieces; the piece kind is read from the piece, not passed by the caller
+(MATH.md section 15.10-15.14). **Old blobs still decode:** a `FDLJ` container holding only plain `FDLI` pieces
+written before copy and rank pieces existed is read by the same `decode`; `_part_decode` falls back to
+`fdli_decode` when a piece has no `FDLZ` / `FDLR` magic, and no container field changed. (This is checked in the
+code: `_part_decode`, `_uncopy`, `_unrank`, `_piece`, `_plain`, `_copy`, `_rank`, `mlcodec/ints.py`.)
 
 ---
 
@@ -391,15 +400,47 @@ store.use("instruct"); out = model.generate(...); store.use(None)
 
 Module `mlcodec.gguf_repo`. Needs `zstandard` and the `ggufq` library. Not re-exported.
 
-### `pack(paths, out_path, threads=None, level=1, log=print) -> dict`
-`mlcodec/gguf_repo.py:372`. Packs the GGUF files of one repository into one `FDLGGUF1` container. `log` receives
+### `pack(paths, out_path, threads=None, level=1, log=print, external=()) -> dict`
+`mlcodec/gguf_repo.py:390`. Packs the GGUF files of one repository into one `FDLGGUF1` container. `log` receives
 one line per file. Returns `{"files": [per-file stats], "total_in", "total_out"}`. A file the strict parser
 rejects is stored whole.
 
-### `unpack(container, out_dir, names=None, threads=None, log=print) -> list[str]`
-`mlcodec/gguf_repo.py:609`. Rebuilds all files, or those in `names` (plus, temporarily, the files they depend
-on). Returns the paths written. Raises `ValueError` for a container that is not `FDLGGUF1` version 5, any
-inconsistent manifest entry, a stream of the wrong length, or a rebuilt file whose SHA-256 does not match.
+**`external=` (container version 6; MATH.md 13.8).** `external` is a list of paths of GGUF files of **another
+repository**: they are **named, not stored**, and used as prediction references. An `external` entry that is
+also in `paths` is dropped; **basenames** must be unique across `paths + external` (`ValueError`). The container
+`version` is **6 when `external` is non-empty after that, else 5**; with no external file a **version-5 container
+is written, unchanged**. For an external file a manifest `files` entry is added: `name`, `size`, `sha256`,
+**`"ext": 1`**, and `segs` = `[{"k": "ext", "len": n}, ...]`, the segment layout (gaps and tensors) of the
+external file, lengths adding to `size`; **no bytes are stored**. A tensor of a packed file may then use an
+external tensor three ways: as a **link** (`k: "link"`, same bytes); as a **seat coded against the external
+tensor**; or, for a **non-seat quant**, coded against the external tensor **instead of the local seat** — for the
+last, both are tried on a middle sample (`m = min(nblk, max(64, (1 << 18) // wpb))` blocks; `i0 = (nblk - m) //
+2`; `wpb` weights per block; `nc` codes per block) and **the one that predicts more codes exactly wins** (strict
+`hx > hs`; `gq_encode`; tie keeps the local seat). The **segment kind `"ext"`** marks those bytes. External files
+are read while packing; nothing of them is written into the container.
+
+### `unpack(container, out_dir, names=None, threads=None, log=print, external=()) -> list[str]`
+`mlcodec/gguf_repo.py:702`. Rebuilds all files, or those in `names` (plus, temporarily, the files they depend
+on). Returns the paths written. Raises `ValueError` for a container that is not `FDLGGUF1` **version 5 or 6**,
+any inconsistent manifest entry, a stream of the wrong length, or a rebuilt file whose SHA-256 does not match.
+
+**`external=` (MATH.md 13.8).** For a version-6 container, the reader supplies the external files (matched by
+**basename**); a missing one is refused; **each is checked by `size` and `sha256` before use**; a different file
+under the same name is refused. **An external file is never written, never deleted, and cannot be asked for as
+an output** (`names`, `ValueError`); it is only read. Rebuilding order: segments stored on their own; then
+**files coded against an external file first** (and dictionary-compressed gaps), then segments predicted from a
+local seat; then links. Helper packed files pulled in are removed; externals are not.
+
+### `rank_external(path, candidates, threads=None, tensors=8) -> list[tuple[float, str]]`
+`mlcodec/gguf_repo.py:540`. **Which candidate file (of another repository) is the nearest relative** of the
+quantised GGUF `path`? `path` must be a GGUF file the strict parser accepts (`ValueError` otherwise). For the
+`tensors` largest quantised tensors of `path`, per candidate, on a sample from the middle (`m =
+min(nblk, max(64, (1 << 18) // wpb))` blocks, `m * wpb` weights), **the share of codes predicted exactly** (count
+of zero residuals / total; `gq_encode`) is measured; a tensor a candidate lacks counts as nothing predicted.
+Returns `[(share, candidate)]`, **best first**. Candidates are read but not modified; nothing is packed.
+**Warning: a model card's `base_model` is not a reliable guide** (measured: a fine-tune of a QAT checkpoint names
+the plain base; against the plain base its file costs 72 % of its size, against a sibling fine-tune of the same
+QAT base 7 %); pick a reference with `rank_external`. (MATH.md 13.8.)
 
 Other public names in the module, used by the tests and by the pack path: `codes_of(cb, ty)`, `code_bytes(q, ty)`
 (codes to and from code bytes), `predict(law_blocks, ref, ty)` (a numpy predictor that needs the optional `gguf`

@@ -109,6 +109,32 @@ Rows that conflict with another document or with the raw file are flagged "see D
 | 63a | The same design on paper, before the C | tensors 19.62 / 39.25 / 74.93 / 25.00 / 3.13 %; ERA5, median predictor with best contexts 8.873 / 7.883 / 6.526 / 4.244; best predictor per field 8.553 / 7.618 / 5.893 / 4.244 | **COMPUTED** (ideal code lengths, no coder) | same data | lzma 22.57 / 44.79 / 81.33 / 26.72 / 3.70; pcodec causal 8.823 / 7.989 / 6.244 / 5.074 | `research/intcoder/cost_model.log`, `postmortem1.log` [seen] |
 | 63b | Integer coder, damaged streams | 3000 tried: 2999 refused, 1 decoded to the right values, 0 wrong | MEASURED (one laptop) | bit flips, cuts, overwritten bytes | - | `research/intcoder/test_fdli.log` [seen] |
 
+### Integer coder on real token-id streams
+
+**MEASURED**, bit-exact round trip; bits per token (int32 array; raw = 32); source file
+`research/codec_free/tok_result_3_optimal_parse_long_window_ranks.txt` **[seen]**. Four streams, **3 M tokens each**
+(12.0-12.2 M characters); token ids; mode `tok job 0`, **4 cpus, AMD EPYC 9V74 80-Core Processor, Python 3.12.16,
+mlcodec 0.2.11**, integer coder available. "package now (optimal parse, long window, rank form)" = `mlcodec.ints`
+with the copy parse and rank form; "plain coder without copy mode" = `plain coder` in the source file (`_one`
+plain `FDLI`, no `FDLZ`/`FDLR`); speeds as printed (all threads; `encode` MB/s, `decode` MB/s, `lzma decode`
+MB/s, `zstd decode` MB/s). Nothing here was re-measured for this document.
+
+| stream | ours now | lzma -6 | xz -9e | zstd -19 | pcodec | plain coder without copy mode | encode MB/s | decode MB/s | lzma decode MB/s | zstd decode MB/s |
+|---|---|---|---|---|---|---|---|---|---|---|
+| GPT-2 code (`gpt2`, 12.0 M chars) | 2.74 | 2.74 | 2.62 | 2.99 | 7.61 | 9.41 | 11 | 626 | 328 | 1946 |
+| GPT-2 docs (`gpt2`, 12.2 M chars) | 3.69 | 3.66 | 3.60 | 4.08 | 9.92 | 10.78 | 11 | 618 | 284 | 1899 |
+| Qwen2.5 code (`Qwen/Qwen2.5-0.5B`, 12.0 M chars) | 5.09 | 4.85 | 4.81 | 5.46 | 11.14 | 11.82 | 11 | 486 | 217 | 1494 |
+| Qwen2.5 docs (`Qwen/Qwen2.5-0.5B`, 12.2 M chars) | 4.02 | 3.95 | 3.91 | 4.43 | 11.14 | 11.35 | 12 | 607 | 259 | 1952 |
+
+**Where we are behind, plainly.** Against `lzma -6`: tied on GPT-2 code (2.74), behind on the other **three of
+four** streams by **0.8-4.9 %** (GPT-2 docs 3.69 vs 3.66; Qwen2.5 code 5.09 vs 4.85; Qwen2.5 docs 4.02 vs 3.95).
+Against `xz -9e`: behind on **all four** by **2-6 %** (GPT-2 code 2.74 vs 2.62; GPT-2 docs 3.69 vs 3.60; Qwen2.5
+code 5.09 vs 4.81; Qwen2.5 docs 4.02 vs 3.91). We are ahead of `zstd -19` on every stream (2.74 vs 2.99; 3.69 vs
+4.08; 5.09 vs 5.46; 4.02 vs 4.43) and of `pcodec` everywhere (7.61-11.14), and far ahead of the plain coder
+without copy mode (9.41-11.82). **Encode is 11-12 MB/s** (11, 11, 11, 12). Decode is 486-626 MB/s for us against `lzma decode` 217-328 and
+`zstd decode` 1494-1952 on the same runs. These speeds are this file's measurement, not re-run. (MATH.md 15.8 has
+separate, older laptop figures; not reconciled.)
+
 ## 7. Closed directions (measured, with the reason in STATUS.md)
 
 | # | Claim | Number | Label | Data, machine | Compared with | Evidence |

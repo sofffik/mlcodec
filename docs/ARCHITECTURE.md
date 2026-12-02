@@ -129,9 +129,10 @@ of packed streams on the same device; a switch is a few kernel launches over the
 | `MLRSTEP1` | `mlcodec.replay` | one optimizer step: JSON header + BLAKE2b-64, then per tensor a gradient stream and correction streams | **not in SPEC.md**; `mlcodec/replay.py:118-147`, MATH.md 11.2 |
 | `MLCVERS1` | `VersionStore.save` | versions of one base: JSON header + BLAKE2b-64, then per version its streams with a BLAKE2b-128 digest | **not in SPEC.md**; `mlcodec/versions.py:366-387` |
 | `FDLRULE1` | `rules.encode` | one float array as rule + integer streams | **not in SPEC.md**; `mlcodec/rules.py:304-331` |
-| `FDLGGUF1` v5 | `gguf_repo.pack` | a repository: magic, blobs, JSON manifest, its length (u64), magic again | **not in SPEC.md**; `mlcodec/gguf_repo.py:408-477`, `551-606` |
+| `FDLGGUF1` v5 | `gguf_repo.pack` | a repository: magic, blobs, JSON manifest, its length (u64), magic again | **not in SPEC.md**; `mlcodec/gguf_repo.py`, `_manifest`, `_validate`. Version 5 written when no external file is given |
+| `FDLGGUF1` v6 | `gguf_repo.pack(..., external=...)` | version 5 plus **references from another repository** (MATH.md 13.8): a manifest `files` entry `{"name", "size", "sha256", "ext": 1, "segs": [{"k": "ext", "len": n}, ...]}` per external file (named, not stored; lengths add to `size`); segments of stored files may use **segment kind `"ext"`** (a tensor coded against / linked to an external tensor); version-5 containers are unchanged and still read | **not in SPEC.md**; `mlcodec/gguf_repo.py`, `pack`, `_validate`, `unpack(..., external=...)` |
 | `FDLI` v2 | `fdli_encode` | one integer array: 48-byte header with a checksum, block lengths, blocks | **not in SPEC.md**; `src_c/fdli.c:44`, `224`, `432-475`, MATH.md 15.2 |
-| `FDLJ` | `mlcodec.ints.encode` | an integer array as pieces of 2^22 values, each an `FDLI` stream | **not in SPEC.md**; `mlcodec/ints.py:70-90` |
+| `FDLJ` | `mlcodec.ints.encode` | an integer array as pieces of 2^20 values (2^22 when repeats are present, MATH.md 15.14), each an `FDLI` stream, a copy piece `FDLZ`, or a rank piece `FDLR` | **not in SPEC.md**; `mlcodec/ints.py`, `encode` / `decode`; MATH.md 15.2, 15.10-15.14 |
 | `manifest.json` | `compress_checkpoint_dir` | a directory of files, each compressed or copied, with SHA-256 | `mlcodec/integrations.py:303-361` |
 
 Common convention of the three footer formats: the file ends with the UTF-8 JSON footer followed by its length as
@@ -156,8 +157,8 @@ in a short-lived `ThreadPoolExecutor` (`mlcodec/_ggufq.py:55-72`). zstd uses its
 (`gguf_repo.py:406`).
 
 **Not threaded:** `FDL4STRM`, `mlreplay` (one thread per call; the caller may call it per tensor), `mlcodec.rules` (numpy),
-a single `fdli` call. `mlcodec.ints` runs one `fdli` call per piece of $2^{22}$ values on a short-lived thread pool
-(`mlcodec/ints.py:88`, `119`).
+a single `fdli` call. `mlcodec.ints` runs one `fdli` call per piece of $2^{20}$ values ($2^{22}$ when repeats are
+present, MATH.md 15.14) on a short-lived thread pool (`mlcodec/ints.py`, `encode` / `decode`).
 
 **Re-entrancy.** `fdl4` has no global state apart from the pool of working memory, guarded by a spin lock
 (`fdl4.c:912-918`), and the cached CPU-feature flag (`fdl4.c:36-52`, atomic). Calls from different threads are
@@ -196,8 +197,9 @@ memory before zstd (`gguf_repo.py:499-528`), i.e. a few bytes per weight of the 
 device holds the flat base buffer ($2n$ bytes) plus each version's streams.
 
 **`fdli`.** Encoder and decoder each hold one array of $8(n+1)$ bytes plus about 4 MB of block buffers and
-tables (`fdli.c:391-399`, `439`, `492`). `mlcodec.ints` codes pieces of $2^{22}$ values, so about 38 MB per
-thread plus that piece's output buffer.
+tables (`fdli.c:391-399`, `439`, `492`). `mlcodec.ints` codes pieces of $2^{20}$ values ($2^{22}$ when repeats
+are present, MATH.md 15.14), so at most $2^{22}\cdot 8$ bytes of values per thread plus that piece's output
+buffer; copy mode (`_copy`, `fdli_lz_parse_opt`) allocates further piece-sized scratch arrays.
 
 ## 6. Build
 

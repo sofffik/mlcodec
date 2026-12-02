@@ -24,6 +24,7 @@ Every project term in one or two plain sentences. Section numbers refer to [MATH
 | **compact (profile)** | Level 1: rANS everywhere and the mode-13 symbol; smallest files, slower to decode. (6) |
 | **computed** | A number obtained by entropy or arithmetic on real data without building the coder. Not a measurement of a working format. |
 | **context** | The side information that selects which frequency table codes a symbol: the reference's exponent class in `fdl4`, the bit length of neighbouring values in `fdli`. |
+| **copy piece** | In `mlcodec.ints`, a piece stored as a LITERAL / COPY parse (magic `FDLZ`): literals plus three streams — literal run lengths, match lengths, distances (0 = same distance as the previous match) — each plain-coded; minimum match 3 values; CRC-32 checked. (15.11) |
 | **correction** | In replay: the fdl4 delta between the replayed state and the state the optimizer really produced. In the rules: the per-value or per-level number of float steps between the rule's prediction and the stored value. |
 | **default profile (fast)** | Level 0: prefix codes and 16-bit planes where they cost at most 3 % more than the entropy estimate, plus the "same" / "changed" / "small" passes. (6) |
 | **delta** | Coding a tensor as its difference from a reference. Block modes 0, 2, 8, 12 and 13 are delta forms. |
@@ -35,7 +36,7 @@ Every project term in one or two plain sentences. Section numbers refer to [MATH
 | **fast mode** | Block modes 2 and 3: prefix codes over eight interleaved bit streams. (4.6) |
 | **`fdl4`** | The float delta coder: the C library, and the bitstream it writes (magic `FDL4`). |
 | **`fdli`** | The integer coder in `src_c/fdli.c` (magic `FDLI`): predictors over wrapping 64-bit integers, a 256-token rule, bit-length contexts, 4-state rANS. (15) |
-| **`mlcodec.ints`, `FDLJ`** | The Python module over `fdli` and its container: an integer or boolean array cut into pieces of 2^22 values, each an `FDLI` stream. |
+| **`mlcodec.ints`, `FDLJ`** | The Python module over `fdli` and its container: an integer or boolean array cut into pieces of 2^20 values (2^22 when repeats are present), each piece a plain `FDLI` stream, a copy piece `FDLZ`, or a rank piece `FDLR`. (15.2, 15.10-15.14) |
 | **`FDLS0001`, `FDLT0001`, `FDLT2CKP`, `FDL4STRM`** | The container formats for a state dict, a safetensors file, a full checkpoint, and a streamed raw tensor. (ARCHITECTURE.md section 3) |
 | **`FDLGGUF1`, `FDLRULE1`, `MLRSTEP1`, `MLCVERS1`** | The container formats of the GGUF repo mode, the whole-number rules, a replay step file, and a versions file. |
 | **fine-tune** | A model trained further from a base; coded against the base it shares most values with. |
@@ -50,8 +51,10 @@ Every project term in one or two plain sentences. Section numbers refer to [MATH
 | **ladder** | The sequence of fixed-width streams (a subset of 1, 2, 4, 8 bits, then 16) into which a version's differences are packed; a value that does not fit takes the next entry of the next wider stream. (14.3) |
 | **level** | The Python and C argument that selects the profile: 0, 1, 2, or an `auto` string. |
 | **level table (per-level correction)** | In the rules, the correction stored once per whole number `n` instead of once per value, when every value on a level holds the same float. (12.3) |
-| **link** | In the GGUF container, a tensor stored as a pointer to an identical tensor already stored. (13.6) |
+| **literal** | A value stored as it is rather than as a copy, in a LITERAL / COPY parse (`fdli` copy piece `FDLZ`; `fdli_lz_parse`, `fdli_lz_parse_opt`). (15.11) |
+| **link** | In the GGUF container, a tensor stored as a pointer to an identical tensor already stored. (13.6) Also a link to an external tensor in a version-6 container. (13.8) |
 | **lossless / bit-exact** | The decoded bytes equal the encoded bytes. |
+| **match** | In a LITERAL / COPY parse (`fdli` copy piece `FDLZ`): `L >= 3` values copied from `d >= 1` positions back inside the piece; `d = 0` in the stored distance stream means the same distance as the previous match. (15.11) |
 | **measured** | A number produced by a real run with a bit-exact round trip check, with a results file. |
 | **merged table** | The one-load rANS decode table of the single mode: symbol, frequency and offset packed in one 32-bit entry per slot. (7.6) |
 | **mixed-width wrapper** | Block form 10: a 32-bit block split by a bitmap into the values that are 16-bit numbers and the rest. (5.2) |
@@ -63,9 +66,11 @@ Every project term in one or two plain sentences. Section numbers refer to [MATH
 | **planes** | The 16-bit block forms 7 and 8: one prefix-coded byte per value, everything else stored raw in a separate plane. (4.7) |
 | **prediction record (`pred`)** | The footer field that says a tensor was coded against a prediction made from the earlier tensor, and which one. (10.5) |
 | **predicted reference** | The earlier tensor after applying an optimizer's decay rule; used as the reference instead of the earlier tensor itself. (10) |
+| **price-optimal parse** | The LITERAL / COPY parse of a `fdli` copy piece chosen by shortest path over positions with integer edge prices (`fdli_lz_parse_opt`; literal price + match price `lz_mprice`, 1/16-bit units); candidate depth 12, match length >= 3 up to the full match (extra edge past 48), long-match shortcut 48. (15.12) |
 | **prefix code** | A code in which no word is the beginning of another (a Huffman-type code); here length-limited to 8 or 11 bits. (8) |
 | **profile** | The speed / size trade the encoder makes: default (fast), compact, or storage-speed (auto). One decoder reads all. (6) |
 | **rANS** | Range asymmetric numeral systems: an entropy coder whose whole state is one integer. (7, 15.5) |
+| **rank piece** | In `mlcodec.ints`, a piece stored with every value renumbered by frequency (most frequent -> 0; ties by smaller value) plus a dictionary of sorted distinct values and counts (magic `FDLR`); CRC-32 checked. (15.13) |
 | **raw bits / raw plane** | Bits written as they are, without entropy coding, on the assumption that they are close to random. |
 | **recipe** | One of the five C replays of an optimizer step (`adamw_fused`, `adamw_fused32`, `adamw_foreach`, `sgd_fused`, `sgd_foreach`). (11.3) |
 | **reference (`ref`, `prev`, `base`)** | The earlier version of a tensor that a delta is taken against; the decoder needs exactly the same reference. |
