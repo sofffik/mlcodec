@@ -1,0 +1,19 @@
+mode gguf7 job 2 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+gear chunker built
+ggufq C tests passed
+=== 2026-12-02 15:20 | 4 CPUs | free disk 93 GB | repos: HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced
+--- HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced: 3 files, 7.81 GB (downloaded in 60 s; group B, F16 True, release None)
+     Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf    7381.4 MB ->  96.82 % (66 s) | 0.0 % of the file linked | other 0.05, seat F32 0.01, seat Q4_K 69.50, seat Q6_K 27.25
+     mtp-gemma-4-12B-it.gguf                      253.7 MB ->  88.46 % (11 s) | 0.0 % of the file linked | float F32 vs seat 0.00, other 0.69, seat F32 0.01, seat Q4_0 87.76
+     mmproj-Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-BF16.gguf     175.1 MB ->  40.37 % (1 s) | 0.0 % of the file linked | other 0.00, seat BF16 13.57, seat F32 26.80
+     Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf rebuilt EXACT
+     mtp-gemma-4-12B-it.gguf                  rebuilt EXACT
+     mmproj-Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-BF16.gguf rebuilt EXACT
+     rebuilt 3 files, 7810 MB in 82.0 s (95 MB/s)
+   TOTAL HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced: 7.81 GB | ours 95.29 % (pack 100 MB/s, rebuild 95 MB/s, every file EXACT) | Xet emulation 98.52 % (121453 chunks, 121221 unique, 25 s) | zstd-9 long 2 GB window 95.52 % (40 s)
+=== SUMMARY (%% of repo bytes; measured) repo | GB | ours | Xet emulation | zstd-9 long | pack / rebuild MB/s | survey group
+  HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced      7.81 GB |  95.29 % |  98.52 % |  95.52 % |  100 /   95 | B
+  ALL 1 repos 7.8 GB: ours 95.29 % | Xet 98.52 % | zstd long 95.52 %
+GGUF2 DONE
+FILES: gear_table.txt gguf2_results.txt result.txt 

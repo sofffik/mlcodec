@@ -1,0 +1,12 @@
+mode gguf7 job 0 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+gear chunker built
+ggufq C tests passed
+v4 pack 2038 MB in 11.9 s
+v5 pack 2038 MB in 9.9 s
+v4 -> /content/work/ab: 9.5 4.2 4.2 4.2 s | best 485 MB/s, median 484 MB/s
+v5 -> /content/work/ab: 4.2 4.2 4.2 4.2 s | best 483 MB/s, median 483 MB/s
+v4 -> /dev/shm/ab: 4.7 4.7 4.7 4.7 s | best 438 MB/s, median 437 MB/s
+v5 -> /dev/shm/ab: 4.7 4.7 4.7 4.7 s | best 437 MB/s, median 434 MB/s
+UNPACK_AB DONE
+FILES: gear_table.txt result.txt unpack_ab.txt 
