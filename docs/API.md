@@ -402,10 +402,15 @@ store.use("instruct"); out = model.generate(...); store.use(None)
 
 Module `mlcodec.gguf_repo`. Needs `zstandard` and the `ggufq` library. Not re-exported.
 
-### `pack(paths, out_path, threads=None, level=1, log=print, external=()) -> dict`
+### `pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="predict") -> dict`
 `mlcodec/gguf_repo.py:390`. Packs the GGUF files of one repository into one `FDLGGUF1` container. `log` receives
 one line per file. Returns `{"files": [per-file stats], "total_in", "total_out"}`. A file the strict parser
 rejects is stored whole.
+
+**`laws=` (`"predict"` default, or `"fast"`).** `predict` re-runs llama.cpp's own block-law search on the reference
+and keeps the difference (`gq_lawpred2` + `gq_lawcond2`, scale search once a block); `fast` predicts a K-type block's
+law from the search's starting point (`gq_lawcheap2`, one pass a sub-block; segment flag `lawp` 2; container version
+7). `unpack` needs no flag. Measured figures: `research/codec_free/PREDICTION_cheaplaw.md`.
 
 **`external=` (container version 6; MATH.md 13.8, 13.9).** `external` is a list of paths of GGUF files of
 **another repository**: they are **named, not stored**, and used as prediction references. **An external file
@@ -414,7 +419,8 @@ tensors `F32` / `F16` / `BF16` only, others fall into gaps; paired with packed t
 MATH.md 13.9) — e.g. the model's **original safetensors weights** (**upstream weights**). An `external` entry
 that is also in `paths` is dropped; **basenames** must be unique across `paths + external` (`ValueError`). The container
 `version` is **6 when `external` is non-empty after that, else 5**; with no external file a **version-5 container
-is written, unchanged**. For an external file a manifest `files` entry is added: `name`, `size`, `sha256`,
+is written, unchanged**. (Container version 7 adds integer-coded residuals `rc` / `lc`, `lawp` 2, and `pm` / `pc`; see
+MATH.md and SPEC.md.) For an external file a manifest `files` entry is added: `name`, `size`, `sha256`,
 **`"ext": 1`**, and `segs` = `[{"k": "ext", "len": n}, ...]`, the segment layout (gaps and tensors) of the
 external file, lengths adding to `size`; **no bytes are stored**. A tensor of a packed file may then use an
 external tensor three ways: as a **link** (`k: "link"`, same bytes); as a **seat coded against the external
@@ -426,7 +432,7 @@ are read while packing; nothing of them is written into the container.
 
 ### `unpack(container, out_dir, names=None, threads=None, log=print, external=()) -> list[str]`
 `mlcodec/gguf_repo.py:702`. Rebuilds all files, or those in `names` (plus, temporarily, the files they depend
-on). Returns the paths written. Raises `ValueError` for a container that is not `FDLGGUF1` **version 5 or 6**,
+on). Returns the paths written. Raises `ValueError` for a container that is not `FDLGGUF1` **version 5, 6 or 7**,
 any inconsistent manifest entry, a stream of the wrong length, or a rebuilt file whose SHA-256 does not match.
 
 **`external=` (MATH.md 13.8).** For a version-6 container, the reader supplies the external files (matched by
@@ -548,6 +554,9 @@ weight. Every function returns -1 for an unsupported type.
 | `int gq_lawput(int t, uint8_t *blocks, int64_t nblk, const uint16_t *in)` (761) | the inverse |
 | `int gq_lawpred(int t, const float *ref, int64_t nblk, uint16_t *out)` (768) | the law the quantiser's search gives for the reference values |
 | `int gq_lawcond(int t, const float *ref, int64_t nblk, uint16_t *v)` (776) | fills the scale integers of `v` given the head integers already in `v` |
+| `int gq_lawpred2(int t, const float *ref, int64_t nblk, uint16_t *out, float *sm)` | as `gq_lawpred`, and also the sub-block scales/mins the search found in `sm` (32 floats a block); `gq_lawcond2` then needs no second search; bit for bit the same law; `lawp` 1 |
+| `int gq_lawcheap2(int t, const float *ref, int64_t nblk, uint16_t *out, float *sm)` | the cheap prediction (`law_cheap_sm`): law from the search's starting point, one pass a sub-block; `lawp` 2 (`laws="fast"`); `research/codec_free/PREDICTION_cheaplaw.md` |
+| `int gq_lawcond2(int t, const float *sm, int64_t nblk, uint16_t *v)` | `gq_lawcond` from the stored search results `sm` instead of re-reading the reference |
 
 ### 13.4 `fdli` (`src_c/fdli.c` as of commit `3f7391a`, stream version 2)
 

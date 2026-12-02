@@ -26,7 +26,7 @@ residual.** Every closed direction is a case where no such rule exists.
 | Fine-tuned weights | every weight x float32(1-lr*wd) each step | untouched weights reproduced bit-exact, 100.0000% of 11.2M; 82.15 -> 70.75% | wrapper kind 4, IN |
 | Adam second moment | v x beta2^K where the gradient was exactly zero | whole checkpoint 35.17 -> 29.50% (1 step) | `_find_rule`, `fdl4_predict`, IN |
 | One optimizer step | replay the step in C, store the correction | 1.31 B/param vs 7.1 for a delta | `mlcodec.replay`, IN |
-| GGUF quant codes | code = affine law of the finer quant's reconstruction | 0.08 bits/code (Q4_K); **measured on real repos 2026-12-01: a quant the method understands costs 0.00-8.2% of its size** | IN (`mlcodec.gguf_repo`) |
+| GGUF quant codes | code = affine law of the finer quant's reconstruction | 0.08 bits/code (Q4_K); **measured on real repos 2026-12-01: a quant the method understands costs 0.00-8.2% of its size** (Qwen repo 0.98-8.20%; bartowski 0.00% for a fully linked file; `research/gguf/run2_results.txt`) | IN (`mlcodec.gguf_repo`) |
 | GGUF whole file | a published quant is a function of the repo's F16 + imatrix | Q8_0 147/147 tensors byte-identical; Q6_K/Q4_K_M 99.79/99.05% of blocks | computed; the repo mode uses the F16 as the reference, not the quantiser recipe |
 | float32 holding 16-bit values | narrowing per block | part of the 16-bit paths | IN (known elsewhere: pcodec FloatQuant, ZipNN) |
 
@@ -40,7 +40,7 @@ That is why those rows are closed, and it is a result, not a failure.
 
 | Mechanism | What it gives | Note |
 |---|---|---|
-| Mode 0 delta: symbol = bit length of the ordered-integer difference, context = reference exponent | the base delta coder | = ULPack's base coder (independently arrived at) |
+| Mode 0 delta: symbol = bit length of the ordered-integer difference, context = reference exponent | the base delta coder | closely related to ULPack's base coder (independently arrived at); ULPack codes two further context bits, mode 0 codes only the bit length (those two bits are in mode 13) |
 | **Mode 13**: symbol = (sign flipped, bit length, two bits below the leading one) on the MAGNITUDE difference | **the whole size gain since 0.2.9** (0.6-6%); below ULPack on all 6 rows of its Table 2 by 0.2-2.0 points | idea in ULPack App. G as tried-and-rejected (they estimated 0.13-1.41%); our joint symbol pays far more on far pairs |
 | Zero wrapper (kind 9), mixed 16/32 wrapper (kind 10) | Adam m 60.3% vs ZipNN 64.1, v 60.8 vs 62.6 (were 83.8 / 84.5) | zero bitmask known (BitSnap) |
 | Low-half dictionary (kind 4) | fine-tuned weights alone 82.15 -> 70.75% vs ZipNN 72.84 | not found published |
@@ -49,10 +49,10 @@ That is why those rows are closed, and it is a result, not a failure.
 | Three profiles + `auto:<storage MB/s>` | auto never worse than the better profile by >1.9% | its value is not having to choose |
 | `mlcodec.versions`: ladder 1/2/4/8->16 + Triton kernel | light fine-tunes 12.6-26%, Instruct 37-58% of a full copy; switch 6-7x faster than a full upload | serving only 1.07-1.25x: the win is memory |
 | `ref_dir` (reference on disk) + save-memory fixes | RAM held between saves 1.18x -> 0.02x of the checkpoint | without it, a 84 GB checkpoint held ~90 GB |
-| **GGUF repo mode** (reference = finest file, residuals from each file's own law, links for identical tensors) | **MEASURED on two real Hub repos 2026-12-01, every one of 33 rebuilds sha256-exact: Qwen2.5-0.5B-Instruct-GGUF 9 files 5.37 GB -> 1.000 GB = 18.6% of the repo** (with Q8_0 as the reference instead of the F16: 17.5%); **bartowski/Llama-3.2-1B-Instruct-GGUF 18 files 17.16 GB -> 5.025 GB = 29.3%** | Per file where the method understands the format: Q4_K_M / Q5_K_M / Q5_K_S / Q6_K_L **0.00%** (99% of the file linked), Q4_K_S 0.75, q8_0 0.98, q5_0 1.13, q3_k_m 1.62, Q3_K_XL 1.77, q6_k 2.99, Q5_K_L 3.65, Q8_0 4.12, q4_k_m 4.38, IQ4_XS 4.37, Q6_K 5.24, Q4_K_L 6.05, Q3_K_L 7.13, q4_0 7.30, q2_k 8.05, q5_k_m 8.20. **What drags the total:** the F16 reference itself 84.4%, three `Q4_0_4_4 / _4_8 / _8_8` files the strict parser rejects (stored whole, ~94%, 2.18 GB of the 5.03), IQ3_M 59.6% (IQ3_S codes not modelled). Those four plus the F16 are 4.27 of 5.03 GB; the fourteen files the method does understand pack to ~5.7% together. Pack 10-17 MB/s, rebuild 19 MB/s (IQ4_XS only 1 MB/s). My prediction of 6-12% per repo was wrong because I had not counted the reference's own weight. |
+| **GGUF repo mode** (one reference seat per tensor, the finest occurrence; the block law predicted from the seat and kept as a difference; residuals against prediction; links for identical tensors; `laws="predict"` / `"fast"`; container versions 5-7) | **MEASURED on two real Hub repos 2026-12-01, every one of 33 rebuilds sha256-exact: Qwen2.5-0.5B-Instruct-GGUF 9 files 5.37 GB -> 1.000 GB = 18.6% of the repo** (with Q8_0 as the reference instead of the F16: 17.5%); **bartowski/Llama-3.2-1B-Instruct-GGUF 18 files 17.16 GB -> 5.025 GB = 29.3%** | Per file where the method understands the format: Q4_K_M / Q5_K_M / Q5_K_S / Q6_K_L **0.00%** (99% of the file linked), Q4_K_S 0.75, q8_0 0.98, q5_0 1.13, q3_k_m 1.62, Q3_K_XL 1.77, q6_k 2.99, Q5_K_L 3.65, Q8_0 4.12, q4_k_m 4.38, IQ4_XS 4.37, Q6_K 5.24, Q4_K_L 6.05, Q3_K_L 7.13, q4_0 7.30, q2_k 8.05, q5_k_m 8.20. **What drags the total:** the F16 reference itself 84.4%, three `Q4_0_4_4 / _4_8 / _8_8` files (now handled by the parser; this row is a dated 2026-12-01 measurement), IQ3_M 59.6% (this row is a dated measurement). Those four plus the F16 are 4.27 of 5.03 GB; the fourteen files the method does understand pack to ~5.7% together. Pack 10-17 MB/s, rebuild 19 MB/s (IQ4_XS only 1 MB/s). My prediction of 6-12% per repo was wrong because I had not counted the reference's own weight. |
 | Checked decoder, stored blocks, per-block checksum | sanitizers clean, bytes identical on 4 systems, damaged input never silently wrong | costs 4-15% decode |
 | **Tied tensors stored once** (2026-12-01, commit 747e264) | one tensor under two names costs one copy: a bf16 2048x256 tied pair writes 2.78 MB where two coded copies are 5.56 | the test is memory identity: exact, free, no digest of every tensor at save time |
-| **Integer tensors coded, not stored raw** (2026-12-01, commit 2d07ab1) | of raw: int64 token ids 32.4 %, int32 ids 64.0 %, uint16 ids 82.9 %, int32 indices 0..255 50.5 %, 0/1 mask in int32 15.8 % (was 100 % each) | lzma still better (22.4 / 44.4 / 80.9 / 26.1 / 3.7 %): a native integer path is the proper answer and these are its bar |
+| **Integer tensors coded, not stored raw** (integer coder `mlcodec.ints` / `src_c/fdli.c` since 2026-12-02; word-view `fdl4` fallback since commit 2d07ab1) | integer and boolean tensors of every width go through the integer coder first; through `mlcodec.rules` whole numbers are recovered and coded. See STATUS.md for measured sizes. | the old word-view `fdl4` path measured (of raw, `research/intcoder/test_fdli.log`): int64 token ids 32.4 %, int32 ids 64.0 %, uint16 ids 82.9 %, int32 indices 0..255 50.5 %, 0/1 mask in int32 15.8 % (was 100 % each); lzma on the same tensors 22.4 / 44.4 / 80.9 / 26.1 / 3.7 % (recorded; measured 81.26 / 26.16 on a regenerated set). A native integer path of our own is built (`research/intcoder/`). |
 
 ## 2. PARTLY in: present but gated, or a trade
 
@@ -77,7 +77,7 @@ In rough order of value.
 | **Counter / shared-window rate recovery** (monitoring) | measured, -28% vs pcodec | same family; one exporter only, needs a second data set |
 | Front-end detectors from the industry study: decimal grid, level table, masks | measured across 16 data types | these are what made EEG -19%, robot logs -72%, time series 6/6 |
 | Raw-plane skew check | computed: 2-7 bits/value lost today on truncated or already-quantised data | one fix covers four cases (k=16, 8, 4, 0 mantissa bits) |
-| GGUF block law via llama.cpp's own `make_qkx2_quants` on the reference | not built | with codes at 0.08 bits the law is 86% of what is left |
+| GGUF block law via llama.cpp's own `make_qkx2_quants` on the reference | **BUILT** (`src_c/ggufq.c` `make_qkx2`, `gq_lawpred` / `gq_lawpred2`, `_lawfull`, `gq_lawcond` / `gq_lawcond2`) | with codes at 0.08 bits the law is 86% of what is left |
 | Whole-value dictionary for int8 x scale | not built | int8 data has only 255 distinct values; current kind-4 dictionary is for low halves |
 | Per-tensor affine a*v + b for optimizer state | not built | the one untested shape for dense pretraining state |
 | Tier-D placement planner (raw byte resident, only coded exponent uploaded) | measured on a prototype: 1.6-2.1x less added time than offload at batch 1 | not found published; dies for generation vs llama.cpp, may live for prefill-heavy work |
@@ -132,7 +132,7 @@ of that domain (not against a generic coder), unless the row says otherwise.
 | Consecutive checkpoints, ULPack's own Table 2 (6 rows) | 0.5504 / 0.5126 / 0.3221 / 0.4095 / 0.7820 / 0.5994 | ULPack 0.5705 / 0.5267 / 0.3255 / 0.4167 / 0.7920 / 0.6012 | round 43 |
 | True fp32 pretraining, OLMo-2 7B, 1000 steps | 76.7% (10k steps 81.3%; late 1B stage 57-59%) | ZipNN 79.2 / single 83.2 (late 64-66) | ckpt servers |
 | 16-bit values stored as 32-bit, 1000 steps | 25.6-30.1% | ZipNN 31.6-35.1%, single ~42% | ckpt servers |
-| Fine-tune against its base, bf16 | median ~24%, best 6.7% | ZipNN 54.4-54.9% | rounds 36, 45 |
+| Fine-tune against its base, bf16 | median ~24%, best 6.7% | ZipNN 54.4-54.9% (two-model round-9 result) | rounds 36, 45 |
 | Qwen2.5-7B fine-tunes (6) | median 35.1% | - | round 49 |
 | Adam moments alone | m 60.3%, v 60.8% | ZipNN 64.1 / 62.6 | round 27 |
 | Fine-tuned weights alone | 70.75% | ZipNN 72.84% | wrapper kind 4 |
@@ -209,8 +209,9 @@ usable part out. Every row here is "what we now do differently", not "what faile
   with coupled weight decay (gradient non-zero everywhere).
 - **Mode 13 (sign flip + magnitude difference) is the entire size gain since 0.2.9** (0.6-6%); the ablation showed
   the other new forms add nothing in compact.
-- **With GGUF codes at 0.08 bits, the block law is 86% of what is left.** The next real step is llama.cpp's own
-  `make_qkx2_quants` on the reference, not another coder.
+- **With GGUF codes at 0.08 bits, the block law is 86% of what is left.** llama.cpp's own `make_qkx2_quants` is
+  re-run on the reference and only the difference kept (`gq_lawpred2`, `laws="predict"`; `laws="fast"` uses the search
+  starting point); the law itself is coded against the reference's own law.
 - **Exact replay: K>1 saves nothing with the exact recipe**, but it rescues a mismatched kernel (K=16 within 4%).
 - **Zero mantissa bits are still paid for**: rounding to 16 / 8 / 4 / 0 kept bits loses 4 / 2 / 3 / 7 bits per value
   today, because the raw plane is stored raw. One raw-plane skew check fixes all four.

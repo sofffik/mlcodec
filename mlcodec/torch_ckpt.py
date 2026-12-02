@@ -141,11 +141,9 @@ def _as_code_view(a):
     or None when that is not possible.
 
     The coder reads 16- and 32-bit words; what the bits mean does not change the round trip (and a block that does not
-    compress is stored as it is, never above raw + 1 byte). Measured on 4 M values, coded size against storing raw:
-    int64 token ids 32.4 %, int32 token ids 64.0 %, uint16 ids 82.9 %, int32 indices 0..255 50.5 %, a 0/1 mask in
-    int32 15.8 % - all exact. A generic coder still does better here (lzma 22.4 / 44.4 / 80.9 / 26.1 / 3.7 %), so an
-    integer path of our own is the proper answer; this only stops a checkpoint's integer tensors from costing their
-    full size. One-byte types stay raw: they have no whole-word view.
+    compress is stored as it is, never above raw + 1 byte). This is only a FALLBACK: integer and boolean tensors of
+    every width first go through the integer coder (`mlcodec.ints`, kind `fdli`), and only reach this word view when
+    that library is missing. Only a type with no whole-word view (or no bytes) returns None here.
     """
     try:
         it = a.dtype.itemsize
@@ -429,7 +427,7 @@ try:
     _lib.fdl4_predict.restype = ctypes.c_int
     _lib.fdl4_predict.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_double, ctypes.c_int, ctypes.c_int, ctypes.c_float]
     _HAVE_PREDICT = True
-except AttributeError:                                 # a library built before 0.2.12
+except AttributeError:                                 # a library built without fdl4_predict
     _HAVE_PREDICT = False
 _PRED_KIND = {"pow": 0, "mul32": 1, "fma": 2}
 _pred_pool = None

@@ -7,7 +7,7 @@ Status: local prototype, version 0.2.11. Not published. Licence and name not yet
 Docs: [SPEC.md](SPEC.md) · [PERFORMANCE.md](PERFORMANCE.md) · [benchmarks](benchmarks/README.md)
 
 ```bash
-pip install .                       # builds the bundled fdl4 library
+pip install .                       # builds the bundled C libraries (fdl4, fdli, mlreplay, ggufq)
 pip install '.[all]'                # optional torch/safetensors/lightning/zstd adapters
 python -m pytest -q                 # or run tests/test_*.py directly
 python tests/test_robustness.py     # corruption, truncation, byte flips, wrong dtype/shape/prev
@@ -16,6 +16,7 @@ python tests/test_robustness.py     # corruption, truncation, byte flips, wrong 
 ## What it is for
 
 - Compress `float32`, `float16` and `bfloat16` NumPy arrays or PyTorch tensors.
+- Losslessly code integer and boolean tensors too (`mlcodec.ints`, an integer coder of its own).
 - Save state dicts and **full training checkpoints** — model, optimizer, scheduler, step counters, arbitrary Python metadata.
 - Code a checkpoint as a change against the previous checkpoint or a base model.
 - Restore files byte for byte, including `safetensors` files.
@@ -103,7 +104,7 @@ info = mlcodec.stream_info("weight.fdl4strm")
 # delta against another raw file of exactly the same size
 mlcodec.stream_compress("step1.bin", "step1.fdl4strm", "float32", (16384, 16384),
                         ref="step0.bin", block_values=1 << 19)
-mlcodec.stream_decompress("step1.fdl4strm", "step1_out.bin", ref="step0.bin")
+mlcodec.stream_decompress("step1.fdl4strm", "step1_out.bin", "float32", (16384, 16384), ref="step0.bin")
 ```
 
 `block_values` defaults to 2^20 values. Each block has a BLAKE2b digest of its coded payload and,
@@ -220,7 +221,7 @@ recognises `FDL4STRM` files. Both streaming commands accept `--ref`; compression
 |---|---|
 | `0` / default | fast: length-limited prefix codes, 8 bit streams, one pass |
 | `1` / compact | rANS, about 0.3–0.9% smaller, slower to decode |
-| `turbo` | 16-bit data: low byte raw, high part coded |
+| `2` | same as `0`, kept for callers; differs only in that block modes 11-12 against a reference are not tried |
 
 ## Formats
 
@@ -230,14 +231,24 @@ recognises `FDL4STRM` files. Both streaming commands accept `--ref`; compression
   A wrong `prev` (right shape, other values) is refused: the decoder verifies a 64-bit checksum of
   every decoded block.
 - That same per-block checksum, kept inside the fdl4 stream and checked in the codec's own threads,
-  catches damaged payloads in all three formats. The C decoder checks its input and does not read or
+  catches damaged payloads in `FDLS0001`, `FDLT0001`, `FDLT2CKP`, and (for the `FDL4STRM` fourth format,
+  below, via its BLAKE2b digests) `FDL4STRM`. The C decoder checks its input and does not read or
   write out of bounds on damaged files. The checksum is not cryptographic. Files written by earlier
-  versions (with BLAKE2b digests in the footer) remain readable.
+  versions (with BLAKE2b digests in the footer) remain readable; version-0 fdl4 streams are read without
+  a checksum.
 - `FDL4STRM` version 1: streaming container of ordinary fdl4 block payloads, with a 48-byte header
   and a 48-byte index entry per block holding offset, length, value count, payload digest and
-  reference-block digest. It is local and new in 0.2.2.
+  reference-block digest. The per-block fdl4 checksum is not stored; integrity is the two BLAKE2b digests,
+  and readers rebuild a version-0 one-block header. It is local and new in 0.2.2.
 
-The `fdl4` bitstream did not change in 0.2.x; only new wrappers, containers and footer fields were added.
+`mlcodec.ints` (`FDLI` version 2 integer coder, `src_c/fdli.c`) and `mlcodec.rules` (`FDLRULE1` version 3),
+`mlcodec.replay` (`MLRSTEP1`), `mlcodec.versions` (`MLCVERS1`), and `mlcodec.gguf_repo` (`FDLGGUF1` versions 5-7)
+add further formats; see `SPEC.md`.
+
+The `fdl4` bitstream is not frozen in 0.2.x: format version 1 (a per-block checksum) was added in 0.2.7, and block
+forms and wrappers were added (block modes 9-13, kind-4 dictionary; a reader from before a form rejects it); readers
+accept format versions 0 and 1 and reject unknown versions. Separately, checkpoint footer `kind`s `same` / `fdli` /
+`raw` and `ref_cast` / `pred` fields were added; readers reject unknown versions.
 
 ## Measured standing (do not treat as marketing until independently reproduced)
 

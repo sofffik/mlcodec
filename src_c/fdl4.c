@@ -2,9 +2,17 @@
  * fdl4: lossless tensor coder for machine-learning data (weights, optimizer state, embeddings), library form of fastdelta4.
  * Lab prototype. Copyright (c) Sofia Budman.
  *
- *   size_t fdl4_bound (int W, size_t n);
+ * Companion libraries built alongside: `fdli.c` (integer coder, `fdli`), `ggufq.c` (GGUF repo mode), `replay.c`.
+ *
+ *   size_t fdl4_bound (int W, size_t n);   (working room, not an output bound; `fdl4_trim` releases kept scratch)
  *   size_t fdl4_encode(int W, const void *target, const void *ref, size_t n, void *out, size_t cap, int threads);   0 = error
+ *   size_t fdl4_encode2(..., int level);   size_t fdl4_encode3(..., int level, double kb);   profiles + `auto` (kb > 0)
  *   int    fdl4_decode(const void *in, size_t inlen, const void *ref, void *out, size_t n, int threads);            0 = ok
+ *   int    fdl4_decode2(int W, const void *in, size_t inlen, const void *ref, void *out, size_t n, int threads);
+ *   uint64_t fdl4_hash64(const void *, size_t);
+ *   int    fdl4_predict(int kind, const void *ref, void *out, size_t n, double c, int steps, int has_floor, float floor);
+ *   void   fdl4_trim(void);   int fdl4_cpu_level(void);
+ *   (all of these plus fdl4_encode3 / fdl4_encode2 / fdl4_decode2 / fdl4_hash64 are exported).
  * W = 16 or 32 (bits per value, IEEE half / bfloat16 / float32 bit patterns). ref = the same tensor in an earlier version (previous
  * checkpoint, base model) or NULL. n = number of values. No global state: calls may run at the same time from different threads.
  *
@@ -157,8 +165,8 @@ static uint64_t cost_row(const uint32_t *h, int ns)
 }
 
 /* ---- prefix codes for the fast profile (whole-number arithmetic only) ----
- * lengths: start from the smallest length with count * 2^len >= total (never over-subscribed), clamp to maxlen, repair if the clamp
- * over-subscribed, then hand the unused code space to the most frequent symbols. Returns the coded size in bits. */
+ * lengths: optimal code lengths under the length limit by package-merge (Larmore & Hirschberg); ties broken by symbol
+ * order, so every machine gets the same lengths. Returns the coded size in bits. */
 typedef struct { uint64_t w; int16_t a, b; } PMItem;       /* b < 0: leaf with symbol a; otherwise a package of items a and b of the level below */
 static void pm_count(PMItem lv[][2 * NS], int level, int idx, uint8_t *len)
 {
@@ -1006,7 +1014,10 @@ FDL4_API size_t fdl4_bound(int W, size_t n)
 {
     size_t nb = (n + BLK - 1) / BLK; return HDR + nb * IDX1 + (W == 32 ? n * 6 : n * 4) + n / 4 + (nb ? nb : 1) * 4 * 70064 + 64;
 }
-/* level 0 = fast (prefix codes where they cost at most 3% more), 1 = compact (rANS everywhere), 2 = same as 0 (kept for callers).
+/* level 0 = fast (prefix codes where they cost at most 3% more), 1 = compact (rANS everywhere), 2 = same as 0 (kept for
+   callers); not quite identical: only level 0 tries block modes 11-12 against a reference (and mode 13 the compact
+   profile), so with a reference level 2 can produce different bytes, and a block equal to its reference is always
+   mode 11 count 0.
    fdl4_encode3 adds the profile 'auto': with kb > 0 every block is coded by both profiles and the one with the smaller estimated
    load time is kept; kb = decode-thread nanoseconds that cost as much as reading one stored byte
    (= decode threads x 1e9 / storage bytes per second). Any reader decodes the result; the bytes depend only on the input and kb. */
@@ -1050,7 +1061,8 @@ FDL4_API uint64_t fdl4_hash64(const void *data, size_t len) { return hash64((con
            double, so the result does not depend on whether the compiler fuses the two operations; a NaN result
            (inf - inf, or a NaN going in) is stored as the one NaN 0x7FC00000, since machines differ in the bits they give
    then, with has_floor, values below `floor` are raised to it (a NaN stays a NaN).
-   Only IEEE operations with one rounding each, 4096 values at a time so the steps run in the cache: the same bits on
+   IEEE operations with a fixed order (a double intermediate, then one rounding to float; not every step is a single
+   rounding), built with -ffp-contract=off, 4096 values at a time so the steps run in the cache: the same bits on
    every machine and for every split of the array into calls. Returns 0, or 1 for arguments that make no sense. */
 FDL4_API int fdl4_predict(int kind, const void *ref, void *out, size_t n, double c, int steps, int has_floor, float floor)
 {

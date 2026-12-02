@@ -311,8 +311,8 @@ def save_resharded_state(model, optimizers, path, base=None, threads=None,
     ``get_state_dict`` returns canonical fully qualified names and, with
     ``full_state_dict=True``, gathers sharded tensors from FSDP/DDP/TP onto CPU.
     The result is saved as ``{"model": ..., "optimizer": ...}`` by
-    :func:`mlcodec.torch_save`, so delta coding and payload digests work as
-    usual. All ranks must call this; with ``full_state_dict=True`` and CPU
+    :func:`mlcodec.torch_save`, so delta coding works as usual; coded payloads
+    carry the codec's per-block checksum, raw payloads a footer digest. All ranks must call this; with ``full_state_dict=True`` and CPU
     offload, only rank 0 writes the file and other ranks return ``(0, 0)``.
     With ``cpu_offload=False`` every rank receives a full copy, so every rank
     writes; point them at separate paths or use the default offload.

@@ -66,7 +66,7 @@ Rows that conflict with another document or with the raw file are flagged "see D
 | 36 | Exact per-step checkpoint (replay + correction) | 1.31 B/param (STATUS, FINDINGS); 1.017 (CHANGELOG) | MEASURED | 35.8 M-parameter model | plain delta 7.1 (7.10); raw 12 | `research/ckpt-pub/fork/replay/full_replay_results.txt`, `full_optims_results.txt` [seen: AdamW rows show 1.11-1.14]. **See D 1.2** |
 | 37 | Recipes reproduce PyTorch CUDA kernels | 100.0000 % of w / m / v on 35.8 M values | MEASURED | RTX 4050, torch 2.5.1; T4 and A100 for `adamw_fused32` | torch CPU optimizer 54-89 % | `research/ckpt-pub/fork/replay/gpu_*` [exists] |
 | 38 | Replay bits identical across platforms | 4 platforms; 44 / 44 test-file runs | MEASURED | GitHub runners, fork runs 45909911058, 45910469789 | - | run ids in STATUS.md; logs not in the repository as far as I found |
-| 39 | Replay damaged files | 750 / 750 rejected (FINDINGS); 599 of 600 rejected, 1 harmless (CHANGELOG) | MEASURED | `tests/test_replay.py` | - | **See D 1.3** |
+| 39 | Replay damaged files | 750 / 750 rejected, 0 harmless, 0 wrong | MEASURED | `tests/test_replay.py`; raw `research/ckpt-pub/results/f15_result-ubuntu-latest.txt` (4 platforms) | - | 750 trials (5 kinds x 150); `bad == 0` |
 | 40 | Compact-state training | 4 B/param persistent instead of 12; GPU peak 26.4 to 9.5 GB (Pythia-1B); ~5 of 800 steps lost (160m); 7B full fine-tune in 18.2 GB | MEASURED | fork 2, Colab | 8/4-bit Adam shipped elsewhere | `research/ckpt-pub/fork2/` [exists; figures not located] |
 | 41 | Lossy checkpoint for resume | 2.4x smaller, costs ~5 training steps (of 800) | MEASURED, small scale only | Pythia-70m | - | `g1` [exists; figure not located] |
 

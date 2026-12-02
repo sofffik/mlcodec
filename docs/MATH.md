@@ -1223,7 +1223,8 @@ a name with a packed one) takes tensors from **another repository** as predictio
 
 **Manifest version.** `manifest["version"] = 6 if external else 5`, decided **after** dropping `external`
 entries that are in `paths`. **With no external file, a version-5 container is written, unchanged.** `_validate`
-reads **both** `version` 5 and `version` 6 (anything else -> `ValueError`); `"ext"` / `k: "ext"` require version 6.
+reads `version` 5, 6 and 7 (anything else -> `ValueError`); `"ext"` / `k: "ext"` require version 6; version-7 segments
+(`rc`, `lc`, `lawp` 2, `pm` / `pc`) require version 7.
 
 **What is stored for an external file** (a manifest `files` entry after all packed files, in the order given):
 

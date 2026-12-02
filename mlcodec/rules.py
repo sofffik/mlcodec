@@ -242,10 +242,10 @@ def _unpack_blk(blob, n, blk=BLK):
 
 def _code(a, level, threads, stride=0):
     """an integer stream, whichever is smallest: the codec's own 16/32-bit path on the words (as the checkpoints do),
-    the values zigzagged and packed at one width, or packed at a width per block of 256. The codec is a FLOAT coder: on a correction
-    stream of zeros and +-1 it spends about 3.7 bits a value where the stream carries about 1, and a native integer
-    path is still the proper answer (see the note in torch_ckpt._as_code_view). Bit packing is the cheap floor until
-    then, and it is what keeps this front end ahead of xz."""
+    the values zigzagged and packed at one width, or packed at a width per block of 256, OR the integer coder itself
+    (stream code 201, `mlcodec.ints`, `src_c/fdli.c`, own predictors / tokens / contexts; on a correction stream of
+    zeros and +-1 it spends about 1 bit a value, not 3.7), OR bit packing; the shortest is kept. Bit packing is the
+    cheap floor, and this is what keeps this front end ahead of xz."""
     w, s = _ints(a)
     if w == 16:
         cand = [(16, compress(s.view(np.float16), level=level, threads=threads))]
@@ -289,9 +289,9 @@ def _uncode(w, blob, n, threads):
 def _predict(n, shape, kind):
     """0: the whole numbers as they are. 1: the difference to the previous one.
 
-    The study's ERA5 numbers used a 2-D median predictor (LOCO-I) on the recovered field, which is better again on a
-    gridded field (4.66-8.85 bits a value). It is not here: its inverse is one pixel at a time, which in Python costs
-    more than it saves, so it belongs in the C library (`src_c/`) and is not claimed by this module."""
+    Only these two are applied here. The study's ERA5 numbers used a 2-D median predictor (LOCO-I) on the recovered
+    field (4.66-8.85 bits a value); through stream code 201 with a row length (`stride`), `fdli`'s row predictors,
+    including LOCO-I, apply to the whole numbers in C (`src_c/fdli.c`); `_code` passes `stride` for kind 0."""
     if kind == 1:
         return np.diff(n, prepend=n[:1] * 0)
     return n

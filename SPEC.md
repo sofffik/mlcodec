@@ -6,12 +6,18 @@ not a public standard. 0.2.7 adds format version 1 of the `fdl4` stream (a check
 ## Guarantees
 
 - Every load is bitwise exact: decoded tensor bytes equal the encoded tensor bytes.
-- Integer, boolean and other unsupported-dtype tensors are stored raw and restored exactly.
+- Integer, boolean and other unsupported-dtype tensors are restored exactly. In `FDLT2CKP`, integer and boolean
+  tensors of every width (1, 2, 4 or 8 bytes per value) are coded through the integer coder (entry kind `fdli`;
+  `mlcodec.ints`, `src_c/fdli.c`); when that library is missing they are coded as whole 16- or 32-bit words through
+  `fdl4` (`kind` `fdl4` with `code_dtype` / `code_shape`), and only then stored raw. In `FDLS0001` and `FDLT0001`
+  unsupported-dtype tensors are stored raw and restored exactly.
 - Files are self-describing: dtype, shape, tensor path and coding method are in the footer.
-- Damaged data and a wrong delta reference are never returned as values. Every fdl4 block carries a
+- Damaged tensor data and a wrong delta reference are never returned as values. Every fdl4 block carries a
   64-bit checksum of its decoded values (eight lanes of 64x64->128-bit multiply-fold; whole numbers
   only, the same value on every machine), computed and verified inside the codec's own threads. A damaged payload or a reference with other values fails the check and raises
-  `DecodeError` (a `ValueError`).
+  `DecodeError` (a `ValueError`). The guarantee covers tensor values in checksummed streams; it does not cover
+  metadata, JSON footers, or version-0 `fdl4` streams, which carry no checksum (see below), nor two independent
+  damages, one of which hits the stream version byte. `FDLRULE1` streams carry their own CRC-32.
 - The C decoder checks its input: on arbitrary bytes it does not read outside the input buffer or write
   outside the output buffer. This is a robustness property against damaged files. The checksum is not
   cryptographic: it does not authenticate a file against deliberate tampering.
@@ -39,7 +45,7 @@ Footer entries contain `name`, `dtype`, `shape`, `off`, `len`, `kind` (`fdl4` or
 (bool) and, for `raw` entries, `digest` (BLAKE2b-128 hex). `load_state(path, prev=...)` requires `prev`
 for any entry with `ref=true`.
 
-### Reference of another float type (`ref_cast`, from 0.2.12)
+### Reference of another float type (`ref_cast`)
 
 In `FDLS0001`, `FDLT0001` and `FDLT2CKP` an entry coded against a reference may carry `ref_cast`: the name of the
 float type (`float32`, `float16`, `bfloat16`) in which the reference holds this tensor. The reader converts the
@@ -71,7 +77,11 @@ requested (`metadata_codec="pickle"`). The footer contains:
 - `schema`: nested node tree; node kinds `d` dict, `l` list, `p` tuple, `t` tensor, `o` other value
 - `tensors`: entries with `id`, `dtype`, `shape`, `kind`, `off`, `len`, `raw`, optional `digest`,
   and for delta entries `ref` (files from 0.2.0-0.2.6 also `ref_digest`)
-  and optionally `pred` (from 0.2.10), a prediction record. When present, the reference of this float32 tensor is
+  and optionally `pred` (from 0.2.10), a prediction record. `kind` is `fdl4` (a checked fdl4 stream; for integer /
+  boolean tensors stored as whole words, `code_dtype` and `code_shape` give the view actually coded), `raw`, `same`
+  (`kind` `same` with `src`: this tensor shares memory with an earlier tensor `src` in the same file; no payload,
+  `len` 0), `fdli` (an `FDLI` integer-coder stream, `mlcodec.ints`, `src_c/fdli.c`; integer and boolean tensors of
+  every width go through it first). When `pred` is present, the reference of this float32 tensor is
   not the earlier tensor itself but a prediction computed from it:
 
   | `kind` | fields | reference |
@@ -81,8 +91,10 @@ requested (`metadata_codec="pickle"`). The footer contains:
   | `fma` | `c`: a float32 value as hex, `steps` 1..64 | `steps` times `x = float32(float64(x) - c * float64(x))` |
 
   `c` must lie strictly between 0 and 1. An optional `floor` (from 0.2.11; a positive float32 value as hex) is applied
-  last: `reference = max(reference, floor)`. Every operation is one IEEE operation with one rounding, so every machine
-  rebuilds the same reference. The writer takes candidates from two places: the optimizer's own rule for recognised
+  last: `reference = max(reference, floor)`. The sequence of operations is fixed and uses IEEE arithmetic (float32
+  products are exact in a double intermediate, a NaN result is stored as the one NaN 0x7FC00000; `fdl4_predict`,
+  `src_c/fdl4.c`, is built with `-ffp-contract=off`), so every machine rebuilds the same reference; not every step
+  is a single rounding. The writer takes candidates from two places: the optimizer's own rule for recognised
   state (`exp_avg_sq`, `square_avg`, `exp_avg`, when both checkpoints carry the step count), and, from 0.2.11, a rule
   read off the data of any float32 tensor of 65536 values or more ("at least 5% of a sample was multiplied by one
   number"). A prediction is used only when a sample shows it is cheaper than the plain reference. A reader that ignores `pred` fails the block checksum; a record with an unknown
@@ -137,8 +149,10 @@ Each index entry is:
 
 A block payload is the payload region of an ordinary one-block fdl4 file: the same bytes the
 in-memory encoder emits for that block. The container does not store the per-block fdl4 header or
-trailer. Readers reconstruct a one-block fdl4 header, verify both digests, and then call the C
-decoder. The total tensor size is `n * (2 for 16-bit dtypes, else 4)` bytes. A non-zero reference
+trailer, nor the per-block fdl4 checksum. Readers reconstruct a one-block fdl4 header (format version
+0, a 12-byte index entry, no block checksum), verify both digests, and then call the C decoder.
+Integrity of the streaming container rests on the two BLAKE2b digests; no per-block fdl4 checksum is
+verified. The total tensor size is `n * (2 for 16-bit dtypes, else 4)` bytes. A non-zero reference
 digest means `stream_decompress` requires a raw reference file of exactly that size; a zero digest
 means no reference may be supplied.
 
@@ -175,8 +189,8 @@ wrapper or a narrowed block, and the 16-bit part of a mixed-width wrapper may ca
 zero wrapper never sits inside another zero wrapper, nor a mixed-width wrapper inside another. The decoder checks
 that the bitmap's number of set bits equals the stored count. Minus zero is an ordinary value.
 
-Blocks coded against a reference have four more forms (from 0.2.12; a 0.2.11 reader reports such a block as
-damaged). "Ordered integer" below means the bit pattern of a float with the magnitude bits of a negative number
+Blocks coded against a reference have four more forms (a reader that does not know these forms reports such a block
+as damaged). "Ordered integer" below means the bit pattern of a float with the magnitude bits of a negative number
 flipped, so that the next integer is the next representable value; a "step" is a difference of ordered integers.
 
 | first byte | layout | used when |
@@ -202,6 +216,84 @@ whenever coding would take more than the raw size, so a block never exceeds its 
 Writers emit version 1. Readers accept both; a version 0 stream is decoded without the checksum check.
 Decoder result codes: 1 not an fdl4 stream of a known version, 2 value count or block size mismatch,
 3 width or index mismatch, 4 a block is damaged, 5 checksum mismatch after decoding.
+
+## Additional formats
+
+### `MLRSTEP1` — replay step (`mlcodec.replay`, `src_c/replay.c`)
+
+```text
+"MLRSTEP1" | uint32 LE header_len | JSON header | 8-byte BLAKE2b-64 of header | blobs...
+```
+
+`header.format` = 1; `header.kind` one of `adamw_fused`, `adamw_fused32`, `adamw_foreach`, `sgd_fused`,
+`sgd_foreach`; `header.groups[].scalars` (C99 hex strings; float64 or float32 as the kind says);
+`header.tensors[]`: `name`, `group`, `shape`, `n`, `grad_dtype` (`bfloat16` or `float32`), `parts`. Each tensor has a
+gradient part `g` (an fdl4 stream; stored as bfloat16 when every float32 gradient value has a zero low half, else
+float32) and one fdl4 stream per state part (`w`, `m`, `v` /
+`buf`, coded against the CPU replay, `src_c/replay.c` `mlreplay`, `-ffp-contract=off`, canonical NaN). Every stream
+carries the codec's per-block checksums; a damaged file or the wrong previous state raises `DecodeError`. Per-step
+scalars are computed by the writer and stored, so the reader never calls `pow()`.
+
+### `MLCVERS1` — versions file (`mlcodec.versions`)
+
+```text
+"MLCVERS1" | uint32 LE header_len | JSON header | 8-byte BLAKE2b-64 of header | payloads...
+```
+
+`header.format` = 1; `n`, `layout`, `base_check`, `versions[]`: `name`, `other`, `bytes`, `digest`
+(BLAKE2b-128 hex of the payload). Per-version payloads checked against `digest`. A version is a difference to the
+base on ordered-integer 16-bit patterns, packed into a ladder of 1/2/4/8-bit streams then 16, one int32 per block of
+1024; 32-bit values are kept as full copies when they differ.
+
+### `FDLRULE1` — whole-number rule stream (`mlcodec.rules`, `src_c/` none)
+
+```text
+"FDLRULE1" | version u8 | dtype u8 | ndim u8 | shape uint64 LE... | body | CRC-32 u32 LE of the original bytes
+```
+
+`version` = 3 (1 and 2 still decode; 3 adds the trailing CRC-32 of the original array bytes, checked on decode).
+`dtype` 1 float32, 2 float64. Body: a plain stream (code for `_ordi` values) or a rule (`ref`, `step`, sizes,
+correction...). Whole numbers are coded with stream code 201 through `mlcodec.ints` or bit packing; the rule stream
+is exact, or a plain fallback. CRC-32 mismatch raises `ValueError`. The stream for a 0-d array has `ndim` 0; empty
+arrays are supported.
+
+### `FDLI` version 2 — integer coder (`src_c/fdli.c`, `mlcodec.ints`)
+
+```text
+"FDLI" | version u8(=2) | width u8 | signed u8 | predictor u8 | n u64 | row length u64 | minimum i64 | nblocks u32 |
+0 u32 | checksum u64 of the values | block lengths (nblocks x u32) | blocks...
+```
+
+`width` 1, 2, 4 or 8 bytes per value. One exact predictor for the stream (none, 1-L, (1-L)^2, (1-L)(1-U),
+(1-L)^2(1-U), LOCO-I median, 1-U on a grid), residuals zigzagged; per block of 2^18 values a 256-token rule, contexts
+from neighbours' bit lengths, static 12-bit tables, four rANS states in [2^15, 2^31); integer arithmetic only;
+a checksum of the values is verified on decode. `fdli_init` fills the tables once at load. Only stream version 2 is read; version-1 integer
+streams are not. In `mlcodec.ints` a stream is one piece of 2^20 values (2^22 when repeats are present); large arrays
+are pieces; each piece may be plain, `FDLZ` LITERAL/COPY (`crc` field written, not re-checked; inner streams are
+checksummed) or `FDLR` rank form; `magic` `FDLZ` / `FDLR`. The `mlcodec.ints` file wrapper `magic` is `FDLJ`.
+
+### `FDLGGUF1` — GGUF repository container (`mlcodec.gguf_repo`, `src_c/ggufq.c`)
+
+```text
+"FDLGGUF1" | blobs... | JSON manifest | uint64 LE manifest_len | "FDLGGUF1"
+```
+
+One seat per tensor (name, element count); byte-identical tensors are links; non-tensor bytes zstd; a rejected
+quant type is stored whole. Container `version`:
+
+| version | adds |
+|---|---|
+| 5 | the base form; one seat per tensor; predicted block law (`lawp` 0 stored, 1 full search); `q` segments; `rc`/`lc` absent = zstd; read |
+| 6 | external references from another repository: manifest `files` entry `ext` 1, segments kind `ext`, `name`/`size`/`sha256`, named not stored; written when `external=` non-empty; read |
+| 7 | integer-coder residuals: `q` segments may carry `rc` / `lc`, `lawp` 2 (law from the search starting point, `laws="fast"`), `pm` / `pc` (permuted reference rows); rejected in older containers; read |
+
+`pack(..., laws="predict" | "fast")`: `predict` (default) re-runs llama.cpp's own search on the reference and keeps
+the difference; `fast` predicts the K-type law from the search's starting point (one pass a sub-block;
+`gq_lawcheap2` / `law_cheap_sm`); `unpack` needs no flag. Block-law prediction `gq_lawpred2` / `gq_lawcond2`: the
+sub-block scale search is done once a block (`gq_lawpred2` also returns `sm`, `gq_lawcond2` re-derives scales from
+it without a second search; `lawp` 1 / 2); the law is bit for bit the same as `gq_lawpred`. Manifest validated on
+read (`_validate` reads 5, 6, 7). `gq_init` fills tables once at load. (measured `laws=` figures:
+`research/codec_free/PREDICTION_cheaplaw.md`.)
 
 ## Compatibility rules
 

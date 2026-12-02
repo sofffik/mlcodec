@@ -11,9 +11,11 @@ the rest go out as plain bits), coded with static 12-bit tables under a context 
 Whole-number arithmetic only: the same bytes on every machine. A stream carries a checksum of the values; a damaged
 stream raises ValueError, it never returns wrong numbers.
 
-Measured (4 M values, of raw): int64 token ids 19.6 %, int32 ids 39.2 %, uint16 ids 74.9 %, int32 indices 0..255
-25.0 %, a 0/1 mask in int32 3.1 % (lzma: 22.4 / 44.4 / 81.3 / 26.2 / 3.7 %); the whole numbers of ARCO-ERA5 surface
-fields 8.54 / 7.60 / 5.89 / 4.24 bits a value (median predictor + pcodec: 8.82 / 7.99 / 6.23 / 5.07).
+Measured (4 M values, of raw; `research/intcoder/test_fdli.log`): int64 token ids 19.6 %, int32 ids 39.2 %, uint16
+ids 74.9 %, int32 indices 0..255 25.0 %, a 0/1 mask in int32 3.1 % (lzma on the same tensors 22.4 / 44.4 / 81.3 / 26.2
+/ 3.7 %, measured; recorded 80.9 / 26.1). The whole numbers of ARCO-ERA5 surface fields, `fdli` directly: 8.54 / 7.60
+/ 5.92 / 4.24 bits a value (median predictor + pcodec 8.82 / 7.99 / 6.23 / 5.07); through `mlcodec.rules` end to end
+(8.59 / 7.61 / 5.89 / 4.28; `research/intcoder/era5_package.log`).
 
 Large arrays are cut into pieces of 2^20 values (whole rows), coded on parallel threads; each piece is its own stream.
 A piece with repeats is stored as a LITERAL / COPY parse (matches of three values or more inside the piece), its

@@ -1,20 +1,27 @@
-"""GGUF repo mode (v0): store every quant of one model against ONE reference file, byte-exact.
+"""GGUF repo mode: store every quant of one model against reference files, byte-exact.
 
-A GGUF quantiser repo holds the same weights many times (F16, Q8_0, Q6_K, Q5_K_M, Q4_K_M, ...). This module keeps the
-finest file as the reference (F16/BF16/F32 tensors coded with mlcodec; else a Q8_0 file) and stores every other file as
+A GGUF quantiser repo holds the same weights many times (F16, Q8_0, Q6_K, Q5_K_M, Q4_K_M, ...). Every tensor (name,
+element count) gets ONE reference seat: its finest occurrence anywhere in the repo (a float before Q8_0 before Q6_K;
+`FINE`), stored on its own, never predicted. Every other occurrence is predicted from its seat; byte-identical tensors
+are links. Per stored file:
   - its non-tensor bytes (header, metadata, tokenizer, padding): zstd with the reference's header as a raw dictionary,
   - tensors byte-identical to one already stored (any file): a link,
-  - Q8_0 / Q4_K / Q5_K / Q6_K tensors: the block law bytes (scales, mins) as they are + the integer codes as residuals
-    against pred = clip(rint((ref - b) / a)), where a and b come from the file's OWN dequantisation of each block
-    (dequantise it once with every code 0 and once with every code 1). The prediction is computed the same way when
-    packing and unpacking, so the rebuild is exact whatever quantiser wrote the file; how often the residual is 0
-    only decides the size.
-  - anything else: zstd.
-Every rebuilt file is checked against its sha256.
+  - Q8_0 / Q4_0 / Q4_1 / Q5_0 / Q5_1 / IQ4_NL / Q2_K / Q3_K / Q4_K / Q5_K / Q6_K / IQ4_XS / IQ3_S tensors (and the
+    repacked Q4_0_4_4 / _4_8 / _8_8 / IQ4_NL_4_4 / _4_8 / _8_8): the block law predicted from the seat's values with
+    llama.cpp's own search and kept as a difference (`laws="predict"`; `laws="fast"` predicts the K-type law from the
+    search's starting point), plus the integer codes as residuals against the prediction (`clip(rint((ref - b) / a))`
+    from the block's own law), coded through the integer coder or zstd. The prediction is computed identically when
+    packing and unpacking (`src_c/ggufq.c`, `mlcodec._ggufq`), so the rebuild is exact whatever quantiser wrote the
+    file; how often the residual is 0 only decides the size.
+  - anything else: zstd; a type the strict parser rejects is stored whole.
+Every rebuilt file is checked against its sha256. `pack(..., external=...)` names files of another repository (not
+stored); `unpack(..., external=...)` supplies them. Container versions 5, 6, 7 (`FDLGGUF1`; see `_validate`).
 
 usage: python -m mlcodec.gguf_repo pack OUT.fdlg FILE.gguf [FILE.gguf ...]
        python -m mlcodec.gguf_repo unpack OUT.fdlg DIR [NAME ...]
-Needs: numpy, gguf (reader + dequantisation), zstandard.
+Needs: numpy, zstandard, and the bundled `ggufq` C library; `gguf` (reader + dequantisation) is NOT needed by
+`pack` / `unpack` (a small strict reader `gguf_parse` + `ggufq.c` is used); `gguf` is only an optional extra for the
+helpers `predict` / `_dequant` / `_predict_iq3s` / `_grid3` and for building test fixtures.
 """
 import hashlib, io, json, os, struct, sys, time
 import numpy as np
@@ -499,12 +506,16 @@ def _pack(paths, out_path, threads, level, log, external, laws):
     import mlcodec
     from . import _ggufq as GQ
     if laws not in ("predict", "fast"): raise ValueError("laws must be 'predict' or 'fast'")
+    # laws="predict" (default) re-runs llama.cpp's own search on the reference and keeps the difference;
     # laws="fast": the law of a K-type block (its scales and mins) is predicted from the STARTING point of the quantiser's
-    # scale search (one pass a sub-block) instead of by re-running the search (about forty passes). The rebuild then
-    # never runs the search, which is nearly all of its time for K-types (measured on real files: 11-21 MB/s with the
-    # search, 207 MB/s for a file whose law happened to be stored). Price, measured on real tensors: the law costs
-    # 3.47 / 1.87 / 2.75 % of a Q4_K / Q5_K / Q6_K file instead of 2.89 / 1.70 / 2.43 % (stored as it is: 7.26 / 5.93 /
-    # 6.95 %). Laws that cost nothing to predict (Q8_0, Q4_0, ...) are the same either way. unpack() needs no flag:
+    # scale search (one pass a sub-block; `gq_lawcheap2` / `law_cheap_sm`) instead of by re-running the search (about
+    # forty passes). The rebuild then never runs the search, which is nearly all of its time for K-types (measured on
+    # real files: 11-21 MB/s with the search, 207 MB/s for a file whose law happened to be stored; see
+    # research/codec_free/PREDICTION_cheaplaw.md). Price, measured on real tensors
+    # (research/codec_free/PREDICTION_cheaplaw.md): the law costs 3.47-3.54 / 1.87-1.91 / 2.63-2.75 % of a
+    # Q4_K / Q5_K / Q6_K file instead of 2.89-3.10 / 1.70-1.78 / 2.17-2.43 % (stored as it is 7.22-7.33 / 5.89-5.99 /
+    # 6.94-7.04 %); within 0.6 point of the full search; laws that cost nothing to predict (Q8_0, Q4_0, ...) are the
+    # same either way. Container version 7 (`lawp` 2). unpack() needs no flag:
     # each segment says how its law was coded (lawp: 0 stored, 1 full search, 2 starting point).
     zs = _zstd(); threads = threads or os.cpu_count()
     paths = list(dict.fromkeys(paths)); external = [e for e in dict.fromkeys(external) if e not in paths]

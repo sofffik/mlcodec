@@ -8,19 +8,19 @@ Copyright Sofia Budman. Private, not published. Format not frozen. Talk to a pat
 
 ## 1. What it does
 
-`mlcodec` is a lossless coder for machine-learning tensors: a C library (`src_c/fdl4.c`, `fdl4_tpl.h`,
-`replay.c`) and a Python package (`mlcodec/`). Every decode is bit-for-bit identical to the input.
+`mlcodec` is a lossless coder for machine-learning tensors: C libraries (`src_c/fdl4.c`, `fdl4_tpl.h`,
+`fdli.c`, `ggufq.c`, `replay.c`) and a Python package (`mlcodec/`). Every decode is bit-for-bit identical to the input.
 
 | Feature | Where | State |
 |---|---|---|
-| Single tensors fp32 / fp16 / bf16, three profiles: `0` fast, `1` compact (rANS), `2` turbo (16-bit), `auto:<storage MB/s>` | `mlcodec/__init__.py`, `src_c/fdl4.c` | working, tested |
+| Single tensors fp32 / fp16 / bf16, three profiles: `0` fast, `1` compact (rANS), `2` same as `0` (kept for callers; modes 11-12 against a reference not tried), `auto:<storage MB/s>` | `mlcodec/__init__.py`, `src_c/fdl4.c` | working, tested |
 | Delta against a reference tensor (previous checkpoint, base model) | same | working, tested |
 | Whole files: safetensors <-> `.fdlt`, full PyTorch checkpoints, raw files larger than RAM (`FDL4STRM`), random access per tensor | `mlcodec/` , CLI `python -m mlcodec` | working, tested |
 | Framework hooks: Lightning, HF Trainer, FSDP full state, torch DCP resharding, DeepSpeed ZeRO consolidation | `mlcodec/hooks.py`, `integrations.py` | working on CPU/gloo; GPU/NCCL not validated |
 | Reference kept on disk (`ref_dir`): RAM held for the reference 1.18x -> 0.02x of a checkpoint | `mlcodec/` | working |
 | Reference kept CODED (`ref_coded=True`), in memory or in one coded scratch file; each tensor decoded only when the next save needs it | `mlcodec/torch_ckpt.py` | working, tested |
 | Whole-number front end: float data that is really `reference + n * step`, found from the values alone (`mlcodec.rules`) | `mlcodec/rules.py` | working, tested, measured on real ERA5 |
-| GGUF repo mode: every quant of a model against one reference file, the block law stored as a difference from llama.cpp's own search | `mlcodec/gguf_repo.py`, `src_c/ggufq.c` | working; 11-repo run in flight |
+| GGUF repo mode: every quant of a model against one reference file, the block law stored as a difference from llama.cpp's own search | `mlcodec/gguf_repo.py`, `src_c/ggufq.c` | working; `research/gguf/run3_11repos_results.txt` (11-repo run) |
 | Exact per-step checkpoints: C replay of the optimizer step + stored correction (`mlcodec.replay`) | `src_c/replay.c`, `mlcodec/replay.py` | working, bit-identical on 4 platforms |
 | Many model versions on one GPU, bit-exact switch with a Triton kernel (`mlcodec.versions`) | `mlcodec/versions.py` | working on T4 / L4 |
 | Paper draft | `paper/mlcodec.tex` | draft |
@@ -32,7 +32,7 @@ macOS ARM64, Windows x86-64.
 
 | Run | Result |
 |---|---|
-| Laptop (Windows, zig build), 2026-12-01, all 14 test files in `tests/` | **14 / 14 pass** (the two GGUF files print SKIP without the optional `gguf` package: `mlcodec.gguf_repo` dequantises through it and that dependency is undeclared). Before today the suite was red: `test_gguf_repo.py` failed instead of skipping, while this line still said 12 / 12. |
+| Laptop (Windows, zig build), 2026-12-01, all test files in `tests/` | **all 19 test files in `tests/`; all pass** (the two GGUF files print SKIP without the optional `gguf` package; `gguf` is not a declared dependency and is only needed to build the test fixtures). Before today the suite was red: `test_gguf_repo.py` failed instead of skipping, while this line still said 12 / 12. |
 | Four platforms (GitHub runners, fork runs 45909911058 and 45910469789) | 44 / 44 test-file runs exit 0; replay digest identical on all four |
 | GPU, Colab T4, 2026-12-01 (`research/ckpt-pub/fork/t4job/out_whole`) | `test_versions.py` 9 / 9 incl. kernel == CPU fallback for a whole foreign version |
 | Every benchmark row below | round trip checked bit-exact inside the benchmark script |
@@ -49,9 +49,9 @@ macOS ARM64, Windows x86-64.
 | Speed, 4 threads, fp32 change (enc / dec MB/s) | 1699 / 3480 | ZipNN 608 / 1228 | 2.8x | round 12 |
 | Speed, 16-bit single decode, 4 threads | 8062 MB/s | ZipNN 9667 | **the one speed loss** (x0.83) | round 12 |
 | Consecutive checkpoints of one training run (ULPack's Table 2, 6 rows) | 0.5504 / 0.5126 / 0.3221 / 0.4095 / 0.7820 / 0.5994 | ULPack 0.5705 / 0.5267 / 0.3255 / 0.4167 / 0.7920 / 0.6012 | **smaller on all 6 rows** (0.2-2.0 points); ~6-10x ULPack's published speed (not the same machine; ULPack has no code) | round 43 |
-| Fine-tune against its base (bf16) | 44.9-45.8 % | ZipNN 54.4-54.9 % | ~10 points smaller | round 12 |
+| Fine-tune against its base (bf16) | 44.9-45.8 % | ZipNN 54.4-54.9 % | ~10 points smaller | round 9 (`research/ckpt-pub/results/r9_result-ubuntu-latest.txt`) |
 | Exact per-step checkpoint (replay + correction), 35.8M model | 1.31 B/param per step (fp32 state = 12 B) | plain delta 7.1 B | 5.4x vs delta; replay not found published as bit-exact (TierCheck states theirs is not) | `fork/replay` |
-| Versions on one card (L4) | switch 7.9-9.7 ms vs 59 ms full upload; whole foreign version 36.7 ms vs 253 ms (T4) | - | switching 6-7x faster; **serving throughput only 1.07-1.25x** | `fork/t4job/out_whole` |
+| Versions on one card (L4) | switch 7.9-9.7 ms vs 58.7 ms full upload (`research/ckpt-pub/colab/kernel_results.txt`); whole foreign version 36.7 ms vs 252.6 ms (T4) | - | switching 6-7x faster; **serving throughput only 1.07-1.25x** | `fork/t4job/out_whole` |
 | Light fine-tunes stored against the base on the card | 3.6-6.4x smaller; Instruct-type 1.7x; Qwen-7B 40.9 % of a copy | - | Sofi's "versions should be 4x smaller": right for light fine-tunes | rounds 47-48 |
 | Lossy checkpoint for resume (Pythia-70m) | no m + v 4 bits + w 16 bits = 2.4x smaller, costs ~5 training steps | - | works at small scale only | g1 |
 | Compact-state training (Triton kernel, bf16 w + stochastic rounding, bf16 m, row x column v) | 4 B/param persistent instead of 12; GPU peak 26.4 -> 9.5 GB (Pythia-1B); ~5 of 800 steps lost (160m) | 8/4-bit Adam already shipped (torchao, Unsloth) | works; neighbouring products exist | fork 2 |
@@ -60,7 +60,7 @@ macOS ARM64, Windows x86-64.
 | Integer coder of our own (`mlcodec.ints`, `src_c/fdli.c`), 2026-12-02 | checkpoint tensors, of raw: int64 token ids 19.6 %, int32 ids 39.2 %, uint16 ids 74.9 %, int32 indices 25.0 %, 0/1 mask 3.1 %, position ids 0.00 %, a boolean triangle 0.05 %; one-byte types are coded too. Whole numbers of ARCO-ERA5 surface fields, through `mlcodec.rules`: 8.59 / 7.61 / 5.89 / 4.28 bits a value | lzma on the same tensors 22.4 / 44.4 / 81.3 / 26.2 / 3.7 / 3.1 / 0.07 %; the float path it replaces 32.4 / 64.0 / 82.9 / 50.5 / 15.8 %. ERA5: the package before 11.38 / 10.56 / 9.86 / 6.23; the study's median predictor + pcodec 8.82 / 7.99 / 6.23 / 5.07 | measured on the laptop (Windows, zig cc), one machine; 4 M synthetic values per tensor and 4 real fields + 3 of a second period. Speed 50-100 M values/s decode, 10-25 M values/s encode on one core: slow for one-byte data (69-105 MB/s). Real token-id text, where lzma finds repeats, is NOT measured | `tests/test_ints.py`, `research/intcoder/` |
 | Integer coder on REAL token-id streams (copy mode, 2026-12-02 evening) | 3 M tokens each, bits a token, free 4-core Linux runner: GPT-2 code 2.74, GPT-2 docs 3.69, Qwen2.5 code 5.09, Qwen2.5 docs 4.02. lzma -6: 2.74 / 3.66 / 4.85 / 3.95 (we are 0 / +0.8 / +4.9 / +1.8 % behind); xz -9e 2.62 / 3.60 / 4.81 / 3.91; zstd -19 2.99 / 4.08 / 5.46 / 4.43 (we win all four); pcodec 7.61-11.14; the plain coder without copy mode 9.41-11.82. Exact. Encode 11-12 MB/s, decode 486-626 MB/s (lzma decode 217-328, zstd 1494-1952) | the first copy mode (greedy parse) gave 3.31 / 4.31 / 6.07 / 4.62: three causes were measured and repaired - pieces of 2^20 values cut the repeats, literals cost 12.5 bits against an entropy of 10.3 (the token rule assumes small values are frequent: now values are renumbered by frequency), and the greedy parse (now optimal by price). Still behind xz -9e by 2-6 %; encode is 20x slower than on tensors without repeats; decode is half of the first copy mode's 1146-1427 MB/s (one piece of 2^22 values does not split across threads) | `research/codec_free/tok_result_3_optimal_parse_long_window_ranks.txt`, `tests/test_ints.py` |
 
-### GGUF repo mode (`mlcodec.gguf_repo`, branch `mlcodec-gguf`) - measured 2026-12-01, Colab, Python code
+### GGUF repo mode (`mlcodec.gguf_repo`) - measured 2026-12-01, Colab, Python code
 
 Every file rebuilt byte-identical (sha256), 33 / 33 rebuilds. Xet BG4-LZ4 on GGUF: 99.0-99.9 % of raw (round 58b,
 measured on other GGUF files, not these).
@@ -69,7 +69,7 @@ measured on other GGUF files, not these).
 |---|---|---|---|---|
 | Qwen/Qwen2.5-0.5B-Instruct-GGUF (official) | 9, 5.37 GB | **18.6 %** (F16 reference 66.2 % of itself; quants 0.98-8.2 % of their size) | the F16 itself; law bytes of Q5_1 / IQ4_NL | 17 / 19 MB/s |
 | same, F16 left out (Q8_0 is the reference) | 8, 4.11 GB | **17.5 %** of those 8 (Q8_0 74.5 %, others 1.2-12.3 %) | the Q8_0 reference | 13 / 15 MB/s |
-| bartowski/Llama-3.2-1B-Instruct-GGUF | 18, 17.16 GB | **29.3 %** (F16 84.4 %; K-quants 0-7.3 %; IQ4_XS 4.4 %) | Q4_0_4_4 / 4_8 / 8_8 (types 31-33, rejected by the parser, stored whole at 94 % = 2.2 GB); IQ3_S (no predictor); F16 reference | 10 / 19 MB/s |
+| bartowski/Llama-3.2-1B-Instruct-GGUF | 18, 17.16 GB | **29.3 %** (F16 84.4 %; K-quants 0-7.3 %; IQ4_XS 4.4 %) | Q4_0_4_4 / 4_8 / 8_8 (types 31-33, now handled by the parser); F16 reference | 10 / 19 MB/s |
 
 Without those two gaps the bartowski repo would be ~17-18 % (computed by subtracting their bytes, not run).
 Hub survey (metadata, top 300 GGUF repos = 66.7 TB): an F16/BF16 file exists for 88.5 % of the bytes, 49 % are split
@@ -115,11 +115,10 @@ repos (handled: the reference is every shard), a named llama.cpp release only 12
 
 ## 5. Open work, in order of value
 
-1. **The integer coder in the GGUF repo mode.** The coder exists since 2026-12-02 (`mlcodec.ints`) and carries the
-   checkpoint integer tensors and the whole-number front end; the GGUF law and code residuals still go through
-   the float coder or a bit packer. Wiring it in needs a container version and a real run (run 7).
-2. GGUF: a reference per TENSOR NAME instead of per file (a repo with two models, or none in float, still has files
-   with no reference at all), and the custom types some uploaders invent accepted as opaque blocks.
+1. **The integer coder in the GGUF repo mode.** The coder exists since 2026-12-02 (`mlcodec.ints`); the GGUF law and
+   code residuals are coded through it (container version 7). What remains is a real repository run to measure.
+2. GGUF: the custom types some uploaders invent accepted as opaque blocks. (A reference per TENSOR NAME instead of
+   per file is done: `mlcodec/gguf_repo.py`.)
 3. Cause of the ~1 % differing blocks when re-quantising (SIMD path, threads, imatrix version).
 4. The 2-D median predictor of the whole-number front end, in C (it is what gave the study's best ERA5 numbers; its
    inverse is one pixel at a time, so Python cannot carry it).
@@ -127,7 +126,7 @@ repos (handled: the reference is every shard), a named llama.cpp release only 12
 
 ## 6. Where things are
 
-- Code: this repository, private `sofffik/ffmpeg-dcx`, branch `mlcodec`.
+- Code: this repository. (Repository location and branch names are the owner's; see `git`.)
 - Every benchmark round: `research/ckpt-pub/` (`payload*/` scripts, `results/` decrypted outputs, `fork*/`
   parallel sessions, `fork/t4job/` Colab jobs with their `PREDICTION_*.md` written before each run).
 - The original checkpoint study: `research/industry-checkpoints/`.
