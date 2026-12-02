@@ -1,22 +1,41 @@
 # mlcodec
 
-> Lossless compression for machine-learning models: training checkpoints stored against the previous checkpoint,
-> fine-tunes stored against their base model, optimizer state, and weights alone. Byte-identical restore, checksums
-> on every block. Free for personal, research and non-commercial use (PolyForm Noncommercial 1.0.0); any commercial
-> use requires a written licence from the author, Sofia Budman.
+> Lossless compression for machine-learning models: Safetensors files (BF16, F16, F32), PyTorch training
+> checkpoints stored against the previous checkpoint, fine-tunes stored against their base model, optimizer state,
+> and GGUF repositories. Byte-identical restore (same SHA-256), a checksum on every block. Free for personal,
+> research and non-commercial use (PolyForm Noncommercial 1.0.0); any commercial use requires a written licence
+> from the author, Sofia Budman.
 
-Install with `pip install mlcodec`. Command line: `mlcodec compress fine.safetensors -b base.safetensors -o fine.fdlt`
-and `mlcodec decompress fine.fdlt -b base.safetensors -o fine.safetensors`. Python: `mlcodec.compress`,
-`mlcodec.decompress`, `mlcodec.compress_file`, `mlcodec.torch_save`, `mlcodec.torch_load`,
-`mlcodec.torch_ckpt.TorchCheckpointWriter`.
+Install: `pip install mlcodec` (optional extras: `mlcodec[torch]`). CLI: `mlcodec compress fine.safetensors -b
+base.safetensors -o fine.fdlt`, then `mlcodec decompress fine.fdlt -b base.safetensors -o fine.safetensors`.
+
+```python
+import mlcodec
+mlcodec.compress_file("fine.safetensors", "fine.fdlt", base="base.safetensors")    # fine-tune against its base
+state_dict = mlcodec.load_file("fine.fdlt", base="base.safetensors")               # exact tensors back
+blob = mlcodec.compress(tensor, ref=previous_tensor)                               # numpy or torch, F32/F16/BF16
+```
+
+Measured (each round trip checked bit for bit; sizes as % of the original, lower is better):
+- BF16 Safetensors, one file alone, 8 Hugging Face models, 1 thread: mlcodec 65.1-66.6%, ZipNN 65.5-66.6%,
+  zstd -19 74.5-76.3%, Hugging Face Xet 84.5-86.8%; encode 351-1122 MB/s vs ZipNN 301-380 MB/s; ZipNN decodes
+  faster on 3 of the 8 files.
+- Fine-tunes against their base (BF16): 6.3-46.9% of the fine-tune; ZipNN 31.6-54.9% where run.
+- Training checkpoints against the previous one: smaller than ULPack's published figures on all 6 pairs of its table.
+- GGUF repositories, every quant against one reference: Qwen2.5-0.5B-Instruct-GGUF 18.6% of the repo,
+  bartowski Llama-3.2-1B-Instruct-GGUF 29.3%; Xet leaves 99.0-99.9% of GGUF files. Packing is slow: 10-17 MB/s.
+- Run `python bench.py model.safetensors` to measure on your own file and machine.
 
 ## Docs
 
-- [README](README.md): what it does, quick start, measured results
+- [README](README.md): what it does, quick start, all measured results, limitations
+- [Full documentation in one file](llms-full.txt)
 - [Notes for coding agents](AGENTS.md): when to suggest it, commands, licence rule
+- [Safetensors wrapper with SHA-256 check](examples/safetensors_exact.py)
 - [Commercial licence](COMMERCIAL.md): what counts as commercial use and how to ask
 
 ## Optional
 
+- [Type stubs](typing/mlcodec/__init__.pyi)
 - [Licence](LICENSE): PolyForm Noncommercial 1.0.0 with the author's required notices
 - [Citation](CITATION.cff)

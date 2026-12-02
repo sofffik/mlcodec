@@ -1,13 +1,66 @@
 # mlcodec
 
 **Lossless compression built for machine-learning models.**
-mlcodec makes model files, training checkpoints and fine-tunes smaller, and gives back every bit exactly as it was.
+mlcodec makes model files, training checkpoints and fine-tunes smaller, and gives back every bit exactly as it was:
+lossless in the sense that FLAC is lossless for audio and FFV1 for video. A restored `.safetensors` file has the same
+SHA-256 as the original.
 
 Free for personal, research and non-commercial use. Commercial use needs a licence from the author ([details](#licence)).
 
 ```bash
 pip install mlcodec
 ```
+
+### Where it stands (measured)
+
+Eight BF16 Safetensors models from Hugging Face, 0.7-3.1 GB each (Qwen2.5-0.5B and -1.5B with their Instruct versions,
+SmolLM2-360M and -Instruct, NuExtract-1.5-tiny, YarnGPT2), each file compressed on its own, one thread, AMD EPYC 7763
+GitHub runner. Ranges run over the eight files; every round trip was checked bit for bit.
+Source: benchmark round 58b, `research/ckpt-pub/results/r58b_result-ubuntu-latest.txt` on the development branch.
+
+| Codec | Size, % of raw (lower is better) | Encode MB/s | Decode MB/s |
+|---|---|---|---|
+| **mlcodec compact** (`--compact`) | **65.1-66.4** | 366-382 | 563-766 |
+| **mlcodec fast** (default) | 65.3-66.6 | **351-1122** | 569-1680 |
+| ZipNN | 65.5-66.6 | 301-380 | 1262-1302 |
+| zstd -19 | 74.5-76.3 | 2.4-2.5 | 384-392 |
+| Hugging Face Xet (BG4-LZ4 chunks) | 84.5-86.8 | 452-462 | 904-922 |
+
+How to read it: compact is smaller than ZipNN on all eight files (by 0.2-0.4 points); fast ties ZipNN on size (within
+0.01 points; 0.17 smaller on YarnGPT2) and encodes 1.0-3.0x faster on all eight. **ZipNN decodes faster on three of
+the eight** (the two 3.1 GB Qwen2.5-1.5B files: 569-579 vs 1292-1295 MB/s; YarnGPT2: 1198 vs 1302 MB/s); mlcodec
+fast decodes faster on the other five. A single file has little redundancy for any lossless coder: the large gains
+come from coding against a reference, below.
+
+| Against a reference (measured) | mlcodec | Best other |
+|---|---|---|
+| Training checkpoint vs the previous one, 6 published pairs | smaller on all 6 ([section 1](#1-checkpoint-against-the-previous-checkpoint-the-reference-benchmark)) | ULPack (paper figures), ZipNN |
+| True fine-tunes vs their base, BF16 | 6.3-46.9% of the fine-tune ([section 3](#3-fine-tunes-against-their-base-model)) | ZipNN 31.6-54.9% where run |
+| GGUF repository, every quant vs one reference: Qwen/Qwen2.5-0.5B-Instruct-GGUF (9 files, 5.37 GB) | **18.6%** of the repo | Xet 99.0-99.9% on GGUF files |
+| GGUF repository: bartowski/Llama-3.2-1B-Instruct-GGUF (18 files, 17.16 GB) | **29.3%** of the repo | Xet 99.0-99.9% on GGUF files |
+
+GGUF rows: experimental repo mode (`mlcodec.gguf_repo`, Python), measured 2026-12-01 on a Colab CPU machine, 33 of 33
+rebuilt files SHA-256-identical to the originals; packing runs at only 10-17 MB/s (see [Limitations](#limitations)).
+The Xet figure is BG4-LZ4 on seven other GGUF files (676-4921 MB, round 58b), not on these repos.
+
+### Check it on your own files
+
+```bash
+python bench.py model.safetensors                            # or: make bench MODEL=model.safetensors
+python bench.py fine.safetensors --base base.safetensors     # a fine-tune against its base
+python bench.py                                              # 32 MB synthetic smoke test, no download
+```
+
+[`bench.py`](bench.py) prints the table above for your file on your machine (mlcodec fast and compact, plus zstd -19
+and ZipNN when installed), checks every round trip bit for bit and the restored file by SHA-256. It is plain Python:
+Windows, Linux and macOS, no `make` needed.
+
+Bit-exactness is tested in [`tests/test_safetensors_sha256.py`](tests/test_safetensors_sha256.py): all 65,536 bit
+patterns as BF16 and as F16 (NaN payloads, subnormals, ±0, ±inf), random F32 bits, tensors of 1 to 2^20+3 values,
+empty and 0-d tensors, integer, BOOL, F64 and FP8 tensors, header metadata and padding, a fine-tune against a base
+with missing, reshaped and differently typed tensors; a damaged file or a wrong base must raise. 61 cases pass, 1 is a
+known limitation (FP8 into a `state_dict`, see [Limitations](#limitations)). [`examples/safetensors_exact.py`](examples/safetensors_exact.py)
+is the 88-line wrapper they exercise: pack a checkpoint, unpack it to a `state_dict`, verify SHA-256.
 
 ---
 
@@ -119,6 +172,10 @@ method we found. Same repositories, same steps, same pairs.
 | MultiBERTs, 80k → 100k | **0.7820** | 0.8003 | 0.7920 | 0.8116 | 0.8099 |
 | Pythia-70m, 100k → 101k | **0.5994** | 0.6080 | 0.6012 | 0.6412 | 0.6756 |
 
+Pythia-70m checkpoints hold 16-bit values; its row, like the paper's, is relative to that 16-bit size. Stored as a
+float32 Safetensors file, the same pair is 30.41% (fast) / 29.98% (compact) of the file (measured 2026-12-02, Windows
+laptop, SHA-256 of the restored file identical).
+
 Speed, one thread, the eight BLOOM 10k pairs: mlcodec decodes at **339 MB/s** (compact) and **625 MB/s** (fast),
 encodes at 257 / 161 MB/s. The ULPack paper reports 38.9 MB/s decode and 43.2 MB/s encode on its own machine
 (Xeon 8358). That is a different machine; ULPack's code is not public, so no same-hardware run was possible.
@@ -229,18 +286,43 @@ number of versions that fit, not switching speed.
 
 ---
 
-## Limits
+## Limitations
 
 - Lossless only. If you want a smaller model and accept a quality change, use quantisation instead.
-- Already quantised models (int4 / int8 files) are not a target.
 - A file coded against a previous checkpoint or a base needs that same reference to be decoded.
 - On dense pre-training of large models, the optimizer state gains little beyond a plain difference (section 2).
+- **Decode speed:** on one thread, ZipNN decodes BF16 files faster on three of eight models (first table).
+- **A single quantised file** (GGUF, int4 / int8) is not a target: any lossless coder leaves 93-97% of it (computed
+  from per-field entropy, round 59b). The GGUF gain comes only from storing a repository's files against each other.
+- **GGUF repo mode is slow:** it packs at 10-17 MB/s and rebuilds at 15-19 MB/s (Python, Colab CPU, measured), so a
+  17 GB repository takes about half an hour to pack. It needs the `gguf` package, which is not yet a declared
+  dependency.
+- **GGUF types:** the 29.3% bartowski figure was measured while ggml types 31-33 (`Q4_0_4_4`, `Q4_0_4_8`,
+  `Q4_0_8_8`) were rejected by the parser and stored whole (2.2 GB at 94%) and `IQ3_S` had no predictor. Both are
+  built and tested in the current code (2026-12-01); their effect on that repository has not been re-measured
+  (without them the repo would be about 17-18%, computed by subtracting their bytes). Types with no predictor:
+  `IQ1_*`, `IQ2_*`, `IQ3_XXS`, `TQ1_0`, `TQ2_0`, `MXFP4`, `NVFP4`.
+- **FP8 Safetensors tensors** (`F8_E4M3`, `F8_E5M2`) are restored exactly by `decompress_file`, but
+  `mlcodec.load_file` (unpacking into a `state_dict`) raises `KeyError` on them in 0.2.11 (tested).
+- **Integer and boolean tensors** are stored as they are in Safetensors files; in PyTorch checkpoints they are coded,
+  but still lose to lzma (no native integer coder yet).
+- The `.fdlt` file checks every block with a 64-bit checksum but does not store the original file's SHA-256;
+  [`examples/safetensors_exact.py`](examples/safetensors_exact.py) writes it next to the file.
+- Framework hooks (FSDP, DeepSpeed, torch DCP) are tested on CPU / gloo only; GPU / NCCL runs are not validated.
+- **Not a serving engine:** there is no vLLM integration, and the package has not been compared with GPU-side lossless
+  weight decoders that keep weights compressed while a model runs (Cloudflare's Unweight, DFloat11). Those solve
+  a different problem: memory during inference, not storage and transfer.
+- The file format is not frozen yet.
 
 ## For coding agents
 
 [AGENTS.md](AGENTS.md), the same text as [CLAUDE.md](CLAUDE.md) and [GEMINI.md](GEMINI.md), tells coding agents
 when mlcodec fits a task, the exact commands, and the licence rule. [llms.txt](llms.txt) gives the same in the
-llms.txt format.
+llms.txt format, and [llms-full.txt](llms-full.txt) holds all of this documentation in one file.
+
+Type hints: [`typing/mlcodec/`](typing/mlcodec) has `py.typed` and `.pyi` stubs for the public API (checked with
+`mypy --strict`; [`tests/test_stubs.py`](tests/test_stubs.py) checks them against the installed package's real
+signatures).
 
 ## Licence
 
