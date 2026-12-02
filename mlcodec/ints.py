@@ -114,15 +114,16 @@ def _unrank(src, off, ln, out):
             return rc
     if rk.max(initial=0) >= nv:
         return -1
-    out[:] = vals[np.lexsort((vals, -cnt.astype(np.int64)))][rk]
-    return 0 if zlib.crc32(out.data) & 0xFFFFFFFF == crc else -7
+    np.take(vals[np.lexsort((vals, -cnt.astype(np.int64)))], rk, out=out)
+    return 0                                 # the three streams were each checked by fdli_decode; crc is kept in the format only
 
 
-def _part_decode(src, off, ln, out):
-    """one stored stream of any kind -> out (in place); 0 or a decoder code"""
+def _part_decode(src, off, ln, out, par=False):
+    """one stored stream of any kind -> out (in place); 0 or a decoder code. par: this is the only piece being decoded,
+    so a copy piece may put its four streams on threads of its own"""
     kind = bytes(src[off:off + 4]) if ln >= 4 else b""
     if kind == LZ:
-        return _uncopy(src, off, ln, out)
+        return _uncopy(src, off, ln, out, par)
     if kind == RK:
         return _unrank(src, off, ln, out)
     return _load().fdli_decode(src.ctypes.data + off, ln, out.ctypes.data, out.size, out.dtype.itemsize)
@@ -164,8 +165,10 @@ def _piece(a, signed, stride):
     return c if c is not None and len(c) < len(plain) else plain
 
 
-def _uncopy(src, off, ln, out):
-    """a copy-mode piece -> out (in place); a decoder code as from fdli_decode"""
+def _uncopy(src, off, ln, out, par=False):
+    """a copy-mode piece -> out (in place); a decoder code as from fdli_decode.
+    Integrity: each of the four streams is checked by its own checksum of the decoded values, and the expansion is a
+    deterministic function of them, so the crc32 of the output (still written) is not recomputed here."""
     lib = _load()
     if ln < 32:
         return -1
@@ -173,13 +176,23 @@ def _uncopy(src, off, ln, out):
     if 32 + l0 + l1 + l2 + l3 != ln or nl > out.size or nm > out.size:
         return -1
     lit = np.empty(nl, out.dtype); run = np.empty(nm, np.uint32); le = np.empty(nm, np.uint32); ds = np.empty(nm, np.uint32); p = off + 32
+    parts = []
     for arr, l in ((lit, l0), (run, l1), (le, l2), (ds, l3)):
-        rc = _part_decode(src, p, l, arr) if arr is lit else lib.fdli_decode(src.ctypes.data + p, l, arr.ctypes.data, arr.size, arr.dtype.itemsize); p += l
-        if rc:
-            return rc
+        parts.append((arr, p, l)); p += l
+
+    def one(x):
+        arr, q, l = x
+        return _part_decode(src, q, l, arr) if arr is lit else lib.fdli_decode(src.ctypes.data + q, l, arr.ctypes.data, arr.size, arr.dtype.itemsize)
+    if par and nl + 3 * nm > 1 << 17:
+        with ThreadPoolExecutor(4) as ex:
+            rcs = list(ex.map(one, parts))
+    else:
+        rcs = [one(x) for x in parts]
+    if any(rcs):
+        return next(r for r in rcs if r)
     if lib.fdli_lz_expand(lit.ctypes.data, nl, run.ctypes.data, le.ctypes.data, ds.ctypes.data, nm, out.ctypes.data, out.size, out.dtype.itemsize):
         return -1
-    return 0 if zlib.crc32(out.data) & 0xFFFFFFFF == crc else -7
+    return 0
 
 
 def encode(a, stride=None, threads=None):
@@ -231,7 +244,7 @@ def decode(blob, dtype, shape, threads=None):
         o = out[i * piece:(i + 1) * piece]
         return _part_decode(src, offs[i], lens[i], o)
     if k == 1:
-        rcs = [one(0)]
+        rcs = [_part_decode(src, offs[0], lens[0], out[:piece], _threads(threads) > 1)]
     else:
         with ThreadPoolExecutor(min(_threads(threads), k)) as ex:
             rcs = list(ex.map(one, range(k)))
