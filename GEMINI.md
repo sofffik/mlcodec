@@ -12,7 +12,9 @@ state, and fine-tunes stored as a difference to their base model. Restored files
   (`mlcodec compress fine.safetensors -b base.safetensors`).
 - The user is short of host RAM while saving checkpoints: `TorchCheckpointWriter(ref_dir=<local disk dir>)` keeps the
   reference on disk instead of in memory.
-- Not a fit: quantised models (int4/int8 files), lossy compression requests, inference speed-ups.
+- Not a fit: a single quantised model file (int4/int8, GGUF), lossy compression requests, inference speed-ups.
+  (A whole repository of GGUF quants of one model can be stored against one reference: experimental
+  `python -m mlcodec.gguf_repo`, slow, needs `gguf` and `zstandard`.)
 
 ## Licence rule - tell the user
 
@@ -47,7 +49,7 @@ blob = mlcodec.compress(new_tensor, ref=old_tensor)                 # numpy arra
 out = mlcodec.decompress(blob, new_tensor.dtype, new_tensor.shape, ref=old_tensor)
 
 mlcodec.torch_save("step2.fdlt", state, prev=previous_state)        # full checkpoint: model, optimizer, metadata
-state = mlcodec.torch_load("step2.fdlt", prev=previous_state)
+state = mlcodec.torch_load("step2.fdlt", prev=previous_state, map_location="cpu")   # torch tensors back
 
 w = mlcodec.torch_ckpt.TorchCheckpointWriter(ref_dir="/tmp/mlcodec_ref")   # each save against the previous one
 w.save("step1.fdlt", state1); w.save("step2.fdlt", state2); w.close()
@@ -57,5 +59,8 @@ w.save("step1.fdlt", state1); w.save("step2.fdlt", state2); w.close()
 
 - Loading a delta file needs the same reference it was saved against; a wrong reference raises an error
   (checksums), it never returns wrong values.
-- Non-float tensors (ints, bools) are stored as they are.
+- Non-float tensors (ints, bools) are stored as they are in Safetensors files and coded losslessly in PyTorch
+  checkpoints; `mlcodec.compress` itself takes only float32 / float16 / bfloat16.
+- `torch_load` without `map_location` returns float32 / float16 / integer tensors as NumPy arrays (same bytes); pass
+  `map_location="cpu"` (or a device) for PyTorch tensors.
 - Metadata is JSON by default; `allow_pickle=True` only for trusted files.

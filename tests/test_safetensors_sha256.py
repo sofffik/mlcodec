@@ -2,8 +2,9 @@
 
 Every case writes a .safetensors file by hand (so header padding, key order, metadata and rare dtypes are under the
 test's control), packs it, restores it, and requires (1) the restored file's SHA-256 to equal the original's and
-(2) every tensor of the unpacked state_dict to hold exactly the original bytes. Damaged files and a wrong base must
-raise, never return different data.
+(2) every tensor of the unpacked state_dict to hold exactly the original bytes. Damaged tensor data and a wrong base
+must raise, never return different data. A damaged Safetensors header is caught only by the SHA-256 sidecar (the
+xfail case below records that mlcodec 0.2.11 alone does not catch it).
 
     python -m pytest tests/test_safetensors_sha256.py -q
 """
@@ -175,6 +176,36 @@ def test_damaged_file_is_caught(tmp_path, where):
     open(r["fdlt"], "wb").write(bytes(blob))
     with pytest.raises(Exception):
         se.verify(r["fdlt"])
+
+
+def _pack_and_damage_header(tmp_path):
+    """A byte flipped inside the stored Safetensors header (a metadata value), which no block checksum covers."""
+    n = 4096
+    src = str(tmp_path / "h.safetensors")
+    write_st(src, {"w": ("BF16", (n,), bf16_like(n))}, metadata={"format": "pt", "note": "abcdefghij"})
+    r = se.pack(src, str(tmp_path / "h.fdlt"))
+    blob = bytearray(open(r["fdlt"], "rb").read())
+    blob[blob.index(b"abcdefghij")] ^= 0x01
+    open(r["fdlt"], "wb").write(bytes(blob))
+    return r
+
+
+def test_header_damage_is_caught_by_sidecar(tmp_path):
+    r = _pack_and_damage_header(tmp_path)
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        se.verify(r["fdlt"])
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="mlcodec 0.2.11: the stored Safetensors header has no checksum; a damaged header byte "
+                          "gives a different file without an error")
+def test_header_damage_is_caught_by_mlcodec_alone(tmp_path):
+    r = _pack_and_damage_header(tmp_path)
+    try:
+        mlcodec.decompress_file(r["fdlt"], str(tmp_path / "out.safetensors"))
+    except ValueError:
+        return
+    raise AssertionError("damaged header decoded without an error")
 
 
 def test_sidecar_mismatch_is_reported(tmp_path):

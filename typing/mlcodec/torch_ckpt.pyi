@@ -10,7 +10,9 @@ def torch_save(path: StrPath, obj: Any, prev: Any = None, threads: Optional[int]
 
 def torch_load(path: StrPath, prev: Any = None, threads: Optional[int] = None, allow_pickle: bool = False,
                map_location: Any = None) -> Any:
-    """Rebuild the exact original object; prev is needed for a file saved against an earlier checkpoint."""
+    """Rebuild the original object, every tensor bit-exact; prev is needed for a file saved against an earlier
+    checkpoint. Without map_location, float32 / float16 / integer tensors come back as NumPy arrays (bfloat16 as
+    torch tensors); pass map_location="cpu" or a device for PyTorch tensors."""
 
 def list_tensors(path: StrPath) -> List[Dict[str, Any]]: ...
 

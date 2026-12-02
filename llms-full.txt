@@ -71,8 +71,9 @@ Windows, Linux and macOS, no `make` needed.
 Bit-exactness is tested in [`tests/test_safetensors_sha256.py`](tests/test_safetensors_sha256.py): all 65,536 bit
 patterns as BF16 and as F16 (NaN payloads, subnormals, ±0, ±inf), random F32 bits, tensors of 1 to 2^20+3 values,
 empty and 0-d tensors, integer, BOOL, F64 and FP8 tensors, header metadata and padding, a fine-tune against a base
-with missing, reshaped and differently typed tensors; a damaged file or a wrong base must raise. 61 cases pass, 1 is a
-known limitation (FP8 into a `state_dict`, see [Limitations](#limitations)). [`examples/safetensors_exact.py`](examples/safetensors_exact.py)
+with missing, reshaped and differently typed tensors; damaged tensor data or a wrong base must raise. 62 cases pass, 2
+are known limitations (FP8 into a `state_dict`, and a damaged Safetensors header that only the SHA-256 file catches;
+see [Limitations](#limitations)). [`examples/safetensors_exact.py`](examples/safetensors_exact.py)
 is the 88-line wrapper they exercise: pack a checkpoint, unpack it to a `state_dict`, verify SHA-256.
 
 ---
@@ -141,9 +142,13 @@ writer.close()
 Loading a checkpoint saved against an earlier one needs that earlier one:
 
 ```python
-first = mlcodec.torch_load("ckpt_0.fdlt")
-second = mlcodec.torch_load("ckpt_1000.fdlt", prev=first)
+first = mlcodec.torch_load("ckpt_0.fdlt", map_location="cpu")
+second = mlcodec.torch_load("ckpt_1000.fdlt", prev=first, map_location="cpu")
+model.load_state_dict(second["model"])
 ```
+
+Give `map_location` (`"cpu"`, `"cuda"`, ...) to get PyTorch tensors back. Without it, float32, float16 and integer
+tensors come back as NumPy arrays (bfloat16 as PyTorch tensors), with the same bytes.
 
 PyTorch Lightning and Hugging Face Trainer callbacks are in `mlcodec.hooks`
 (`LightningMLCodecCallback`, `HuggingFaceMLCodecCallback`).
@@ -161,7 +166,8 @@ back = mlcodec.decompress(blob, new.dtype, new.shape, ref=old)
 assert back.tobytes() == new.tobytes()
 ```
 
-Supported: float32, float16 and bfloat16 tensors. Integer and boolean tensors are kept as they are.
+`compress` takes float32, float16 and bfloat16 tensors (other types raise `TypeError`). In files, integer and boolean
+tensors are kept as they are in Safetensors files and coded losslessly in PyTorch checkpoints.
 
 ---
 
@@ -274,10 +280,12 @@ profile at 25 MB/s); at fast storage it takes the faster one.
 | reference kept in memory | 1.18x the checkpoint | 2.02x |
 | reference on local disk (`ref_dir=`) | **0.02x** | **0.83x** |
 
-### 8. Many fine-tunes of one base on one GPU (experimental, not in the package yet)
+### 8. Many fine-tunes of one base on one GPU (experimental: `mlcodec.versions`)
 
 The base stays on the card; every other version is kept as a compact difference that the card turns back into the
-exact weights with plain tensor arithmetic. Bit-exact both ways, measured on Colab GPUs:
+exact weights. `mlcodec.versions.VersionStore` needs PyTorch, and uses a Triton kernel on CUDA (plain tensor
+arithmetic otherwise). It is not exported from the top-level package and its file format is not frozen. Bit-exact both
+ways, measured on Colab GPUs:
 
 | Base, card | Full copies that fit beside the base | Versions that fit instead |
 |---|---|---|
@@ -286,14 +294,16 @@ exact weights with plain tensor arithmetic. Bit-exact both ways, measured on Col
 | Qwen2.5-1.5B, T4 16 GB | 3 | 10 |
 | Qwen2.5-7B-Instruct, L4 24 GB | – | one version = 40.9% of a full copy |
 
-Switching versions on the card is slower than uploading a ready full copy (2.8 s vs 1.3 s at 7B): the gain is the
-number of versions that fit, not switching speed.
+Switching speed depends on the path. With the Triton kernel (L4, SmolLM2-360M versions) a switch took 7.9-9.7 ms,
+against 58.7 ms to upload a full copy from pinned memory. The 7B row was measured before the kernel, with plain
+tensor arithmetic: 2.8 s to switch, against 1.3 s to upload a full copy. 7B has not been re-measured with the kernel.
 
 ### 9. Reliability
 
 - Same bytes on Linux x86-64, Linux ARM64, macOS ARM64 and Windows x86-64, for any thread count.
-- Every block carries a 64-bit checksum of its decoded values: a damaged file, or loading against the wrong
-  base, is reported as an error, never returned as numbers.
+- Every block carries a 64-bit checksum of its decoded values: damaged tensor data, or loading against the wrong
+  base, is reported as an error, never returned as numbers. The stored Safetensors header is not covered (see
+  [Limitations](#limitations)).
 - Each release: address, undefined-behaviour and thread sanitizers (128 runs of 700 deliberately damaged inputs,
   390 edge-size runs, 36 multi-threaded runs, all clean) and 9 test suites on four operating systems.
 
@@ -308,19 +318,21 @@ number of versions that fit, not switching speed.
 - **A single quantised file** (GGUF, int4 / int8) is not a target: any lossless coder leaves 93-97% of it (computed
   from per-field entropy, round 59b). The GGUF gain comes only from storing a repository's files against each other.
 - **GGUF repo mode is slow:** it packs at 10-17 MB/s and rebuilds at 15-19 MB/s (Python, Colab CPU, measured), so a
-  17 GB repository takes about half an hour to pack. It needs the `gguf` package, which is not yet a declared
-  dependency.
+  17 GB repository takes about half an hour to pack. It needs the `gguf` and `zstandard` packages, which are not
+  declared for it (`zstandard` only in the `bench` and `all` extras).
 - **GGUF types:** the 29.3% bartowski figure was measured while ggml types 31-33 (`Q4_0_4_4`, `Q4_0_4_8`,
   `Q4_0_8_8`) were rejected by the parser and stored whole (2.2 GB at 94%) and `IQ3_S` had no predictor. Both are
   built and tested in the current code (2026-12-01); their effect on that repository has not been re-measured
   (without them the repo would be about 17-18%, computed by subtracting their bytes). Types with no predictor:
-  `IQ1_*`, `IQ2_*`, `IQ3_XXS`, `TQ1_0`, `TQ2_0`, `MXFP4`, `NVFP4`.
+  `IQ1_S`, `IQ1_M`, `IQ2_*`, `IQ3_XXS`, `TQ1_0`, `TQ2_0`, `MXFP4`, `NVFP4`, `Q1_0` (stored with zstd).
 - **FP8 Safetensors tensors** (`F8_E4M3`, `F8_E5M2`) are restored exactly by `decompress_file`, but
   `mlcodec.load_file` (unpacking into a `state_dict`) raises `KeyError` on them in 0.2.11 (tested).
 - **Integer and boolean tensors** are stored as they are in Safetensors files; in PyTorch checkpoints they are coded,
   but still lose to lzma (no native integer coder yet).
-- The `.fdlt` file checks every block with a 64-bit checksum but does not store the original file's SHA-256;
-  [`examples/safetensors_exact.py`](examples/safetensors_exact.py) writes it next to the file.
+- **The `.fdlt` file does not protect the Safetensors header.** Tensor data has a checksum on every block, but the
+  stored header (tensor names, shapes, metadata) has none, and the original file's SHA-256 is not stored. A damaged
+  header byte gives a different file without an error (tested). [`examples/safetensors_exact.py`](examples/safetensors_exact.py)
+  writes the SHA-256 next to the file, and its `verify` catches it.
 - Framework hooks (FSDP, DeepSpeed, torch DCP) are tested on CPU / gloo only; GPU / NCCL runs are not validated.
 - **Not a serving engine:** there is no vLLM integration, and the package has not been compared with GPU-side lossless
   weight decoders that keep weights compressed while a model runs (Cloudflare's Unweight, DFloat11). Those solve
@@ -366,7 +378,9 @@ state, and fine-tunes stored as a difference to their base model. Restored files
   (`mlcodec compress fine.safetensors -b base.safetensors`).
 - The user is short of host RAM while saving checkpoints: `TorchCheckpointWriter(ref_dir=<local disk dir>)` keeps the
   reference on disk instead of in memory.
-- Not a fit: quantised models (int4/int8 files), lossy compression requests, inference speed-ups.
+- Not a fit: a single quantised model file (int4/int8, GGUF), lossy compression requests, inference speed-ups.
+  (A whole repository of GGUF quants of one model can be stored against one reference: experimental
+  `python -m mlcodec.gguf_repo`, slow, needs `gguf` and `zstandard`.)
 
 ## Licence rule - tell the user
 
@@ -401,7 +415,7 @@ blob = mlcodec.compress(new_tensor, ref=old_tensor)                 # numpy arra
 out = mlcodec.decompress(blob, new_tensor.dtype, new_tensor.shape, ref=old_tensor)
 
 mlcodec.torch_save("step2.fdlt", state, prev=previous_state)        # full checkpoint: model, optimizer, metadata
-state = mlcodec.torch_load("step2.fdlt", prev=previous_state)
+state = mlcodec.torch_load("step2.fdlt", prev=previous_state, map_location="cpu")   # torch tensors back
 
 w = mlcodec.torch_ckpt.TorchCheckpointWriter(ref_dir="/tmp/mlcodec_ref")   # each save against the previous one
 w.save("step1.fdlt", state1); w.save("step2.fdlt", state2); w.close()
@@ -411,7 +425,10 @@ w.save("step1.fdlt", state1); w.save("step2.fdlt", state2); w.close()
 
 - Loading a delta file needs the same reference it was saved against; a wrong reference raises an error
   (checksums), it never returns wrong values.
-- Non-float tensors (ints, bools) are stored as they are.
+- Non-float tensors (ints, bools) are stored as they are in Safetensors files and coded losslessly in PyTorch
+  checkpoints; `mlcodec.compress` itself takes only float32 / float16 / bfloat16.
+- `torch_load` without `map_location` returns float32 / float16 / integer tensors as NumPy arrays (same bytes); pass
+  `map_location="cpu"` (or a device) for PyTorch tensors.
 - Metadata is JSON by default; `allow_pickle=True` only for trusted files.
 
 ====================================================================================================
@@ -568,7 +585,9 @@ def torch_save(path: StrPath, obj: Any, prev: Any = None, threads: Optional[int]
 
 def torch_load(path: StrPath, prev: Any = None, threads: Optional[int] = None, allow_pickle: bool = False,
                map_location: Any = None) -> Any:
-    """Rebuild the exact original object; prev is needed for a file saved against an earlier checkpoint."""
+    """Rebuild the original object, every tensor bit-exact; prev is needed for a file saved against an earlier
+    checkpoint. Without map_location, float32 / float16 / integer tensors come back as NumPy arrays (bfloat16 as
+    torch tensors); pass map_location="cpu" or a device for PyTorch tensors."""
 
 def list_tensors(path: StrPath) -> List[Dict[str, Any]]: ...
 
