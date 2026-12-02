@@ -14,6 +14,8 @@ if [ "$MODE" = "ints" ]; then
   python pkg/tests/test_ints.py 2>&1 | cut -c1-200 | tail -12
   python pkg/tests/test_torch_ckpt.py 2>&1 | tail -1; python pkg/tests/test_rules.py 2>&1 | tail -1
   python ints_bench.py 2>&1 | cut -c1-330 | tail -14
+elif [ "$MODE" = "gprof" ]; then
+  python gprof.py 2>&1 | grep -v Warn | cut -c1-230 | tail -90
 elif [ "$MODE" = "wctx" ]; then
   python wctx.py 2>&1 | grep -v Warn | cut -c1-200 | tail -60
 elif [ "$MODE" = "xet" ]; then

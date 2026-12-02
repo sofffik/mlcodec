@@ -31,3 +31,17 @@ Predictions (gain in bits per weight; 0.05 bit = 0.5 % of the file)
 
 Decision: an item at or above 0.05 bit a weight on the whole sample goes into the coder as a candidate (the mantissa
 context is one more context in the compact mode). Below that it is closed with its number.
+
+## Outcome (2026-12-02, free runner, 74,547,200 real weights of Qwen2.5-0.5B, 35 matrices; raw output in wctx_result.txt)
+Base 10.6196 bits a weight; the shipped coder: default profile 10.6648, compact profile 10.6263 (= the base within 0.06 %).
+1. HELD: column median -0.0015, row median +0.0097, both +0.0089 bit. No gain.
+2. HELD: exponent given the previous in the row +0.0026, the one above +0.0014, both +0.0016.
+3. FAILED twice, in the direction of "worse": the MED predictor costs 0.69 bit (I said 0.3-0.6), and sorting rows and
+   columns by scale recovers nothing (0.70; I said "a little"). Sorted + neighbour classes -0.011.
+4. HELD: top 3 mantissa bits given the exponent +0.0685 bit (0.65 % of the file); all 7 mantissa bits +0.0775 (0.73 %);
+   sign 0.000. This is the only item of the list above the 0.05-bit bar, and nothing in the shipped coder uses it.
+5. HELD: gate/up conditional +0.0002, mid/side -0.136; K/V conditional -0.009, mid/side -0.114; a partner's column
+   medians -0.033 (own -0.067: the side information of 128-row matrices costs more than it saves).
+Decision by the rule written above: the mantissa-given-exponent context is a candidate for the compact profile
+(about 0.7 % on a single bf16 file, at the price of one more coded symbol per value); everything else is closed.
+Not checked: whether this context is published elsewhere; other models; float32 files.

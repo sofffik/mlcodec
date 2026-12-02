@@ -52,6 +52,7 @@ static const uint8_t NEEDS_ROWS[NPRED] = {0, 0, 0, 1, 1, 1, 1};
 typedef struct { uint32_t xmax, rcp, bias; uint16_t cmpl, shift; } Enc;
 typedef struct {
     uint8_t *tok, *dir, *nbl, *bits, *rans;
+    uint64_t *ublk;                      /* decode: the folded residuals of one block */
     uint32_t h[6][NCTX][NSYM];           /* [context mode + 3 * direct] */
     uint16_t F[NCTX][NSYM];
     Enc enc[NCTX][NSYM];
@@ -324,7 +325,42 @@ static int decode_block(Wk *W, const uint8_t *in, size_t len, uint64_t *u, size_
     uint32_t x[4];
     for (int j = 0; j < 4; j++) { x[j] = rd32(rp); rp += 4; }
     uint8_t *nbl = W->nbl;
-    if (direct) {
+    if (mode == 0) {                                 /* no context: the four states are independent, four symbols a step */
+        const uint32_t *D0 = W->D[0];
+        size_t i = 0;
+        while (i + 4 <= m && rend - rp >= 8) {
+            uint32_t t0 = D0[x[0] & (PT - 1)], t1 = D0[x[1] & (PT - 1)], t2 = D0[x[2] & (PT - 1)], t3 = D0[x[3] & (PT - 1)];
+            uint32_t x0 = (((t0 >> 8) & (PT - 1)) + 1) * (x[0] >> PB) + (t0 >> 20), x1 = (((t1 >> 8) & (PT - 1)) + 1) * (x[1] >> PB) + (t1 >> 20);
+            uint32_t x2 = (((t2 >> 8) & (PT - 1)) + 1) * (x[2] >> PB) + (t2 >> 20), x3 = (((t3 >> 8) & (PT - 1)) + 1) * (x[3] >> PB) + (t3 >> 20);
+            uint16_t w16;
+            if (x0 < RLOW) { memcpy(&w16, rp, 2); rp += 2; x0 = (x0 << 16) | w16; }
+            if (x1 < RLOW) { memcpy(&w16, rp, 2); rp += 2; x1 = (x1 << 16) | w16; }
+            if (x2 < RLOW) { memcpy(&w16, rp, 2); rp += 2; x2 = (x2 << 16) | w16; }
+            if (x3 < RLOW) { memcpy(&w16, rp, 2); rp += 2; x3 = (x3 << 16) | w16; }
+            x[0] = x0; x[1] = x1; x[2] = x2; x[3] = x3;
+            unsigned s4[4] = {t0 & 255, t1 & 255, t2 & 255, t3 & 255};
+            if (direct) { u[i] = s4[0]; u[i + 1] = s4[1]; u[i + 2] = s4[2]; u[i + 3] = s4[3]; }
+            else
+                for (int j = 0; j < 4; j++) {
+                    unsigned s = s4[j];
+                    if (s < 16) { u[i + j] = s; continue; }
+                    int n = 4 + (int)((s - 16) >> 2), r = n - 2;
+                    uint64_t low = r > 31 ? br_get(&br, 31) | br_get(&br, r - 31) << 31 : br_get(&br, r);
+                    u[i + j] = (uint64_t)1 << n | (uint64_t)((s - 16) & 3) << r | low;
+                }
+            i += 4;
+        }
+        for (; i < m; i++) {
+            const unsigned k = 0;
+            RANS_STEP()
+            if (direct || s < 16) u[i] = s;
+            else {
+                int n = 4 + (int)((s - 16) >> 2), r = n - 2;
+                uint64_t low = r > 31 ? br_get(&br, 31) | br_get(&br, r - 31) << 31 : br_get(&br, r);
+                u[i] = (uint64_t)1 << n | (uint64_t)((s - 16) & 3) << r | low;
+            }
+        }
+    } else if (direct) {
         for (size_t i = 0; i < m; i++) {
             unsigned k = (mode && i) ? ctx_of(nbl, i, stride, mode) : 0;
             RANS_STEP()
@@ -373,31 +409,58 @@ static void residuals(uint64_t *x, size_t n, size_t s, int p)
     for (size_t i = 0; i < n; i++) x[i] = zig(x[i]);
 }
 
-static void rebuild(uint64_t *r, size_t n, size_t s, int p)
-{
-    for (size_t i = 0; i < n; i++) r[i] = unzig(r[i]);
-    if (p == 5) {
-        for (size_t i = 0; i < n; i++) {
-            uint64_t a = i ? r[i - 1] : 0, pr = a;
-            if (i >= s) pr = med(a, r[i - s], i > s ? r[i - s - 1] : 0);
-            r[i] += pr;
-        }
-        return;
-    }
-    for (int k = 0; k < KV[p]; k++) for (size_t i = s; i < n; i++) r[i] += r[i - s];
-    for (int k = 0; k < KH[p]; k++) for (size_t i = 1; i < n; i++) r[i] += r[i - 1];
+#define XV(v) ((((uint64_t)(v)) ^ sb) - sb)                        /* a stored value as the 64-bit number the encoder saw */
+#define GZ(j) ((size_t)(j) <= i ? XV(d[i - (j)]) : (uint64_t)0)       /* j values back, or 0 before the start */
+
+/* Values a .. a+m-1 from their folded residuals u, written straight into the output. Earlier values are read back
+   from the output; the closed forms below are the polynomial predictors with zeros before the start, which is what
+   the encoder's passes compute. sb = the sign bit of the type when it is signed and narrower than 64 bits, else 0. */
+#define RECON(NAME, UT)                                                                                              \
+static void NAME(void *dst, const uint64_t *u, size_t a, size_t m, size_t s, int p, uint64_t sb, uint64_t mn)        \
+{                                                                                                                    \
+    typedef UT __attribute__((aligned(1), may_alias)) T;                                                             \
+    T *d = (T *)dst;                                                                                                 \
+    size_t i = a, e = a + m, safe = s + 2;                                                                           \
+    if (p == 0) { for (; i < e; i++) d[i] = (UT)(u[i - a] + mn); return; }                                           \
+    for (; i < e && i < safe; i++) {                             /* the first values: some neighbours do not exist */\
+        uint64_t pr;                                                                                                 \
+        switch (p) {                                                                                                 \
+        case 1: pr = GZ(1); break;                                                                                   \
+        case 2: pr = 2 * GZ(1) - GZ(2); break;                                                                       \
+        case 3: pr = GZ(1) + GZ(s) - GZ(s + 1); break;                                                               \
+        case 4: pr = 2 * GZ(1) - GZ(2) + GZ(s) - 2 * GZ(s + 1) + GZ(s + 2); break;                                   \
+        case 5: pr = GZ(1); if (i >= s) pr = med(pr, XV(d[i - s]), i > s ? XV(d[i - s - 1]) : 0); break;             \
+        default: pr = GZ(s); break;                                                                                  \
+        }                                                                                                            \
+        d[i] = (UT)(unzig(u[i - a]) + pr);                                                                           \
+    }                                                                                                                \
+    if (i >= e) return;                                                                                              \
+    uint64_t l1 = XV(d[i - 1]), l2 = XV(d[i - 2]);                                                                   \
+    if (p == 1) for (; i < e; i++) { l1 += unzig(u[i - a]); d[i] = (UT)l1; }                                         \
+    else if (p == 2) for (; i < e; i++) { uint64_t v = unzig(u[i - a]) + 2 * l1 - l2; l2 = l1; l1 = v; d[i] = (UT)v; } \
+    else if (p == 3) for (; i < e; i++) { l1 += unzig(u[i - a]) + (uint64_t)d[i - s] - (uint64_t)d[i - s - 1]; d[i] = (UT)l1; } \
+    else if (p == 4) for (; i < e; i++) {                                                                            \
+        uint64_t v = unzig(u[i - a]) + 2 * l1 - l2 + (uint64_t)d[i - s] - 2 * (uint64_t)d[i - s - 1] + (uint64_t)d[i - s - 2]; \
+        l2 = l1; l1 = v; d[i] = (UT)v; }                                                                             \
+    else if (p == 5) for (; i < e; i++) { l1 = unzig(u[i - a]) + med(l1, XV(d[i - s]), XV(d[i - s - 1])); d[i] = (UT)l1; l1 = XV((UT)l1); } \
+    else for (; i < e; i++) d[i] = (UT)(unzig(u[i - a]) + (uint64_t)d[i - s]);                                        \
 }
+RECON(recon8, uint8_t)
+RECON(recon16, uint16_t)
+RECON(recon32, uint32_t)
+RECON(recon64, uint64_t)
 
 static Wk *wk_new(void)
 {
     Wk *W = (Wk *)calloc(1, sizeof(Wk));
     if (!W) return NULL;
     W->tok = (uint8_t *)malloc(3 * BLKV); W->bits = (uint8_t *)malloc(8 * BLKV + NCTX * NSYM * 2 + 64); W->rans = (uint8_t *)malloc(2 * BLKV + 64);
-    if (!W->tok || !W->bits || !W->rans) { free(W->tok); free(W->bits); free(W->rans); free(W); return NULL; }
+    W->ublk = (uint64_t *)malloc(BLKV * 8);
+    if (!W->tok || !W->bits || !W->rans || !W->ublk) { free(W->tok); free(W->bits); free(W->rans); free(W->ublk); free(W); return NULL; }
     W->dir = W->tok + BLKV; W->nbl = W->dir + BLKV;
     return W;
 }
-static void wk_free(Wk *W) { if (W) { free(W->tok); free(W->bits); free(W->rans); free(W); } }
+static void wk_free(Wk *W) { if (W) { free(W->tok); free(W->bits); free(W->rans); free(W->ublk); free(W); } }
 
 FDLI_API size_t fdli_bound(size_t n, int w) { return HDR + n * (size_t)w + 64; }
 
@@ -489,26 +552,23 @@ FDLI_API int fdli_decode(const void *in, size_t inlen, void *dst, size_t n, int 
     size_t nblk = rd32(p + 32), stride = (size_t)stride64;
     if (pred >= NPRED || stride64 >= (n ? n : 1) || (NEEDS_ROWS[pred] && !stride) || nblk != (n + BLKV - 1) / BLKV) return -3;
     if ((inlen - HDR) / 4 < nblk) return -3;
-    uint64_t *u = (uint64_t *)malloc((n + 1) * 8);
     Wk *W = wk_new();
     int rc = -4;
-    if (!u || !W) goto done;
+    if (!W) goto done;
+    uint64_t sb = (p[6] && w < 8) ? (uint64_t)1 << (8 * w - 1) : 0;
     size_t pos = HDR + 4 * nblk;
     for (size_t b = 0; b < nblk; b++) {
         size_t a = b * BLKV, m = n - a < BLKV ? n - a : BLKV, l = rd32(p + HDR + 4 * b);
-        if (l > inlen - pos || decode_block(W, p + pos, l, u + a, m, stride)) { rc = -5; goto done; }
+        if (l > inlen - pos || decode_block(W, p + pos, l, W->ublk, m, stride)) { rc = -5; goto done; }
         pos += l;
+        if (w == 1) recon8(dst, W->ublk, a, m, stride, pred, sb, mn);
+        else if (w == 2) recon16(dst, W->ublk, a, m, stride, pred, sb, mn);
+        else if (w == 4) recon32(dst, W->ublk, a, m, stride, pred, sb, mn);
+        else recon64(dst, W->ublk, a, m, stride, pred, sb, mn);
     }
     if (pos != inlen) { rc = -6; goto done; }
-    if (pred == 0) for (size_t i = 0; i < n; i++) u[i] += mn;
-    else rebuild(u, n, stride, pred);
-    uint8_t *d = (uint8_t *)dst;
-    if (w == 1) for (size_t i = 0; i < n; i++) d[i] = (uint8_t)u[i];
-    else if (w == 2) for (size_t i = 0; i < n; i++) { uint16_t t = (uint16_t)u[i]; memcpy(d + 2 * i, &t, 2); }
-    else if (w == 4) for (size_t i = 0; i < n; i++) { uint32_t t = (uint32_t)u[i]; memcpy(d + 4 * i, &t, 4); }
-    else memcpy(d, u, n * 8);
-    rc = hash64(d, n * (size_t)w) == rd64(p + 40) ? 0 : -7;
+    rc = hash64((const uint8_t *)dst, n * (size_t)w) == rd64(p + 40) ? 0 : -7;
 done:
-    free(u); wk_free(W);
+    wk_free(W);
     return rc;
 }

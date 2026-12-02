@@ -15,7 +15,7 @@ Measured (4 M values, of raw): int64 token ids 19.6 %, int32 ids 39.2 %, uint16 
 25.0 %, a 0/1 mask in int32 3.1 % (lzma: 22.4 / 44.4 / 81.3 / 26.2 / 3.7 %); the whole numbers of ARCO-ERA5 surface
 fields 8.54 / 7.60 / 5.89 / 4.24 bits a value (median predictor + pcodec: 8.82 / 7.99 / 6.23 / 5.07).
 
-Large arrays are cut into pieces of 2^22 values (whole rows), coded on parallel threads; each piece is its own stream.
+Large arrays are cut into pieces of 2^20 values (whole rows), coded on parallel threads; each piece is its own stream.
 Copyright (c) 2026 Sofia Budman.
 """
 import ctypes, os, struct
@@ -24,7 +24,7 @@ import numpy as np
 
 _here = os.path.dirname(os.path.abspath(__file__))
 MAGIC = b"FDLJ"
-PIECE = 1 << 22
+PIECE = 1 << 20
 _lib = None
 
 
