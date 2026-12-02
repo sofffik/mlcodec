@@ -296,13 +296,31 @@ def _tensors(path):
             mm.close()
 
 
+def _f16_to_f32(src):
+    """float16 -> float32, the conversion spread over the process's threads (numpy converts without the interpreter lock)"""
+    n = src.size; out = np.empty(n, np.float32)
+    if n < 1 << 20:
+        out[:] = src; return out
+    from . import _ggufq as GQ
+    def run(ab): out[ab[0]:ab[1]] = src[ab[0]:ab[1]]
+    k = os.cpu_count() or 1; st = -(-n // k)
+    GQ._map(run, [(i, min(n, i + st)) for i in range(0, n, st)]); return out
+
+
+def _sha_file(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as g:
+        for c in iter(lambda: g.read(1 << 24), b""): h.update(c)
+    return h.hexdigest()
+
+
 def _ref_values(mm, info, w0, w1):
     """float32 values of weights w0..w1 of a reference tensor"""
     name, ty, n, off, nb = info[:5]
     if ty == "F32":
         return np.frombuffer(mm, np.float32, w1 - w0, off + 4 * w0).copy()
     if ty == "F16":
-        return np.frombuffer(mm, np.float16, w1 - w0, off + 2 * w0).astype(np.float32)
+        return _f16_to_f32(np.frombuffer(mm, np.float16, w1 - w0, off + 2 * w0))
     if ty == "BF16":
         u = np.frombuffer(mm, np.uint16, w1 - w0, off + 2 * w0).astype(np.uint32) << 16
         return u.view(np.float32)
@@ -708,9 +726,7 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
                         for sl in laws:
                             w = sl.stop - sl.start
                             blk[:, sl] = lawb[lp:lp + m * w].reshape(m, w); lp += m * w
-                    zz = res[i0 * nc:i1 * nc].astype(np.int32)
-                    r = (zz >> 1) ^ -(zz & 1)
-                    GQ.decode(ty, blk, ref, r.reshape(m, nc).astype(np.int16), threads)
+                    GQ.decode(ty, blk, ref, GQ.unzig(res[i0 * nc:i1 * nc], threads).reshape(m, nc), threads)
                     if ilv: parts.append(blk)
                     else: f.write(blk.tobytes())
                 if ilv:
@@ -728,13 +744,13 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
         if hasattr(m, "close"): m.close()
     for g in fhs.values(): g.close()
     done = []
-    for i in need:
+    from concurrent.futures import ThreadPoolExecutor
+    wanted = [i for i in need if files[i]["name"] in want]
+    with ThreadPoolExecutor(max(1, min(threads, len(wanted) or 1))) as ex:             # sha256 releases the interpreter lock
+        digest = dict(zip(wanted, ex.map(_sha_file, [path[i] for i in wanted])))
+    for i in wanted:
         x = files[i]
-        if x["name"] not in want: continue
-        h = hashlib.sha256()
-        with open(path[i], "rb") as g:
-            for c in iter(lambda: g.read(1 << 26), b""): h.update(c)
-        ok = h.hexdigest() == x["sha256"]
+        ok = digest[i] == x["sha256"]
         log("  %-40s rebuilt %s" % (x["name"], "EXACT" if ok else "MISMATCH"))
         if not ok: raise ValueError("rebuilt %s does not match its sha256" % x["name"])
         done.append(path[i])

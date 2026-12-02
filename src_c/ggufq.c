@@ -787,3 +787,11 @@ EXPORT int gq_nhead(int t) {                      /* how many law integers come 
     default: return nlaw(t);
     }
 }
+
+/* folded residuals (8- or 16-bit) -> signed 16-bit: (z >> 1) ^ -(z & 1) */
+EXPORT int gq_unzig(const void *src, int wide, size_t n, int16_t *dst)
+{
+    if (wide) { const uint16_t *s = (const uint16_t *)src; for (size_t i = 0; i < n; i++) { unsigned z = s[i]; dst[i] = (int16_t)((z >> 1) ^ (0u - (z & 1))); } }
+    else { const uint8_t *s = (const uint8_t *)src; for (size_t i = 0; i < n; i++) { unsigned z = s[i]; dst[i] = (int16_t)((z >> 1) ^ (0u - (z & 1))); } }
+    return 0;
+}

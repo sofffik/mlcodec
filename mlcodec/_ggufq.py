@@ -23,6 +23,7 @@ def _load():
                 lib.gq_decode.argtypes = [I, P, L, P, P]; lib.gq_decode.restype = I
                 lib.gq_dequant.argtypes = [I, P, L, P]; lib.gq_dequant.restype = I
                 lib.gq_nlaw.argtypes = [I]; lib.gq_nlaw.restype = I
+                lib.gq_unzig.argtypes = [P, I, L, P]; lib.gq_unzig.restype = I
                 lib.gq_lawget.argtypes = [I, P, L, P]; lib.gq_lawget.restype = I
                 lib.gq_lawput.argtypes = [I, P, L, P]; lib.gq_lawput.restype = I
                 lib.gq_lawpred.argtypes = [I, P, L, P]; lib.gq_lawpred.restype = I
@@ -52,6 +53,29 @@ def info(ty):
     return _info[ty]
 
 
+_POOL = None
+
+
+def _map(run, parts):
+    """run over the parts on the process's one thread pool (a single part runs in the caller's thread)"""
+    global _POOL
+    if len(parts) == 1: return [run(parts[0])]
+    if _POOL is None: _POOL = ThreadPoolExecutor(os.cpu_count() or 1)
+    return list(_POOL.map(run, parts))
+
+
+def unzig(z, threads=None):
+    """folded residuals uint8 / uint16 -> int16, (z >> 1) ^ -(z & 1), in C on threads"""
+    z = np.ascontiguousarray(z); assert z.dtype in (np.uint8, np.uint16)
+    out = np.empty(z.size, np.int16); L = lib(); wide = int(z.dtype == np.uint16); zf = z.reshape(-1); step = z.dtype.itemsize
+    def run(ab):
+        a, b = ab
+        return L.gq_unzig(zf.ctypes.data + a * step, wide, b - a, out.ctypes.data + 2 * a)
+    k = max(1, min(threads or os.cpu_count() or 1, z.size // 65536 or 1)); st = -(-z.size // k) if z.size else 1
+    _map(run, [(i, min(z.size, i + st)) for i in range(0, z.size, st)] or [(0, 0)])
+    return out
+
+
 def _parts(n, threads):
     k = max(1, min(threads or os.cpu_count() or 1, n // 256 or 1))
     step = -(-n // k)
@@ -67,8 +91,7 @@ def encode(ty, blocks, ref, threads=None):
     def run(ab):
         a, b = ab
         return L.gq_encode(t, blocks[a:b].ctypes.data, b - a, ref[a:b].ctypes.data, res[a:b].ctypes.data)
-    with ThreadPoolExecutor(len(_parts(n, threads))) as ex:
-        zeros = sum(ex.map(run, _parts(n, threads)))
+    zeros = sum(_map(run, _parts(n, threads)))
     return res, int(zeros)
 
 
@@ -82,8 +105,7 @@ def decode(ty, blocks, ref, res, threads=None):
     def run(ab):
         a, b = ab
         return L.gq_decode(t, blocks[a:b].ctypes.data, b - a, ref[a:b].ctypes.data, res[a:b].ctypes.data)
-    with ThreadPoolExecutor(len(_parts(n, threads))) as ex:
-        list(ex.map(run, _parts(n, threads)))
+    _map(run, _parts(n, threads))
     return blocks
 
 
@@ -126,8 +148,7 @@ def lawcond(ty, ref, v, threads=None):
     def run(ab):
         a, b = ab
         return L.gq_lawcond(t, ref[a:b].ctypes.data, b - a, v[a:b].ctypes.data)
-    with ThreadPoolExecutor(len(_parts(n, threads))) as ex:
-        if any(ex.map(run, _parts(n, threads))): raise ValueError("no law for %s" % ty)
+    if any(_map(run, _parts(n, threads))): raise ValueError("no law for %s" % ty)
     return v
 
 
@@ -139,8 +160,7 @@ def lawpred(ty, ref, threads=None):
     def run(ab):
         a, b = ab
         return L.gq_lawpred(t, ref[a:b].ctypes.data, b - a, out[a:b].ctypes.data)
-    with ThreadPoolExecutor(len(_parts(n, threads))) as ex:
-        if any(ex.map(run, _parts(n, threads))): raise ValueError("no law for %s" % ty)
+    if any(_map(run, _parts(n, threads))): raise ValueError("no law for %s" % ty)
     return out
 
 
@@ -150,6 +170,5 @@ def dequant(ty, blocks, threads=None):
     def run(ab):
         a, b = ab
         return L.gq_dequant(t, blocks[a:b].ctypes.data, b - a, out[a:b].ctypes.data)
-    with ThreadPoolExecutor(len(_parts(n, threads))) as ex:
-        list(ex.map(run, _parts(n, threads)))
+    _map(run, _parts(n, threads))
     return out
