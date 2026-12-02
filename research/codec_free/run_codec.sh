@@ -32,6 +32,8 @@ elif [ "$MODE" = "xscore2" ]; then
   python -m pip install -q requests > /dev/null 2>&1; python xscore2_job.py "$ID" 2>&1 | grep -v Warn | cut -c1-420 | tail -70
 elif [ "$MODE" = "cover" ]; then
   python -m pip install -q requests > /dev/null 2>&1; python cover_job.py 2>&1 | grep -v Warn | cut -c1-420 | tail -70
+elif [ "$MODE" = "typeshare" ]; then
+  python -m pip install -q requests > /dev/null 2>&1; python typeshare_job.py "$ID" 2>&1 | grep -v Warn | grep "^TYPES\|^SUPPORTED\|^TYPESHARE\|Traceback\|Error" | cut -c1-3000
 elif [ "$MODE" = "uab2" ]; then
   python unpack_ab2.py 2>&1 | grep -v Warn | cut -c1-300 | tail -20
 elif [ "$MODE" = "tok" ]; then

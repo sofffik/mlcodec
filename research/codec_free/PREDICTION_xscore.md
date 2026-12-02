@@ -110,3 +110,17 @@ d. Group D computed from the scores: WITHDRAWN until the coverage is known - the
 Honest reading of the four 0.05-0.14 % cases: they are byte-identical re-uploads. Xet's cross-repository
 deduplication on the Hub removes those too; our per-repository Xet figures do not include it. What is ours is the
 4.5-9.3 % group: a quant rebuilt from a DIFFERENT file (a Q8_0 or float file of the same weights).
+
+## Type coverage of the target files (2026-12-03 00:20; job `cover`, run 46982111292; `cover_results/result.txt`)
+Share of a file's tensor bytes in types the coder predicts at all:
+Swift IQ3_S 73.5 % (the rest IQ3_XXS 17 %, IQ2_S 7 %) -> explains most of its 42.9 %;
+Underdog IQ2-mix 33.7 % (IQ2_XXS 28 %, IQ2_S, IQ2_XS, IQ1_M) -> explains its 79.0 %;
+deepseek-v4.1-flash IQ2_XXS-Q2_K (365.7 GB) 19.0 % (55 % is an int8 type of a fork, 25.5 % IQ2_XXS): its score of 0.947
+says nothing about four fifths of the file; Hy4-preview: the Q4_K_M file 100 %, the IQ1_M and STQ1_0 files 12 %;
+Hy4-Flash-Maya: the IQ4_XS shard 100 %, its second shard an unknown type id 43, the IQ3_XXS files 31 %;
+GLM-CYBER, mudler, POCKET-Darwin, RVN, MiniMax, cyjin, Sage, Cyber-Ornith, Sharp-Spark, HauhauCS: 100 %.
+So for the four repositories that hold 75 % of group D's bytes: one is mostly in types the coder does not predict
+(deepseek), one has no reference (Hy4-preview), one is a fine-tune with no close relative (GLM-CYBER, score 0.45),
+one is mixed (Maya). Group D as a whole is NOT solved by outside references; the repositories of group D under
+100 GB that are in predictable types are (4.5-9.3 % measured). The share of the Hub's bytes by type is being
+measured (PREDICTION_typeshare.md).
