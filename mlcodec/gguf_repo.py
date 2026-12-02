@@ -537,6 +537,39 @@ def pack(paths, out_path, threads=None, level=1, log=print, external=()):
     return {"files": stats, "total_in": sum(s["size"] for s in stats), "total_out": os.path.getsize(out_path)}
 
 
+def rank_external(path, candidates, threads=None, tensors=8):
+    """Which of the candidate files (of other repositories) is the nearest relative of the quantised file `path`?
+    For the `tensors` largest quantised tensors of `path`: the middle 2^18 weights, the share of codes each candidate predicts exactly.
+    -> [(share, candidate)], best first. A tensor a candidate lacks counts as nothing predicted. Reads a few MB of each file.
+    The model card's base_model is not a reliable guide (measured: a fine-tune of the QAT checkpoint names the plain base)."""
+    import mmap
+    from . import _ggufq as GQ
+    tl = _tensors(path)
+    if tl is None: raise ValueError("%s: not a GGUF file the strict parser accepts" % os.path.basename(path))
+    big = sorted((t for t in tl if t[1] in BLOCK and GQ.supported(t[1])), key=lambda t: -t[4])[:tensors]
+    out = []
+    with open(path, "rb") as f:
+        mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+        try:
+            for c in candidates:
+                ctl = _tensors(c); by = {(t[0], t[2]): t for t in ctl or [] if t[1] in FLOAT or GQ.supported(t[1])}
+                hit = tot = 0
+                with open(c, "rb") as cf:
+                    cm = mmap.mmap(cf.fileno(), 0, access=mmap.ACCESS_READ)
+                    try:
+                        for t in big:
+                            name, ty, n, off, nb = t[:5]; bsz, wpb, nc = GQ.info(ty); nblk = nb // bsz
+                            m = min(nblk, max(64, (1 << 18) // wpb)); i0 = (nblk - m) // 2; tot += m * nc
+                            r = by.get((name, n))
+                            if r is None: continue
+                            smp = np.frombuffer(mm, np.uint8, m * bsz, off + i0 * bsz).reshape(-1, bsz)
+                            hit += GQ.encode(ty, smp, _ref_values(cm, r, i0 * wpb, (i0 + m) * wpb).reshape(-1, wpb), threads)[1]; smp = None
+                    finally: cm.close()
+                out.append((hit / max(tot, 1), c))
+        finally: mm.close()
+    return sorted(out, key=lambda x: -x[0])
+
+
 def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads):
     """one quantised tensor against its seat: codes as residuals, the law against llama.cpp's own search.
     -> (segment without the seat pointer, cost parts) or (None, None) when plain zstd is smaller"""

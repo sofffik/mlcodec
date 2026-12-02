@@ -220,6 +220,10 @@ with tempfile.TemporaryDirectory() as d:
     check("chain external -> local float -> quants: byte-identical", all(open(p, "rb").read() == open(os.path.join(rbl, os.path.basename(p)), "rb").read() for p in (lf, e4, e5)))
     rbl1 = os.path.join(d, "extl1"); G.unpack(boxl, rbl1, ["e-q4_k_m.gguf"], log=lambda s: None, external=[xf])
     check("chain: single-file unpack leaves only the asked file", open(e4, "rb").read() == open(os.path.join(rbl1, "e-q4_k_m.gguf"), "rb").read() and os.listdir(rbl1) == ["e-q4_k_m.gguf"])
+    # the nearest relative among candidate outside files: the true base first, the quantised base second, a stranger last
+    xs_ = os.path.join(xd, "stranger-f16.gguf"); write(xs_, [("a.weight", wb, None, None), ("b.weight", wa, None, None), ("norm", norm, None, None)])
+    rk = G.rank_external(e4, [xs_, xq, xf])
+    check("nearest relative: %s" % ", ".join("%s %.3f" % (os.path.basename(c), s) for s, c in rk), [os.path.basename(c) for s, c in rk] == ["base-f16.gguf", "base-q8_0.gguf", "stranger-f16.gguf"] and rk[0][0] > 0.9 and rk[2][0] < rk[1][0] - 0.1)   # random laws clip many codes whatever the reference: the stranger still scores high
     check("an external file with a stored file's name is refused", refused(lambda: G.pack([e4, os.path.join(xd, "..", "e-q5_k_m.gguf")], os.path.join(d, "c.fdlg"), log=lambda s: None, external=[os.path.join(d, "ext", "e-q5_k_m.gguf")]), "name"))
 print("gguf repo tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
 sys.exit(1 if FAILS else 0)
