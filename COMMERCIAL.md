@@ -1,16 +1,15 @@
 # Commercial licence
 
-mlcodec is Copyright (c) 2026 Sofia Budman and is dual-licensed, like x264: you may use it under the GNU General
-Public License, version 2 or later (`COPYING.GPLv2`), or under a commercial licence from the author. See `LICENSE.md`.
+mlcodec is free for noncommercial use under the PolyForm Noncommercial License 1.0.0 (see `LICENSE.md`).
 
-**You need a commercial licence if you want to distribute mlcodec, or software that contains it, without the GPL's
-obligations**, for example:
+**Any commercial use needs a written licence from the author, Sofia Budman.** That includes, for example:
 
-- shipping it inside closed-source software, an SDK or a device;
-- distributing a modified mlcodec without publishing your changes under the GPL;
-- any other distribution where you cannot or do not want to provide the complete source under the GPL.
+- using mlcodec in a product or a service that is sold, rented or offered for a fee;
+- using it inside a company, also for internal work (training, storing or serving models);
+- shipping it with, or as part of, other software that is distributed commercially;
+- offering it to others as a hosted or managed service.
 
-A commercial licence can also cover terms the GPL does not give, such as warranty, support or indemnity.
+If you are not sure whether your use is commercial, ask before using it.
 
 **To ask for a licence:** <CONTACT - to be filled in by the author>
 

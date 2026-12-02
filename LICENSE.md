@@ -1,27 +1,27 @@
+Required Notice: Copyright (c) 2026 Sofia Budman (https://github.com/sofffik)
+
+Required Notice: Commercial use of any kind requires a separate written licence from Sofia Budman. See COMMERCIAL.md.
+
 # Licensing
 
-mlcodec is Copyright (c) 2026 Sofia Budman. The code is available under **two** licenses; you choose one.
+mlcodec is licensed under the **PolyForm Noncommercial License 1.0.0** (full text below).
 
-## 1. Open source: GNU General Public License, version 2 or later
-
-You may use, modify and redistribute the code under the GPL (`COPYING.GPLv2`). If you distribute a program that
-contains mlcodec, or a modified mlcodec, the whole program must be distributed under the GPL with its source code,
-as with x264.
-
-## 2. Commercial license
-
-If you want to use mlcodec in a product without the GPL's obligations (for example in closed-source software or
-devices that you distribute), a commercial license is available from the author, Sofia Budman. See `COMMERCIAL.md`.
+- **Free** for personal use, study, research, and for noncommercial organisations (schools, universities,
+  charities, public bodies).
+- **Any commercial use needs a separate written licence from the author**, Sofia Budman: inside a company
+  (also for internal work such as training, storing or serving models), in a product or service offered for a fee,
+  as a hosted or managed service, or shipped with commercially distributed software. See `COMMERCIAL.md`.
+- Keep the two Required Notice lines above in every copy you pass on.
 
 ## What is covered
 
-All files written for this project: the `mlcodec` package, the C library sources in `src_c/`, the build scripts,
-tests, benchmarks, research code and documentation.
+All files written for this project: the `mlcodec` package, the C library sources, the build scripts, tests,
+benchmarks, research code and documentation.
 
 ## Third-party code
 
-`src_c/ggufq_tables.h` holds the IQ3_S grid table of ggml, generated from the `gguf` Python package. It is under the
-MIT License, which allows its use under either license above; its notice must be kept:
+`src_c/ggufq_tables.h` holds the IQ3_S grid table of ggml, generated from the `gguf` Python package. That table is
+under the MIT License, and its notice must be kept:
 
 ```
 MIT License
@@ -49,5 +49,10 @@ SOFTWARE.
 
 ## Contributions
 
-To keep dual licensing possible, contributions can only be accepted from contributors who agree in writing that the
-author may distribute them under both licenses.
+Contributions can only be accepted from contributors who agree in writing that the author may distribute them
+under this licence and under commercial licences.
+
+## PolyForm Noncommercial License 1.0.0
+
+<FULL LICENCE TEXT - to be inserted verbatim from https://polyformproject.org/licenses/noncommercial/1.0.0
+before anything is published>

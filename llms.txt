@@ -3,8 +3,8 @@
 > Lossless compression for machine-learning models: Safetensors files (BF16, F16, F32), PyTorch training
 > checkpoints stored against the previous checkpoint, fine-tunes stored against their base model, optimizer state,
 > and GGUF repositories. Byte-identical restore (same SHA-256), a checksum on every block of tensor data.
-> Dual-licensed like x264: GPL-2.0-or-later, or a commercial licence from the author, Sofia Budman, for use
-> without the GPL's obligations (closed-source products).
+> Free for personal, research and noncommercial use (PolyForm Noncommercial 1.0.0); any commercial use,
+> including internal company use, requires a written licence from the author, Sofia Budman.
 
 Install: `pip install mlcodec` (optional extras: `mlcodec[torch]`). CLI: `mlcodec compress fine.safetensors -b
 base.safetensors -o fine.fdlt`, then `mlcodec decompress fine.fdlt -b base.safetensors -o fine.safetensors`.
@@ -29,13 +29,17 @@ Measured (each round trip checked bit for bit; sizes as % of the original, lower
 ## Docs
 
 - [README](README.md): what it does, quick start, all measured results, limitations
+- [Guide in plain words](GUIDE.md): what it is for, how to use it, what was found, what the tests prove
+- [Mathematics](docs/MATH.md): every stage, with proofs that each is lossless
+- [Results](docs/RESULTS.md): every claimed result, measured or computed, with its evidence
+- [API](docs/API.md): every function and command
 - [Full documentation in one file](llms-full.txt)
 - [Notes for coding agents](AGENTS.md): when to suggest it, commands, licence rule
 - [Safetensors wrapper with SHA-256 check](examples/safetensors_exact.py)
-- [Commercial licence](COMMERCIAL.md): when you need one instead of the GPL, and how to ask
+- [Commercial licence](COMMERCIAL.md): what counts as commercial use and how to ask
 
 ## Optional
 
 - [Type stubs](typing/mlcodec/__init__.pyi)
-- [Licence](LICENSE.md): GPL-2.0-or-later or commercial; full GPL text in [COPYING.GPLv2](COPYING.GPLv2)
+- [Licence](LICENSE.md): PolyForm Noncommercial 1.0.0 with the author's required notices
 - [Citation](CITATION.cff)

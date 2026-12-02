@@ -1,0 +1,1467 @@
+# mlcodec: the mathematics of every stage
+
+> Copied from branch `dev` of the code repository at commit `a50823f` (written from the code on 2026-12-02).
+> `file:line` references point into that branch, which is not part of this front page; `DISCREPANCIES.md`
+> is an internal list of code-versus-document mismatches kept there.
+
+This document states, for each mechanism in the code, the problem, the notation, the exact transform as the code
+performs it (with `file:line`), a short proof that it is lossless, the cost model, and the limits.
+Line numbers refer to the working copy of 2026-12-02 at 17:10 (branch `gguf`, HEAD `3f7391a`, package version
+string `0.2.11`). Commits `abd076b` (16:53) and `3f7391a` (17:04) landed while this was being written;
+references into the four files the first one shifted were re-pointed afterwards.
+
+Words used with a fixed meaning: **measured** = a results file in the repository shows the number; **computed** =
+arithmetic on data without the coder; **checked here** = I re-derived the formula in a few lines of Python while
+writing this document (a transcription of the C, not the C itself). Where I am not sure, the text says so.
+
+Formulas checked here numerically (script not kept in the repository): the float to ordered-integer map (all 65 536
+16-bit patterns; float32 `nextafter` = +1), zigzag and its inverse, the delta symbol and the mode-13 symbol round
+trips, both rANS coders (encode and decode recurrences inverse to each other, reciprocal equal to exact division,
+final states), the integer coder's token rule (all 256 tokens reachable, exact inverse), the fixed-point $\log_2$,
+package-merge against a brute-force optimum, the float32 to float16 narrowing test against IEEE conversion, the
+bfloat16 rounding formula, the integer coder's predictors and their inverses modulo $2^{64}$, and the wrap-around
+identity of the versions ladder. All passed.
+
+## Contents
+
+1. [Notation](#1-notation)
+2. [Floats as ordered integers](#2-floats-as-ordered-integers)
+3. [Stream, blocks, block forms](#3-stream-blocks-block-forms)
+4. [The delta coder and the single coder](#4-the-delta-coder-and-the-single-coder)
+5. [Wrappers and passes: zeros, mixed widths, dictionary, same, changed, small](#5-wrappers-and-passes)
+6. [Profiles and the choice by storage throughput](#6-profiles-and-the-choice-by-storage-throughput)
+7. [rANS as implemented](#7-rans-as-implemented)
+8. [Length-limited prefix codes](#8-length-limited-prefix-codes)
+9. [Checksums, index, robustness](#9-checksums-index-robustness)
+10. [Checkpoint prediction](#10-checkpoint-prediction)
+11. [Exact replay of an optimizer step](#11-exact-replay-of-an-optimizer-step)
+12. [Whole-number rules](#12-whole-number-rules)
+13. [GGUF repo mode](#13-gguf-repo-mode)
+14. [The versions ladder](#14-the-versions-ladder)
+15. [The integer coder `fdli`](#15-the-integer-coder-fdli)
+
+---
+
+## 1. Notation
+
+| Symbol | Meaning |
+|---|---|
+| $W$ | width of a value in bits, 16 or 32 |
+| $u, t, r$ | bit patterns (unsigned $W$-bit integers) of a value, of the target, of the reference |
+| $s(u)$ | sign bit, $u \gg (W-1)$ |
+| $\operatorname{mag}(u)$ | magnitude bits, $u \bmod 2^{W-1}$ |
+| $o(u)$ | ordered integer of $u$ (section 2) |
+| $\zeta(d)$ | zigzag: $2d$ for $d \ge 0$, $-2d-1$ for $d<0$ |
+| $\ell(z)$ | bit length: $0$ for $z=0$, else $\lfloor \log_2 z \rfloor + 1$ |
+| $E(u)$ | exponent class, $(u \gg \text{ESHIFT}) \bmod 256$ with ESHIFT $=7$ for $W=16$ and $23$ for $W=32$ (`src_c/fdl4_tpl.h:13,19,22`) |
+| $\operatorname{fl}_{32}, \operatorname{fl}_{64}$ | rounding to the nearest float32 / float64, ties to even |
+| $n$ | number of values in a tensor or block |
+
+Float layouts (sign, exponent, mantissa bits): float16 (1, 5, 10), bfloat16 (1, 8, 7), float32 (1, 8, 23). The coder
+works on bit patterns; float16 and bfloat16 both use $W=16$ and the same code path. The only place the layout enters
+is $E(u)$: for bfloat16 and float32 it is exactly the 8-bit exponent field; for float16 it is the 5 exponent bits
+followed by the top 3 mantissa bits, i.e. a finer class than the exponent.
+
+---
+
+## 2. Floats as ordered integers
+
+### 2.1 Problem
+
+IEEE floats are sign-magnitude. Two neighbouring negative numbers differ by $-1$ in their bit pattern read as an
+unsigned integer and by $+1$ in value order, and $+0$ and $-0$ are $2^{W-1}$ apart. A plain integer difference of bit
+patterns is therefore not small for small changes of a negative value or for a sign change.
+
+### 2.2 The map
+
+`src_c/fdl4_tpl.h:28`:
+
+$$o(u) = \operatorname{int}_W\bigl(u \oplus (s(u)\cdot(2^{W-1}-1))\bigr)$$
+
+where $\operatorname{int}_W$ reads a $W$-bit pattern as a two's-complement integer. Written out:
+
+$$o(u) = \begin{cases} \operatorname{mag}(u) & s(u)=0 \\ -\operatorname{mag}(u)-1 & s(u)=1 \end{cases}$$
+
+The inverse (`src_c/fdl4_tpl.h:29`) applies the same XOR to the low $W$ bits of $o$. The same map appears as
+`pl_ord` / `pl_unord` (`src_c/fdl4_tpl.h:150-151`), as the unsigned involution `ord16` / `ord32`
+(`src_c/fdl4.c:738`), in Python as `_ordi` / `_unordi` (`mlcodec/rules.py:43-57`) and `_ordn`
+(`mlcodec/versions.py:41-42`).
+
+**Proposition 1.** $o$ is a bijection from $W$-bit patterns onto $[-2^{W-1},\,2^{W-1}-1]$. For patterns that are not
+NaN, $x < y$ as real numbers implies $o(x) < o(y)$; $o(+0)=0$ and $o(-0)=-1$; and the next representable value above
+any finite $x$ has ordered integer $o(x)+1$ (with $-0$ counted as the value just below $+0$).
+
+*Proof.* The XOR mask depends only on the sign bit and does not change it, so applying the mask twice is the identity:
+bijection. For $s=0$ the magnitude bits of a positive float increase with its value (the exponent field sits above the
+mantissa), so $o=\operatorname{mag}$ is increasing on $[0, 2^{W-1}-1]$. For $s=1$ a larger magnitude is a smaller
+value, and $o=-\operatorname{mag}-1$ is decreasing in the magnitude, on $[-2^{W-1}, -1]$. All negatives map below all
+non-negatives. Adjacent magnitudes are adjacent floats, which gives the successor property. $\square$
+
+Checked here: exhaustively for $W=16$ against the float16 value order; for float32 on 20 000 random values with
+`numpy.nextafter`.
+
+### 2.3 Why a difference of neighbouring values is a small integer
+
+Let $r$ be finite with unit in the last place $\operatorname{ulp}(r) = 2^{e-p}$, where $e$ is its exponent and $p$
+the number of mantissa bits (23, 10 or 7). If $t$ has the same sign and exponent as $r$,
+
+$$o(t)-o(r) = \frac{t-r}{\operatorname{ulp}(r)}$$
+
+exactly, for either sign: for positive values $o=\operatorname{mag}$ and the magnitudes differ by
+$(t-r)/\operatorname{ulp}$; for negative values $o=-\operatorname{mag}-1$ and the magnitudes differ by
+$-(t-r)/\operatorname{ulp}$. Across an exponent boundary the count of representable steps between $r$ and $t$ is
+still $o(t)-o(r)$ by Proposition 1. Hence a relative change $\varepsilon$ of a value gives
+$\lvert o(t)-o(r)\rvert \approx \lvert\varepsilon\rvert\, 2^{p}\, m$ with $m\in[1,2)$ the significand, and the bit
+length of the difference is about $p + \log_2\lvert\varepsilon\rvert + 1$. An absolute change $\delta$ gives about
+$\log_2(\lvert\delta\rvert / \operatorname{ulp}(r))$ bits, which depends on the exponent of $r$: this is why the
+exponent class of the reference is the coding context (section 4).
+
+A sign change is the one case that stays expensive in ordered integers: from $+a$ to $-a$ the difference is about
+$2a/\operatorname{ulp}$ steps. Mode 13 (section 4.5) treats it separately.
+
+### 2.4 float32 values that are really 16-bit numbers
+
+**Problem.** Tensors saved as float32 often hold values that came from bfloat16 or float16. Coding them at 32 bits
+wastes the 16 bits that are a function of the other 16.
+
+**Three kinds** (`src_c/fdl4.c:214-230`, `269-289`):
+
+| kind | condition on every float32 pattern $u$ | 16-bit value $h$ | inverse |
+|---|---|---|---|
+| 1 | $u \bmod 2^{16} = 0$ (a bfloat16 in the high half) | $u \gg 16$ | $h \ll 16$ |
+| 3 | $\operatorname{mag}(u)=0$, or exponent field in $[113,142]$ and the low 13 mantissa bits zero (an IEEE half that is zero or normal) | $(s \ll 15) \mid ((\operatorname{mag}(u) \gg 13) - \mathtt{0x1C000})$, or the signed zero | $(s \ll 31) \mid ((\operatorname{mag}(h) + \mathtt{0x1C000}) \ll 13)$ |
+| 2 | $u$ is exactly representable as an IEEE half, including subnormal halves (exponent field in $[103,112]$ with enough trailing zero bits), infinities and NaNs whose low 13 mantissa bits are zero | `f32_to_f16` (`fdl4.c:215-223`) | `f16_to_f32` (`fdl4.c:224-230`) |
+
+The constant $\mathtt{0x1C000} = 112 \cdot 2^{10}$ is the difference of the exponent biases ($127-15$) placed at the
+half's exponent position. Kind 3 is the vectorisable special case of kind 2.
+
+**When it applies.** Per block, and only when *every* value of the block qualifies:
+
+- without a reference: `enc_vals32` (`fdl4.c:445-464`); a sample (`scan32`, `fdl4.c:382-394`) decides which test to run
+  on the whole block first;
+- with a reference: `enc_delta` (`fdl4.c:616-628`) narrows only when every value of the target **and** of the
+  reference block qualifies for the same kind;
+- when only a part of the block qualifies, the mixed-width wrapper splits it (section 5.2).
+
+The block then starts with the byte `0x80 | kind` and continues as a 16-bit block.
+
+**Lossless.** For each kind the map $u \mapsto h$ restricted to the patterns that pass the test is injective, with
+the inverse given in the table: kind 1 drops 16 zero bits; kinds 2 and 3 are the exact IEEE widening run backwards.
+The encoder runs the test on all $n$ values before choosing the kind (`fdl4.c:451,454,455,457-458,461-464`), so the
+decoder's inverse (`fdl4.c:604-612`, `633-644`) reproduces every pattern. Checked here: `f32_to_f16` equals the
+inverse of numpy's float16 to float32 conversion on all 65 536 halves (NaNs excepted, where numpy may quieten the
+payload), and its accept/reject decision equals "the value survives a float32 to float16 to float32 round trip" on
+300 000 random patterns.
+
+In the delta case the decoder narrows the reference without testing it (`fdl4.c:636-638`; a value that does not
+convert becomes 0). If the reference is not the one used at encode time the block checksum fails (section 9).
+
+**Limit.** The test is all-or-nothing per block (or per wrapper part). A single value with a non-zero low half sends
+the block to the mixed-width wrapper or to the 32-bit coder.
+
+### 2.5 A reference held in another float type
+
+`mlcodec/__init__.py:98-120` (`_cast_bits`, `_cast_ref`) converts a *reference* to the target's float type before
+coding; the conversion is recorded as `ref_cast` in the file footers. Widening is exact. Narrowing to float16 is
+numpy's IEEE conversion. Narrowing to bfloat16 is integer arithmetic on the float32 pattern $b$
+(`mlcodec/__init__.py:113`):
+
+$$h = \begin{cases} b \gg 16 & \text{exponent field} = 255 \\ (b + \mathtt{0x7FFF} + ((b \gg 16) \bmod 2)) \gg 16 & \text{otherwise} \end{cases}$$
+
+which is round-to-nearest, ties-to-even on the top 16 bits (checked here on 400 000 random patterns). This is a
+*prediction*, not a transform of the target: the target is still coded exactly against the converted reference, so
+a rounding choice affects size, never correctness, provided writer and reader compute the same bits. They do: the
+bfloat16 formula is integer-only and the float16 path is one IEEE conversion.
+
+---
+
+## 3. Stream, blocks, block forms
+
+### 3.1 Layout
+
+`fdl4_encode3` (`src_c/fdl4.c:1013-1024`) writes
+
+```text
+header[24] = "FDL4" | W | 0x88 | version 1 | 0 | n (u64) | B (u64)
+index[nblocks * 20] = per block: payload offset (u64), payload length (u32), checksum (u64)
+block payloads in block order
+```
+
+with block size $B=\min(n, 2^{20})$ ($B=1$ for $n=0$) and $\lceil n/B \rceil$ blocks. The byte `0x88` is
+`NL | NLF << 4` (8 rANS states, 8 fast bit streams; `fdl4.c:66,72,1019`); a decoder rejects any other value
+(`fdl4.c:1034`). Blocks are coded independently.
+
+### 3.2 Block forms
+
+The first byte of a block payload selects the form (decoder dispatch: `fdl4.c:885-911`,
+`src_c/fdl4_tpl.h:815-838`).
+
+| first byte | name in this document | needs a reference | section |
+|---|---|---|---|
+| 0 | DELTA, rANS | yes | 4.1-4.3 |
+| 1 | SINGLE, rANS | no | 4.4 |
+| 2 | DELTA, prefix codes (32-bit only) | yes | 4.6 |
+| 3 | SINGLE, prefix codes (32-bit only) | no | 4.6 |
+| 6 | stored | no | 3.3 |
+| 7 | 16-bit planes, SINGLE | no | 4.7 |
+| 8 | 16-bit planes, DELTA | yes | 4.7 |
+| 9 | zero wrapper | no | 5.1 |
+| 10 | mixed-width wrapper (kinds 1, 3) and dictionary (kind 4) | no | 5.2, 5.3 |
+| 11 | unchanged values marked ("same" when the count is 0, "changed" otherwise) | yes | 5.4 |
+| 12 | small steps as bytes ("small") | yes | 5.5 |
+| 13 | compact DELTA with the wider symbol | yes | 4.5 |
+| `0x81..0x83` | narrowed to 16 bits, kind 1..3; a 16-bit block follows | either | 2.4 |
+
+### 3.3 The stored block and the size bound
+
+`enc_one` (`fdl4.c:850-855`): if the coded length exceeds the raw size $nW/8$, the payload is the byte 6 followed by
+the raw values. Hence every block satisfies $\text{len} \le nW/8 + 1$ and a whole stream satisfies
+
+$$\text{size} \le 24 + 20\lceil n/B\rceil + nW/8 + \lceil n/B\rceil .$$
+
+`fdl4_bound` (`fdl4.c:1005-1008`) returns a much larger number: it is the buffer the encoder needs *while* a block is
+being written (`blk_bound`, `fdl4.c:267`), not the bound on the result.
+
+---
+
+## 4. The delta coder and the single coder
+
+### 4.1 DELTA: transform
+
+For each value (`src_c/fdl4_tpl.h:717-721`):
+
+$$d = o(t)-o(r) \in [-(2^W-1),\ 2^W-1], \qquad z=\zeta(d) \in [0,\ 2^{W+1}-1], \qquad L=\ell(z) \in [0,\ W+1].$$
+
+The difference is taken in 64-bit integers, **not** modulo $2^W$; that is why the symbol alphabet has $W+2$ entries
+(`NSDW` = 18 and 34, `src_c/fdl4.c:207,210`). The zigzag is computed as `((uint64_t)d << 1) ^ (uint64_t)(d >> 63)`.
+
+- **Symbol:** $L$, entropy-coded.
+- **Context:** $c = E(r)$, the exponent class of the reference value (256 classes). The `MAXOWN` = 63 most frequent
+  classes of the block get a table of their own; all other classes share table number `ncls`
+  (`fdl4_tpl.h:731-738`). The list of own classes is stored in the block.
+- **Raw bits:** for $L \ge 1$ the $L-1$ bits of $z$ below its leading one, in value order, least significant bit
+  first in a byte stream (`fdl4_tpl.h:748-756`). For $L \in \{0,1\}$ nothing.
+
+Decoder (`fdl4_tpl.h:874-884`): $z = [L \ne 0]\cdot 2^{L-1} + \text{raw}$, $d=\zeta^{-1}(z)$,
+$t = o^{-1}(o(r)+d)$.
+
+### 4.2 DELTA: lossless
+
+$z \mapsto (L, z \bmod 2^{L-1})$ is injective because $L$ fixes the position of the leading one. $\zeta$ is a
+bijection $\mathbb{Z} \to \mathbb{N}$. $o$ is a bijection (Proposition 1), and the decoder has the same $r$, so
+$o^{-1}(o(r) + (o(t)-o(r))) = t$. The context $E(r)$ is a function of the reference only, so the decoder can select
+the table before it knows $t$. $\square$ (Checked here for $W=16,32$ on random pairs.)
+
+### 4.3 DELTA: cost model
+
+Let $h_c(L)$ be the count of symbol $L$ in class $c$ and $T_c=\sum_L h_c(L)$. The encoder's estimate
+(`fdl4_tpl.h:723-726`, `src_c/fdl4.c:149-157`) is the empirical conditional entropy plus the raw bits:
+
+$$\text{bits}_\Delta \approx \sum_c \sum_L h_c(L)\,\bigl(\log_2 T_c - \log_2 h_c(L)\bigr) \;+\; \sum_i \max(L_i-1,\,0).$$
+
+The logarithm is `ilog2q` (`fdl4.c:143-148`), a 16.16 fixed-point $\log_2$ by repeated squaring: write
+$v = 2^e x$ with $x\in[1,2)$; sixteen times square $x$, emit the bit "$x^2 \ge 2$" and halve $x$ if it was set.
+All integer, so the estimate (and every choice built on it) is identical on every machine. Checked here: the result
+never exceeds $\log_2 v$ and falls short by at most one unit of $2^{-16}$.
+
+What the stream really costs on top: the tables (3 bytes per used symbol plus 3 per table, `fdl4_tpl.h:788-794`),
+32 bytes of final rANS states, the loss from quantising probabilities to multiples of $1/2048$ (section 7.4), and
+up to 7 padding bits.
+
+### 4.4 SINGLE
+
+Used when there is no reference, or when DELTA is estimated to be larger (`fdl4_tpl.h:728`). Each value is split as
+
+- **symbol** $E(t)$ (8 bits, one table, no context);
+- **raw field** of $W-8$ bits: the $SK=W-9$ low mantissa bits shifted left by one, with the sign in bit 0
+  (`fdl4_tpl.h:23,776`); one byte for $W=16$, three bytes for $W=32$.
+
+Inverse: $t = (\text{sign} \ll (W-1)) \mid (E \ll SK) \mid (\text{raw} \gg 1)$ (`fdl4_tpl.h:894`). The split is a
+partition of the $W$ bits, hence a bijection.
+
+Cost: $n\,H(E(t)) + n(W-8)$ bits. The mantissa and sign are assumed incompressible; FINDINGS.md section 0 reports
+that this assumption holds for bfloat16 weights and fails for truncated or quantised data ("raw-plane skew", listed
+there as missing).
+
+**DELTA or SINGLE.** `fdl4_tpl.h:728` chooses DELTA iff
+
+$$\Bigl\lfloor \tfrac{\text{cd}}{2^{16}} \Bigr\rfloor + \text{rawbits} \;\le\; 16\,\Bigl\lfloor \tfrac{\text{cs}}{2^{16}} \Bigr\rfloor + n\,(SK+1)$$
+
+where cd is the DELTA table cost above and cs is the entropy of $E(t)$ measured on every 16th value
+(`fdl4_tpl.h:722`), hence the factor 16.
+
+### 4.5 Mode 13: sign flag, magnitude difference, two more bits
+
+Compact profile, blocks of at least 4096 values (`fdl4_tpl.h:712`, `575-646`).
+
+$$f = s(t) \oplus s(r), \qquad d' = \operatorname{mag}(t)-\operatorname{mag}(r), \qquad z=\zeta(d') < 2^{W}.$$
+
+With $\text{sh} = \max(\ell(z)-3,\,0)$ (`61 - clzll(z | 4)`, `fdl4_tpl.h:592`) the symbol is
+
+$$\sigma = \bigl(4\,\text{sh} + (z \gg \text{sh})\bigr) \;\mid\; (f \ll \text{XSH}), \qquad \text{XSH} = 6\ (W=16),\ 7\ (W=32).$$
+
+For $z<4$ the low part is $z$ itself; for $z \ge 4$ it is $4(\ell(z)-2) + b$ where $b$ are the two bits below the
+leading one. The remaining $\text{sh}$ low bits of $z$ are raw. The largest low part is $4\cdot14+3=59<64$ for
+$W=16$ and $4\cdot30+3=123<128$ for $W=32$, so the flag bit never collides. Context: $E(r)$ with the same
+own-classes rule as mode 0. Decoder (`fdl4_tpl.h:683-697`): rebuild $z$ from the symbol's leading bits and the raw
+bits, then
+
+$$t = \bigl((r \oplus (f \ll (W-1))) \wedge 2^{W-1}\bigr) \;\mid\; \bigl((\operatorname{mag}(r) + \zeta^{-1}(z)) \bmod 2^{W-1}\bigr).$$
+
+*Lossless:* $(s(t), \operatorname{mag}(t)) \mapsto (f, d')$ is a bijection given $r$; $z \mapsto (\sigma_{\text{low}},
+\text{raw})$ is injective as in 4.2. Checked here for both widths.
+
+*Why.* A weight crossing zero changes $\operatorname{mag}$ little; in ordered integers the same move costs about
+$\log_2(2\operatorname{mag})$ bits. The two extra bits are entropy-coded because they are far from uniform
+(comment at `fdl4_tpl.h:575-580`).
+
+*Table format.* Per table: class index, a kind byte (0: list of used symbols, 1: 256-bit map), then one 11-bit field
+per used symbol holding $f-1$ (`fdl4_tpl.h:619-630`). Since $1 \le f \le 2048$ the field fits.
+
+*Fallback.* If the estimate exceeds SINGLE (`fdl4_tpl.h:601`), the function returns 0 and the caller drops the
+reference (`R = NULL`, `fdl4_tpl.h:712`). In the compact profile a block of at least 4096 values is therefore coded
+as mode 13 or mode 1, never mode 0.
+
+FINDINGS.md section 1 reports mode 13 as "the whole size gain since 0.2.9 (0.6-6 %)" and a decode cost of
+"10-19 % slower than mode 0" (section 2 there).
+
+### 4.6 Fast modes 2 and 3 (32-bit)
+
+Same symbols as modes 0 and 1, but coded with prefix codes (section 8) of at most `HMAXD` = 8 bits (DELTA, one code
+per class table) or `HMAXS` = 11 bits (SINGLE). Value $i$ goes to bit stream $i \bmod 8$; the code and the raw bits
+of a value are written together as one field, code first (`fdl4_tpl.h:38-46`). The decoder keeps eight values in
+flight (`fdl4_tpl.h:54-135`).
+
+The fast mode is used only when (`fdl4_tpl.h:742`, `768`)
+
+$$100\,(\text{prefix bits} + \text{rawbits}) \le 103\,(\text{entropy bits} + \text{rawbits})$$
+
+(for SINGLE: $100\,\text{hb} \le 103\,\text{rb} + n$); otherwise the block falls through to rANS **even in the fast
+profile**. So "fast" bounds the size loss against the compact coder by 3 % per block by construction.
+
+### 4.7 16-bit planes: modes 7 and 8
+
+For $W=16$ and any profile except compact (`fdl4_tpl.h:706-708`, `138-573`).
+
+**Mode 7 (SINGLE).** Rotate $t$ left by one bit; the high byte (bits 7..14 of $t$, i.e. $E(t)$) is the coded byte,
+the low byte (low 7 bits and the sign) is the raw byte (`fdl4_tpl.h:155-197`). Layout: `[7][raw plane, n bytes]
+[codes section]`.
+
+**Mode 8 (DELTA).** $z = \zeta(o(t)-o(r)) < 2^{17}$. Each class $c=E(r)$ has a shift $k_c \in [0,16]$. With
+$q = z \gg k_c$:
+
+- coded byte $= q$ if $q \le q_{\max}$, else the escape `PESC` = 64;
+- raw plane: the low $k_c$ bits of $z$ for *every* value (also escaped ones), packed;
+- side list: for each escaped value the whole $z$ in 17 bits.
+
+Layout: `[8][k table, 256 bytes][side count u32][raw length u32][raw plane][side list][codes section]`
+(`fdl4_tpl.h:518-520`). Decoder (`fdl4_tpl.h:310-321`, `549-571`): $z = q\,2^{k_c} + \text{raw}$, replaced by the
+side-list entry where the coded byte is 64; then $t = o^{-1}(o(r)+\zeta^{-1}(z))$.
+
+*Lossless:* for $q \le q_{\max} < 64$, $z = q\,2^{k} + (z \bmod 2^{k})$ is the division identity. Otherwise the full
+$z$ is stored, and 17 bits suffice. $k_c$ depends on the reference only, so the decoder knows every raw bit position
+before decoding any code.
+
+*Choice of $k_c$* (`fdl4_tpl.h:443-476`), on a sample of every `step`-th value, `step` $=\min(32,\max(1,n/1024))$:
+start with (mean bit length of $z$ in the class) $-1$, clamped to $[0,16]$ (classes with fewer than 8 samples take
+the block mean); then twice, with one prefix table fitted to the current quotients, move each class's $k$ by $-1$,
+$0$ or $+1$ to minimise $\sum (k + \text{code length}(q) + 17\,[q \ge 64])$. The cost function is the exact coded
+size under the shared table, so each round is a coordinate-descent step; it is not a global optimum.
+
+*The code table comes from the sample* (`fdl4_tpl.h:480-489`): every quotient up to the largest one seen gets a
+count of at least 1, and the escape always has a code, so any value of the full block can be coded.
+
+*Fallbacks.* The planes layout is abandoned for the block (return 0, the compact coder takes it) when prefix codes
+would cost more than 3 % **and** more than a quarter bit per value above the entropy estimate
+(`fdl4_tpl.h:494`, `531`), or when more than $n/64+16$ values escape (`fdl4_tpl.h:500,508`).
+
+**Codes section** (used by modes 7, 8, 12 and by every bitmap; `src_c/fdl4.c:300-310`, `fdl4_tpl.h:327-437`): first
+byte 1 = "every symbol is the next byte"; first byte 0 = (number of code lengths $-1$), the lengths, eight stream
+lengths (u32), then eight bit streams, each holding one run of $\lceil n/8\rceil$ consecutive symbols. For blocks
+of at least 32 768 symbols the decoder builds a table that returns up to four symbols per 11-bit lookup and uses it
+when it yields at least 1.5 symbols per lookup on average (`fdl4_tpl.h:402-413`).
+
+---
+
+## 5. Wrappers and passes
+
+### 5.1 Zero wrapper (first byte 9)
+
+Layout: `[9][count of non-zero values u32][bitmap as a codes section][inner block of the non-zero values]`. A zero
+is the all-zero pattern; $-0$ is an ordinary value. Used without a reference, for blocks of at least 256 values,
+when (`src_c/fdl4.c:436`, `467`)
+
+$$\#\text{zeros} \ge n/32 \ (W=16), \qquad \#\text{zeros} \ge n/48 \ (W=32).$$
+
+The comments give the reasoning: a zero costs about 9 bits in the plain 16-bit coder and about 26 in the 32-bit
+coder, against roughly $H_2(p)$ bits per value for the bitmap. Before the full count, 64 values of every 1024 are
+examined with thresholds half as strict (`fdl4.c:371-394`); blocks under 16 384 values are always counted.
+
+*Lossless:* the bitmap and the ordered list of non-zero values determine the block (`put_nz16/32`,
+`fdl4.c:348-370`). The decoder checks that the bitmap's population count equals the stored count
+(`fdl4.c:312-319`).
+
+### 5.2 Mixed-width wrapper (first byte 10, kinds 1 and 3)
+
+A 32-bit block in which some but not all values are 16-bit numbers of kind 1 or 3 (section 2.4). Used when
+(`fdl4.c:493-494`) $\max(l, h)\cdot 26 \ge n$, where $l$ counts zero low halves and $h$ exact halves ("a 16-bit
+value coded as 32-bit wastes about 13 bits"). Layout: `[10][kind][count u32][bitmap][length u32 of the 16-bit part]
+[16-bit part][32-bit part]`. The decoder requires $1 \le \text{count} < n$ (`fdl4.c:575`).
+
+### 5.3 Low halves from a dictionary (first byte 10, kind 4)
+
+**Problem.** Weights that started as 16-bit numbers and were multiplied by one float32 factor for $N$ steps
+(weight decay) are no longer 16-bit numbers, but their low halves take few distinct values (CHANGELOG.md, 0.2.11:
+18 values on one embedding after 1100 steps).
+
+**Dictionary** (`dict_build`, `fdl4.c:395-430`):
+
+1. Look at about 4096 evenly spaced values and count repeats of low halves, `dup`. Continue only if
+   $\text{dup} \ge c/32 + c^2/2^{16} + 4$ with $c$ the number looked at. For uniformly random low halves the
+   expected number of repeats is about $\binom{c}{2}/2^{16} = c^2/2^{17}$, so the test asks for twice chance plus a
+   margin.
+2. Histogram of low halves over the 64-of-1024 sample (or all values of a small block). A low half is a candidate
+   when its count is at least $\max(6,\ \text{sample}/2048)$.
+3. Keep the 255 most frequent, sorted ascending.
+
+**Used when** (`fdl4.c:475`, `483`) the dictionary covers at least $1/26$ of the sample and at least $1.25$ times
+as many values as plain 16-bit numbers do, and the full block confirms the $1/26$.
+
+**Layout:** `[10][4][count u32][bitmap][dictionary size 1..255][dictionary, u16 each][length u32][high halves as a
+16-bit block][one index byte per value as a codes section][remaining values as a 32-bit block]`.
+
+*Lossless:* a covered value is $(\text{high} \ll 16) \mid D[\text{index}]$ (`fdl4.c:569-572`); the bitmap says
+which values are covered. The decoder rejects an index $\ge$ dictionary size (`fdl4.c:565-566`).
+
+*Cost:* per covered value $\approx$ (16-bit coder on the high half) $+ H(\text{index})$ instead of 16 raw low bits
+plus the high half.
+
+### 5.4 "Same" and "changed" (first byte 11)
+
+With a reference.
+
+- **Same:** if the block equals its reference byte for byte, the payload is `[11][count = 0]`, five bytes
+  (`fdl4.c:814`).
+- **Changed:** `[11][count n1 of changed values][positions][inner block]`. The inner block holds only the changed
+  values, coded against the reference values at the same positions; it is a mode-12 block or an ordinary delta
+  block, never another mode 11 (`fdl4.c:902`).
+
+Positions are either a bitmap (codes section) or, when $n_1 \le n/64$, a gap list: byte 2, a length (u32), and for
+each changed position the gap to the previous one minus one (the first gap is the position itself) as a
+little-endian base-128 number with a continuation bit (`put_gaps` / `get_gaps`, `fdl4.c:696-725`).
+
+*Selection* (`enc_coded`, `fdl4.c:815-824`, `834-843`): a sample (64 of every 1024 values; `scan_same`,
+`fdl4.c:726-732`) must show at least half unchanged, and then the full count must satisfy $n_1 \le n/2$.
+
+*Lossless:* positions and changed values determine the block given the reference (`put_changed`,
+`fdl4.c:680-690`). The decoder checks: exactly $n_1$ positions, strictly increasing, all below $n$, gap list of
+exactly the stated length (`fdl4.c:712-725`).
+
+*Cost:* bitmap $\approx n\,H_2(n_1/n)$ bits after its prefix coding (it is coded bytewise, so less efficient than
+that for very sparse maps); gap list $\approx n_1 \lceil \log_2(n/n_1)/7 \rceil$ bytes.
+
+### 5.5 "Small": steps as bytes (first byte 12)
+
+With a reference (`fdl4.c:733-808`). Here the difference *is* taken modulo $2^W$:
+
+$$d = (o(t)-o(r)) \bmod 2^W, \qquad z = \zeta_W(d).$$
+
+If $z<255$ the symbol byte is $z$ (a step of at most 127 representable values either way); otherwise the symbol is
+255 and the target value itself goes to a side list. Layout: `[12][side count u32][symbols as a codes section]
+[side list]`.
+
+Accepted only when at most $n/64$ values are in the side list and the prefix-coded symbols cost at most `maxbits`
+bits per value: 2 in the fast profile; 6 in the compact profile, where the result is kept only if it is the
+smallest form tried (`fdl4.c:766-796`, `826`, `832-833`). The comment at `fdl4.c:761-765` records why 2: the byte
+code ignores the magnitude of the number, and above about two bits per value the exponent-context coders are
+smaller (round 40).
+
+*Lossless:* for $z<255$, $t=o^{-1}((o(r)+\zeta_W^{-1}(z)) \bmod 2^W)$ (`fdl4.c:749-757`); otherwise the value is
+stored verbatim. The decoder checks that the number of symbols 255 equals the side count (`fdl4.c:804-805`).
+
+### 5.6 Order of attempts
+
+`enc_coded` (`fdl4.c:809-848`):
+
+| situation | level 0 | level 1 | level 2 |
+|---|---|---|---|
+| no reference | zero wrapper, narrowing, dictionary, mixed widths, then the block coder | same | same |
+| block equals reference | "same" (5 bytes) | "same" | "same" |
+| sample shows at least half unchanged, $n \ge 256$ | "changed", inner = "small" (2 bits) or delta | delta coder first; "small" (6 bits) and "changed" + "small" tried, smallest kept | not tried |
+| otherwise, $n \ge 256$ | "small" (2 bits) if accepted, else delta | as above | delta only |
+
+Level 2 is documented as "same as 0" (`fdl4.c:1009`) but skips the mode 11 / 12 attempts, because those test
+`S->level == 0` (`fdl4.c:815,825`). Checked here on 200 000 float32 values with 1 % changed: level 0 wrote mode 11
+(7731 bytes), level 2 wrote mode 0 (6864 bytes), level 1 wrote mode 13 (6696 bytes). See DISCREPANCIES.md.
+
+---
+
+## 6. Profiles and the choice by storage throughput
+
+| profile | Python `level` | 32-bit blocks | 16-bit blocks |
+|---|---|---|---|
+| default ("fast") | `0` | modes 2 / 3 when within 3 % of the entropy estimate, else 0 / 1; plus 11, 12 | planes 7 / 8, else 0 / 1; plus 11, 12 |
+| compact | `1` | 13 (at least 4096 values with a reference) or 0 / 1; 11 and 12 only if smaller | same, no planes |
+| storage-speed ("auto") | `"auto"`, `"auto:<MB/s>"`, `"auto:<MB/s>:<threads>"` | per block, whichever of the two above has the smaller estimated load time | same |
+
+One decoder reads all of them; the profile is not stored.
+
+**Auto** (`mlcodec/__init__.py:129-140`, `src_c/fdl4.c:856-884`). Let $S$ be the storage throughput in bytes per
+second and $P$ the number of decoding threads. The load time of a block of coded length $\text{len}$ whose decode
+costs $\tau$ thread-nanoseconds is $\text{len}/S + \tau/(10^9 P)$ seconds. Multiplying by $10^9 P$:
+
+$$T = \text{len}\cdot k_b + \tau, \qquad k_b = \frac{10^9\,P}{S}\ \ \text{(thread-nanoseconds per stored byte)}.$$
+
+Defaults: $S = 200$ MB/s, $P$ = the machine's CPU count. Each block is coded twice (fast into `out`, compact into
+`alt`) and the compact result is kept iff $T_c < T_f$ (`fdl4.c:874-884`). $\tau$ is `dec_ns` (`fdl4.c:859-873`),
+a fixed cost per value by block form:
+
+| form | ns per value |
+|---|---|
+| stored (6) | 0.15 |
+| 16-bit planes (7, 8) | 0.8 |
+| prefix codes (2, 3) | 2.0 (32-bit), 1.2 (16-bit) |
+| small steps (12) | 1.4 |
+| mode 13 | 5.0 |
+| rANS (0, 1) | 6.0 |
+| mode 11 | $0.3\,n + 4.0\,n_1$ in total |
+| wrappers 9, 10 | 3.0 |
+
+The comment says these are rounded single-thread figures from Linux x86-64 runners (rounds 43-46) and that they
+are constants so that the bytes written do not depend on the writing machine. Limits: the model ignores the
+machine that will read; the constants are not re-measured; and the comparison is done in `double`
+(`fdl4.c:881`) in a library built without `-ffp-contract=off` (`build_lib.py:66`), so a near-tie could in principle
+resolve differently under a compiler that fuses the multiply-add. I did not observe this; it is noted in
+DISCREPANCIES.md as unverified.
+
+FINDINGS.md section 1: "auto never worse than the better profile by >1.9 %" (measured, rounds 48-55 per the
+results folder).
+
+---
+
+## 7. rANS as implemented
+
+Asymmetric numeral systems are due to Duda; the range variant with a power-of-two total and word renormalisation
+is the form used here. Two instances exist: the one in `fdl4` described in this section, and the one in `fdli`
+(section 15.5).
+
+### 7.1 Parameters
+
+`src_c/fdl4.c:76-78`: probability resolution `SCALE` = 11 bits, $M = 2^{11}$ = `TOT`; state lower bound
+$R_L = 2^{15}$; renormalisation in 16-bit words. The state $x$ always satisfies
+
+$$x \in [2^{15},\ 2^{31}).$$
+
+A symbol $s$ has an integer frequency $f_s \ge 1$ and a start $c_s=\sum_{s'<s} f_{s'}$, with $\sum_s f_s = M$.
+
+### 7.2 Encoding recurrence
+
+`put16` (`fdl4.c:122-128`), for symbol $s$:
+
+1. if $x \ge x_{\max}(s) = f_s \cdot 2^{20}$: output the low 16 bits of $x$ and set $x \leftarrow x \gg 16$;
+2. $x \leftarrow \lfloor x/f_s \rfloor \cdot 2^{11} + (x \bmod f_s) + c_s$.
+
+*Range invariant.* $x_{\max} = (R_L \gg \text{SCALE}) \cdot 2^{16} \cdot f_s$ (`fdl4.c:114`). After step 1,
+$x < f_s 2^{20}$, so $\lfloor x/f_s\rfloor < 2^{20}$ and the new $x < 2^{31}$. If step 1 fired, the shifted
+$x \ge f_s 2^{4}$, so $\lfloor x/f_s\rfloor \ge 2^4$ and the new $x \ge 2^{15}$; if it did not, $x\ge 2^{15}$ and
+$f_s \le 2^{11}$ give the same bound. One shift always suffices because $2^{31}/2^{16} = 2^{15} \le f_s 2^{20}$:
+**at most one word per symbol**, so the step has no loop and no data-dependent branch.
+
+*Division by multiplication.* Step 2 is evaluated as $x + \text{bias} + q\cdot(M - f_s)$ with
+$q = \bigl((x \cdot \text{rcp}) \gg 32\bigr) \gg \text{shift}$, where for $f_s \ge 2$:
+$\text{sh} = \lceil \log_2 f_s\rceil$, $\text{rcp} = \lceil 2^{\text{sh}+31}/f_s \rceil$, shift $= \text{sh}-1$,
+bias $= c_s$ (`fdl4.c:108-120`). Then $q=\lfloor x/f_s\rfloor$ for all $x<2^{31}$ and the expression equals
+step 2, since $x - q f_s = x \bmod f_s$. For $f_s=1$ the code uses rcp $=2^{32}-1$, which gives $q = x-1$, and
+bias $= c_s + M - 1$; the sum is again $xM + c_s$. Checked here: both identities hold on every symbol of 30 random
+streams.
+
+Symbols are encoded **in reverse order** and words are written backwards into a buffer
+(`fdl4_tpl.h:633-642`, `797-806`), so the decoder reads forwards.
+
+### 7.3 Decoding recurrence
+
+`get16` (`fdl4.c:129-134`):
+
+1. $m = x \bmod 2^{11}$; $s$ = the symbol with $c_s \le m < c_s + f_s$ (table `slot`);
+2. $x \leftarrow f_s \cdot \lfloor x/2^{11} \rfloor + m - c_s$;
+3. if $x < 2^{15}$: $x \leftarrow x\cdot 2^{16} + \text{next word}$.
+
+*Inverse.* Let $x_0$ be the encoder's state before step 2 of 7.2 and $x_1$ after. Then $x_1 \bmod M = (x_0 \bmod
+f_s) + c_s \in [c_s, c_s+f_s)$, which identifies $s$, and $f_s\lfloor x_1/M\rfloor + (x_1 \bmod M) - c_s =
+f_s \lfloor x_0/f_s\rfloor + (x_0 \bmod f_s) = x_0$. If the encoder had shifted out a word then $x_0 < 2^{15}$
+(shown above), otherwise $x_0 \ge 2^{15}$; so the test in step 3 reproduces the encoder's decision. $\square$
+
+### 7.4 Frequency normalisation
+
+`normalise` (`fdl4.c:94-107`) for counts $h_s$ with total $T$:
+
+$$f_s = \max\Bigl(1,\ \Bigl\lfloor \frac{h_s M + \lfloor T/2\rfloor}{T} \Bigr\rfloor\Bigr) \quad (h_s>0), \qquad f_s = 0 \quad (h_s = 0),$$
+
+then the sum is repaired: if it is too large, the excess is taken from the currently largest frequency (never below
+1), repeatedly; if too small, the whole deficit is added to the largest. This is an approximation: it does not
+minimise the coded size $\sum_s h_s \log_2(M/f_s)$. The excess over the entropy is the Kullback-Leibler divergence
+between $h/T$ and $f/M$; symbols with $h_s/T < 1/2048$ are over-allocated (they cost 11 bits each), which is the
+price of an 11-bit table.
+
+### 7.5 Interleaving
+
+`NL` = 8 states (`fdl4.c:66`). Symbol $i$ uses state $i \bmod 8$. All states share **one** word stream; the
+encoder, running backwards, visits the states in the reverse of the decoder's order, so the words come out in the
+order the decoder consumes them. The block stores the eight final encoder states (32 bytes), the word-stream
+length (u32) and the words (`fdl4_tpl.h:640-642`). The decoder runs eight independent multiply-and-look-up chains
+per iteration, which hides the latency of each (`fdl4_tpl.h:863-870`).
+
+### 7.6 The merged one-load table
+
+For SINGLE (one table), each of the 2048 slots $m$ holds (`fdl4.c:135-141`, built at `fdl4_tpl.h:850`)
+
+$$e_m = s \;\mid\; (f_s \ll 8) \;\mid\; ((m - c_s) \ll 20),$$
+
+so the decoder step is one load followed by $x \leftarrow ((e \gg 8) \wedge \mathtt{0xFFF}) \cdot (x \gg 11) + (e
+\gg 20)$. $f_s \le 2048$ needs 12 bits and $m - c_s \le 2047$ needs 11, which fit the fields. The context-switched
+DELTA decoder keeps the two-load form (`slot`, then `fc`).
+
+### 7.7 Stream cost and decoder safety
+
+Expected size: $\sum_i \log_2(M/f_{s_i})$ bits $+\ 8 \cdot 32$ bits of final states $+$ tables, within one word.
+The decoder verifies that every table sums to exactly 2048 (`fdl4_tpl.h:666,849`), gives classes without a table a
+harmless one-symbol table (`fdl4_tpl.h:671,854`), bounds every read by the word-stream end (`fdl4_tpl.h:678-682`,
+`863-873`), and checks that the raw bits the decoded symbols call for are present before reading them
+(`fdl4_tpl.h:689-690`, `876-877`). The final states are not checked against a known value in `fdl4` (they are in
+`fdli`); integrity rests on the block checksum.
+
+---
+
+## 8. Length-limited prefix codes
+
+### 8.1 Construction
+
+`huff_lengths` (`src_c/fdl4.c:162-190`) is the package-merge algorithm of Larmore and Hirschberg. For symbols with
+positive counts, sorted ascending (stable, so ties are broken by symbol order), and a length limit $\Lambda$:
+
+- level 0 is the sorted list of leaves;
+- level $j$ is the merge, by weight, of the leaves with the "packages" formed from consecutive pairs of level
+  $j-1$ (a leaf wins a tie against a package);
+- the code length of a symbol is the number of times it occurs among the first $2n-2$ items of level
+  $\Lambda - 1$.
+
+A single symbol gets length 1. Limits used: 8 for the DELTA class tables (decode tables of 256 entries), 11 for
+SINGLE, byte sections and the planes (one table of 2048 entries) (`fdl4.c:74-75`).
+
+Codes are canonical in (length, symbol) order, stored bit-reversed because the bit streams are read from the low
+bit (`huff_codes`, `fdl4.c:191-198`; decode table `huff_table`, `fdl4.c:199-205`). Only the lengths are stored in
+the stream.
+
+### 8.2 What is optimal
+
+Package-merge returns lengths that minimise $\sum_s h_s\,\ell_s$ among all prefix codes with $\ell_s \le \Lambda$.
+Checked here: equal to a brute-force minimum over all Kraft-feasible length vectors for 300 random small alphabets,
+and equal to the Huffman cost whenever the limit does not bind. Integer arithmetic and deterministic ties make the
+lengths identical on every machine.
+
+### 8.3 What is approximated
+
+- A prefix code spends a whole number of bits per symbol: up to one bit more than the entropy per symbol in the
+  worst case. The encoder controls this with the 3 % rule (sections 4.6, 4.7) against the entropy estimate of
+  section 4.3; that estimate is itself an order-0 (per class) empirical entropy, not a bound on what a better
+  model could reach.
+- In mode 8 the table is fitted to a sample of the block with add-one smoothing on the quotients below the
+  largest one seen (`fdl4_tpl.h:480-489`), so it is optimal for the smoothed sample, not for the block.
+- The limit 8 for DELTA trades size for a 256-entry table per class.
+- The comment above the function (`fdl4.c:159-161`) describes an older heuristic (start from
+  $\lceil\log_2(T/h)\rceil$, clamp, repair); the code below it is package-merge. See DISCREPANCIES.md.
+
+---
+
+## 9. Checksums, index, robustness
+
+### 9.1 The block checksum
+
+`hash64` (`src_c/fdl4.c:246-265`). Let $\operatorname{fold}(a,b) = \operatorname{lo}_{64}(ab) \oplus
+\operatorname{hi}_{64}(ab)$ for the 128-bit product, $K_0..K_7$ the constants `HXK`, and $\text{len}$ the byte
+length. Eight lanes start at $S_k = K_k + \text{len}\cdot K_{(k+3) \bmod 8}$. For every full 128 bytes, with
+$a_k, b_k$ the two little-endian 64-bit words of the $k$-th 16-byte piece:
+
+$$S_k \leftarrow \operatorname{fold}(a_k \oplus K_k,\ b_k \oplus S_k).$$
+
+Remaining 16-byte pieces go to lanes $0,1,\dots$ in turn with $K_{(k+5) \bmod 8}$; a final partial piece is
+zero-padded and folded into lane 7 together with its length. Finalisation: $h = \text{len} \oplus K_6$; for
+$k=0..7$: $h \leftarrow \operatorname{fold}(h \oplus K_k,\ S_k \oplus K_{(k+1) \bmod 8}) + S_k$; then
+$h \leftarrow h \oplus (h \gg 32)$, $h \leftarrow h K_1$, $h \leftarrow h \oplus (h \gg 29)$.
+
+The lane's previous state is a factor of the product, so the order of the data matters. Whole-number arithmetic,
+little-endian reads: the same value on every machine; a known-answer test is built into the self-test program
+(`fdl4.c:1112-1113`). It is **not** cryptographic and there is no proof of its collision behaviour in the
+repository; "a damaged block is detected except with probability about $2^{-64}$" is the usual heuristic for a
+well-mixed 64-bit hash, not a theorem about this function.
+
+The checksum is taken over the **decoded values** of the block (`fdl4.c:968`, `992`), so it verifies the whole
+chain payload + reference + decoder at once: a correct payload decoded against a wrong reference fails too.
+
+### 9.2 Index
+
+One 20-byte entry per block: payload offset, length, checksum (`fdl4.c:241-243`, `971`). Blocks are written in
+block order regardless of thread timing (`fdl4.c:975-981`): a thread that finishes block $j$ waits until blocks
+$0..j-1$ have been placed. So the stream is a function of (input, level, $k_b$) only. The index allows any block to
+be decoded alone; the Python package does not expose block-level random access, only tensor-level access in the
+container footers.
+
+### 9.3 What the decoder guarantees
+
+- **Memory safety on arbitrary input.** `fdl4_decode2` validates the header against the caller's $n$ and $W$
+  (`fdl4.c:1031-1043`), every index entry against the input length (`fdl4.c:984`), and every block decoder bounds
+  its reads; blocks within 64 bytes of the end of the input are decoded from a zero-padded copy (`fdl4.c:986-990`,
+  `PADB`). CHANGELOG.md records sanitizer runs on damaged inputs (e.g. 0.2.7: 21 800 damaged inputs per system,
+  no report). I did not re-run them.
+- **Detection.** Return codes: 1 not an fdl4 stream of a known version, 2 value count or block size mismatch,
+  3 width or index mismatch, 4 a block does not parse, 5 checksum mismatch (`fdl4.c:1027-1030`).
+
+### 9.4 What a flipped byte can and cannot do
+
+Checked here on a 3000-value float32 tensor (400 random single-bit flips per case; a spot check, not a study):
+
+| where the bit is flipped | outcome |
+|---|---|
+| anywhere in a version-1 `fdl4` stream | 395 rejected, 5 harmless (identical values), 0 wrong |
+| payload of a version-0 stream (no checksum; readers still accept version 0) | 392 silently wrong, 5 rejected, 3 harmless |
+| the version byte (offset 6) of a one-block stream, 1 to 0 | decodes to the right values, but the checksum is no longer verified |
+
+Consequences:
+
+1. A single flipped byte in a version-1 stream cannot yield wrong tensor values except through a checksum
+   collision. It can make the stream unreadable.
+2. The protection is switched by one byte of the header. Two errors (version byte and payload) can pass. The
+   Python layer accepts version 0 as well (`mlcodec/__init__.py:44,60`).
+3. The JSON footers of `FDLS0001`, `FDLT0001`, `FDLT2CKP` and the JSON metadata blob of `FDLT2CKP` carry no
+   checksum. Checked here: flipping one digit of a metadata value (`"step": 1000` to `1001`) is returned without
+   error, and flipping one letter of a tensor name in an `FDLS0001` footer returns the tensor under the changed
+   name. Offsets, lengths, dtypes and shapes are cross-checked against the payloads, so most footer damage is
+   caught, but not all.
+4. `FDL4STRM` stores block payloads without the index entry, so the fdl4 checksum is dropped; each payload and each
+   reference block is covered by a BLAKE2b-128 digest instead (`mlcodec/__init__.py:335-336`, `420`, `433`), and
+   the block is decoded through a version-0 header (`mlcodec/__init__.py:437-445`).
+5. Raw (non-float) payloads carry a BLAKE2b-128 digest in the footer (`mlcodec/__init__.py:516`).
+6. Other containers: `MLRSTEP1` and `MLCVERS1` protect their JSON header with a 64-bit BLAKE2b
+   (`mlcodec/replay.py:147,163`; `mlcodec/versions.py:386,397`); `MLCVERS1` also digests each version's payload and
+   verifies two position-weighted sums of the rebuilt weights; `FDLGGUF1` verifies the SHA-256 of every rebuilt
+   file (`mlcodec/gguf_repo.py:734-739`); `FDLRULE1` has no checksum of its own, and its bit-packed integer
+   streams (section 12.5) have none at all; `FDLI` (version 2) stores a 64-bit checksum of the original bytes and also
+   checks the final rANS states (section 15.7).
+
+---
+
+## 10. Checkpoint prediction
+
+### 10.1 Problem
+
+Between two checkpoints, parts of the optimizer state and of the weights change by a known rule rather than by
+noise. Coding the new tensor against *the rule applied to the old tensor* leaves a smaller residual than coding it
+against the old tensor.
+
+### 10.2 The Adam / AdamW update
+
+With gradient $g_t$, learning rate $\eta$, decay rates $\beta_1,\beta_2$, weight decay $\lambda$:
+
+$$m_t = \beta_1 m_{t-1} + (1-\beta_1)\,g_t, \qquad v_t = \beta_2 v_{t-1} + (1-\beta_2)\,g_t^2,$$
+
+$$\hat m_t = \frac{m_t}{1-\beta_1^t}, \qquad \hat v_t = \frac{v_t}{1-\beta_2^t}, \qquad \theta_t = \theta_{t-1}(1-\eta\lambda) - \eta\,\frac{\hat m_t}{\sqrt{\hat v_t}+\epsilon}\quad\text{(AdamW)}.$$
+
+Where the gradient of an element is exactly zero for $K$ steps (rows of an embedding that the batches did not
+touch):
+
+- $v \leftarrow \beta_2 v$ each step: $K$ float32 multiplications;
+- $m \leftarrow m - (1-\beta_1)\,m$ each step (PyTorch computes the first moment as a `lerp`, i.e. in this form);
+- an element with $m=0$: $\theta \leftarrow \theta\cdot \operatorname{fl}_{32}(1-\eta\lambda)$ each step.
+
+### 10.3 The three predictions
+
+Record kinds in the footer and their definition (`src_c/fdl4.c:1046-1075`; NumPy definition
+`mlcodec/torch_ckpt.py:468-497`). $x$ is a float32 reference value, $c \in (0,1)$.
+
+| kind | reference used |
+|---|---|
+| `pow` | $\operatorname{fl}_{32}(\operatorname{fl}_{64}(x \cdot c))$, $c$ a float64 (typically $\beta^K$) |
+| `mul32`, steps $K \le 256$ | $K$ times $x \leftarrow \operatorname{fl}_{32}(x \cdot c)$, $c$ a float32 value |
+| `fma`, steps $K \le 64$ | $K$ times $x \leftarrow \operatorname{fl}_{32}(\operatorname{fl}_{64}(x - c\,x))$, $c$ a float32 value; a NaN result is stored as `0x7FC00000` |
+
+then optionally $x \leftarrow \max(x, \text{floor})$ (Adamax keeps $\max(\beta_2 u, \epsilon)$).
+
+In `fma` the product $c\,x$ of two float32 values has at most 48 significant bits and is exact in double; the
+subtraction is rounded once in double and once more on conversion to float32. For decay constants such as
+$1-\beta_1 = 0.1$ the difference $x - cx$ is itself exact in double, and the result equals a float32 fused
+multiply-add $\operatorname{fma}(-c, x, x)$; I have not proved this for every $c$, and the code does not rely on
+it. What it relies on is stated in the comment at `fdl4.c:1049-1051`: because the product is exact, fusing or not
+fusing the two operations gives the same double, so the result does not depend on the compiler. `fdl4.c` is built
+with `-O3` only.
+
+### 10.4 Where candidates come from
+
+1. **The optimizer's structure** (`_decay_plan`, `mlcodec/torch_ckpt.py:222-289`). For every object that looks like
+   an optimizer state dict in both checkpoints, for each parameter whose step counts differ by $K \in
+   [1, 10^6]$: `exp_avg_sq` with $\beta_2$, `square_avg` with `alpha`, `exp_avg` with $\beta_1$; candidates
+   `pow` with $\beta^K$, `mul32` with $\operatorname{fl}_{32}(\beta)$ if $K \le 256$, and for `exp_avg` `fma` with
+   $\operatorname{fl}_{32}(1-\beta_1)$ if $K \le 64$.
+2. **The data** (`_find_rule`, `mlcodec/torch_ckpt.py:338-402`), for any float32 tensor of at least 65 536 values
+   with a reference. On a sample of about 8192 values, take the ratios $q = a/r$ of values that changed and are
+   non-zero on both sides, keep $0<q<1$, sort, and find the densest window of relative width
+   $\max(10^{-5},\ 1.5\cdot10^{-7} K)$. If it holds at least $\max(64,\ 5\%)$ of the sample, its median $\rho$ gives
+   a `pow` candidate; for $K$-step replay the float32 constant is searched among the 5 neighbours (two units in the
+   last place either way) of $\rho^{1/K}$ (`mul32`) and of $1-\rho^{1/K}$ (`fma`), keeping the one that reproduces
+   the most sampled values bit for bit, and only if that is at least 5 % of them. A `floor` is added when the
+   smallest value is positive, common and shared by both checkpoints.
+
+$K$ is the step gap read from the checkpoints when they state it (`_step_gap`, `torch_ckpt.py:292-332`), else 1.
+
+### 10.5 Choosing, and what remains
+
+`_choose_pred` (`torch_ckpt.py:500-521`) evaluates on a sample of about 32 768 values the proxy
+
+$$\text{cost}(p) = \sum_i \log_2\bigl(\lvert o(a_i) - o(p_i)\rvert + 1\bigr)$$
+
+and takes a candidate only if it is below $0.98$ of the plain reference's cost; a later candidate must be below
+$0.95$ of the best so far (so one multiplication is preferred to a replay unless the replay is clearly better).
+
+The **residual** is the ordinary fdl4 delta stream of the target against the predicted reference; the record
+(`kind`, `c`, `steps`, `floor`) goes into the tensor's footer entry as `pred` (`torch_ckpt.py:577-581`). The reader
+validates the record (`_check_pred`, `torch_ckpt.py:405-425`), recomputes the reference and decodes.
+
+### 10.6 Lossless
+
+Section 4.2 holds for *any* reference array, as long as writer and reader use the same bits. Each prediction is a
+fixed sequence of IEEE-754 basic operations (multiplication, subtraction, conversion) on values taken from the
+record and from the earlier tensor; these are correctly rounded and therefore machine-independent, the NaN case is
+canonicalised, and the split of the array into chunks or threads does not matter because the operations are
+elementwise (`fdl4.c:1053-1054`; threads split at multiples of 4096, `torch_ckpt.py:457-464`). If anything did
+differ, the block checksum would fail rather than return wrong values. $\square$
+
+### 10.7 Limits
+
+float32 tensors only; the data rule needs 65 536 values; replay stops at 256 (64) steps; SGD stores no step count,
+so its buffers get the one-multiplication form. STATUS.md lists "optimizer state predicted by the optimizer rule,
+dense large pretraining (6.9B): no gain" as closed, and CHANGELOG.md (0.2.11) gives the time cost of the search.
+
+---
+
+## 11. Exact replay of an optimizer step
+
+### 11.1 Problem and idea
+
+A checkpoint after every step, coded as a delta of the previous one, costs several bytes per parameter because
+every weight moved. But the new state is a deterministic function of the old state and the gradient. Store the
+gradient; let the reader recompute the step; store only the correction between that recomputation and the state
+the GPU actually produced (`mlcodec/replay.py:1-29`).
+
+$$\text{state}_{t} = \operatorname{Dec}\bigl(\text{blob};\ \text{ref} = F(\text{state}_{t-1},\, g_t,\, \text{sc}_t)\bigr)$$
+
+where $F$ is the C replay (`src_c/replay.c`), $\text{sc}_t$ the per-step scalars, and Dec the fdl4 delta decoder.
+
+### 11.2 What is stored
+
+Per tensor (`mlcodec/replay.py:118-147`):
+
+- the gradient, losslessly: as bfloat16 (the high halves) **only if** every float32 gradient value has a zero low
+  half (`_is_bf16_valued`, `replay.py:114-115`; this is the case under bfloat16 autocast), otherwise as float32;
+- for each state part ($w$, $m$, $v$, or $w$, buf): the fdl4 stream of the real new value against the replayed
+  one (the correction);
+
+plus, per parameter group, the scalars as C99 hex strings, in a JSON header protected by a 64-bit BLAKE2b
+(`replay.py:131`, `147`).
+
+### 11.3 The recipes
+
+All inputs and outputs are float32 arrays; $\otimes,\oplus,\ominus,\oslash$ denote correctly rounded float32
+operations, $\operatorname{fma}(a,b,c)$ the correctly rounded $ab+c$, and a subscript 64 the same in double.
+
+**`adamw_fused`** (`replay.c:31-46`), scalars in double: $\ell_w=\eta\lambda$, $\beta_1$, $c_1=1-\beta_1$,
+$\beta_2$, $c_2=1-\beta_2$, $\epsilon$; in float: `bc2s` $=\sqrt{1-\beta_2^t}$ and `ss` $=\eta/(1-\beta_1^t)$.
+
+$$p_1 = \operatorname{fl}_{32}\bigl(w \ominus_{64} (\ell_w \otimes_{64} w)\bigr)$$
+
+$$m_1 = \operatorname{fl}_{32}\bigl(\operatorname{fma}_{64}(\beta_1, m,\ c_1 \otimes_{64} g)\bigr), \qquad v_1 = \operatorname{fl}_{32}\bigl(\operatorname{fma}_{64}(\beta_2, v,\ (c_2 \otimes_{64} g) \otimes_{64} g)\bigr)$$
+
+$$\text{den} = \operatorname{fl}_{32}\bigl((\sqrt{v_1} \oslash \text{bc2s}) \oplus_{64} \epsilon\bigr), \qquad w' = p_1 \ominus \bigl((\text{ss} \otimes m_1) \oslash \text{den}\bigr).$$
+
+**`adamw_fused32`** (`replay.c:48-63`), everything in float: $p_1 = \operatorname{fma}(-\ell_w, w, w)$,
+$m_1 = \operatorname{fma}(\beta_1, m, c_1 \otimes g)$, $v_1 = \operatorname{fma}(\beta_2, v, c_2 \otimes (g
+\otimes g))$, $\text{den} = (\sqrt{v_1} \oslash \text{bc2s}) \oplus \epsilon$, $w' = p_1 \ominus ((\text{ss}
+\otimes m_1) \oslash \text{den})$.
+
+**`adamw_foreach`** (`replay.c:65-78`): $p_1 = w \otimes (1-\eta\lambda)$; $m_1 = \operatorname{fma}(c_1, g
+\ominus m, m)$ (a lerp); $v_1 = \operatorname{fma}(c_2, g \otimes g, v \otimes \beta_2)$; den as above;
+$w' = \operatorname{fma}(\text{step}, m_1 \oslash \text{den}, p_1)$ with step $= -\eta/(1-\beta_1^t)$.
+
+**`sgd_fused`** (`replay.c:80-96`, double) and **`sgd_foreach`** (`replay.c:98-112`, float): $g_w = \operatorname{fma}
+(\lambda, w, g)$ if $\lambda \ne 0$; with momentum $\mu$: $b_1 = g_w$ on the first step, else
+$\operatorname{fma}(\mu, b, (1-\text{damp}) g_w)$ (fused) or $\operatorname{fma}(1-\text{damp}, g_w, b \otimes
+\mu)$ (foreach); the update direction is $b_1$, or $\operatorname{fma}(\mu, b_1, g_w)$ with Nesterov;
+$w' = \operatorname{fma}(-\eta, \text{direction}, w)$.
+
+Every output passes through `canon` (`replay.c:21-24`): a NaN becomes the one quiet NaN `0x7FC00000`.
+
+The scalars are computed by the writer (`scalars`, `mlcodec/replay.py:62-82`) and stored; the reader never
+evaluates a power.
+
+### 11.4 Why the result is bit-exact
+
+**Claim.** `load_step` returns exactly the state the optimizer produced, on any machine, whether or not $F$ matches
+the GPU.
+
+*Proof.* (a) $F$ is a pure function with the same value on every IEEE-754 machine: it consists only of the basic
+operations $+,-,\times,\div,\sqrt{\ }$, fma and float/double conversions, each of which IEEE 754 defines to be
+correctly rounded; the order of operations is fixed by the source; the compiler is forbidden to merge a
+multiplication and an addition into an fma by `-ffp-contract=off` and to reorder by the absence of fast-math
+(`build_lib.py:68`); the only fused operations are the explicit `__builtin_fma` calls, which are correctly rounded
+by definition whether they compile to one instruction (`-mfma` on x86-64, always on ARM64) or to a library call;
+no library function with implementation-defined last bits (`pow`, `exp`) is called, because the scalars are
+stored; and the one place where machines legitimately differ, the payload bits of a generated NaN, is
+canonicalised. (b) The gradient is stored losslessly and the scalars exactly (hex floats), so the reader evaluates
+$F$ on the same inputs as the writer. (c) The correction is an fdl4 delta stream, which by section 4.2 returns the
+target for any reference shared by both sides. $\square$
+
+So the *recipe* only decides the size. When $F$ equals the GPU kernel's arithmetic the correction is "same"
+blocks of five bytes; when it does not (another PyTorch version, another optimizer), the correction carries the
+difference at a few bits per differing value.
+
+**The role of fused multiply-add.** $\operatorname{fma}(a,b,c)$ rounds $ab+c$ once; $a\otimes b \oplus c$ rounds
+twice, and the two differ in the last bit for a sizeable share of inputs. CUDA compilers contract `a*b+c` into
+fma. A CPU replay that does not place the fma exactly where the kernel has it reproduces only part of the values
+(CHANGELOG.md: replaying with torch's own CPU optimizer "matched only 54-89 % of the values"; with the recipes,
+"100.0000 %" on the captures listed there). Conversely a compiler that contracted *other* expressions of
+`replay.c` would change bits; hence `-ffp-contract=off`.
+
+`TorchStepRecorder` chooses between `adamw_fused` and `adamw_fused32` on its first save by counting bit-exact hits
+on a sample of the largest tensor (`choose_kind`, `replay.py:222-236`).
+
+### 11.5 Cost and limits
+
+Per step: the gradient (about 1.1 bytes per parameter in the raw result files) plus a correction that is near zero
+when the recipe matches. Raw results in `research/ckpt-pub/fork/replay/full_replay_results.txt` (AdamW, matching
+recipe): 1.11-1.13 bytes per parameter against 6.37-6.38 for a plain delta and 8.85-8.86 alone. STATUS.md and
+CHANGELOG.md quote 1.31 and 1.017 respectively; see DISCREPANCIES.md.
+
+Limits (`replay.py:25-28`, CHANGELOG.md): float32 parameters; AdamW, Adam without weight decay, SGD; no amsgrad or
+maximize; x86-64 builds need a CPU with FMA; each step file needs the state before it, so a chain starts from a
+full checkpoint; the optimizer's step counter is not part of the state.
+
+---
+
+## 12. Whole-number rules
+
+`mlcodec/rules.py`.
+
+### 12.1 Problem and model
+
+Much published float data is a whole number times a unit, possibly shifted: a packed weather field, a catalogue
+angle, a counter divided by a window. For such an array $x$ of dtype $D \in \{\text{float32}, \text{float64}\}$
+the model is
+
+$$x_i = o^{-1}\Bigl(o\bigl(\operatorname{fl}_D(R + n_i s)\bigr) + d_i\Bigr)$$
+
+with a reference $R$, a step $s>0$ (both float64), whole numbers $n_i \ge 0$ and a correction $d_i$ counted in
+representable steps of $D$. In words: $x = \operatorname{fl}(R + ns) + d$ float steps. The product and the sum are
+evaluated in float64 and then rounded to $D$ (`rules.py:129`, `356`). A second form with $R=0$,
+$x = \operatorname{fl}_D(\operatorname{fl}_{64}(n s)) + d$, is tried as well (`rules.py:118-126`): for data that was
+*computed* as a whole number times a unit it reproduces the stored value exactly, where a fitted offset would be
+many units in the last place off.
+
+### 12.2 How the step is found
+
+`detect` (`rules.py:60-146`); $u$ = sorted distinct values, $g$ = their gaps.
+
+1. **Gaps.** Ignore gaps below $10^{-9}\max\lvert u\rvert$ (float noise). First guess $s_0 = \operatorname{median}
+   (\text{50 smallest remaining gaps})/k$ for $k=1,2,3,4$ in turn.
+2. **Least squares over gaps.** With $\kappa_j = \operatorname{rint}(g_j/s_0)$ and the gaps having $1 \le \kappa_j
+   \le 16$: $s = \dfrac{\sum_j g_j\kappa_j}{\sum_j \kappa_j^2}$, the minimiser of $\sum_j (g_j - s\kappa_j)^2$.
+3. **Median anchor with doubling reach.** Let $A$ be the median of $u$ and $y=x-A$. For a reach $m = 64, 128,
+   \dots$ (up to $2^{40}$): on the values with $\lvert y\rvert \le s\,m$ set $n=\operatorname{rint}(y/s)$ and refit
+   $s = \dfrac{\sum y\,n}{\sum n^2}$; stop when the reach covers all values. Refining outward keeps
+   $\lvert y/s - n\rvert$ below $1/2$ at each stage, because the error of $s$ shrinks as the lever arm grows; a
+   one-shot estimate fails when $n$ reaches $10^7$ and more (docstring, `rules.py:16-24`).
+4. **Grid test.** Reject unless $\max_i \lvert y_i/s - \operatorname{rint}(y_i/s)\rvert \le 0.25$.
+5. **Joint refit.** Ordinary least squares of $x$ on $(n, 1)$ gives $(s, R)$; then $n = \operatorname{rint}((x-R)/s)$
+   is shifted so that $\min n = 0$ and $R$ absorbs the shift. Reject if $n$ needs more than 40 bits.
+
+### 12.3 The correction and the per-level table
+
+$d_i = o(x_i) - o(\text{pred}_i)$ (`rules.py:130`). If $\max n + 1 \le 4\cdot\text{size}$ and $d$ turns out to be a
+function of $n$ alone (every value on a level holds the same float, as in a packed field), the correction is kept
+as a table $\text{tab}[n]$ of length $\max n + 1$ instead of one entry per value (`rules.py:131-136`). The form and
+correction with the smaller estimate $(\ell(\max\lvert d\rvert)+1)\cdot\#\text{entries}$ win (`rules.py:141-143`).
+
+### 12.4 Decode is exact
+
+**Claim.** `decode(encode(a))` has the bytes of `a` for every finite float32 / float64 array for which `encode`
+returns.
+
+*Proof.* Rule path: `detect` returns a rule only after rebuilding the whole input from it and comparing bytes
+(`rules.py:138-140`). `encode` stores $R$ and $s$ as float64, $n$ and the correction as integer streams that are
+either fdl4 streams (exact, section 4) or bit-packed streams verified by an unpack before use, or `mlcodec.ints` streams (exact, section 15)
+(`rules.py:257-264`). `decode` evaluates the same expression `(ref + n * step).astype(dtype)` (`rules.py:364`); for
+the $R=0$ form the writer omitted the addition, and $0.0 + y = y$ bit for bit for every $y \ge +0$, which covers
+all products $n s$ with $n\ge0$, $s>0$. Then it applies $o^{-1}(o(\text{pred}) + d)$, the inverse of how $d$ was
+defined, with $o$ a bijection. The float64 product, sum and the conversion to $D$ are single correctly rounded
+IEEE operations in numpy, hence the same on writer and reader. Fallback path (no rule): the ordered integers
+$o(x)$ are coded as an integer stream and mapped back. $\square$
+
+A caveat that the proof needs: numpy's float64 arithmetic must be IEEE double without extended intermediate
+precision. That holds on the platforms the project runs on (x86-64 SSE2, ARM64); it would not on x87.
+
+### 12.5 What is entropy-coded
+
+Stream `FDLRULE1` (`rules.py:304-331`): the header (dtype, shape), a flag for "rule present", then $R$, $s$, and
+two integer streams, $n$ (as is, or as first differences, whichever is smaller) and the correction (as is, or the
+first difference of the table). Each integer stream is the smallest of (`_code`, `rules.py:241-269`):
+
+- the 16- or 32-bit words through the fdl4 coder (a float coder: its contexts are exponent classes of words that
+  are not floats);
+- the zigzag values bit-packed at one width for the stream;
+- the zigzag values bit-packed with one width per block of 256 values (one byte of width per block: 0.03 bits per
+  value of overhead).
+- since commit `abd076b`: the values as int32 or int64 through `mlcodec.ints` (stream code 201,
+  `mlcodec/rules.py:265-268`), with the row length when the whole numbers of a grid are coded without
+  differencing; this brings in the predictors, tokens and contexts of section 15. Rule streams that may hold it
+  carry version 2; version 1 still decodes.
+
+The first three have no adaptive or contextual model of the integers; STATUS.md section 5 and FINDINGS.md name
+that as the reason the front end was "1.4-3.6 bits a value behind the study's own figure". With the fourth, the
+package path measures 8.592 / 7.614 / 5.891 / 4.283 bits a value on four ERA5 fields against 11.384 / 10.558 /
+9.855 / 6.229 before (`research/intcoder/era5_package.log`; laptop).
+
+### 12.6 Limits
+
+One grid per array (no per-column or per-row rules); at least 16 values and 8 distinct ones; all finite; a single
+outlier off the grid by more than a quarter step rejects the rule; the level table is only tried when
+$\max n + 1 \le 4\cdot$size; $n$ at most 40 bits. Observed here: an empty array raises a misleading `TypeError`
+and a 0-d array comes back with shape `(1,)` (DISCREPANCIES.md). The bit-packed streams carry no checksum.
+
+---
+
+## 13. GGUF repo mode
+
+`src_c/ggufq.c`, `mlcodec/_ggufq.py`, `mlcodec/gguf_repo.py`, `mlcodec/gguf_parse.py`.
+
+### 13.1 Problem
+
+A GGUF quantiser repository holds the same weights many times: once in float (F32 / F16 / BF16) and in a dozen
+block-quantised forms. Each quantised tensor is, up to the quantiser's choices, a function of the float tensor.
+Store the float tensor once and each quantised tensor as its difference from a prediction made from the float
+tensor.
+
+### 13.2 The block law
+
+A quantised tensor is a sequence of fixed-size blocks of 32 or 256 weights. Each block holds *codes* (one small
+integer per weight) and a few header fields that say how codes become values. This document calls those fields
+the **law** of the block. For the affine types (`law`, `ggufq.c:175-236`)
+
+$$\text{value}_w = a_w\, q_w + c_w,$$
+
+with $(a_w, c_w)$ derived from the law, for example:
+
+| type | law fields | $a_w$ | $c_w$ |
+|---|---|---|---|
+| Q8_0 | $d$ (fp16) | $d$ | $0$ |
+| Q4_0, Q5_0 | $d$ | $d$ | $-8d$, $-16d$ |
+| Q4_1, Q5_1 | $d$, $m$ | $d$ | $m$ |
+| Q4_K, Q5_K | $d$, $d_{\min}$, 8 six-bit scales $\sigma_j$ and mins $\mu_j$ | $d\,\sigma_j$ | $-d_{\min}\mu_j$ |
+| Q6_K | $d$, 16 int8 scales | $d\,\sigma_j$ | $-32\,d\,\sigma_j$ |
+| Q3_K | $d$, 16 six-bit scales | $d(\sigma_j-32)$ | $-4a_w$ |
+| Q2_K | $d$, $d_{\min}$, 16 four-bit scales and mins | $d\,\sigma_j$ | $-d_{\min}\mu_j$ |
+
+IQ4_NL and IQ4_XS use a fixed non-linear table: value $= a_w \cdot \text{KV4}[q_w]$ (`ggufq.c:22`, `323`). IQ3_S
+uses 256 sign bits and 64 nine-bit indices into a 512-row grid of 4-vectors (`ggufq.c:228-234`, `324-328`).
+
+### 13.3 Predicting the codes
+
+`predict` (`ggufq.c:264-293`), given the block's own law and the reference values $\rho_w$ (float32):
+
+$$p_w = \operatorname{clamp}\Bigl(\operatorname{rint}\Bigl(\frac{\rho_w - c_w}{a_w}\Bigr),\ \text{lo},\ \text{hi}\Bigr) \quad (a_w \ne 0), \qquad p_w = 0 \text{ otherwise};$$
+
+for the IQ4 types $p_w = \arg\min_k \lvert \rho_w - a_w\,\text{KV4}[k]\rvert$; for IQ3_S the sign bit is
+$[\rho_w<0]$ and the grid index is looked up from the nearest odd lattice point of $\lvert\rho\rvert/a$ in a
+precomputed table of nearest grid rows (`lut3`, `ggufq.c:238-253`).
+
+**Residual stored:** $e_w = q_w - p_w$ (`gq_encode`, `ggufq.c:295-304`), zigzagged, as bytes (or 16-bit words when
+any exceeds 255), compressed with zstd (`mlcodec/gguf_repo.py:505-508`, `520-522`). STATUS.md: on the measured
+repositories the residual is zero for 94-100 % of the codes.
+
+### 13.4 Predicting the law by re-running the quantiser's scale search
+
+With codes at a fraction of a bit, the law bytes dominated (FINDINGS.md: "the block law is 86 % of what is left").
+So the law itself is predicted: run ggml's own scale search on the *reference* values and store only the
+difference (`ggufq.c:334-346`).
+
+*Canonical law integers* (`nlaw`, `law_get`, `law_put`, `ggufq.c:347-467`): each law is unpacked to a vector of
+uint16 (fp16 bit patterns of $d$, $d_{\min}$; the scale and min integers).
+
+*The search* (`ggufq.c:469-581`), transcribed from ggml-quants.c, in float32 with a fixed order of operations.
+For a sub-block $x_1..x_n$ with weights $w_i$ and $n_{\max}$ levels, `make_qkx2`:
+
+- for each candidate inverse scale $\iota = (r_{\min} + r_\Delta\, k + n_{\max})/(\max - \min)$,
+  $k = 0..n_{\text{step}}$: $l_i = \operatorname{clamp}(\operatorname{nearint}(\iota\,(x_i - \min)),\,0,\,n_{\max})$;
+- weighted least squares for the scale and the minimum given the $l_i$:
+
+$$D = \Sigma_w \Sigma_{wl^2} - \Sigma_{wl}^2, \qquad \text{scale} = \frac{\Sigma_w\Sigma_{wlx} - \Sigma_{wx}\Sigma_{wl}}{D}, \qquad \text{min} = \frac{\Sigma_{wl^2}\Sigma_{wx} - \Sigma_{wl}\Sigma_{wlx}}{D};$$
+
+- keep the candidate with the smallest weighted error (squared, or absolute for Q2_K).
+
+`make_qx` (Q6_K) and `make_q3_quants` (Q3_K) are the corresponding scale-only searches. `nearint` is ggml's
+round-half-even through the constant $12582912 = 1.5\cdot 2^{23}$ (`ggufq.c:383-388`). The block's $d$ is then the
+largest sub-block scale divided by the integer range, rounded to fp16 (`f2h`, `ggufq.c:360-377`), and each integer
+scale is $\operatorname{nearint}(\text{range}\cdot\text{scale}_j/\text{scale}_{\max})$ (`law_pred`,
+`ggufq.c:659-752`).
+
+*Conditioning on the file's own $d$* (`law_cond`, `ggufq.c:618-657`; `_lawfull`,
+`mlcodec/gguf_repo.py:199-213`). The first `nhead` law integers ($d$, and $d_{\min}$ where present) are predicted
+and differenced on their own. For blocks where that head was predicted wrong, the scale integers are re-derived
+against the head the file really holds, $\sigma_j = \operatorname{clamp}(\operatorname{nearint}(\text{scale}_j/d))$,
+because one differing bit of $d$ otherwise moves every scale of the block. Both sides can compute which blocks
+those are from the head alone, so the choice costs no bits.
+
+**Law residual stored:** actual minus predicted law integers, zigzag, one plane per law integer, zstd; or the
+plain law bytes under zstd when that is smaller (`gguf_repo.py:511-528`).
+
+### 13.5 Exact rebuild
+
+**Claim.** `unpack` reproduces every file byte for byte.
+
+*Proof sketch.* For a quantised tensor (`gguf_repo.py:683-717`): (1) the reader computes `lawpred(ref)`; adds the
+stored differences of the head columns, obtaining the file's own head; (2) computes the same mask and the same
+conditional re-derivation as the writer, since both depend only on (ref, head); adds the stored differences of the
+remaining columns, obtaining the whole law, and writes it into the block (`law_put` is the inverse of `law_get` on
+canonical integers); (3) computes $p$ from that law and the reference, exactly as the writer did, and sets
+$q = p + e$; `put_codes` is the inverse of `get_codes`. Every step on the reader's side is the same C function on
+the same inputs as on the writer's side, so a *wrong* prediction costs size, never exactness (`ggufq.c:338`). The
+functions use only IEEE float32 operations in a fixed order and are built with `-ffp-contract=off` and no
+fast-math (`build_lib.py:69`), so writer and reader may be different machines. Finally the SHA-256 of each rebuilt
+file is compared with the stored one (`gguf_repo.py:734-739`), so a violation of any assumption is detected.
+$\square$
+
+I did not verify the transcription of ggml's search against ggml itself; that affects only how often the
+prediction is right. Two things the determinism argument assumes and the code does not enforce: `rintf` rounds to
+nearest-even only in the default rounding mode, and the lazy table `LUT3` must be initialised before threads start
+(`gq_init`, `ggufq.c:255`; the Python wrapper calls it at load, `mlcodec/_ggufq.py:32`).
+
+### 13.6 Seats, links, float files
+
+`pack` (`mlcodec/gguf_repo.py:372-481`):
+
+- **Seat.** Every tensor, identified by (name, element count), gets one reference seat: its finest occurrence
+  anywhere in the repository, ranked by the table `FINE` (F32 above BF16 above F16 above Q8_0 above Q6_K ...),
+  then float before quantised, then larger. A seat is stored on its own (a float seat as an fdl4 stream, a
+  quantised seat under zstd) and never predicted, so references never chain. A seat per tensor rather than one
+  reference file per repository handles repositories with several models or with no float file.
+- **Link.** A tensor whose bytes equal (SHA-256) a tensor already stored is a pointer.
+- **Float tensor against a float or quantised seat** (`fx`): the XOR of its bit pattern with the seat's values
+  rounded to its type (`float_bits`, `gguf_repo.py:270-279`), under zstd; if fewer than half of the XOR words are
+  zero and a plain fdl4 stream is smaller, that is used instead.
+- **Quantised tensor against its seat** (`q`): sections 13.3-13.4; if fewer than half of the residuals are zero and
+  plain zstd is smaller, plain zstd.
+- **Repacked types** `Q4_0_4_4` etc. are de-interleaved to standard blocks first; the XOR constant (`0x88` or 0)
+  the repacker applied is found by trying both (`gguf_repo.py:489-497`).
+- **Everything else** (headers, metadata, padding, unknown types, files the strict parser rejects): zstd, with the
+  first file's header as a raw dictionary for the other files' headers.
+
+**Three-pass unpack** (`gguf_repo.py:609-746`): pass 1 writes every segment that is stored on its own, which
+includes every seat; pass 2 writes dictionary-compressed gaps and every segment predicted from a seat (all seats
+exist by now); pass 3 copies links (a link's target is never a link). Dependencies between files are closed
+transitively before starting (`gguf_repo.py:623-632`). The manifest is validated as untrusted input
+(`_validate`, `gguf_repo.py:565-606`).
+
+### 13.7 Cost and limits
+
+The entropy coder for residuals is zstd on byte planes, not a coder of the project's own (STATUS.md section 5).
+Types with a code predictor: Q8_0, Q4_0, Q4_1, Q5_0, Q5_1, Q2_K..Q6_K, IQ4_NL, IQ4_XS, IQ3_S; with a law
+predictor: all of those except the three IQ types (`nlaw`, `ggufq.c:347-356`). A quantised seat cannot be finer
+than itself: a repository without float files stores its finest quant at zstd size.
+
+---
+
+## 14. The versions ladder
+
+`mlcodec/versions.py`.
+
+### 14.1 Problem
+
+Keep many fine-tunes of one base model on one GPU and switch between them in place, bit-exactly, without an
+entropy decoder on the GPU.
+
+### 14.2 Difference and the identity that makes it exact
+
+All 16-bit parameters of the base live in one flat int16 buffer. For a version, per element
+(`versions.py:306`):
+
+$$\delta = \bigl(o_{16}(\text{ver}) - o_{16}(\text{base})\bigr) \bmod 2^{16},$$
+
+stored as an int16, where $o_{16}$ here is the unsigned involution $u \oplus (s(u)\cdot \mathtt{0x7FFF})$
+(`versions.py:41-42`). The switch (`versions.py:167-171`, `209-213`) computes
+
+$$u' = o_{16}\bigl((o_{16}(u) + \text{sign}\cdot\delta) \bmod 2^{16}\bigr), \qquad \text{sign} = \pm 1 .$$
+
+**Identity.** In $\mathbb{Z}/2^{16}$: $o(\text{base}) + (o(\text{ver}) - o(\text{base})) = o(\text{ver})$ and
+$o(\text{ver}) - (o(\text{ver}) - o(\text{base})) = o(\text{base})$, whatever the size of the difference, because
+addition modulo $2^{16}$ is a group and $o_{16}$ is an involution. So switching to a version and back restores the
+base exactly, including across sign changes and for differences that overflow int16. Checked here on 300 000
+random pairs. A version that is not a fine-tune of the base still round-trips; it only fails to compress.
+
+### 14.3 The ladder of fixed-width streams
+
+$\delta$ (as a signed number) is packed into a ladder of streams of width 1, 2, 4, 8 bits, then 16
+(`_pack_level`, `versions.py:62-87`; the ladder is any increasing non-empty subset of $\{1,2,4,8\}$, 15 choices):
+
+| width | holds | codes |
+|---|---|---|
+| 1 | $\delta = 0$ | 0 = zero, 1 = escape |
+| 2 | $\lvert\delta\rvert \le 1$ | 0 = 0, 1 = $+1$, 2 = $-1$, 3 = escape |
+| 4 | $\lvert\delta\rvert \le 7$ | $\delta + 7 \in 0..14$, 15 = escape |
+| 8 | $\lvert\delta\rvert \le 127$ | int8, $-128$ = escape |
+| 16 | everything | the value |
+
+A value that does not fit a stream writes the escape code there and takes **the next entry of the next wider
+stream, in order**; no positions are stored. So stream $j+1$ has exactly as many entries as stream $j$ has
+escapes. For every block of 1024 values of a stream, one int32 gives the number of escapes before the block, so a
+GPU kernel can decode each block alone: within the block the rank of an escape is a prefix sum of the escape mask
+(`level_kernel`, `versions.py:128-146`: `rank = cumsum(esc) - 1`, `nxt[base + rank]`).
+
+*Lossless:* by induction from the widest stream down; stream $j$'s values are its direct codes with the escapes
+replaced, in order, by the values of stream $j+1$.
+
+**Kernels** (Triton; `versions.py:119-184`): `level_kernel` expands one stream into an int16 array given the next;
+`apply_kernel` expands the first stream and applies the identity of 14.2 in place; `whole_kernel` applies a
+version stored whole. Without Triton the same arithmetic runs as torch operations (`versions.py:187-244`).
+
+### 14.4 Cost model and choice of ladder
+
+With $N_w$ the number of values a $w$-bit stream cannot hold (`_cost`, `versions.py:49-55`), a ladder
+$w_1<\dots<w_k$ costs, in bytes,
+
+$$\sum_{j=1}^{k} \Bigl(\frac{L_j w_j}{8} + 4\Bigl\lceil \frac{L_j}{1024}\Bigr\rceil\Bigr) + 2N_{w_k}, \qquad L_1 = n,\ L_{j+1} = N_{w_j}.$$
+
+The cheapest of the 15 ladders is used; if it costs at least $2n$ bytes the version is stored whole as its 16-bit
+difference, "100 % of a copy, never more" (`versions.py:316-320`). The streams are fixed-width, not entropy-coded:
+that is the price of decoding with plain tensor arithmetic.
+
+### 14.5 Verification and limits
+
+After adding or loading a version the store switches to it and back and compares two sums over the flat buffer,
+$\sum u_i$ and $\sum u_i\,((i \bmod 251)+1)$, with those of the source (`versions.py:99-114`, `337-352`). This is a
+weak, non-cryptographic check. `_parse` recomputes every block offset from the codes before a file's data reaches
+the kernel (`versions.py:417-453`). Limits: bfloat16 / float16 parameters on one device; parameters of other
+types are kept as full copies per version when they differ; escapes are limited to $2^{31}$.
+
+---
+
+## 15. The integer coder `fdli`
+
+**Revision documented:** `src_c/fdli.c`, **23 403 bytes, modified 2026-12-02 17:00:42, committed as `3f7391a` at
+17:04** (stream format version 2). This file changed twice while these documents were written: I first read an
+untracked draft of 19 839 bytes (16:32); commit `abd076b` (16:53) added a 20 625-byte version together with
+`mlcodec/ints.py`, a build entry and tests; commit `3f7391a` replaced it with the present one (state range,
+reciprocal division, one-load decode table, predictor sampling, version byte 1 to 2). Everything below describes
+the 23 403-byte revision, re-read at the end and unchanged at 17:10. Line numbers are of that file.
+
+Checked here against this revision: the rANS recurrences with its parameters (Python transcription); a round trip
+of five small arrays through `mlcodec.ints` with the library as built at 17:03 (int64 grid, int32 ramp, bool grid,
+int8, empty), all exact; 300 single-bit flips of one stream, all rejected.
+
+### 15.1 Problem
+
+Integer streams (a checkpoint's integer tensors, the whole numbers of section 12, quantisation residuals of
+section 13) were going through the float coder or a bit packer and lost to generic coders. `fdli` is the integer
+path. It is used by `mlcodec.ints`, by `torch_save` for integer and boolean tensors (entry kind `fdli`,
+`mlcodec/torch_ckpt.py:181-184`) and by `mlcodec.rules` (stream code 201, `mlcodec/rules.py:265-268`). The GGUF
+container still uses zstd.
+
+### 15.2 Stream
+
+`fdli_encode` (`fdli.c:432-475`). Values of width 1, 2, 4 or 8 bytes are sign- or zero-extended to 64 bits.
+Header, 48 bytes (`fdli.c:44`, `457-460`): `"FDLI"`, version 2, width, signedness, predictor id, $n$ (u64), row
+length `stride` (u64), minimum (u64), block count (u32), 4 zero bytes, **checksum of the original bytes** (u64).
+Then one u32 length per block, then the blocks of $2^{18}$ values. If any block would push the total to the raw
+size or beyond, the whole stream is stored raw (predictor id 255) with the same header. So
+$\text{size} \le 48 + n\cdot\text{width}$.
+
+`mlcodec.ints` (`mlcodec/ints.py:70-90`) wraps this for arrays: magic `FDLJ`, $n$, piece size, piece count, one
+length per piece, then the pieces. An array is cut into pieces of $2^{22}$ values (rounded down to whole rows),
+each an independent `FDLI` stream, coded on parallel threads. Predictors therefore do not see across a piece
+boundary.
+
+### 15.3 Prediction over $\mathbb{Z}/2^{64}$
+
+One predictor for the whole stream (`fdli.c:49-50`, `360-389`). Let $L$ be the shift by one position and $U$ the
+shift by one row (`stride` positions) on the flat sequence, with zeros before the start. All arithmetic is 64-bit
+wrapping.
+
+| id | residual $e$ | needs rows |
+|---|---|---|
+| 0 | $x - \min x$ | no |
+| 1 | $(1-L)\,x$ | no |
+| 2 | $(1-L)^2 x$ | no |
+| 3 | $(1-L)(1-U)\,x$ | yes |
+| 4 | $(1-L)^2(1-U)\,x$ | yes |
+| 5 | $x - \operatorname{med}(a, b, a+b-c)$, $a$ = left, $b$ = up, $c$ = up-left (LOCO-I / JPEG-LS) | yes |
+| 6 | $(1-U)\,x$ | yes |
+
+The general form is $(1-L)^{k_h}(1-U)^{k_v}$ with $(k_h, k_v)$ from the tables `KH`, `KV`. The median predictor
+(`med`, `fdli.c:350-356`) with signed comparisons: $\min(a,b)$ if $c \ge \max(a,b)$, $\max(a,b)$ if
+$c \le \min(a,b)$, else $a+b-c$; for the first row it is the left neighbour; $c=0$ at the first position of the
+second row.
+
+$L$ acts on the flat sequence: the first value of a row is predicted from the last value of the previous row.
+The operator is applied in place as $k_h$ backward passes of $x_i \leftarrow x_i - x_{i-1}$ and then $k_v$ of
+$x_i \leftarrow x_i - x_{i-s}$; the median residual is also computed in place, from the last index down, so that
+every step reads only values at lower indices, which are still original (`fdli.c:361-374`).
+
+*Inverse and proof.* $L$ and $U$ are commuting shift operators on sequences over the ring $\mathbb{Z}/2^{64}$ with
+zero history, so $1-L$ is invertible with inverse the prefix sum $\sum_{j\ge0} L^j$, and likewise $1-U$ with the
+prefix sum along columns. `rebuild` (`fdli.c:376-389`) applies the $k_v$ column sums and then the $k_h$ running
+sums; because the operators commute, the order does not matter. For the median, the decoder forms the same
+prediction from already-rebuilt values (causal neighbours only) and adds it. Predictor 0 adds the stored minimum.
+Checked here (on the first revision's logic, which is unchanged): all six inverses on random 64-bit data, and
+$(1-L)^2(1-U)$ against its expansion $x_i - 2x_{i-1} + x_{i-2} - x_{i-s} + 2x_{i-s-1} - x_{i-s-2}$.
+
+*Zigzag.* For predictors 1-6 the residual is folded: $z = (e \ll 1) \oplus (e \gg_{\text{arith}} 63)$, inverse
+$(z \gg 1) \oplus -(z \wedge 1)$ (`fdli.c:357-358`). Predictor 0's residual is already non-negative.
+
+*Choice of the predictor* (`sample_cost`, `fdli.c:413-430`; loop at `fdli.c:450-454`). Each admissible predictor
+is costed (15.6) on up to 4 windows: the first $2^{16}$ values of 4 evenly spaced blocks. Each window is preceded
+by as many values as the predictor looks back ($k_h + k_v\cdot$stride, or stride $+1$ for the median), so the
+residuals inside the window are exactly those of the whole stream. The cheapest predictor wins. This is a sample:
+on a stream whose character changes outside the sampled windows the choice can be suboptimal, never incorrect.
+
+### 15.4 The token rule
+
+`tokenise` (`fdli.c:112-126`), for an unsigned value $v$:
+
+- $v < 16$: token $= v$, no raw bits;
+- $v \ge 16$: with $n = \lfloor\log_2 v\rfloor \ge 4$ and $b$ the two bits after the leading one,
+  token $= 16 + 4(n-4) + b$, followed by the $n-2$ remaining low bits written raw.
+
+For $n = 63$ and $b = 3$ the token is 255: **256 tokens cover all 64-bit values**. Decoder (`fdli.c:338-343`):
+for a token $\tau \ge 16$, $n = 4 + \lfloor(\tau-16)/4\rfloor$ and
+$v = 2^n + ((\tau - 16) \bmod 4)\cdot 2^{n-2} + \text{raw}$. Checked here: exact inverse on 270 000 values
+including the extremes, and every token 0..255 occurs.
+
+**Direct mode.** If every value of a block is below 256, the value itself may be used as the token (no raw bits):
+an exact order-0 (or order-1 by context) code of the values (`fdli.c:162-165`, `327-332`).
+
+### 15.5 Contexts, tables, rANS
+
+**Context** (`ctx_of`, `fdli.c:129-134`), chosen per block. Let $\lambda(v) = \min(\ell(v), 15)$.
+
+| mode | context of value $i$ |
+|---|---|
+| 0 | none |
+| 1 | $\lambda(v_{i-1})$ |
+| 2 | $\lfloor(\lambda(v_{i-1}) + \lambda(v_{i-\text{stride}}) + 1)/2\rfloor$, the upper term 0 in the first row |
+
+Indices are block-local; position 0 has context 0. At most 16 contexts. The context depends only on values
+already decoded, so the decoder can form it; it gets $\lambda$ of a token from the 256-entry table `NBT`
+(`fdli.c:62`, `83-86`) without rebuilding the value first.
+
+**Tables.** Static, per block and context: 12-bit frequencies summing to $2^{12}$ (`normalise`, `fdli.c:91-110`:
+$f = \max(1, \lfloor 4096\,h/T\rfloor)$, any deficit added to the most frequent symbol, any excess taken from the
+currently largest frequencies). Serialised in a bit stream (`fdli.c:240-245`): per used context the index of the
+last used symbol (8 bits), then per symbol up to it one presence bit and, if present, the bit length $\ell(f)$ in
+4 bits and the $\ell(f)-1$ bits below the leading one. A 16-bit mask says which contexts have a table.
+
+**rANS** (`fdli.c:268-277`, `288-297`): four interleaved states (value $i$ uses state $i \bmod 4$), 16-bit words,
+encoding backwards, with
+
+$$M = 2^{12}, \qquad x \in [2^{15},\ 2^{31}).$$
+
+- encode: if $x \ge f \cdot 2^{19}$, output the low 16 bits and shift; then
+  $x \leftarrow \lfloor x/f\rfloor 2^{12} + (x \bmod f) + c$, evaluated with the same reciprocal as `fdl4`
+  (section 7.2; `fdli.c:246-253`);
+- decode: one table load $t = D[k][x \bmod 2^{12}]$ holding the symbol, $f-1$ (12 bits) and the offset
+  $(x \bmod 2^{12}) - c$ (12 bits); $x \leftarrow f\,\lfloor x/2^{12}\rfloor + \text{offset}$; if $x < 2^{15}$,
+  $x \leftarrow x\,2^{16} + \text{word}$.
+
+*Invariant.* The threshold is $(2^{15} \gg 12)\cdot 2^{16}\cdot f = f\,2^{19}$. After the test $x < f\,2^{19}$, so
+the new $x < 2^{19}\cdot 2^{12} = 2^{31}$. If a word was shifted out, $x \ge 8f$ and the new $x \ge 8\cdot 2^{12}
+= 2^{15}$; if not, $x \ge 2^{15}$ and $f \le 2^{12}$ give $\lfloor x/f\rfloor \ge 8$ and the same bound. One shift
+suffices because $2^{31}/2^{16} = 2^{15} \le f\,2^{19}$. The inverse argument is that of section 7.3. Keeping the
+state below $2^{31}$ is what makes the 32-bit reciprocal exact. Checked here: on 40 random streams the reciprocal
+form equals $\lfloor x/f\rfloor 2^{12} + (x \bmod f) + c$, every state stays in range, and decoding returns the
+symbols.
+
+*End check.* The encoder starts every state at $2^{15}$; the decoder requires that after the last symbol **all
+four states equal $2^{15}$ and the word stream is exactly consumed** (`fdli.c:346`). A context that the mask says
+is unused has an all-zero table and decodes to symbol 0 (`fdli.c:308`); a damaged stream that reaches one is
+caught by the end check or the checksum.
+
+Block layout: `cfg` (context mode, bit 2 = direct), context mask (u16), bit-stream length (u32), rANS length (u32);
+the bit stream (tables, then the raw bits of all values in order); the four final states and the words
+(`fdli.c:224-286`).
+
+### 15.6 The encoder's choices and the fixed-point $\log_2$
+
+`ilog2fix` (`fdli.c:68-77`) is the same repeated-squaring $\log_2$ as in section 4.3, in 16.16 fixed point; a table
+`LG[1..4096]` is filled once. `tables_cost` (`fdli.c:137-155`) returns, in units of $2^{-16}$ bit, the coded size
+of a set of token counts under their own normalised tables,
+
+$$\sum_{k}\sum_{s} h_k(s)\,\bigl(12 - \log_2 f_k(s)\bigr) \;+\; \text{table bits},$$
+
+and `choose_block` (`fdli.c:159-184`) gathers, in one pass over the block, the counts of all six configurations
+(context mode 0 / 1 / 2, token or direct), adds the raw bits and the 11-byte block header, and takes the cheapest.
+Because the cost uses the *normalised* frequencies and the real table format, it is the size the rANS coder will
+produce up to its flush, not an entropy estimate. All integer: the same choices on every compiler and CPU
+(header comment, `fdli.c:21-22`). `fdli` is built with `-O3` and uses no floating point.
+
+### 15.7 Checksum and robustness
+
+`hash64` (`fdli.c:216-222`): $h = \mathtt{0x9E3779B97F4A7C15} \oplus \text{len}$; for every 8 input bytes $v$:
+$h \leftarrow (h \oplus v)\cdot\mathtt{0x9E3779B97F4A7C15}$, $h \leftarrow h \oplus (h \gg 29)$; the last partial
+word is zero-padded and mixed with two more multiplications and shifts. It is taken over the **original bytes**
+and compared after decoding (`fdli.c:486`, `510`; decoder code $-7$). It is a different, simpler function than
+the `fdl4` block checksum; like that one it is not cryptographic and has no stated collision analysis.
+
+Decoder return codes (`fdli.c:476-514`): $-1$ header does not match the caller's $n$, width or the version; $-2$
+raw size; $-3$ inconsistent header fields; $-4$ out of memory; $-5$ a block does not decode; $-6$ trailing or
+missing bytes; $-7$ checksum mismatch.
+
+Measured (laptop, `research/intcoder/test_fdli.log`, last line): 3000 damaged streams, 2999 refused, 1 decoded
+to the right values, 0 decoded to wrong values without an error. Checked here: 300 single-bit flips, 300
+refused.
+
+Version 1 streams (written by the revision of commit `abd076b`, which was current for eleven minutes) are refused
+by this revision:
+the decoder requires the version byte to equal 2 (`fdli.c:480`). CHANGELOG.md says of checkpoints "files written
+before still load"; that is true of files written with the older word-view path, not of version-1 `fdli` entries.
+
+### 15.8 Numbers
+
+**Measured** on the laptop, bit-exact round trips, `research/intcoder/test_fdli.log` (dated 17:04, after the last
+source edit), percent of raw, 4 M values each:
+
+| tensor | fdli | lzma, same machine | package before (float path) |
+|---|---|---|---|
+| int64 token ids | 19.62 | 22.44 | 32.4 |
+| int32 token ids | 39.24 | 44.44 | 64.0 |
+| uint16 ids | 74.91 | 81.26 | 82.9 |
+| int32 indices 0..255 | 25.01 | 26.16 | 50.5 |
+| 0/1 mask in int32 | 3.13 | 3.66 | 15.8 |
+| int64 arange | 0.00 | 3.07 | - |
+| bool lower triangle 2048x2048 | 0.05 | 0.07 | - |
+| int8 weights, normal sd 20 | 79.82 | 81.12 | - |
+
+Speeds in that log: encode 59-546 MB/s, decode 94-862 MB/s (one laptop; not a benchmark of record). ERA5 surface
+fields, whole numbers recovered by `mlcodec.rules`, bits per value, first sample of each field: fdli 8.537 /
+7.598 / 5.920 / 4.245; median + pcodec as in the study 8.815 / 7.985 / 6.231 / 5.073; through the package
+(`research/intcoder/era5_package.log`) 8.592 / 7.614 / 5.891 / 4.283 against 11.384 / 10.558 / 9.855 / 6.229
+before. Not measured: other machines, real token-id text (commit message of `abd076b`).
+
+**Computed before the C was written** (ideal code lengths, no coder; `research/intcoder/cost_model.log`, the same
+file as a cost-model log kept outside the repository): 19.62 / 39.25 / 74.93 / 25.00 / 3.13 % on the first five
+tensors, and on the ERA5 fields with the median predictor and the best contexts 8.873 / 7.883 / 6.526 / 4.244
+bits. `postmortem1.log` then compared predictors on paper: with contexts, $(1-L)^2(1-U)$ gave 8.553 and 5.893 on
+the first and third field, $(1-L)^2$ 7.618 on the second, the median 4.244 on the fourth. That comparison is what
+added predictors 2-4 and 6, which `PREDICTION_int1.md` (written first) did not list. Computed and measured agree
+to within 0.03 bit on those four fields and to 0.02 points on the tensors.
+
+### 15.9 Limits of the documented revision
+
+One predictor per stream (per piece of $2^{22}$ values through `mlcodec.ints`), chosen on a sample; the C call is
+single-threaded and holds $8(n+1)$ bytes for the values plus about 4 MB of block buffers and tables; `tabs_init` fills two
+static tables on first use without a lock (concurrent first calls write identical values); little-endian hosts
+only; no reference input, so it cannot code an integer tensor as a delta of an earlier one; the revisions of
+commits `abd076b` and `3f7391a` write different stream versions. I did not run `tests/test_ints.py`.
