@@ -155,9 +155,9 @@ def _worth_copy(a, plain_bits):
     return est < 0.85 * raw
 
 
-def _piece(a, signed, stride):
+def _piece(a, signed, stride, copy=True):
     plain = _plain(a, signed, stride)
-    if a.size < 64 or len(plain) * 16 < a.size:        # tiny, or already under half a bit a value
+    if not copy or a.size < 64 or len(plain) * 16 < a.size:   # not wanted, tiny, or already under half a bit a value
         return plain
     if not _worth_copy(a, 8.0 * len(plain) / a.size):
         return plain
@@ -195,9 +195,10 @@ def _uncopy(src, off, ln, out, par=False):
     return 0
 
 
-def encode(a, stride=None, threads=None):
+def encode(a, stride=None, threads=None, copy=True):
     """integer / bool array -> bytes. stride: the row length of a grid (default: the last dimension of a 2-D+ array;
-    0 for a plain sequence)."""
+    0 for a plain sequence). copy=False: do not look for repeated runs (for streams known to have none, such as
+    prediction residuals: the search costs time and finds nothing)."""
     v = np.ascontiguousarray(a)
     if v.dtype.kind not in "iub" or v.dtype.itemsize not in (1, 2, 4, 8):
         raise TypeError("mlcodec.ints handles 8/16/32/64-bit integers and bools; got %s" % v.dtype)
@@ -208,15 +209,15 @@ def encode(a, stride=None, threads=None):
         flat = flat.view(np.uint8)
     stride = int(stride) if 0 < int(stride) < n else 0
     piece = PIECE if not stride or stride >= PIECE else PIECE - PIECE % stride
-    if not stride and n > PIECE and _worth_copy(flat, 12.0):          # repeats across the array: a longer window per piece
+    if copy and not stride and n > PIECE and _worth_copy(flat, 12.0):  # repeats across the array: a longer window per piece
         piece = PIECE_COPY
     cuts = list(range(0, n, piece)) or [0]
     signed = int(v.dtype.kind == "i")
     if len(cuts) == 1:
-        parts = [_piece(flat, signed, stride)]
+        parts = [_piece(flat, signed, stride, copy)]
     else:
         with ThreadPoolExecutor(min(_threads(threads), len(cuts))) as ex:
-            parts = list(ex.map(lambda c: _piece(flat[c:c + piece], signed, stride), cuts))
+            parts = list(ex.map(lambda c: _piece(flat[c:c + piece], signed, stride, copy), cuts))
     return MAGIC + struct.pack("<QQI", n, piece, len(parts)) + b"".join(struct.pack("<Q", len(p)) for p in parts) + b"".join(parts)
 
 

@@ -670,6 +670,31 @@ def rank_external(path, candidates, threads=None, tensors=8):
     return sorted(out, key=lambda x: -x[0])
 
 
+def _res_pack(zc_plain, a, threads, both=False):
+    """a residual stream (uint8 or uint16, mostly zero) -> (bytes, 1) through the integer coder: fractional bits a
+    symbol and contexts, where zstd's byte coder cannot go under its match / Huffman floor. (bytes, 0) = zstd.
+    both=True, and always for a short stream: code it both ways and keep the smaller. Measured need: the law
+    residuals are several unlike components one after another, which the integer coder's tables (one set per 2^18
+    values) mix - there zstd was up to 6x smaller on small tensors; code residuals are one homogeneous stream."""
+    from . import ints
+    if not (a.size and ints.available()):
+        return zc_plain.compress(a.tobytes()), 0
+    b = ints.encode(a, stride=0, threads=threads, copy=False)
+    if both or a.size < 1 << 20:
+        z = zc_plain.compress(a.tobytes())
+        if len(z) < len(b): return z, 0
+    return b, 1
+
+
+def _res_unpack(zd, b, coded, dtype, n, threads):
+    if coded:
+        from . import ints
+        return ints.decode(b, dtype, (n,), threads=threads)
+    a = np.frombuffer(zd.decompress(b, max_output_size=n * np.dtype(dtype).itemsize), dtype)
+    if a.size != n: raise ValueError("container: a residual stream has the wrong length")
+    return a
+
+
 def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads):
     """one quantised tensor against its seat: codes as residuals, the law against llama.cpp's own search.
     -> (segment without the seat pointer, cost parts) or (None, None) when plain zstd is smaller"""
@@ -685,18 +710,16 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads):
             if best is None or hit > best[0]: best = (hit, xr)
         ilv = [nr, bsi, best[1]]; src = deinterleave(rawt, ne0, nr, bsi, best[1])
     bs, wpb, laws, cs, _ = BLOCK[bty]; nblk = nb // bs
-    law = io.BytesIO(); res = io.BytesIO(); hist = np.zeros(3, np.int64); wide = False
+    law = io.BytesIO(); rparts = []; hist = np.zeros(3, np.int64); wide = False
     nl = GQ.nlaw(bty); nh = GQ.nhead(bty); lparts = []; lhist = np.zeros(3, np.int64); lmax = 0
     for i0 in range(0, nblk, CHUNK):
         i1 = min(nblk, i0 + CHUNK)
         blk = src[i0:i1] if src is not None else np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
         ref = _ref_values(rmm, rinfo, i0 * wpb, i1 * wpb).reshape(-1, wpb)
-        r = GQ.encode(bty, blk, ref, threads)[0].reshape(-1).astype(np.int32)
-        zz = ((r << 1) ^ (r >> 31)).astype(np.uint32)
-        wide |= bool(zz.max(initial=0) > 255)
-        res.write(zz.astype(np.uint16).tobytes())
+        zz, z0, z1, zmax = GQ.zig(GQ.encode(bty, blk, ref, threads)[0], threads)     # fold and count in one pass in C
+        wide |= zmax > 255; rparts.append(zz)
         for s in laws: law.write(np.ascontiguousarray(blk[:, s]).tobytes())
-        hist += [int((r == 0).sum()), int((np.abs(r) == 1).sum()), r.size]
+        hist += [z0, z1, zz.size]
         if nl:
             act = GQ.lawget(bty, blk)
             pr = _lawfull(GQ, bty, ref, GQ.lawpred(bty, ref, threads), act[:, :nh], nh, nl, threads)
@@ -706,15 +729,16 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads):
             lparts.append(zl.astype(np.uint16).T.copy())
             lhist += [int((dl == 0).sum()), int((np.abs(dl) <= 1).sum()), dl.size]
     blk = src = rawt = None
-    rz = np.frombuffer(res.getvalue(), np.uint16)
+    rz = np.concatenate(rparts) if rparts else np.zeros(0, np.uint16); rparts = None
     rz = rz.astype(np.uint8) if not wide else rz
-    lz = zc_plain.compress(law.getvalue()); rzz = zc_plain.compress(rz.tobytes())
-    lawp = 0; lwide = False
+    rzz, rc = _res_pack(zc_plain, rz, threads)
+    lz = zc_plain.compress(law.getvalue())
+    lawp = 0; lwide = False; lc = 0
     if nl and lmax < 65536:
         lr = np.concatenate(lparts, axis=1) if lparts else np.zeros((nl, 0), np.uint16)
         lwide = lmax > 255
-        lrz = zc_plain.compress((lr if lwide else lr.astype(np.uint8)).tobytes())
-        if len(lrz) < len(lz): lz = lrz; lawp = 1
+        lrz, lcc = _res_pack(zc_plain, np.ascontiguousarray(lr if lwide else lr.astype(np.uint8)).reshape(-1), threads, both=True)
+        if len(lrz) < len(lz): lz = lrz; lawp = 1; lc = lcc
     if hist[0] < 0.5 * hist[2]:
         if len(zc_plain.compress(bytes(mm[off:off + nb]))) < len(lz) + len(rzz):
             return None, None
@@ -723,8 +747,10 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads):
     parts["codes " + ty] = o.blobs[kr][1]
     parts["_hist"] = hist
     if nl and lawp: parts["_lhist"] = lhist
-    return {"k": "q", "len": nb, "ty": bty, "name": name, "law": kl, "res": kr, "wide": wide, "ilv": ilv, "ne0": ne0,
-            "lawp": lawp, "lwide": lwide}, parts
+    seg = {"k": "q", "len": nb, "ty": bty, "name": name, "law": kl, "res": kr, "wide": wide, "ilv": ilv, "ne0": ne0, "lawp": lawp, "lwide": lwide}
+    if rc: seg["rc"] = 1                                               # the code residuals are an integer-coder stream, not zstd
+    if lc: seg["lc"] = 1                                               # the same for the law residuals
+    return seg, parts
 
 
 def _fmt(st):
@@ -890,14 +916,12 @@ def unpack(container, out_dir, names=None, threads=None, log=print, external=())
                 nl = GQ.nlaw(ty) if s.get("lawp") else 0
                 nh = GQ.nhead(ty) if nl else 0
                 if nl:
-                    lw = np.frombuffer(zd_plain.decompress(blob(s["law"]), max_output_size=nblk * nl * 2), np.uint16 if s.get("lwide") else np.uint8)
-                    if lw.size != nblk * nl: raise ValueError("container: law residual has the wrong length")
+                    lw = _res_unpack(zd_plain, blob(s["law"]), s.get("lc"), np.uint16 if s.get("lwide") else np.uint8, nblk * nl, threads)
                     lawb = lw.reshape(nl, nblk)
                 else:
                     lawb = np.frombuffer(zd_plain.decompress(blob(s["law"]), max_output_size=nblk * bs), np.uint8)
                     if lawb.size != nblk * sum(sl.stop - sl.start for sl in laws): raise ValueError("container: law bytes have the wrong length")
-                res = np.frombuffer(zd_plain.decompress(blob(s["res"]), max_output_size=nblk * nc * 2), np.uint16 if s["wide"] else np.uint8)
-                if res.size != nblk * nc: raise ValueError("container: residual stream has the wrong length")
+                res = _res_unpack(zd_plain, blob(s["res"]), s.get("rc"), np.uint16 if s["wide"] else np.uint8, nblk * nc, threads)
                 ilv = s.get("ilv"); parts = []; lp = 0
                 for i0 in range(0, nblk, CHUNK):
                     i1 = min(nblk, i0 + CHUNK); m = i1 - i0

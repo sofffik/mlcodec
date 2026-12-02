@@ -24,6 +24,7 @@ def _load():
                 lib.gq_dequant.argtypes = [I, P, L, P]; lib.gq_dequant.restype = I
                 lib.gq_nlaw.argtypes = [I]; lib.gq_nlaw.restype = I
                 lib.gq_unzig.argtypes = [P, I, L, P]; lib.gq_unzig.restype = I
+                lib.gq_zig.argtypes = [P, L, P, P]; lib.gq_zig.restype = I
                 lib.gq_lawget.argtypes = [I, P, L, P]; lib.gq_lawget.restype = I
                 lib.gq_lawput.argtypes = [I, P, L, P]; lib.gq_lawput.restype = I
                 lib.gq_lawpred.argtypes = [I, P, L, P]; lib.gq_lawpred.restype = I
@@ -62,6 +63,18 @@ def _map(run, parts):
     if len(parts) == 1: return [run(parts[0])]
     if _POOL is None: _POOL = ThreadPoolExecutor(os.cpu_count() or 1)
     return list(_POOL.map(run, parts))
+
+
+def zig(r, threads=None):
+    """residuals int16 -> (folded uint16 (r << 1) ^ (r >> 15), count of zeros, count of size one, largest folded value), in C on threads"""
+    r = np.ascontiguousarray(r, np.int16).reshape(-1); out = np.empty(r.size, np.uint16); L = lib()
+    k = max(1, min(threads or os.cpu_count() or 1, r.size // 65536 or 1)); st = -(-r.size // k) if r.size else 1
+    cuts = [(i, min(r.size, i + st)) for i in range(0, r.size, st)] or [(0, 0)]; stats = np.zeros((len(cuts), 3), np.uint64)
+    def run(j):
+        a, b = cuts[j]
+        return L.gq_zig(r.ctypes.data + 2 * a, b - a, out.ctypes.data + 2 * a, stats[j].ctypes.data)
+    _map(run, list(range(len(cuts))))
+    return out, int(stats[:, 0].sum()), int(stats[:, 1].sum()), int(stats[:, 2].max(initial=0))
 
 
 def unzig(z, threads=None):

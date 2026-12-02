@@ -788,6 +788,17 @@ EXPORT int gq_nhead(int t) {                      /* how many law integers come 
     }
 }
 
+/* signed 16-bit residuals -> folded 16-bit (r << 1) ^ (r >> 15); st: zeros, values of size one, the largest folded value */
+EXPORT int gq_zig(const int16_t *src, size_t n, uint16_t *dst, uint64_t *st)
+{
+    uint64_t z0 = 0, z1 = 0; unsigned mx = 0;
+    for (size_t i = 0; i < n; i++) {
+        int r = src[i]; unsigned z = (((unsigned)r << 1) ^ (unsigned)(r >> 31)) & 0xFFFFu;
+        dst[i] = (uint16_t)z; z0 += z == 0; z1 += (z - 1u) < 2u; if (z > mx) mx = z;
+    }
+    st[0] = z0; st[1] = z1; st[2] = mx; return 0;
+}
+
 /* folded residuals (8- or 16-bit) -> signed 16-bit: (z >> 1) ^ -(z & 1) */
 EXPORT int gq_unzig(const void *src, int wide, size_t n, int16_t *dst)
 {
