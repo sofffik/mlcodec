@@ -41,6 +41,7 @@ def _load():
             if d and os.path.exists(p):
                 lib = ctypes.CDLL(p)
                 lib.fdli_bound.restype = ctypes.c_size_t; lib.fdli_bound.argtypes = [ctypes.c_size_t, ctypes.c_int]
+                if hasattr(lib, "fdli_init"): lib.fdli_init.restype = None; lib.fdli_init()   # tables filled once, before any thread
                 lib.fdli_encode.restype = ctypes.c_size_t
                 lib.fdli_encode.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t]
                 lib.fdli_decode.restype = ctypes.c_int

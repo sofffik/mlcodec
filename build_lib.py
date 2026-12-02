@@ -63,7 +63,7 @@ def build(src, base, opt):
     sys.exit('no working C compiler found for %s (try: pip install ziglang)' % src)
 
 
-keep = {build('fdl4.c', 'fdl4', ['-O3']),
+keep = {build('fdl4.c', 'fdl4', ['-O3', '-ffp-contract=off']),
         build('fdli.c', 'fdli', ['-O3']),
         build('replay.c', 'mlreplay', ['-O2', '-ffp-contract=off', '-fno-fast-math'] + fma_flags()),
         build('ggufq.c', 'ggufq', ['-O2', '-ffp-contract=off', '-fno-fast-math'])}

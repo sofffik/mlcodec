@@ -567,6 +567,9 @@ done:
     return res;
 }
 
+/* fills the static tables; called once when the library is loaded, so that no two threads fill them at once */
+FDLI_API void fdli_init(void) { tabs_init(); }
+
 /* 0 = decoded; negative = the stream is damaged or does not match n and w */
 FDLI_API int fdli_decode(const void *in, size_t inlen, void *dst, size_t n, int w)
 {

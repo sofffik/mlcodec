@@ -100,5 +100,25 @@ for name, b in bad:
         ok = True
     check("refused: " + name, ok)
 
+# edge shapes: an empty array and a 0-d array come back as they went in
+for arr in (np.zeros((0,), np.float32), np.zeros((3, 0), np.float64), np.float32(2.5), np.array(-1.25, np.float64)):
+    back = rules.decode(rules.encode(arr))
+    check("edge shape %s %s" % (np.shape(arr), np.asarray(arr).dtype), back.shape == np.shape(arr) and back.dtype == np.asarray(arr).dtype and back.tobytes() == np.asarray(arr).tobytes())
+try: rules.encode(np.arange(5)); check("an integer array is refused", False)
+except TypeError: check("an integer array is refused", True)
+# a damaged stream is refused or decodes exactly - never other values (every kind of stream: rule, packed, fallback)
+_rng = np.random.default_rng(11)
+for label, arr in (("rule + packed whole numbers", (np.round(_rng.normal(20, 3, 6000), 1)).astype(np.float32)),
+                   ("grid", (np.round(_rng.normal(0, 50, (60, 100))) * 0.25).astype(np.float64)),
+                   ("no rule (fallback)", _rng.standard_normal(4000).astype(np.float32))):
+    blob = bytearray(rules.encode(arr)); wrong = refused = exact = 0
+    for q in np.concatenate((np.arange(min(64, len(blob))), _rng.integers(0, len(blob), 600))):
+        b2 = bytearray(blob); b2[int(q)] ^= 1 << int(_rng.integers(0, 8))
+        try:
+            out = rules.decode(bytes(b2))
+            if out.shape == arr.shape and out.dtype == arr.dtype and out.tobytes() == arr.tobytes(): exact += 1
+            else: wrong += 1
+        except ValueError: refused += 1
+    check("damaged %s stream: %d refused, %d exact, %d wrong" % (label, refused, exact, wrong), wrong == 0)
 print("rule front-end tests " + ("FAILED: " + ", ".join(FAILS) if FAILS else "passed"))
 raise SystemExit(1 if FAILS else 0)

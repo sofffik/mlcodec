@@ -28,12 +28,14 @@ split a stream into rows, and it never returns a rule it has not verified by reb
 Copyright (c) 2026 Sofia Budman.
 """
 import struct
+import zlib
 import numpy as np
 
 from . import compress, decompress, ints
 
 MAGIC = b"FDLRULE1"
-VERSION = 2                                    # 2: the integer coder (stream code 201) may carry the whole numbers
+VERSION = 3                                    # 2: the integer coder (stream code 201) may carry the whole numbers
+                                               # 3: the stream ends with a CRC-32 of the original bytes, checked on decode
 _DT = {"float32": 1, "float64": 2}
 _DTN = {v: k for k, v in _DT.items()}
 NOISE = 1e-9                                   # gaps below this share of the largest value are float noise
@@ -304,15 +306,18 @@ def _unpredict(r, shape, kind):
 def encode(a, level=1, threads=None, noise=NOISE):
     """float32 / float64 -> bytes. The rule, the whole numbers and the rounding correction. Exact, or a plain
     fallback (the values coded as they are) when no rule holds."""
-    v = np.ascontiguousarray(a)
-    shape = v.shape
-    head = MAGIC + struct.pack("<BBB", VERSION, _DT.get(str(v.dtype), 0), len(shape)) + b"".join(struct.pack("<Q", s) for s in shape)
-    r = detect(v, noise=noise) if str(v.dtype) in _DT else None
+    shape = np.shape(a)                            # before ascontiguousarray, which turns a 0-d array into shape (1,)
+    v = np.ascontiguousarray(a).reshape(shape if shape else (1,))
+    if str(v.dtype) not in _DT:
+        raise TypeError("mlcodec.rules handles float32 and float64; got %s" % v.dtype)
+    head = MAGIC + struct.pack("<BBB", VERSION, _DT[str(v.dtype)], len(shape)) + b"".join(struct.pack("<Q", s) for s in shape)
+    tail = struct.pack("<I", zlib.crc32(v.tobytes()) & 0xFFFFFFFF)   # of the original bytes: any damaged part shows on decode
+    if v.size == 0:
+        return head + struct.pack("<BBB", 0, 0, 0) + struct.pack("<Q", 0) + tail
+    r = detect(v, noise=noise)
     if r is None:
-        w, blob = _code(_ordi(v.ravel()), level, threads) if str(v.dtype) in _DT else (0, b"")
-        if not blob:
-            raise TypeError("mlcodec.rules handles float32 and float64; got %s" % v.dtype)
-        return head + struct.pack("<BBB", 0, w, 0) + struct.pack("<Q", len(blob)) + blob
+        w, blob = _code(_ordi(v.ravel()), level, threads)
+        return head + struct.pack("<BBB", 0, w, 0) + struct.pack("<Q", len(blob)) + blob + tail
     n = r["n"]
     best = None
     row = shape[-1] if len(shape) >= 2 else 0   # a grid: the integer coder predicts from the row above as well
@@ -328,27 +333,53 @@ def encode(a, level=1, threads=None, noise=NOISE):
         dw, dblob = _code(np.diff(corr, prepend=np.zeros(1, np.int64)), level, threads)
         if len(dblob) < len(cblob): cw, cblob, cdiff = dw, dblob, 1
     return (head + struct.pack("<BBB", 1, w, kind) + struct.pack("<ddQBQQ", r["ref"], r["step"], len(blob), cw, len(cblob), r["corr"].size)
-            + bytes([(1 if r["levels"] else 0) | (2 * cdiff)]) + blob + cblob)
+            + bytes([(1 if r["levels"] else 0) | (2 * cdiff)]) + blob + cblob + tail)
 
 
 def decode(blob, threads=None):
-    """bytes from encode() -> the original array, bit for bit"""
+    """bytes from encode() -> the original array, bit for bit. A version-3 stream is checked against the CRC-32 of the
+    original bytes it ends with: a damaged stream raises ValueError instead of returning other values."""
     b = memoryview(blob)
-    if bytes(b[:8]) != MAGIC:
+    if len(b) < 11 or bytes(b[:8]) != MAGIC:
         raise ValueError("not an mlcodec rule stream")
+    ver = b[8]
+    if ver not in (1, 2, VERSION):
+        raise ValueError("rule stream version %d: this build reads versions 1 to %d" % (ver, VERSION))
+    if ver < 3:
+        return _decode_body(b, threads)
+    if len(b) < 15:
+        raise ValueError("rule stream: truncated")
+    try:
+        out = _decode_body(b[:-4], threads)
+    except ValueError:
+        raise
+    except Exception as e:                         # a damaged length or code makes numpy / struct fail in many ways
+        raise ValueError("rule stream: damaged data (%s)" % type(e).__name__)
+    if zlib.crc32(np.ascontiguousarray(out).tobytes()) & 0xFFFFFFFF != struct.unpack("<I", bytes(b[-4:]))[0]:
+        raise ValueError("rule stream: checksum mismatch of the decoded values")
+    return out
+
+
+def _decode_body(b, threads=None):
     ver, dt, nd = struct.unpack("<BBB", b[8:11])
-    if ver not in (1, VERSION) or dt not in _DTN:
-        raise ValueError("rule stream version %d, dtype %d: this build reads version %d" % (ver, dt, VERSION))
+    if dt not in _DTN:
+        raise ValueError("rule stream: unknown dtype code %d" % dt)
+    if nd > 32 or len(b) < 11 + 8 * nd + 3:
+        raise ValueError("rule stream: truncated")
     p = 11
     shape = tuple(struct.unpack("<Q", b[p + 8 * i:p + 8 * i + 8])[0] for i in range(nd))
     p += 8 * nd
     dtype = _DTN[dt]
-    size = int(np.prod(shape)) if shape else 0
+    size = int(np.prod(shape, dtype=np.int64))     # the product of no dimensions is 1: a 0-d array holds one value
+    if size > 1 << 40:
+        raise ValueError("rule stream: damaged shape")
     has, w, kind = struct.unpack("<BBB", b[p:p + 3])
     p += 3
     if not has:
         ln, = struct.unpack("<Q", b[p:p + 8])
         p += 8
+        if size == 0:
+            return np.zeros(shape, dtype)
         o = _uncode(w, bytes(b[p:p + ln]), size, threads)
         return _unordi(o, dtype).reshape(shape)
     ref, step, ln, cw, cln, csize = struct.unpack("<ddQBQQ", b[p:p + 8 + 8 + 8 + 1 + 8 + 8])
