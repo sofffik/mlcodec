@@ -236,4 +236,4 @@ usable part out. Every row here is "what we now do differently", not "what faile
 4. **Closed means scoped, not discarded:** every closure above left either a package ability, a format requirement,
    or a screening rule that saves the next experiment.
 
-Format is not frozen; licence and the patent question are open. Copyright Sofia Budman.
+Format is not frozen; the patent question is open. Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md).

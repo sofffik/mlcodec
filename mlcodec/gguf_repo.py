@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md).
 """GGUF repo mode: store every quant of one model against reference files, byte-exact.
 
 A GGUF quantiser repo holds the same weights many times (F16, Q8_0, Q6_K, Q5_K_M, Q4_K_M, ...). Every tensor (name,

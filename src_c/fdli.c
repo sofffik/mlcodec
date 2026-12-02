@@ -21,7 +21,7 @@
  * Whole-number arithmetic only, including the encoder's choices (the cost table is a fixed-point log2 computed with
  * integers), so every compiler and CPU writes and reads the same bytes. Little-endian hosts.
  *
- * Copyright (c) 2026 Sofia Budman.
+ * Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md).
  */
 #include <stdint.h>
 #include <stdlib.h>

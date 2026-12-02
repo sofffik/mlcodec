@@ -8,7 +8,7 @@
                               and no fast-math, so a container written on one machine rebuilds on every other
 Compilers tried, in order: clang (it produces the fastest decoder for this code), then cc / gcc, then zig (pip install ziglang).
 On Windows only zig is tried (the code uses GCC/Clang builtins, not MSVC).
-Copyright (c) 2026 Sofia Budman.
+Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md).
 """
 import os
 import platform

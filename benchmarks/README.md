@@ -13,8 +13,8 @@ standard library plus numpy (already required by `mlcodec`), and writes a small
 JSON report under `benchmarks/results/`. Nothing is downloaded. The checkpoint
 harness reads local files you supply and writes only its JSON report.
 
-Status: prototype harness for a prototype package. Name and licence are not
-chosen yet, so this is written to be shippable later with minimal edits.
+Status: prototype harness for a prototype package. The name is not
+final (licence: LICENSE.md), so this is written to be shippable later with minimal edits.
 
 ---
 

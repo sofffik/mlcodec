@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md).
 """Command line:
     mlcodec compress   model.safetensors [-b base.safetensors] [-o model.fdlt] [--compact | --storage MB/s] [-t threads]
     mlcodec decompress model.fdlt        [-b base.safetensors] [-o model.safetensors] [-t threads]

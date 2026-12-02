@@ -25,7 +25,7 @@ How the step is found (each of these three was a failure first):
 
 What it does NOT do: it does not look for a rule per column of a table (the caller passes one column), it does not
 split a stream into rows, and it never returns a rule it has not verified by rebuilding the whole input bit for bit.
-Copyright (c) 2026 Sofia Budman.
+Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md).
 """
 import struct
 import zlib

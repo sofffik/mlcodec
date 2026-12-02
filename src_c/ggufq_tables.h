@@ -1,4 +1,4 @@
-/* iq3s_grid of ggml (MIT licence, ggml-common.h), as 512 rows of 4 magnitudes; generated from gguf-py. */
+/* iq3s_grid of ggml (MIT licence, ggml-common.h; notice in LICENSE.md), as 512 rows of 4 magnitudes; generated from gguf-py. */
 static const unsigned char GQ_IQ3S_GRID[512][4] = {
   {1,1,1,1},
   {3,1,1,1},

@@ -20,7 +20,7 @@ ids 74.9 %, int32 indices 0..255 25.0 %, a 0/1 mask in int32 3.1 % (lzma on the 
 Large arrays are cut into pieces of 2^20 values (whole rows), coded on parallel threads; each piece is its own stream.
 A piece with repeats is stored as a LITERAL / COPY parse (matches of three values or more inside the piece), its
 four streams coded by the same coder, when that is smaller: real token ids fall from 9.4-11.8 to about 3.3-5.9 bits.
-Copyright (c) 2026 Sofia Budman.
+Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md).
 """
 import ctypes, os, struct, zlib
 from concurrent.futures import ThreadPoolExecutor

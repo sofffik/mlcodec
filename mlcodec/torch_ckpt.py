@@ -23,7 +23,7 @@ The result is bitwise exact: decoded tensors have the same bytes as the original
 
 File format FDLT2CKP (version 2): magic, JSON (or explicit pickle) metadata blob,
 tensor payloads, JSON footer, footer length. No change to the fdl4 bitstream.
-Copyright (c) 2026 Sofia Budman.
+Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md).
 """
 import collections
 import copy

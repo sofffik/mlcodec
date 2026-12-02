@@ -24,7 +24,7 @@ DeepSpeed's own ZeRO-to-FP32 converter. None of these replace a framework
 trainer or invent a private resharding format; they only write the gathered
 state with mlcodec.
 
-Copyright (c) 2026 Sofia Budman.
+Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md).
 """
 import dataclasses
 import os

@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md). */
 /* fdl4 block coder, instantiated twice (FD_W = 16 and 32). Included by fdl4.c only.
  * Block modes:  0 = DELTA, rANS (compact)     1 = SINGLE, rANS (compact)
  *               2 = DELTA, prefix codes (fast) 3 = SINGLE, prefix codes (fast)

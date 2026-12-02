@@ -18,7 +18,7 @@ versions took 7.9-9.7 ms on an L4 against 58.7 ms to upload a full copy from pin
 
 Parameters that are not 16-bit (float32 norms, ...) are kept as full copies per version when they differ.
 Without Triton (CPU, or a GPU without it) the same switch runs as torch operations: correct, slower.
-Copyright (c) 2026 Sofia Budman. GPL-2.0-or-later or commercial license (LICENSE.md)."""
+Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md)."""
 import hashlib, itertools, json, os, struct
 import numpy as np
 import torch

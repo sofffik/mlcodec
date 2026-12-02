@@ -1,6 +1,6 @@
 """Build hooks for the mlcodec package: compile the fdl4 library into mlcodec/_lib during the build, and tag the wheel for the
 platform (the library is native code, but it does not use the Python C API, so one wheel works for every Python 3).
-Copyright (c) 2026 Sofia Budman. GPL-2.0-or-later or commercial license (LICENSE.md).
+Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md).
 """
 import os
 import shutil

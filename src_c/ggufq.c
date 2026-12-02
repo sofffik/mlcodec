@@ -4,7 +4,7 @@
  *   gq_dequant: block values (used when a Q8_0 file is the reference, and by the tests)
  * The prediction is the same function in both directions and uses only IEEE single operations with no contraction
  * (build with -ffp-contract=off, no fast-math), so a container written on one machine rebuilds on any other.
- * Types use ggml's ids. Layouts follow ggml's block structs. Copyright Sofia Budman. */
+ * Types use ggml's ids. Layouts follow ggml's block structs. Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md). */
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>

@@ -18,7 +18,7 @@
 Every load is bit-exact. Float tensors (float32, float16, bfloat16) use the codec; everything else is stored as is.
 level=0 (default) is the fast profile, level=1 the compact profile (smaller, slower to decode), level="auto:<MB/s>" picks per
 block of 2^20 values whichever loads faster from storage of that speed (default 200 MB/s, this machine's thread count).
-Copyright (c) 2026 Sofia Budman."""
+Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md)."""
 import os, json, struct, ctypes, hashlib
 import numpy as np
 

@@ -169,7 +169,7 @@ not "new".
    of the codebook quantiser (3-10 MB/s).
 4. The 2-D median predictor of the whole-number front end, in C (it is what gave the study's best ERA5 numbers; its
    inverse is one pixel at a time, so Python cannot carry it).
-5. Format freeze, licence and patent decision before anything is published.
+5. Format freeze and patent decision before anything is published (licence chosen 2026-12-02: PolyForm Noncommercial 1.0.0 + paid commercial licence, LICENSE.md).
 
 ## 6. Where things are
 

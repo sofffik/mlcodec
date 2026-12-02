@@ -15,7 +15,7 @@
  *   adamw_foreach  torch.optim.AdamW(foreach=True) float ops in the multi-tensor order, fma where CUDA contracts
  *   sgd_fused      torch.optim.SGD(fused=True)     double arithmetic with fma
  *   sgd_foreach    torch.optim.SGD(foreach=True)   float ops, fma where CUDA contracts (also nesterov=True)
- * Copyright (c) 2026 Sofia Budman. GPL-2.0-or-later or commercial license (LICENSE.md). */
+ * Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md). */
 #include <stddef.h>
 #include <math.h>
 /* Every NaN the replay writes is the one canonical quiet NaN (0x7fc00000): which NaN bits an operation produces differs

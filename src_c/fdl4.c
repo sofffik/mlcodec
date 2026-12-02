@@ -1,6 +1,6 @@
 /*
  * fdl4: lossless tensor coder for machine-learning data (weights, optimizer state, embeddings), library form of fastdelta4.
- * Lab prototype. Copyright (c) Sofia Budman.
+ * Lab prototype. Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md).
  *
  * Companion libraries built alongside: `fdli.c` (integer coder, `fdli`), `ggufq.c` (GGUF repo mode), `replay.c`.
  *

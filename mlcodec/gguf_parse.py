@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md).
 """Strict GGUF reader for untrusted files: every length, count and offset is bounds-checked before it is used, and a
 file that breaks any rule raises Malformed instead of being read out of range. Returns only what the repo mode needs:
 the tensor directory (name, type, element count, absolute data offset, byte length) and where the data section starts.

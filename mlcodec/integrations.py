@@ -16,7 +16,7 @@ safetensors and copy the rest. They do not understand DeepSpeed/FSDP metadata,
 optimizer partitioning, resharding, or `Trainer.save_checkpoint` hooks; there is
 no claim of full DeepSpeed, FSDP or PyTorch Lightning native integration.
 
-Copyright (c) 2026 Sofia Budman.
+Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md).
 """
 import fnmatch
 import hashlib

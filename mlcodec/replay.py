@@ -26,7 +26,7 @@ Supported: torch.optim.AdamW and torch.optim.Adam with weight_decay=0 (amsgrad=F
 (maximize=False), float32 parameters. Kinds: adamw_fused (torch 2.5-era fused kernel, double moments), adamw_fused32 (newer fused kernel, all float),
 adamw_foreach, sgd_fused, sgd_foreach (the foreach recipe also
 serves the single-tensor path; any difference goes into the correction).
-Copyright (c) 2026 Sofia Budman. GPL-2.0-or-later or commercial license (LICENSE.md)."""
+Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md)."""
 import ctypes, hashlib, json, os, struct
 import numpy as np
 from . import compress, decompress, DecodeError, as_bf16, _here

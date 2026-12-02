@@ -2,6 +2,10 @@
 
 All notable changes to `mlcodec` are recorded here.
 
+## Unreleased - licence, 2026-12-02
+
+- Licence chosen: PolyForm Noncommercial 1.0.0; any commercial use, internal company use included, needs a written licence from Sofia Budman (`LICENSE.md`, `COMMERCIAL.md`, `AUTHORS`). Every source file of the package and of `src_c/` carries the notice; `pyproject.toml` declares it. The ggml IQ3_S table keeps its MIT notice (in `LICENSE.md`).
+
 ## Unreleased — features recorded in code (documentation)
 
 - GGUF repo mode, container version 7: every container written now ends with a checksummed file table (`[table][BLAKE2b-8][length][FDLGGUF2]`); containers with the earlier trailer (versions 5, 6) are still read. `unpack` and `pack` remove what they started to write when anything fails. `unpack(check_external="after" | "first")`. Command line: `mlcodec gguf-pack / gguf-unpack / gguf-rank / gguf-info`. `mlcodec.rules` stream version 3 ends with a CRC-32 of the original bytes.

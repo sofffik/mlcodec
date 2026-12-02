@@ -6,7 +6,7 @@
     tensors = load_file("finetune.fdlt", base="base.safetensors")                 # dict of tensors, like safetensors' load_file
 
 Files are memory-mapped and handled tensor by tensor, so memory use stays near the size of the largest tensor.
-Copyright (c) 2026 Sofia Budman."""
+Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md)."""
 import os, json, struct, hashlib
 import numpy as np
 

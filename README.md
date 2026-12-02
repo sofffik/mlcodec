@@ -2,7 +2,7 @@
 
 Lossless codec for machine-learning tensors, checkpoints and fine-tunes.
 
-Status: local prototype, version 0.2.11. Not published. Licence and name not yet chosen.
+Status: local prototype, version 0.2.11. Not published. Name not final. Licence: PolyForm Noncommercial 1.0.0, any commercial use needs a written licence ([LICENSE.md](LICENSE.md)).
 
 Docs: [SPEC.md](SPEC.md) · [PERFORMANCE.md](PERFORMANCE.md) · [benchmarks](benchmarks/README.md)
 
@@ -295,7 +295,7 @@ ZipNN here is a whole-file byte baseline, not tensor-aware delta.
 
 ## Limits / roadmap
 
-- No stable public format yet: no name, licence, patent decision or published spec.
+- No stable public format yet: no final name, patent decision or published spec.
 - Framework support uses callbacks plus official DCP/DeepSpeed state-dict APIs; it still does not replace native trainer writers or recover arbitrary DeepSpeed optimizer shards. CPU `gloo` resharding is validated locally, but GPU/NCCL and CPU FSDP full-state dicts are not. GPU tensor saves work, and loads accept an explicit torch `map_location`.
 - Random access is per tensor inside wrapper files; raw single-tensor files larger than RAM use the separate `FDL4STRM` path.
 - Optimizer state at normal 1,000-step spacing is near the noise floor; gains there are small.
@@ -305,5 +305,5 @@ ZipNN here is a whole-file byte baseline, not tensor-aware delta.
 The format-neutral 8-state decode experiment was run locally and rejected: it kept the compressed bytes
 identical but was slower, especially at four threads (`PERFORMANCE.md`, `benchmarks/results/decode-ab.json`).
 
-Next targets: public benchmark runner, independent reproduction, format freeze, licence/patent decision,
+Next targets: public benchmark runner, independent reproduction, format freeze, patent decision,
 native replacement of framework writers, GPU/distributed validation and arbitrary DeepSpeed optimizer-state recovery.

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md).
 """ctypes wrapper of src_c/ggufq.c (the GGUF repo mode's prediction and code packing), split across threads.
 The C library is the only implementation of the prediction, so packing and unpacking agree on every machine."""
 import ctypes, os, threading
