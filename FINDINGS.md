@@ -127,7 +127,8 @@ of that domain (not against a generic coder), unless the row says otherwise.
 | Data | Ours | Best other | Source |
 |---|---|---|---|
 | bf16 safetensors, single file (8 files 0.7-3.1 GB) | 65.07-66.39% | ZipNN 65.48-66.62; **HF Xet BG4-LZ4 84.54-86.81**; zstd -19 74.55-76.25 | round 58b |
-| fp32 single file | 76.9% | ZipNN 79.2% | round 12 |
+| fp32 against the previous checkpoint | 76.9% | ZipNN 79.2% | round 12 |
+| fp32 single file, no reference | 83.15% | ZipNN 83.16% (a tie) | round 12; mislabelled as 76.9 vs 79.2 until 2026-12-02 |
 | Consecutive checkpoints, ULPack's own Table 2 (6 rows) | 0.5504 / 0.5126 / 0.3221 / 0.4095 / 0.7820 / 0.5994 | ULPack 0.5705 / 0.5267 / 0.3255 / 0.4167 / 0.7920 / 0.6012 | round 43 |
 | True fp32 pretraining, OLMo-2 7B, 1000 steps | 76.7% (10k steps 81.3%; late 1B stage 57-59%) | ZipNN 79.2 / single 83.2 (late 64-66) | ckpt servers |
 | 16-bit values stored as 32-bit, 1000 steps | 25.6-30.1% | ZipNN 31.6-35.1%, single ~42% | ckpt servers |

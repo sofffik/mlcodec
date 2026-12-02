@@ -247,8 +247,9 @@ On public runner CPUs, 2026-11-24, ZipNN timings exclude its input copies:
 
 | data | mlcodec | ZipNN |
 |---|---:|---:|
-| fp32 size | 76.9% | 79.2% |
-| 16-bit size | 60.3% | 67.9% |
+| fp32 checkpoint against the previous one | 76.9% | 79.2% |
+| fp32 single file | 83.15% | 83.16% |
+| 16-bit checkpoint against the previous one | 60.3% | 67.9% |
 | bf16 fine-tune vs base | 44.9–45.8% | 54.4–54.9% |
 | fp32 change, 4 threads | 1699 / 3480 MB/s | 608 / 1228 MB/s |
 | 16-bit single decode, 4 threads | 8062 MB/s | 9667 MB/s |

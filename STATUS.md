@@ -44,7 +44,8 @@ macOS ARM64, Windows x86-64.
 | What | Ours | Best other | Meaning | Source |
 |---|---|---|---|---|
 | bf16 safetensors, single file (8 files, 0.7-3.1 GB) | 65.1-66.4 % of raw | ZipNN 65.5-66.6 %; HF Xet BG4-LZ4 84.5-86.8 %; zstd -19 74.6-76.3 % | level with the best single-file coder, 20 points under what HF uses today | round 58b |
-| fp32 single file | 76.9 % | ZipNN 79.2 % | slightly smaller; 2-3x faster encode | round 12 |
+| fp32 checkpoint against the previous one (OLMo-2 7B) | 76.9 % | ZipNN 79.2 % | 2.3 points smaller; 2x faster encode, 1.8x faster decode | round 12 |
+| fp32 single file, no reference (same model) | 83.15 % (compact 83.01 %) | ZipNN 83.16 % | a tie in size; 2.6x faster encode, 1.5x faster decode. This row was labelled 76.9 vs 79.2 until 2026-12-02: those are the row above | round 12 |
 | Speed, 4 threads, fp32 change (enc / dec MB/s) | 1699 / 3480 | ZipNN 608 / 1228 | 2.8x | round 12 |
 | Speed, 16-bit single decode, 4 threads | 8062 MB/s | ZipNN 9667 | **the one speed loss** (x0.83) | round 12 |
 | Consecutive checkpoints of one training run (ULPack's Table 2, 6 rows) | 0.5504 / 0.5126 / 0.3221 / 0.4095 / 0.7820 / 0.5994 | ULPack 0.5705 / 0.5267 / 0.3255 / 0.4167 / 0.7920 / 0.6012 | **smaller on all 6 rows** (0.2-2.0 points); ~6-10x ULPack's published speed (not the same machine; ULPack has no code) | round 43 |
