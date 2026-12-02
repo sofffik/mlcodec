@@ -1,0 +1,14 @@
+mode xet job 0 | 4 cpus |  AMD EPYC 9V45 96-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+gear chunker built
+handy-computer/Qwen3-ASR-1.7B-gguf: 6 files, 14.89 GB (run 6 saw 14.89 GB), downloaded in 96 s, free disk 78 GB
+   emulation: 90.17 % of raw, 231182 chunks, 217103 unique, 68 s (run 6: 90.17 %)
+   real Xet (XET raw_bytes=14889184640 xorb_bytes=13453880953 shard_bytes=10478840 chunks=231182 unique_chunks=217103 seconds=94): xorbs 90.36 % of raw, with shards 90.43 %; 231182 chunks, 217103 unique; 203 s incl. build
+XETCMP handy-computer/Qwen3-ASR-1.7B-gguf | 14.89 GB | ours (run 6) 18.90 % | emulation 90.17 % | real Xet 90.43 % | real - emulation +0.26 points | raw 14889184640 emu 13425203602 xorb 13453880953 shard 10478840
+      log:    Compiling xet-client v1.8.1 (/mnt/work/xetw/xet-core/xet_client)
+      log:    Compiling xet-data v1.8.1 (/mnt/work/xetw/xet-core/xet_data)
+      log:    Compiling hf-xet v1.8.1 (/mnt/work/xetw/xet-core/xet_pkg)
+      log:     Finished `release` profile [optimized] target(s) in 1m 40s
+      log: running: /mnt/work/xetw/xet-core/target/release/xtool --endpoint local:///mnt/work/xetw/cas file upload --output /mnt/work/xetw/upload_results.json <6 files>  (workers=1 reap=0)
+      log: XET_DETAIL commit=eb7e66f223010ece90f08cb736295f67b5788dbb files=6 workers=1 reap=0 xorbs=209 shards=1 new_bytes=13991577025 deduped_bytes=897607615 defrag_prevented_dedup_bytes=0 stored_total=1346435
+FILES: gear_table.txt result.txt 

@@ -51,3 +51,28 @@ Integer coder on Linux (ints_linux_result.txt, AMD EPYC 9V74, the code of commit
 Real Xet, first repository (xet_bge_result.txt): the build worked at the first attempt (prediction 4: I gave a failure 30 %).
 bge-large 2.57 GB: emulation 80.62 % (identical to run 6), real Xet 81.43 % with shards: +0.81 points, inside prediction 3;
 the real chunker produced exactly my chunk count (39,953) and unique count (39,878).
+
+## Outcome: real Xet on all 11 repositories of GGUF run 6 (2026-12-02, runs 46911133822 + 46912631006; xet_real_results/)
+xet-core eb7e66f2, `xtool --endpoint local://... file upload`, one file at a time; bytes = xorb files + shard files.
+| repository | GB | ours (run 6) | my emulation | real Xet | real - emulation |
+|---|---|---|---|---|---|
+| handy-computer/Qwen3-ASR-1.7B-gguf | 14.89 | 18.90 | 90.17 | 90.43 | +0.26 |
+| prism-ml/Ternary-Bonsai-2-9B-gguf | 12.77 | 82.06 (run 7: 66.24) | 79.00 | 79.16 | +0.16 |
+| unsloth/Qwen3.5-0.8B-GGUF | 14.08 | 12.37 | 47.49 | 47.94 | +0.45 |
+| turintech/gemma-4-E2B-it-Artemis-GGUF | 10.39 | 47.83 | 67.48 | 67.76 | +0.28 |
+| peculiar-ragdoll/Sharp-Spark-X2.5-4B-GGUF | 9.54 | 45.95 | 82.60 | 82.74 | +0.15 |
+| HauhauCS/Gemma4-12B-QAT-...-Balanced | 7.81 | 95.29 | 98.52 | 98.69 | +0.16 |
+| Qwen/Qwen2.5-1.5B-Instruct-GGUF | 13.32 | 22.80 | 80.57 | 80.70 | +0.13 |
+| openbmb/MiniCPM5-2B-GGUF | 9.28 | 46.30 | 99.76 | 99.91 | +0.15 |
+| ccore/Qwen3.5-4B-3D-Coder | 7.87 | 64.17 | 98.51 | 98.66 | +0.16 |
+| Serveurperso/OmniVoice-GGUF | 6.40 | 38.87 | 88.19 | 88.88 | +0.69 |
+| CompendiumLabs/bge-large-en-v1.5-gguf | 2.57 | 22.14 | 80.62 | 81.43 | +0.81 |
+| ALL, 108.9 GB | | 43.40 (41.5 with run 7's Ternary) | 81.02 | **81.28** | +0.27 |
+1. HELD: all together the real code stores 81.28 % against the emulation's 81.02 %.
+2. HELD, tighter than predicted: every repository within 0.81 point, also the two where dedup dominates (+0.45, +0.28).
+3. Sign HELD (real above the emulation everywhere); the low end of my range (+0.2) was missed on six repositories (+0.13..+0.16).
+4. The build never failed (I had given 30 %).
+Chunk counts are identical on all 11; unique-chunk counts identical on 7 and 0.0-0.6 % higher in the real code on 4.
+Every earlier "against Xet" figure made with the emulation stands, and can now be quoted as measured with Xet's own code.
+Caveat that remains: this is one repository at a time; the Hub also dedups against chunks of OTHER repositories, which
+no offline run can see - so the real Hub figure can only be lower than 81.28 %.

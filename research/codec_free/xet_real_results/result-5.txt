@@ -1,0 +1,14 @@
+mode xet job 5 | 4 cpus |  Intel(R) Xeon(R) 6973P-C | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+gear chunker built
+HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced: 3 files, 7.81 GB (run 6 saw 7.81 GB), downloaded in 43 s, free disk 85 GB
+   emulation: 98.52 % of raw, 121453 chunks, 121221 unique, 21 s (run 6: 98.52 %)
+   real Xet (XET raw_bytes=7810204352 xorb_bytes=7701707396 shard_bytes=5838872 chunks=121453 unique_chunks=121221 seconds=29): xorbs 98.61 % of raw, with shards 98.69 %; 121453 chunks, 121221 unique; 153 s incl. build
+XETCMP HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced | 7.81 GB | ours (run 6) 95.29 % | emulation 98.52 % | real Xet 98.69 % | real - emulation +0.16 points | raw 7810204352 emu 7694688661 xorb 7701707396 shard 5838872
+      log:    Compiling xet-client v1.8.1 (/mnt/work/xetw/xet-core/xet_client)
+      log:    Compiling xet-data v1.8.1 (/mnt/work/xetw/xet-core/xet_data)
+      log:    Compiling hf-xet v1.8.1 (/mnt/work/xetw/xet-core/xet_pkg)
+      log:     Finished `release` profile [optimized] target(s) in 1m 55s
+      log: running: /mnt/work/xetw/xet-core/target/release/xtool --endpoint local:///mnt/work/xetw/cas file upload --output /mnt/work/xetw/upload_results.json <3 files>  (workers=1 reap=0)
+      log: XET_DETAIL commit=eb7e66f223010ece90f08cb736295f67b5788dbb files=3 workers=1 reap=0 xorbs=117 shards=1 new_bytes=7793155831 deduped_bytes=17048521 defrag_prevented_dedup_bytes=0 stored_total=770754626
+FILES: gear_table.txt result.txt 
