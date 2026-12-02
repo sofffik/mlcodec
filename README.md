@@ -9,7 +9,7 @@ Free for personal, research and noncommercial use. **Any commercial use needs a 
 ([details](#licence)).
 
 ```bash
-pip install mlcodec
+pip install mlcodec        # not on PyPI yet: until it is published, ask the author for a wheel
 ```
 
 New here? [GUIDE.md](GUIDE.md) explains in plain words what it is for, how to use it, what was found and what the
@@ -319,8 +319,10 @@ tensor arithmetic: 2.8 s to switch, against 1.3 s to upload a full copy. 7B has 
   `IQ1_S`, `IQ1_M`, `IQ2_*`, `IQ3_XXS`, `TQ1_0`, `TQ2_0`, `MXFP4`, `NVFP4`, `Q1_0` (stored with zstd).
 - **FP8 Safetensors tensors** (`F8_E4M3`, `F8_E5M2`) are restored exactly by `decompress_file`, but
   `mlcodec.load_file` (unpacking into a `state_dict`) raises `KeyError` on them in 0.2.11 (tested).
-- **Integer and boolean tensors** are stored as they are in Safetensors files; in PyTorch checkpoints they are coded,
-  but still lose to lzma (no native integer coder yet).
+- **Integer and boolean tensors** are stored as they are in Safetensors files. In PyTorch checkpoints the released
+  0.2.11 codes them but loses to lzma. A native integer coder (`mlcodec.ints`, on the development branch, not yet
+  released) beats lzma on the tensors tested: int64 token ids 19.6 % vs 22.4 %, int32 ids 39.2 % vs 44.4 %, a 0/1
+  mask 3.1 % vs 3.7 % (measured on synthetic values on one laptop; real token-id text not measured).
 - **The `.fdlt` file does not protect the Safetensors header.** Tensor data has a checksum on every block, but the
   stored header (tensor names, shapes, metadata) has none, and the original file's SHA-256 is not stored. A damaged
   header byte gives a different file without an error (tested). [`examples/safetensors_exact.py`](examples/safetensors_exact.py)

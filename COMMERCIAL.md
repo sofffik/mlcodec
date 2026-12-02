@@ -11,6 +11,6 @@ mlcodec is free for noncommercial use under the PolyForm Noncommercial License 1
 
 If you are not sure whether your use is commercial, ask before using it.
 
-**To ask for a licence:** <CONTACT - to be filled in by the author>
+**To ask for a licence:** open an issue or a discussion at https://github.com/sofffik (GitHub: sofffik)
 
 Please say who you are, how you want to use mlcodec, and at what scale.

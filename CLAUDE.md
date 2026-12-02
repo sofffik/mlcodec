@@ -27,7 +27,7 @@ state, and fine-tunes stored as a difference to their base model. Restored files
 ## Install
 
 ```bash
-pip install mlcodec                # binary wheels for Linux x86-64/ARM64, macOS, Windows; needs numpy
+pip install mlcodec                # not on PyPI yet (ask the author for a wheel); wheels for Linux x86-64/ARM64, macOS, Windows; needs numpy
 pip install "mlcodec[torch]"       # PyTorch checkpoint support
 ```
 
