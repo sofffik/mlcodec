@@ -3706,9 +3706,27 @@ A neural network keeps solving similar mathematical problems with slightly chang
 each one from scratch, DSC keeps part of the previous solution and updates only what changed. The mathematics now
 says **when this pays off and when a full recomputation is cheaper**.
 
-In the latest tests (author's experiments) the largest speed-up was **1.63x**, but the median only **1.03x**: there
-is no universal gain yet. The next target is a more expensive operation, where reuse can pay more: updating the
-**preconditioner**, the part of an optimizer that chooses the direction of each training step.
+In the latest tests (author's experiments, DSC Execution v1) the largest speed-up was **1.63x**, but the median only
+**1.03x**: there is no universal gain yet. The next target is a more expensive operation, where reuse can pay more:
+updating the **preconditioner**, the part of an optimizer that chooses the direction of each training step.
+
+What the experiment measures (re-check: recomputed from her `results.json`, not re-run). An operator is held in a
+compact form U C U^T. It can be applied in the compact form every time, or its product U C can be computed once,
+kept, and reused. A selector decides which, from measured costs; a "ski-rental" rule decides when to switch if the
+number of future uses is unknown (never more than 2x the best possible; checked on 60,000 cases, worst 1.98).
+
+| Re-check | Result |
+|---|---|
+| Exactness | every strategy gives the same result to 1e-15 |
+| The 1.63x / 1.03x | match: time of always using the compact form divided by the time of the selector's choice, 144 cases, single-thread CPU |
+| The selector | chose the fastest strategy in 129 of 144 cases; its worst choice cost 1.33x. A plain arithmetic rule was right in 98 of 144 |
+| Keeping U C | pays only when reused: slower for a single use (median 0.75x), faster for 8 uses (1.19x) and 32 uses (1.27x) |
+| Updating the kept U C in place instead of recomputing it | **slower** than recomputing at these sizes (median 0.85x; faster in 10 of 72 cases). The 1.63x comes from the selector, not from in-place updates |
+
+The sizes were small (matrices of 64 to 512 rows; her larger run up to 2,048 exceeded the time limit), single-thread,
+and the updates were synthetic, not a real training trace. Loss, training time, peak memory and GPU speed were not
+measured. The author claims no novelty for this stage: it is classical matrix-chain reassociation, materialised
+views and ski rental.
 
 ## 4. Training against AdamW (measured by this project)
 
@@ -3755,7 +3773,7 @@ neural network with DSC directly and compare it with AdamW on speed, memory and 
 
 | Code | State |
 |---|---|
-| DSC Execution v1 (Python, 1.11 MB: sources, matrices, experiment results) | the latest implemented version: automatic choice of the computation strategy, caching, incremental update of operators. Kept by the author; not yet in this repository |
+| DSC Execution v1 (Python, 1.11 MB: sources, five matrix snapshots, experiment results) | the latest implemented version: automatic choice of the computation strategy, caching, incremental update of operators. Archive verified (all checksums correct) and kept in the research repository; results recomputed (section 3), not yet re-run |
 | `dsc-core` 0.1 (Rust, pair graph for the optimizer) | compiles; all tests pass; equal to the Python reference; rebuilding the graph is 14-15x faster than in Python, which is about 2 % of a training step |
 | DSC Curvature Optimizer | the next version, aimed at training. Mathematically grounded, not yet fully implemented |
 
