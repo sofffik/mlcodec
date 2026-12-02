@@ -22,6 +22,7 @@ PARTS = [  # (path, title); CLAUDE.md and GEMINI.md are copies of AGENTS.md and 
     ("docs/API.md", "API reference (full)"),
     ("docs/ARCHITECTURE.md", "Architecture"),
     ("docs/GLOSSARY.md", "Glossary"),
+    ("docs/DSC.md", "DSC Core: research beyond the codec"),
     ("COMMERCIAL.md", "Commercial licence"),
     ("LICENSE.md", "Licence"),
     ("AUTHORS", "Authors"),

@@ -14,7 +14,7 @@ pip install mlcodec
 
 New here? [GUIDE.md](GUIDE.md) explains in plain words what it is for, how to use it, what was found and what the
 tests prove. The mathematics is in [docs/MATH.md](docs/MATH.md); every result with its evidence in
-[docs/RESULTS.md](docs/RESULTS.md).
+[docs/RESULTS.md](docs/RESULTS.md). The research beyond the codec (DSC Core) is in [docs/DSC.md](docs/DSC.md).
 
 ### Where it stands (measured)
 

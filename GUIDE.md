@@ -228,6 +228,7 @@ no checksum of its own (the SHA-256 file catches it); the file format is not fro
 | [docs/API.md](docs/API.md) | every function and command |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | how the pieces fit together |
 | [docs/GLOSSARY.md](docs/GLOSSARY.md) | every term in one or two sentences |
+| [docs/DSC.md](docs/DSC.md) | DSC Core: the research beyond the codec (same principle, used while a network trains) |
 
 ## Licence
 

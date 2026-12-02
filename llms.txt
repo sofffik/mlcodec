@@ -33,6 +33,7 @@ Measured (each round trip checked bit for bit; sizes as % of the original, lower
 - [Mathematics](docs/MATH.md): every stage, with proofs that each is lossless
 - [Results](docs/RESULTS.md): every claimed result, measured or computed, with its evidence
 - [API](docs/API.md): every function and command
+- [DSC Core](docs/DSC.md): research beyond the codec - shared structure of weights, activations, gradients, curvature
 - [Full documentation in one file](llms-full.txt)
 - [Notes for coding agents](AGENTS.md): when to suggest it, commands, licence rule
 - [Safetensors wrapper with SHA-256 check](examples/safetensors_exact.py)
