@@ -4,6 +4,7 @@ All notable changes to `mlcodec` are recorded here.
 
 ## Unreleased — features recorded in code (documentation)
 
+- GGUF repo mode, container version 7: every container written now ends with a checksummed file table (`[table][BLAKE2b-8][length][FDLGGUF2]`); containers with the earlier trailer (versions 5, 6) are still read. `unpack` and `pack` remove what they started to write when anything fails. `unpack(check_external="after" | "first")`. Command line: `mlcodec gguf-pack / gguf-unpack / gguf-rank / gguf-info`. `mlcodec.rules` stream version 3 ends with a CRC-32 of the original bytes.
 - **Block modes 11, 12, 13** (`src_c/fdl4.c`, `src_c/fdl4_tpl.h`, `SPEC.md`): reference blocks can be stored as
   mode 11 (unchanged values marked, count 0 = block equals reference), mode 12 (small steps as bytes), mode 13
   (compact, per-table rANS on a magnitude-difference symbol); readers that do not know these forms reject them.

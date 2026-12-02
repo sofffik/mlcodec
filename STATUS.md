@@ -75,6 +75,25 @@ Without those two gaps the bartowski repo would be ~17-18 % (computed by subtrac
 Hub survey (metadata, top 300 GGUF repos = 66.7 TB): an F16/BF16 file exists for 88.5 % of the bytes, 49 % are split
 repos (handled: the reference is every shard), a named llama.cpp release only 12.9 % (`research/gguf/`).
 
+### GGUF repo mode with references OUTSIDE the repository - measured 2026-12-02, free 4-core Linux runners
+Every number below is a real Hub repository packed and rebuilt; every rebuild was checked file by file with sha256.
+A reference is NAMED in the container (file name, size, sha256) and not stored: the reader supplies it.
+
+| What | Result | Evidence |
+|---|---|---|
+| **The model's ORIGINAL safetensors weights as the reference** (`pack(..., external=[*.safetensors])`). A float GGUF file is a cast of them; tensors are paired by element count and a measured sample, since the two formats name them differently; a row order the converter changed (attention q / k of llama-architecture models) is found from the data and stored | **The eleven benchmark repositories, 109.0 GB: real Xet 81.27 % of raw, ours before 41.55 %, ours with the upstream weights named 24.32 %.** Per repository: Qwen3-ASR 18.80 -> 0.64 %, bge-large 22.04 -> 0.13 %, MiniCPM5-2B 46.10 -> 0.29 %, unsloth Qwen3.5-0.8B 12.14 -> 4.11 %, Sharp-Spark (no float file) 43.18 -> 4.73 %, gemma-E2B Artemis 47.39 -> 21.79 %, Qwen's own Qwen2.5-1.5B 22.71 -> 15.99 %, ccore 62.99 -> 56.49 %, Ternary-Bonsai 66.22 -> 61.50 %, HauhauCS 95.29 -> 78.83 %; two more: bartowski Qwen2.5-0.5B 9.82 -> 1.32 %, bartowski SmolLM2 10.76 -> 1.30 %. 12 of 12 rebuilt exact | `research/codec_free/PREDICTION_stref.md`, `stref_results/SUMMARY.txt` |
+| What is left in the 24.3 % | 26.5 GB: Ternary 7.9 (fork quant types), HauhauCS 6.2 (its card names the wrong base; 0.5 with the right file, next row), ccore 4.4 (a fine-tune whose own float weights are not published), OmniVoice 2.5 (not measured: a job defect, re-run pending), Artemis 2.3, Qwen2.5-1.5B 2.1 (Qwen's own GGUF holds other weights than the published safetensors) | same |
+| **A file of another GGUF repository as the reference** (`external=[file.gguf]`, `rank_external`) | HauhauCS Q4_K_M 7.38 GB (alone 96.82 %): 7.16 % with a sibling fine-tune's float file, 6.53 % with a K-type quant of the QAT base (new code), 19.14 % with Google's Q4_0, 72-74 % with the plain base its card names | `research/codec_free/PREDICTION_xext.md`, `PREDICTION_lawopt.md` |
+| **Finding the reference automatically** (Hub model tree + name search, scored by range requests of about 20 MB a candidate - no download) | First pass, 14 repositories with no float file: a reference with score >= 0.9 for 10, two 0.5-1.2 TB repositories among them. Measured: mradermacher i1-Q6_K 99.86 -> 6.88 %, Google QAT Q4_0 94.79 -> 0.06 %, Sharp-Spark Q6_K_XL 98.76 -> 9.30 %. It did NOT find the right file for HauhauCS (two steps down the model tree); second pass running | `research/codec_free/PREDICTION_xscore.md`, `xscore_results/` |
+| **Rebuild speed, and `laws="fast"`** | The K-type law was predicted by re-running the quantiser's scale search on rebuild: 11-21 MB/s on real files. Now: the search once a block, residuals through the integer coder; and `pack(laws="fast")` predicts the law from the search's starting point, so the rebuild runs no search. Real files: HauhauCS 6.53 % / rebuild 22 MB/s with `predict`, 7.31 % / 103 MB/s with `fast`; whole repository (25 files) 12.14 % / 117 MB/s and 12.33 % / 179 MB/s; pack 1.3-2.7x faster with `fast`. The default is `predict`; which should be the default is not decided | `research/codec_free/PREDICTION_lawopt.md`, `PREDICTION_cheaplaw.md` |
+| Integrity found and repaired on the way | one damaged byte in a container's file table renamed a rebuilt file with no error -> the table is checksummed (container version 7, trailer `FDLGGUF2`; versions 5 and 6 still read, `tests/data/legacy`); a failed rebuild left half-written files -> removed on any failure; 300 of 300 damaged containers and 40 of 40 damaged references now leave nothing wrong behind | `tests/test_gguf_fuzz.py` |
+
+Not measured: repositories above 26 GB a file (the 0.5-1.2 TB ones are scored, not packed); cross-repository
+deduplication on the Hub itself, which Xet's 81 % does not include either. Prior art, two searches only: modelDNA
+(arXiv 2607.10617) scores lineage across formats from weight samples and knows the q / k row permutation; ZipLLM (NSDI
+2026) stores same-format fine-tunes as XOR against the base. Exact reconstruction of GGUF files from upstream weights
+was not found in those searches (`research/codec_free/PRIOR_ART_external_refs_2026-12-02.md`).
+
 ### Large, but not built (computed)
 
 | What | Number | Meaning | Source |
