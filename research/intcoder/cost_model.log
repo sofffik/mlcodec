@@ -1,0 +1,13 @@
+SYNTHETIC CHECKPOINT TENSORS, %% of raw (computed for ours)
+  int64 token ids                ours  19.62 (as is, tokens) | lzma  22.57 zstd-19  24.43 pcodec  19.63
+  int32 token ids                ours  39.25 (as is, tokens) | lzma  44.79 zstd-19  50.44 pcodec  39.25
+  uint16 ids                     ours  74.93 (as is, tokens) | lzma  81.33 zstd-19  80.72 pcodec  75.07
+  int32 indices 0..255           ours  25.00 (as is, tokens) | lzma  26.72 zstd-19  30.32 pcodec  25.00
+  0/1 mask in int32              ours   3.13 (as is, tokens) | lzma   3.70 zstd-19   4.32 pcodec   3.13
+  int64 arange (position ids)    ours   0.00 (difference, tokens) | lzma   3.09 zstd-19  12.29 pcodec   0.00
+  bool lower triangle 1024x1024  ours   0.25 (as is, tokens+left) | lzma   0.10 zstd-19   0.19
+ERA5 SURFACE FIELDS, bits per value
+  10m_u_component_of_wind      package today 11.384 | pcodec, wrap (study) 8.815 | pcodec, causal 8.823 | ours no context 9.386 | ours best contexts 8.873 | picks {'tokens+left': 2, 'tokens+left+upper': 2}
+  2m_temperature               package today 10.558 | pcodec, wrap (study) 7.985 | pcodec, causal 7.989 | ours no context 8.507 | ours best contexts 7.883 | picks {'tokens+left': 2, 'tokens+left+upper': 2}
+  mean_sea_level_pressure      package today 9.855 | pcodec, wrap (study) 6.231 | pcodec, causal 6.244 | ours no context 7.423 | ours best contexts 6.526 | picks {'tokens+left': 2, 'tokens+left+upper': 2}
+  total_precipitation          package today 6.229 | pcodec, wrap (study) 5.073 | pcodec, causal 5.074 | ours no context 5.102 | ours best contexts 4.244 | picks {'tokens+left+upper': 4}

@@ -1,0 +1,28 @@
+10m_u_component_of_wind
+   median residuals: order-0 entropy of the values 9.373 | our tokens, no context 9.386 | pcodec as it chooses 8.823 | pcodec told not to difference 9.398 | pcodec, difference order 1 8.823
+   (1-L)^2 (1-U)^1    ours with contexts 8.553 | ours no context 9.048 | pcodec no differencing 8.972
+   (1-L)^2 (1-U)^0    ours with contexts 8.555 | ours no context 9.140 | pcodec no differencing 9.018
+   (1-L)^1 (1-U)^1    ours with contexts 8.626 | ours no context 8.929 | pcodec no differencing 8.932
+   median             ours with contexts 8.873 | ours no context 9.386 | pcodec no differencing 9.398
+   (1-L)^1 (1-U)^2    ours with contexts 8.961 | ours no context 9.412 | pcodec no differencing 9.409
+2m_temperature
+   median residuals: order-0 entropy of the values 8.493 | our tokens, no context 8.507 | pcodec as it chooses 7.989 | pcodec told not to difference 8.460 | pcodec, difference order 1 8.002
+   (1-L)^2 (1-U)^0    ours with contexts 7.618 | ours no context 8.265 | pcodec no differencing 8.135
+   (1-L)^1 (1-U)^1    ours with contexts 7.669 | ours no context 8.068 | pcodec no differencing 8.043
+   (1-L)^2 (1-U)^1    ours with contexts 7.674 | ours no context 8.266 | pcodec no differencing 8.171
+   median             ours with contexts 7.883 | ours no context 8.507 | pcodec no differencing 8.460
+   (1-L)^1 (1-U)^2    ours with contexts 8.047 | ours no context 8.648 | pcodec no differencing 8.616
+mean_sea_level_pressure
+   median residuals: order-0 entropy of the values 7.404 | our tokens, no context 7.423 | pcodec as it chooses 6.244 | pcodec told not to difference 7.426 | pcodec, difference order 1 6.244
+   (1-L)^2 (1-U)^1    ours with contexts 5.893 | ours no context 6.349 | pcodec no differencing 6.322
+   (1-L)^1 (1-U)^1    ours with contexts 5.927 | ours no context 6.252 | pcodec no differencing 6.261
+   (1-L)^2 (1-U)^0    ours with contexts 5.933 | ours no context 6.474 | pcodec no differencing 6.417
+   (1-L)^1 (1-U)^2    ours with contexts 6.179 | ours no context 6.670 | pcodec no differencing 6.677
+   (1-L)^3 (1-U)^0    ours with contexts 6.374 | ours no context 6.936 | pcodec no differencing 6.906
+total_precipitation
+   median residuals: order-0 entropy of the values 5.069 | our tokens, no context 5.102 | pcodec as it chooses 5.074 | pcodec told not to difference 5.074 | pcodec, difference order 1 5.404
+   median             ours with contexts 4.244 | ours no context 5.102 | pcodec no differencing 5.074
+   (1-L)^1 (1-U)^0    ours with contexts 4.251 | ours no context 5.321 | pcodec no differencing 5.297
+   (1-L)^1 (1-U)^1    ours with contexts 4.436 | ours no context 5.230 | pcodec no differencing 5.192
+   (1-L)^2 (1-U)^0    ours with contexts 4.450 | ours no context 5.489 | pcodec no differencing 5.410
+   (1-L)^2 (1-U)^1    ours with contexts 4.718 | ours no context 5.763 | pcodec no differencing 5.692

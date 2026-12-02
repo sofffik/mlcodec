@@ -40,6 +40,7 @@ import numpy as np
 
 from concurrent.futures import ThreadPoolExecutor
 
+from . import ints
 from . import (Bf16Array, THREADS, _SMALL, _W, _as_numpy, _cast_ref, _check_blob, _lib,
                _check_payload_digest, _blob_digest, _contig, _decode_into,
                _decode_stream, _encode_into, _encode_stream, _from_numpy, _np_dtype, _read_exact, trim)
@@ -177,6 +178,10 @@ def _plan_tensor(obj, ref_obj, dup=None, key=None):
     a = _contig(a)
     info = {"dtype": dt, "shape": list(a.shape), "raw": int(a.nbytes)}
     if dt not in _W:                                   # ints, bools, enums
+        if a.nbytes and a.dtype.kind in "iub" and a.dtype.itemsize in (1, 2, 4, 8) and ints.available():
+            blob = ints.encode(a)                      # the integer coder; it carries its own checksum of the values
+            info.update(kind="fdli", len=len(blob))
+            return info, blob, None
         code = _as_code_view(a)                        # whole 16- or 32-bit words? then the coder can take the bit patterns
         if code is None:
             raw = a.tobytes()
@@ -710,6 +715,12 @@ def _from_code(out, m):
 
 def _decode_entry(m, blob, prev_tensors, threads, path=None, map_location=None):
     """Decode one tensor entry from its payload."""
+    if m["kind"] == "fdli":
+        if len(blob) != m["len"]:
+            raise ValueError("truncated payload for tensor %s: expected %d bytes, got %d" %
+                             (m["id"], m["len"], len(blob)))
+        arr = ints.decode(blob, np.dtype(m["dtype"]), m["shape"], threads)
+        return _to_device(_from_numpy(arr, m["dtype"]), m["dtype"], map_location)
     if m["kind"] == "raw":
         if len(blob) != m["len"]:
             raise ValueError("truncated payload for tensor %s: expected %d bytes, got %d" %
@@ -829,7 +840,7 @@ def torch_load(path, prev=None, threads=None, allow_pickle=False, map_location=N
 
         def jobs():
             for m in meta["tensors"]:
-                if m["kind"] not in ("raw", "same"):
+                if m["kind"] not in ("raw", "same", "fdli"):
                     f.seek(m["off"])
                     payload = _read_exact(f, m["len"], "payload of %s in %s" % (m["id"], path))
                     yield _decode_job(m, payload, prev_tensors, threads, path)
@@ -842,7 +853,7 @@ def torch_load(path, prev=None, threads=None, allow_pickle=False, map_location=N
                         raise ValueError("tensor %s of %s refers to %r, which is not an earlier tensor of the file"
                                          % (m["id"], path, src))
                     tensors[m["id"]] = _clone(tensors[src])
-                elif m["kind"] == "raw":
+                elif m["kind"] in ("raw", "fdli"):
                     f.seek(m["off"])
                     payload = _read_exact(f, m["len"], "payload of %s in %s" % (m["id"], path))
                     tensors[m["id"]] = _decode_entry(m, payload, prev_tensors, threads, path, map_location)

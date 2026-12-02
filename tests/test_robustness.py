@@ -696,10 +696,11 @@ def check_cli_info(d, state_path, ckpt_path, st_path, large_fdlt, st_src):
 def check_payload_checksums(d, state_path, ckpt_path, st_path):
     """Byte flips in coded and raw payloads must fail at the digest check."""
     ckpt_raw = os.path.join(d, "ckpt_raw.fdls")
-    # one-byte types have no whole-word view, so they are the ones still stored raw (16/32/64-bit integers are coded)
+    # integers of every width go through the integer coder (kind fdli, its own checksum); float64 is what stays raw
     tc.torch_save(ckpt_raw, {"model": {"w": np.arange(1000, dtype=np.float32)},
                              "ids": np.arange(200, dtype=np.int64),
-                             "flags": (np.arange(4000) % 7).astype(np.int8)})
+                             "flags": np.random.default_rng(3).integers(-100, 100, 4000).astype(np.int8),
+                             "f64": np.arange(4000, dtype=np.float64)})
     def st_bytes(p):
         st.decompress_file(p, p + ".out")
         return open(p + ".out", "rb").read()
@@ -708,6 +709,7 @@ def check_payload_checksums(d, state_path, ckpt_path, st_path):
         ("save_state raw", state_path, "raw", lambda p: mlcodec.load_state(p)),
         ("torch_save fdl4", ckpt_path, "fdl4", lambda p: tc.torch_load(p)),
         ("torch_save raw", ckpt_raw, "raw", lambda p: tc.torch_load(p)),
+        ("torch_save fdli", ckpt_raw, "fdli", lambda p: tc.torch_load(p)),
         ("st.compress_file fdl4", st_path, "fdl4", st_bytes),
         ("st.compress_file raw", st_path, "raw", st_bytes),
     ]

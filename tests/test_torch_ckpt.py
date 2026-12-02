@@ -224,7 +224,7 @@ def test_tied_tensors_stored_once():
 
 
 def test_integer_tensors_are_coded():
-    """Integer tensors used to be stored at their full size; 16/32/64-bit ones now go through the coder, exactly."""
+    """Integer tensors used to be stored at their full size; every width now goes through the integer coder, exactly."""
     r = np.random.default_rng(5)
     ids = (r.zipf(1.1, 200_000) % 151936)
     obj = {
@@ -232,7 +232,11 @@ def test_integer_tensors_are_coded():
         "ids32": ids.astype(np.int32),
         "ids16": (ids % 65536).astype(np.uint16),
         "mask": r.integers(0, 2, 200_000, dtype=np.int32),
-        "flags": (np.arange(1000) % 7).astype(np.int8),          # one byte: no whole-word view, stays raw
+        "flags": (np.arange(1000) % 7).astype(np.int8),          # one byte: raw before the integer coder
+        "pos": np.arange(4096, dtype=np.int64).reshape(1, 4096),
+        "tril": np.tril(np.ones((256, 256), dtype=bool)),
+        "wide": np.array([-2 ** 63, 2 ** 63 - 1, 0, -1], dtype=np.int64),
+        "f64": r.standard_normal(100),                           # float64: neither coder takes it, stays raw
         "scalar": np.array(7, dtype=np.int64),
         "w": (r.standard_normal(10_000) * 0.02).astype(np.float32),
     }
@@ -240,17 +244,20 @@ def test_integer_tensors_are_coded():
         p = os.path.join(d, "ints.fdlc")
         tc.torch_save(p, obj)
         rows = {".".join(str(x) for x in e["path"]): e for e in tc.list_tensors(p)}
-        for name in ("ids64", "ids32", "ids16", "mask"):
-            assert rows[name]["kind"] == "fdl4", (name, rows[name]["kind"])
+        for name in ("ids64", "ids32", "ids16", "mask", "flags", "pos", "tril"):
+            assert rows[name]["kind"] == "fdli", (name, rows[name]["kind"])
             assert rows[name]["coded_bytes"] < rows[name]["raw_bytes"], name
-        assert rows["flags"]["kind"] == "raw"
+        # measured bars (lzma on the same tensors: 22.6 / 44.8 / 3.7 % of raw); the position ids and the triangle are structure, not data
+        for name, most in (("ids64", 0.215), ("ids32", 0.43), ("mask", 0.035), ("pos", 0.01), ("tril", 0.03), ("flags", 0.40)):
+            assert rows[name]["coded_bytes"] <= most * rows[name]["raw_bytes"], (name, rows[name]["coded_bytes"], rows[name]["raw_bytes"])
+        assert rows["f64"]["kind"] == "raw"
         back = tc.torch_load(p)
         for name, v in obj.items():
             got = np.asarray(back[name])
             assert got.dtype == v.dtype and got.shape == v.shape, (name, got.dtype, got.shape)
             assert _bytes(got) == _bytes(v), name
         # one tensor at a time must give the same
-        for name in ("ids64", "mask", "flags", "scalar"):
+        for name in ("ids64", "mask", "flags", "scalar", "tril", "wide", "f64"):
             assert _bytes(tc.load_tensor(p, name)) == _bytes(obj[name]), name
 
 

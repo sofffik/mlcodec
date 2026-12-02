@@ -30,10 +30,10 @@ Copyright (c) 2026 Sofia Budman.
 import struct
 import numpy as np
 
-from . import compress, decompress
+from . import compress, decompress, ints
 
 MAGIC = b"FDLRULE1"
-VERSION = 1
+VERSION = 2                                    # 2: the integer coder (stream code 201) may carry the whole numbers
 _DT = {"float32": 1, "float64": 2}
 _DTN = {v: k for k, v in _DT.items()}
 NOISE = 1e-9                                   # gaps below this share of the largest value are float noise
@@ -238,7 +238,7 @@ def _unpack_blk(blob, n, blk=BLK):
     return z
 
 
-def _code(a, level, threads):
+def _code(a, level, threads, stride=0):
     """an integer stream, whichever is smallest: the codec's own 16/32-bit path on the words (as the checkpoints do),
     the values zigzagged and packed at one width, or packed at a width per block of 256. The codec is a FLOAT coder: on a correction
     stream of zeros and +-1 it spends about 3.7 bits a value where the stream carries about 1, and a native integer
@@ -262,10 +262,17 @@ def _code(a, level, threads):
         blob = _pack_blk(z)
         if np.array_equal(_unzig(_unpack_blk(blob, a.size)), exp):
             cand.append((200, blob))
+    if ints.available() and a.size:                 # the integer coder: its own predictors, tokens and contexts
+        lo, hi = int(a.min()), int(a.max())
+        nd = np.int32 if -2147483648 <= lo and hi <= 2147483647 else np.int64
+        cand.append((201, bytes([4 if nd is np.int32 else 8]) + ints.encode(a.astype(nd), stride=stride, threads=threads)))
     return min(cand, key=lambda c: len(c[1]))
 
 
 def _uncode(w, blob, n, threads):
+    if w == 201:
+        if not blob or blob[0] not in (4, 8): raise ValueError("rule stream: bad integer width")
+        return ints.decode(blob[1:], np.int32 if blob[0] == 4 else np.int64, (n,), threads).astype(np.int64)
     if w == 200:
         return _unzig(_unpack_blk(blob, n))                       # a width per block of 256
     if w >= 128:
@@ -308,8 +315,9 @@ def encode(a, level=1, threads=None, noise=NOISE):
         return head + struct.pack("<BBB", 0, w, 0) + struct.pack("<Q", len(blob)) + blob
     n = r["n"]
     best = None
+    row = shape[-1] if len(shape) >= 2 else 0   # a grid: the integer coder predicts from the row above as well
     for kind in (0, 1):
-        w, blob = _code(_predict(n, shape, kind), level, threads)
+        w, blob = _code(_predict(n, shape, kind), level, threads, row if kind == 0 else 0)
         if best is None or len(blob) < len(best[2]):
             best = (kind, w, blob)
     kind, w, blob = best
@@ -329,7 +337,7 @@ def decode(blob, threads=None):
     if bytes(b[:8]) != MAGIC:
         raise ValueError("not an mlcodec rule stream")
     ver, dt, nd = struct.unpack("<BBB", b[8:11])
-    if ver != VERSION or dt not in _DTN:
+    if ver not in (1, VERSION) or dt not in _DTN:
         raise ValueError("rule stream version %d, dtype %d: this build reads version %d" % (ver, dt, VERSION))
     p = 11
     shape = tuple(struct.unpack("<Q", b[p + 8 * i:p + 8 * i + 8])[0] for i in range(nd))

@@ -1,0 +1,128 @@
+"""Whole numbers, losslessly: the codec's integer path (C library fdli, `src_c/fdli.c`).
+
+    import mlcodec.ints as ints
+    blob = ints.encode(a)                 # a: any integer or bool array; a 2-D+ array is coded as a grid of rows
+    b = ints.decode(blob, a.dtype, a.shape)
+
+What the coder does, per stream: one exact predictor chosen by coded cost (none, previous value, second difference,
+row-and-column differences, the LOCO-I median, the value one row up), then per block of 2^18 values a token for each
+residual (small values are their own token; larger ones give their bit length and the two bits after the leading one,
+the rest go out as plain bits), coded with static 12-bit tables under a context taken from the neighbours' bit lengths.
+Whole-number arithmetic only: the same bytes on every machine. A stream carries a checksum of the values; a damaged
+stream raises ValueError, it never returns wrong numbers.
+
+Measured (4 M values, of raw): int64 token ids 19.6 %, int32 ids 39.2 %, uint16 ids 74.9 %, int32 indices 0..255
+25.0 %, a 0/1 mask in int32 3.1 % (lzma: 22.4 / 44.4 / 81.3 / 26.2 / 3.7 %); the whole numbers of ARCO-ERA5 surface
+fields 8.54 / 7.60 / 5.89 / 4.24 bits a value (median predictor + pcodec: 8.82 / 7.99 / 6.23 / 5.07).
+
+Large arrays are cut into pieces of 2^22 values (whole rows), coded on parallel threads; each piece is its own stream.
+Copyright (c) 2026 Sofia Budman.
+"""
+import ctypes, os, struct
+from concurrent.futures import ThreadPoolExecutor
+import numpy as np
+
+_here = os.path.dirname(os.path.abspath(__file__))
+MAGIC = b"FDLJ"
+PIECE = 1 << 22
+_lib = None
+
+
+def _load():
+    global _lib
+    if _lib is not None:
+        return _lib
+    names = ["fdli.dll"] if os.name == "nt" else ["libfdli.so", "libfdli.dylib"]
+    for d in (os.environ.get("FDL4_LIB_DIR", ""), os.path.join(_here, "_lib"), _here):
+        for n in names:
+            p = os.path.join(d, n)
+            if d and os.path.exists(p):
+                lib = ctypes.CDLL(p)
+                lib.fdli_bound.restype = ctypes.c_size_t; lib.fdli_bound.argtypes = [ctypes.c_size_t, ctypes.c_int]
+                lib.fdli_encode.restype = ctypes.c_size_t
+                lib.fdli_encode.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t]
+                lib.fdli_decode.restype = ctypes.c_int
+                lib.fdli_decode.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
+                _lib = lib
+                return lib
+    raise OSError("mlcodec: the fdli library was not found next to the package; reinstall, or build it with build_lib.py")
+
+
+def available():
+    try:
+        _load(); return True
+    except OSError:
+        return False
+
+
+def _threads(threads):
+    return max(1, int(threads or os.cpu_count() or 1))
+
+
+def _one(a, signed, stride):
+    lib = _load(); w = a.dtype.itemsize; cap = lib.fdli_bound(a.size, w); out = np.empty(cap, np.uint8)
+    n = lib.fdli_encode(a.ctypes.data, a.size, w, signed, stride, out.ctypes.data, cap)
+    if not n:
+        raise MemoryError("mlcodec.ints: encoding %d values failed" % a.size)
+    return out[:n].tobytes()
+
+
+def encode(a, stride=None, threads=None):
+    """integer / bool array -> bytes. stride: the row length of a grid (default: the last dimension of a 2-D+ array;
+    0 for a plain sequence)."""
+    v = np.ascontiguousarray(a)
+    if v.dtype.kind not in "iub" or v.dtype.itemsize not in (1, 2, 4, 8):
+        raise TypeError("mlcodec.ints handles 8/16/32/64-bit integers and bools; got %s" % v.dtype)
+    if stride is None:
+        stride = v.shape[-1] if v.ndim >= 2 else 0
+    flat = v.reshape(-1); n = flat.size
+    if v.dtype.kind == "b":
+        flat = flat.view(np.uint8)
+    stride = int(stride) if 0 < int(stride) < n else 0
+    piece = PIECE if not stride or stride >= PIECE else PIECE - PIECE % stride
+    cuts = list(range(0, n, piece)) or [0]
+    signed = int(v.dtype.kind == "i")
+    if len(cuts) == 1:
+        parts = [_one(flat, signed, stride)]
+    else:
+        with ThreadPoolExecutor(min(_threads(threads), len(cuts))) as ex:
+            parts = list(ex.map(lambda c: _one(flat[c:c + piece], signed, stride), cuts))
+    return MAGIC + struct.pack("<QQI", n, piece, len(parts)) + b"".join(struct.pack("<Q", len(p)) for p in parts) + b"".join(parts)
+
+
+def decode(blob, dtype, shape, threads=None):
+    """bytes from encode() -> the array, bit for bit. Raises ValueError on a damaged or mismatched stream."""
+    b = memoryview(blob)
+    dt = np.dtype(dtype)
+    if dt.kind not in "iub" or dt.itemsize not in (1, 2, 4, 8):
+        raise TypeError("mlcodec.ints handles 8/16/32/64-bit integers and bools; got %s" % dt)
+    if len(b) < 24 or bytes(b[:4]) != MAGIC:
+        raise ValueError("not an mlcodec integer stream")
+    n, piece, k = struct.unpack("<QQI", b[4:24])
+    size = int(np.prod(shape, dtype=np.int64)) if len(tuple(shape)) else 1
+    if n != size or piece < 1 or k != max(1, -(-n // piece)) or len(b) < 24 + 8 * k:
+        raise ValueError("integer stream: holds %d values in %d pieces, asked for %d" % (n, k, size))
+    lens = struct.unpack("<%dQ" % k, b[24:24 + 8 * k])
+    if 24 + 8 * k + sum(lens) != len(b):
+        raise ValueError("integer stream: truncated or with trailing bytes")
+    out = np.empty(n, np.uint8 if dt.kind == "b" else dt)
+    src = np.frombuffer(b, np.uint8)
+    offs = np.concatenate([[24 + 8 * k], 24 + 8 * k + np.cumsum(lens)]).tolist()
+    lib = _load()
+
+    def one(i):
+        o = out[i * piece:(i + 1) * piece]
+        return lib.fdli_decode(src.ctypes.data + offs[i], lens[i], o.ctypes.data, o.size, o.dtype.itemsize)
+    if k == 1:
+        rcs = [one(0)]
+    else:
+        with ThreadPoolExecutor(min(_threads(threads), k)) as ex:
+            rcs = list(ex.map(one, range(k)))
+    if any(rcs):
+        rc = next(r for r in rcs if r)
+        raise ValueError("integer stream: %s (decoder code %d)" % ("checksum mismatch of the decoded values" if rc == -7 else "damaged data", rc))
+    if dt.kind == "b":
+        if out.max(initial=0) > 1:
+            raise ValueError("integer stream: a bool array holds a value above 1")
+        out = out.view(np.bool_)
+    return out.reshape(shape)

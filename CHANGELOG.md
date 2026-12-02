@@ -2,6 +2,13 @@
 
 All notable changes to `mlcodec` are recorded here.
 
+## Unreleased — integer coder (`mlcodec.ints`), 2026-12-02
+
+- `src_c/fdli.c`, `mlcodec.ints`: lossless coder for 8/16/32/64-bit integers and bools, 1-D or a grid. Seven exact predictors chosen by coded cost, a 256-token rule, contexts from the neighbours' bit lengths, static 12-bit tables, four rANS states; integer arithmetic only; checksum of the values in every stream.
+- Checkpoints: integer and bool tensors of every width go through it (entry kind `fdli`); files written before still load.
+- `mlcodec.rules`: stream code 201 carries the whole numbers through the integer coder, with the row above on a grid (rule stream version 2; version 1 still decodes).
+- `tests/test_ints.py`; measured numbers in `STATUS.md`, design numbers computed before the C in `research/intcoder/`.
+
 ## Unreleased — versions on one card (`mlcodec.versions`), 2026-12-01
 
 - `mlcodec.versions`: base + fine-tune versions on one GPU, bit-exact switch; one-pass Triton kernel for a whole foreign version (T4: 1028 -> 36.7 ms).

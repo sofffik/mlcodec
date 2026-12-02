@@ -1,0 +1,73 @@
+"""The integer coder (mlcodec.ints, src_c/fdli.c): exact for every type and shape, never above raw, the measured bars
+against lzma hold, a grid is coded with the row above, and a damaged stream is refused."""
+import lzma, os, sys
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import mlcodec.ints as ints
+
+
+def rt(a, stride=None):
+    a = np.asarray(a); b = ints.encode(a, stride=stride); o = ints.decode(b, a.dtype, a.shape)
+    assert o.dtype == a.dtype and o.shape == a.shape and o.tobytes() == a.tobytes(), (a.dtype, a.shape, stride)
+    return len(b)
+
+
+def test_round_trips():
+    r = np.random.default_rng(1); k = 0; B = 1 << 18
+    for dt in (np.int8, np.uint8, np.int16, np.uint16, np.int32, np.uint32, np.int64, np.uint64):
+        info = np.iinfo(dt)
+        for n in (0, 1, 2, 5, 1000, B - 1, B + 1):
+            for a in (r.integers(info.min, info.max, n, dtype=dt, endpoint=True), r.integers(0, 3, n).astype(dt), np.full(n, info.max, dt), (np.arange(n) * 3 + 5).astype(dt),
+                      r.choice(np.array([info.min, info.max, 0, 1], dtype=dt), n), np.cumsum(r.integers(-40, 41, n)).astype(dt)):
+                for stride in (0, 7, 640):
+                    size = rt(a, stride); k += 1
+                    assert size <= a.nbytes + 24 + 8 + 48 + 64, (dt, n, size)          # never above raw plus the headers
+    rt(np.array(7, np.int64)); rt(np.zeros((0, 3), np.int32)); rt(r.integers(0, 2, (3, 5, 7)).astype(bool)); rt(np.tril(np.ones((300, 300), bool)))
+    big = np.cumsum(r.integers(-9, 10, (1 << 22) + 12345)).astype(np.int32)       # more than one piece: parallel threads
+    rt(big); rt(big[: 4_000_000].reshape(-1, 5))
+    print("[PASS] %d streams exact, none above raw plus headers" % k)
+
+
+def test_bars():
+    """measured 2026-12-02; lzma on the same tensors: 22.6 / 44.8 / 81.3 / 26.7 / 3.7 % of raw"""
+    r = np.random.default_rng(5); N = 1_000_000; ids = r.zipf(1.1, N) % 151936
+    for name, a, bar in (("int64 token ids", ids.astype(np.int64), 0.200), ("int32 token ids", ids.astype(np.int32), 0.398), ("uint16 ids", (ids % 65536).astype(np.uint16), 0.755),
+                         ("int32 indices 0..255", r.integers(0, 256, N, dtype=np.int32), 0.2505), ("0/1 mask in int32", r.integers(0, 2, N, dtype=np.int32), 0.0316),
+                         ("int64 position ids", np.arange(N, dtype=np.int64), 0.0002), ("bool lower triangle", np.tril(np.ones((1024, 1024), bool)), 0.002)):
+        size = rt(a); l = len(lzma.compress(np.ascontiguousarray(a).tobytes(), preset=6))
+        assert size <= bar * a.nbytes, (name, size / a.nbytes, bar)
+        assert size < l, (name, size, l)
+        print("[PASS] %-22s %6.2f %% of raw (lzma %6.2f %%)" % (name, 100 * size / a.nbytes, 100 * l / a.nbytes))
+
+
+def test_grid():
+    """a smooth 2-D field: the row above must be used (a plain sequence costs more)"""
+    y, x = np.mgrid[0:400, 0:600]; f = np.rint(3000 * np.sin(x / 37.0) * np.cos(y / 23.0) + 40 * np.sin(x * y / 9000.0)).astype(np.int32)
+    g, s = rt(f), rt(f, stride=0)
+    assert g < 0.9 * s, (g, s)
+    print("[PASS] grid %d bytes, as a plain sequence %d" % (g, s))
+
+
+def test_damaged():
+    r = np.random.default_rng(9); a = np.cumsum(r.integers(-9, 10, 200_000)).astype(np.int32).reshape(-1, 500); b = ints.encode(a); wrong = refused = 0
+    for t in range(600):
+        c = bytearray(b); k = int(r.integers(0, len(c)))
+        if t % 3 == 0: c[k] ^= 1 << int(r.integers(0, 8))
+        elif t % 3 == 1: c = c[:k]
+        else: c[k:k + 4] = bytes(r.integers(0, 256, 4, dtype=np.uint8).tolist())[:len(c) - k]
+        try:
+            o = ints.decode(bytes(c), a.dtype, a.shape); wrong += int(o.tobytes() != a.tobytes())
+        except ValueError:
+            refused += 1
+    assert wrong == 0, wrong
+    for bad in (lambda: ints.decode(b, np.int64, a.shape), lambda: ints.decode(b, a.dtype, (7,)), lambda: ints.decode(b"nope", a.dtype, a.shape), lambda: ints.encode(np.zeros(3, np.float32))):
+        try:
+            bad(); raise AssertionError("accepted a wrong call")
+        except (ValueError, TypeError):
+            pass
+    print("[PASS] 600 damaged streams: %d refused, 0 returned wrong values" % refused)
+
+
+if __name__ == "__main__":
+    test_round_trips(); test_bars(); test_grid(); test_damaged()
+    print("integer coder tests passed")

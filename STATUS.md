@@ -56,7 +56,7 @@ macOS ARM64, Windows x86-64.
 | Compact-state training (Triton kernel, bf16 w + stochastic rounding, bf16 m, row x column v) | 4 B/param persistent instead of 12; GPU peak 26.4 -> 9.5 GB (Pythia-1B); ~5 of 800 steps lost (160m) | 8/4-bit Adam already shipped (torchao, Unsloth) | works; neighbouring products exist | fork 2 |
 | Weight-decay low-half dictionary (fine-tuned weights alone) | 70.75 % | ZipNN 72.84 % | small, not found published | wrapper kind 4 |
 | Tied tensors in a checkpoint stored once | a bf16 2048x256 tied pair: 2.78 MB | two coded copies 5.56 MB | tied weights cost one copy; the test is memory identity, so it is free and exact | 747e264 |
-| Integer tensors in a checkpoint coded, not stored raw | int64 token ids 32.4 %, int32 ids 64.0 %, uint16 ids 82.9 %, int32 indices 50.5 %, 0/1 mask 15.8 % of raw | was 100 % each; lzma 22.4 / 44.4 / 80.9 / 26.1 / 3.7 % | a native integer path would be the proper answer; lzma's figures are its bar | 2d07ab1 |
+| Integer coder of our own (`mlcodec.ints`, `src_c/fdli.c`), 2026-12-02 | checkpoint tensors, of raw: int64 token ids 19.6 %, int32 ids 39.2 %, uint16 ids 74.9 %, int32 indices 25.0 %, 0/1 mask 3.1 %, position ids 0.00 %, a boolean triangle 0.05 %; one-byte types are coded too. Whole numbers of ARCO-ERA5 surface fields, through `mlcodec.rules`: 8.59 / 7.61 / 5.89 / 4.28 bits a value | lzma on the same tensors 22.4 / 44.4 / 81.3 / 26.2 / 3.7 / 3.1 / 0.07 %; the float path it replaces 32.4 / 64.0 / 82.9 / 50.5 / 15.8 %. ERA5: the package before 11.38 / 10.56 / 9.86 / 6.23; the study's median predictor + pcodec 8.82 / 7.99 / 6.23 / 5.07 | measured on the laptop (Windows, zig cc), one machine; 4 M synthetic values per tensor and 4 real fields + 3 of a second period. Speed 50-100 M values/s decode, 10-25 M values/s encode on one core: slow for one-byte data (69-105 MB/s). Real token-id text, where lzma finds repeats, is NOT measured | `tests/test_ints.py`, `research/intcoder/` |
 
 ### GGUF repo mode (`mlcodec.gguf_repo`, branch `mlcodec-gguf`) - measured 2026-12-01, Colab, Python code
 
@@ -113,10 +113,9 @@ repos (handled: the reference is every shard), a named llama.cpp release only 12
 
 ## 5. Open work, in order of value
 
-1. **A native integer coder.** It is now the one thing holding three separate results back: the whole-number front
-   end is 1.4-3.6 bits a value behind the study's own figure (which used pcodec) purely because of it, the GGUF law
-   and code residuals go through a float coder or a bit packer, and a checkpoint's integer tensors still lose to
-   lzma. Everything else on this list is smaller.
+1. **The integer coder in the GGUF repo mode.** The coder exists since 2026-12-02 (`mlcodec.ints`) and carries the
+   checkpoint integer tensors and the whole-number front end; the GGUF law and code residuals still go through
+   the float coder or a bit packer. Wiring it in needs a container version and a real run (run 7).
 2. GGUF: a reference per TENSOR NAME instead of per file (a repo with two models, or none in float, still has files
    with no reference at all), and the custom types some uploaders invent accepted as opaque blocks.
 3. Cause of the ~1 % differing blocks when re-quantising (SIMD path, threads, imatrix version).

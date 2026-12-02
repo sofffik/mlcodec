@@ -3,6 +3,7 @@
   mlreplay  (src_c/replay.c)  the optimizer-step replay of mlcodec.replay; floating point, built so that every CPU gives
                               the same bits: -ffp-contract=off (no fused multiply-add the source does not ask for), no
                               fast-math, and on x86-64 -mfma so the explicit fma() calls are single instructions
+  fdli      (src_c/fdli.c)    the integer coder; whole-number arithmetic only, like fdl4
   ggufq     (src_c/ggufq.c)   the GGUF repo mode's prediction and code packing; floating point with -ffp-contract=off
                               and no fast-math, so a container written on one machine rebuilds on every other
 Compilers tried, in order: clang (it produces the fastest decoder for this code), then cc / gcc, then zig (pip install ziglang).
@@ -63,6 +64,7 @@ def build(src, base, opt):
 
 
 keep = {build('fdl4.c', 'fdl4', ['-O3']),
+        build('fdli.c', 'fdli', ['-O3']),
         build('replay.c', 'mlreplay', ['-O2', '-ffp-contract=off', '-fno-fast-math'] + fma_flags()),
         build('ggufq.c', 'ggufq', ['-O2', '-ffp-contract=off', '-fno-fast-math'])}
 for extra in os.listdir(outdir):                    # zig on Windows also writes .lib / .pdb
