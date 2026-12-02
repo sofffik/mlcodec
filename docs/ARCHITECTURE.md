@@ -103,13 +103,29 @@ pack(paths)                                          unpack(container, out_dir, 
      identical tensor        -> link                   sha256 of every requested file
      seat                    -> fdl4 (float) / zstd    remove helper files that were not requested
      float vs seat           -> XOR + zstd, or fdl4
-     quant vs seat           -> ggufq: codes residual, law residual -> zstd
+     quant vs seat           -> ggufq: codes residual, law residual -> integer coder or zstd (rc / lc)
      anything else           -> zstd
   manifest (JSON) + blob table at the end
 ```
 
-`mlcodec/gguf_repo.py:372-481` and `609-746`. Files are memory-mapped; quantised tensors are processed in chunks
+`mlcodec/gguf_repo.py`, `pack` / `unpack`. Files are memory-mapped; quantised tensors are processed in chunks
 of 2^15 blocks (`CHUNK`, `gguf_repo.py:23`).
+
+**Residual coding** (`_code_quant`, `_res_pack`, `_res_unpack`; MATH.md 13.3-13.4): code residuals and law
+residuals are zigzag streams (`gq_zig`; 32-bit zigzag for law), `uint8` or `uint16` (`wide` / `lwide`), coded
+with `mlcodec.ints` `copy=False`, or zstd -9 when that is smaller; code residuals under 2^20 values and law
+residuals are tried both ways, smaller kept. **`q`-segment flags `rc` and `lc`**: `rc` = 1 marks an integer-coded
+code-residual stream (`res`), `lc` = 1 marks an integer-coded law-residual stream (`law`, with `lawp` = 1);
+**a `q` segment without `rc` / `lc` reads as zstd, so containers without them read as before**
+(`s.get("rc")` / `s.get("lc")`, `_res_unpack`; the flags are not required by `_validate`).
+
+**External references** (`pack(..., external=...)`, MATH.md 13.8-13.9; `unpack(..., external=...)`): external
+files are named, not stored; `_tensors` reads GGUF (strict) **or `.safetensors`** (`_is_st`, `_st_tensors`,
+float `F32` / `F16` / `BF16` only); a safetensors external file is paired with packed tensors by measured
+content (`_pair`, `pm` / `pc`, MATH.md 13.9); `fx` / `q` segments referencing an external file carry
+**`rf` / `rs` / `rt`** into the external manifest entry; a reference whose rows are in another order adds
+**`pm`** (zstd'd uint32 row order blob index) and **`pc`** (row length); externals are re-supplied by the reader
+and checked by size + sha256.
 
 ### 2.6 Versions on a GPU
 
@@ -130,7 +146,7 @@ of packed streams on the same device; a switch is a few kernel launches over the
 | `MLCVERS1` | `VersionStore.save` | versions of one base: JSON header + BLAKE2b-64, then per version its streams with a BLAKE2b-128 digest | **not in SPEC.md**; `mlcodec/versions.py:366-387` |
 | `FDLRULE1` | `rules.encode` | one float array as rule + integer streams | **not in SPEC.md**; `mlcodec/rules.py:304-331` |
 | `FDLGGUF1` v5 | `gguf_repo.pack` | a repository: magic, blobs, JSON manifest, its length (u64), magic again | **not in SPEC.md**; `mlcodec/gguf_repo.py`, `_manifest`, `_validate`. Version 5 written when no external file is given |
-| `FDLGGUF1` v6 | `gguf_repo.pack(..., external=...)` | version 5 plus **references from another repository** (MATH.md 13.8): a manifest `files` entry `{"name", "size", "sha256", "ext": 1, "segs": [{"k": "ext", "len": n}, ...]}` per external file (named, not stored; lengths add to `size`); segments of stored files may use **segment kind `"ext"`** (a tensor coded against / linked to an external tensor); version-5 containers are unchanged and still read | **not in SPEC.md**; `mlcodec/gguf_repo.py`, `pack`, `_validate`, `unpack(..., external=...)` |
+| `FDLGGUF1` v6 | `gguf_repo.pack(..., external=...)` | version 5 plus **references from another repository** (MATH.md 13.8-13.9): a manifest `files` entry `{"name", "size", "sha256", "ext": 1, "segs": [{"k": "ext", "len": n}, ...]}` per external file (named, not stored; lengths add to `size`; an external file may be a **`.safetensors`** file, `_st_tensors`, float `F32` / `F16` / `BF16` only); segments of stored files may use **segment kind `"ext"`** (a tensor coded against / linked to an external tensor); `q` segments may carry **`rc` / `lc`** (integer-coded residuals; absent = zstd) and **`pm` / `pc`** (stored row order of a permuted reference); version-5 containers are unchanged and still read | **not in SPEC.md**; `mlcodec/gguf_repo.py`, `pack`, `_validate`, `unpack(..., external=...)` |
 | `FDLI` v2 | `fdli_encode` | one integer array: 48-byte header with a checksum, block lengths, blocks | **not in SPEC.md**; `src_c/fdli.c:44`, `224`, `432-475`, MATH.md 15.2 |
 | `FDLJ` | `mlcodec.ints.encode` | an integer array as pieces of 2^20 values (2^22 when repeats are present, MATH.md 15.14), each an `FDLI` stream, a copy piece `FDLZ`, or a rank piece `FDLR` | **not in SPEC.md**; `mlcodec/ints.py`, `encode` / `decode`; MATH.md 15.2, 15.10-15.14 |
 | `manifest.json` | `compress_checkpoint_dir` | a directory of files, each compressed or copied, with SHA-256 | `mlcodec/integrations.py:303-361` |
@@ -191,7 +207,8 @@ The streaming path avoids it by working one block at a time.
 coded size (`ref_coded`); STATUS.md gives 1.18x to 0.02x of a checkpoint for `ref_dir` (measured, round 47).
 
 **GGUF.** Input files are memory-mapped; per quantised tensor the residual and law streams are accumulated in
-memory before zstd (`gguf_repo.py:499-528`), i.e. a few bytes per weight of the tensor being coded.
+memory before coding (integer coder `mlcodec.ints`, or zstd; `gguf_repo.py`, `_code_quant`, `_res_pack`), i.e. a
+few bytes per weight of the tensor being coded.
 
 **Versions.** Host packing needs the int16 difference of the whole model ($2n$ bytes) plus chunk temporaries; the
 device holds the flat base buffer ($2n$ bytes) plus each version's streams.

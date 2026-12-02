@@ -346,8 +346,8 @@ re-exported from `mlcodec`.
 | function (`ints.py` line) | meaning |
 |---|---|
 | `available() -> bool` (59) | whether the `fdli` library can be loaded |
-| `encode(a, stride=None, threads=None) -> bytes` (185) | `a`: an array of 8/16/32/64-bit integers or bools. `stride`: the row length of a grid; default the last dimension of an array with two or more dimensions, 0 for a plain sequence. Arrays above the piece size are cut into pieces (whole rows; $2^{20}$ values, $2^{22}$ when repeats are present, MATH.md 15.14) coded on `threads` threads. `TypeError` for another dtype; `MemoryError` if the C encoder returns 0 |
-| `decode(blob, dtype, shape, threads=None) -> ndarray` (210) | the array, bit for bit. `TypeError` for an unsupported dtype; `ValueError` for a wrong magic, a value count or piece layout that does not match `shape`, truncated or trailing bytes, a damaged piece, a checksum mismatch, or a bool array holding a value above 1 |
+| `encode(a, stride=None, threads=None, copy=True) -> bytes` (198) | `a`: an array of 8/16/32/64-bit integers or bools. `stride`: the row length of a grid; default the last dimension of an array with two or more dimensions, 0 for a plain sequence. Arrays above the piece size are cut into pieces (whole rows; $2^{20}$ values, $2^{22}$ when repeats are present, MATH.md 15.14) coded on `threads` threads. **`copy`** (new keyword, default `True`): `copy=False` **skips both the search for repeated runs and the longer pieces** (no `FDLZ` copy pieces, no `2^22` piece lengthening; rank `FDLR` pieces are still considered; MATH.md 15.10, 15.14); used with `copy=False` for `_res_pack` in `mlcodec/gguf_repo.py` — prediction residuals have no repeats worth it and the search costs time (MATH.md 13.3-13.4). `TypeError` for another dtype; `MemoryError` if the C encoder returns 0 |
+| `decode(blob, dtype, shape, threads=None) -> ndarray` (224) | the array, bit for bit. `TypeError` for an unsupported dtype; `ValueError` for a wrong magic, a value count or piece layout that does not match `shape`, truncated or trailing bytes, a damaged piece, a checksum mismatch, or a bool array holding a value above 1. A checksum mismatch is decoder code -7 from a sub-stream (`fdli_decode` `hash64`, MATH.md 15.7); the outer CRC-32 fields of `FDLZ` / `FDLR` pieces are written but not checked (MATH.md 15.11, 15.13) |
 
 ```python
 import numpy as np, mlcodec.ints as ints
@@ -356,14 +356,16 @@ blob = ints.encode(ids)                       # 411504 bytes for 1680000 (checke
 assert ints.decode(blob, ids.dtype, ids.shape).tobytes() == ids.tobytes()
 ```
 
-**Signatures are unchanged.** `encode(a, stride=None, threads=None) -> bytes` and `decode(blob, dtype, shape,
-threads=None) -> ndarray` are the same as before. The blob may now contain, per piece, **copy pieces** (magic
+**Decode signature unchanged; `encode` gains `copy`.** `decode(blob, dtype, shape, threads=None) -> ndarray`
+is the same as before; `encode(a, stride=None, threads=None, copy=True) -> bytes` adds the `copy` keyword (old
+calls `encode(a, stride, threads)` are unaffected). The blob may contain, per piece, **copy pieces** (magic
 `FDLZ`, a LITERAL / COPY parse) and **rank pieces** (magic `FDLR`, values renumbered by frequency with a stored
 dictionary) in addition to plain `FDLI` pieces; the piece kind is read from the piece, not passed by the caller
 (MATH.md section 15.10-15.14). **Old blobs still decode:** a `FDLJ` container holding only plain `FDLI` pieces
 written before copy and rank pieces existed is read by the same `decode`; `_part_decode` falls back to
 `fdli_decode` when a piece has no `FDLZ` / `FDLR` magic, and no container field changed. (This is checked in the
 code: `_part_decode`, `_uncopy`, `_unrank`, `_piece`, `_plain`, `_copy`, `_rank`, `mlcodec/ints.py`.)
+`copy=False` only restricts what `encode` writes; `decode` reads any piece kind regardless.
 
 ---
 
@@ -405,9 +407,12 @@ Module `mlcodec.gguf_repo`. Needs `zstandard` and the `ggufq` library. Not re-ex
 one line per file. Returns `{"files": [per-file stats], "total_in", "total_out"}`. A file the strict parser
 rejects is stored whole.
 
-**`external=` (container version 6; MATH.md 13.8).** `external` is a list of paths of GGUF files of **another
-repository**: they are **named, not stored**, and used as prediction references. An `external` entry that is
-also in `paths` is dropped; **basenames** must be unique across `paths + external` (`ValueError`). The container
+**`external=` (container version 6; MATH.md 13.8, 13.9).** `external` is a list of paths of GGUF files of
+**another repository**: they are **named, not stored**, and used as prediction references. **An external file
+may be a `.safetensors` file** (`_is_st`: path string lower-cased ends in `.safetensors`; `_st_tensors`; float
+tensors `F32` / `F16` / `BF16` only, others fall into gaps; paired with packed tensors by measured content,
+MATH.md 13.9) — e.g. the model's **original safetensors weights** (**upstream weights**). An `external` entry
+that is also in `paths` is dropped; **basenames** must be unique across `paths + external` (`ValueError`). The container
 `version` is **6 when `external` is non-empty after that, else 5**; with no external file a **version-5 container
 is written, unchanged**. For an external file a manifest `files` entry is added: `name`, `size`, `sha256`,
 **`"ext": 1`**, and `segs` = `[{"k": "ext", "len": n}, ...]`, the segment layout (gaps and tensors) of the

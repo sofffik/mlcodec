@@ -24,7 +24,7 @@ Every project term in one or two plain sentences. Section numbers refer to [MATH
 | **compact (profile)** | Level 1: rANS everywhere and the mode-13 symbol; smallest files, slower to decode. (6) |
 | **computed** | A number obtained by entropy or arithmetic on real data without building the coder. Not a measurement of a working format. |
 | **context** | The side information that selects which frequency table codes a symbol: the reference's exponent class in `fdl4`, the bit length of neighbouring values in `fdli`. |
-| **copy piece** | In `mlcodec.ints`, a piece stored as a LITERAL / COPY parse (magic `FDLZ`): literals plus three streams — literal run lengths, match lengths, distances (0 = same distance as the previous match) — each plain-coded; minimum match 3 values; CRC-32 checked. (15.11) |
+| **copy piece** | In `mlcodec.ints`, a piece stored as a LITERAL / COPY parse (magic `FDLZ`): literals plus three streams — literal run lengths, match lengths, distances (0 = same distance as the previous match) — each plain-coded; minimum match 3 values; the outer CRC-32 field is written but **not checked** (inner `FDLI` streams are checksummed). (15.11) |
 | **correction** | In replay: the fdl4 delta between the replayed state and the state the optimizer really produced. In the rules: the per-value or per-level number of float steps between the rule's prediction and the stored value. |
 | **default profile (fast)** | Level 0: prefix codes and 16-bit planes where they cost at most 3 % more than the entropy estimate, plus the "same" / "changed" / "small" passes. (6) |
 | **delta** | Coding a tensor as its difference from a reference. Block modes 0, 2, 8, 12 and 13 are delta forms. |
@@ -63,6 +63,7 @@ Every project term in one or two plain sentences. Section numbers refer to [MATH
 | **ordered integer** | A float's bit pattern with the magnitude bits of a negative number flipped, read as a signed integer, so that the next representable value is the next integer. (2.2) |
 | **own class** | One of the at most 63 most frequent exponent classes of a block that gets a frequency table of its own; the others share one. (4.1) |
 | **package-merge** | The algorithm of Larmore and Hirschberg that finds optimal prefix-code lengths under a maximum length. (8) |
+| **pairing** | In GGUF repo mode, matching a tensor of a packed file with an upstream tensor of the same element count by a measured sample (share bit-equal after the cast, floor 0.5, for floats; share of codes predicted exactly, floor 0.3, for quantised tensors), not by name; same first number in the name tried first. (13.9, `_pair`) |
 | **planes** | The 16-bit block forms 7 and 8: one prefix-coded byte per value, everything else stored raw in a separate plane. (4.7) |
 | **prediction record (`pred`)** | The footer field that says a tensor was coded against a prediction made from the earlier tensor, and which one. (10.5) |
 | **predicted reference** | The earlier tensor after applying an optimizer's decay rule; used as the reference instead of the earlier tensor itself. (10) |
@@ -70,7 +71,7 @@ Every project term in one or two plain sentences. Section numbers refer to [MATH
 | **prefix code** | A code in which no word is the beginning of another (a Huffman-type code); here length-limited to 8 or 11 bits. (8) |
 | **profile** | The speed / size trade the encoder makes: default (fast), compact, or storage-speed (auto). One decoder reads all. (6) |
 | **rANS** | Range asymmetric numeral systems: an entropy coder whose whole state is one integer. (7, 15.5) |
-| **rank piece** | In `mlcodec.ints`, a piece stored with every value renumbered by frequency (most frequent -> 0; ties by smaller value) plus a dictionary of sorted distinct values and counts (magic `FDLR`); CRC-32 checked. (15.13) |
+| **rank piece** | In `mlcodec.ints`, a piece stored with every value renumbered by frequency (most frequent -> 0; ties by smaller value) plus a dictionary of sorted distinct values and counts (magic `FDLR`); the outer CRC-32 field is written but **not checked** (inner `FDLI` streams are checksummed). (15.13) |
 | **raw bits / raw plane** | Bits written as they are, without entropy coding, on the assumption that they are close to random. |
 | **recipe** | One of the five C replays of an optimizer step (`adamw_fused`, `adamw_fused32`, `adamw_foreach`, `sgd_fused`, `sgd_foreach`). (11.3) |
 | **reference (`ref`, `prev`, `base`)** | The earlier version of a tensor that a delta is taken against; the decoder needs exactly the same reference. |
@@ -78,6 +79,7 @@ Every project term in one or two plain sentences. Section numbers refer to [MATH
 | **`ref_dir`** | The option that keeps the previous checkpoint in a memory-mapped scratch file instead of in memory. |
 | **residual** | What is left after a prediction and is actually stored. |
 | **round (r12, r43, ...)** | One numbered benchmark run; its raw output is `research/ckpt-pub/results/rN_result-<runner>.txt`. |
+| **row order** | In GGUF repo mode, the stored order of rows of a reference tensor whose rows a converter permuted: uint32 `perm`, zstd'd, once per reference tensor (`pm`, row length `pc`, `_ref_perm`, 13.9). |
 | **rule** | A recovered generating law of the data: "value = reference + n x step", "changed values were multiplied by one number", "code = round((ref - c) / a)". The project's stated principle is to store the rule and the residual. |
 | **"same" pass** | Block mode 11 with count 0: the block equals its reference; five bytes. (5.4) |
 | **scalars** | The per-step numbers of a replay (bias corrections, step size, decay factors), computed by the writer and stored so that the reader never evaluates a power. (11.3) |
@@ -93,6 +95,7 @@ Every project term in one or two plain sentences. Section numbers refer to [MATH
 | **three-pass unpack** | The order in which a GGUF container is rebuilt: segments stored on their own, then segments predicted from a seat, then links. (13.6) |
 | **token** | In `fdli`, the entropy-coded part of a value: the value itself below 16, else its bit length and the two bits after the leading one. (15.4) |
 | **ulp** | Unit in the last place: the gap between a float and the next representable one. |
+| **upstream weights** | The model's original weights (e.g. a published safetensors file) used as an external prediction reference; named, not stored; paired with packed tensors by measured content (`_is_st`, `_st_tensors`, `_pair`, 13.9). |
 | **version** | In `mlcodec.versions`, one fine-tune held as packed differences next to its base on a device. Also the format version byte of a stream. |
 | **wrapper** | A block form that splits a block and codes the parts as inner blocks: zero wrapper, mixed-width wrapper, dictionary. (5) |
 | **zero wrapper** | Block form 9: a bitmap of the non-zero values, then only those values. (5.1) |
