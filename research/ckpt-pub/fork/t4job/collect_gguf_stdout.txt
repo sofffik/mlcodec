@@ -1,0 +1,11 @@
+13:29:22 new machine, card T4
+13:29:29 upload gguf_bench.py 0
+13:29:32 upload mlcodec_src_gguf.tar.gz 0
+13:29:53 upload all_gguf.sh 0
+13:29:58 watchdog: watchdog started
+13:30:07 launch attempt 1: all_gguf.sh started
+13:30:40 chain is running (its log exists)
+14:37:34 === ALL JOBS FINISHED
+14:37:40 stop rc 0
+14:37:42 machine alive after stop: False
+14:37:42 === collector finished

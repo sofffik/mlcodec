@@ -1,0 +1,24 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/148 [00:00<?, ?it/s]Loading weights:  86%|████████▋ | 128/148 [00:00<00:00, 1275.53it/s]Loading weights: 100%|██████████| 148/148 [00:00<00:00, 1237.26it/s]
+=== 2026-11-29 07:14, torch 2.14.1+cu130, mlcodec 0.2.11, Tesla T4, EleutherAI/pythia-160m 162.3M params, warm 20, 16 captured steps, K = (1, 4, 16)
+[W1129 07:14:35.398632291 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 824180736 bytes (free: 735903744, total: 15637086208).
+[W1129 07:14:36.400620708 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 824180736 bytes (free: 352124928, total: 15637086208).
+[W1129 07:14:36.839543051 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 824180736 bytes (free: 354222080, total: 15637086208).
+Traceback (most recent call last):
+  File "/content/kstep.py", line 48, in <module>
+    with torch.autocast("cuda", dtype=torch.bfloat16): loss = model(x[:, :-1], labels=x[:, :-1]).loss
+                                                              ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1783, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1794, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "/usr/local/lib/python3.13/dist-packages/transformers/utils/generic.py", line 943, in wrapper
+    output = func(self, *args, **kwargs)
+  File "/usr/local/lib/python3.13/dist-packages/transformers/models/gpt_neox/modeling_gpt_neox.py", line 449, in forward
+    loss = self.loss_function(logits=logits, labels=labels, vocab_size=self.config.vocab_size, **kwargs)
+  File "/usr/local/lib/python3.13/dist-packages/transformers/loss/loss_utils.py", line 61, in ForCausalLMLoss
+    logits = logits.float()
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 786.00 MiB. GPU 0 has a total capacity of 14.56 GiB of which 337.81 MiB is free. Process 6279 has 8.09 GiB memory in use. Including non-PyTorch memory, this process has 6.14 GiB memory in use. Of the allocated memory 5.86 GiB is allocated by PyTorch, and 142.98 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+/content/llama.cpp/build/bin/llama-bench

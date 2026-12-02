@@ -1,0 +1,56 @@
+08:59:52 new T4 machine
+08:59:56 upload kstep.py 0
+08:59:58 upload place_t4.py 0
+09:00:04 upload mlcodec_src.tar.gz 0
+09:00:12 watchdog: watchdog started
+09:00:21 started setup
+09:02:06 done setup in 2 min
+09:02:12 started smoke_kstep
+09:05:30 done smoke_kstep in 3 min
+09:05:34 started smoke_place
+09:11:11 machine exists already
+09:11:15 upload kstep.py 0
+09:11:19 upload place_t4.py 0
+09:11:22 upload ours_gen.py 0
+09:11:26 upload llama_arms.py 0
+09:11:30 watchdog: watchdog started
+09:11:38 started wait_smoke_place
+09:12:10 done smoke_place in 7 min
+09:12:14 started kstep
+09:14:09 done wait_smoke_place in 3 min
+09:14:12 started build_and_kstep
+09:27:25 done kstep in 15 min
+09:27:32 started place
+09:41:19 done build_and_kstep in 27 min
+09:41:22 started smoke_ours
+09:47:21 done smoke_ours in 6 min
+09:47:25 started smoke_llama
+09:51:24 done smoke_llama in 4 min
+09:51:28 started ours
+09:59:40 machine exists already
+09:59:43 upload ours_gen.py 0
+09:59:45 upload llama_arms.py 0
+09:59:49 watchdog: watchdog started
+09:59:55 started smoke_ours
+10:02:10 done smoke_ours in 2 min
+10:02:15 started ours
+10:03:30 machine exists already
+10:03:32 upload ours_gen.py 0
+10:03:35 upload llama_arms.py 0
+10:03:39 watchdog: watchdog started
+10:03:53 started smoke_ours
+10:06:20 done smoke_ours in 2 min
+10:06:26 started ours
+10:13:17 machine vanished during ours
+10:13:17 FAILED or timed out: ours - stopping
+10:13:18 machine alive after stop: False
+10:13:18 === runner finished
+10:56:09 new T4 machine
+10:56:15 upload ours_gen.py 0
+10:56:18 upload llama_arms.py 0
+10:56:21 upload mlcodec_src.tar.gz 0
+10:56:29 watchdog: watchdog started
+10:56:34 === machine 1: 6 jobs
+10:56:38 started setup
+10:59:28 done setup in 3 min
+10:59:54 started build

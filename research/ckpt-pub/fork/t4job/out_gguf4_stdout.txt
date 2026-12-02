@@ -1,0 +1,7 @@
+18:58:01 launch attempt 1: all_gguf4.sh started
+19:05:29 launch attempt 2: timeout
+19:07:48 launch attempt 3: all_gguf4.sh started
+19:10:02 the chain did NOT start after 3 launches
+19:10:09 stop rc 0
+19:10:11 machine alive after stop: False
+19:10:11 === collector finished

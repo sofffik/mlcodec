@@ -1,0 +1,9 @@
+18:37:30 new machine, card CPU
+18:37:37 upload gguf_bench2.py 0
+18:38:11 upload mlcodec_src_gguf3.tar.gz 0
+18:38:16 upload all_gguf3.sh 0
+18:38:20 upload gguf_survey.json 0
+18:38:23 upload gear.c 0
+18:40:54 watchdog: timeout
+18:41:17 launch attempt 1: all_gguf3.sh started
+18:42:05 chain is running (its log exists)

@@ -1,0 +1,4 @@
+Fetching 11 files:   0%|          | 0/11 [00:00<?, ?it/s]Fetching 11 files: 100%|██████████| 11/11 [00:00<00:00, 1674.43it/s]
+=== 2026-11-29 08:06, torch 2.14.1+cu130, Tesla T4, 15.6 GB card; Qwen/Qwen2.5-7B: 28 layers, width 3584, 28/4 heads, ffn 18944, vocab 152064, tied False
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/339 [00:00<?, ?it/s]Loading weights: 100%|██████████| 339/339 [00:00<00:00, 3674.17it/s]

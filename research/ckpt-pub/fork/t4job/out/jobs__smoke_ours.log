@@ -1,0 +1,17 @@
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1493.09it/s]
+=== 2026-11-29 08:03, torch 2.14.1+cu130, Tesla T4, 15.6 GB card; Qwen/Qwen2.5-0.5B: 24 layers, width 896, 14/2 heads, ffn 4864, vocab 151936, tied True
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/290 [00:00<?, ?it/s]Loading weights: 100%|██████████| 290/290 [00:00<00:00, 5207.22it/s]
+model: 169 big matrices, 0.99 GB fp16 offloadable + embedding 0.27 GB in RAM + 0 MB norms/biases on the card; coded 68.6% (exponent code + offsets 18.6%, raw byte 50.0%); prepared in 11 s
+decoder bit-exact on every matrix (against torch's bf16 -> fp16): True
+forward vs transformers (CPU, bf16) on 'The capital of France is Paris. The capital of Germany is': top-1 19846 / 19846 (' Berlin'), top-5 overlap 5/5, logits correlation 0.99991, max |diff| 0.223
+measured: upload (pinned) 12.2 GB/s; GPU decode 37.2 GB/s of fp16 output; compute (all weights resident, estimated from layer 0 + head) 1x1: layer 0.92 ms, head 1.39 ms, pass 23 ms; 1x512: layer 1.09 ms, head 1.40 ms, pass 28 ms
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[transformers] Token indices sequence length is longer than the specified maximum sequence length for this model (298938 > 131072). Running this sequence through the model will result in indexing errors
+ours: WikiText-2 test 298938 tokens (HF tokenizer)
+ours: model 0.99 GB fp16 offloadable; KV cache 6 MB for 528 tokens; upload 12.2 GB/s; decode 37.2 GB/s
+ours cap 0.5 GB planner       prefill 9691.7 tok/s, generation 14.52 tok/s, perplexity OOM in perplexity: CUDA out of memory. Tried to allocate 38.00 MiB. GPU 0 has a total capacity of 14.56 GiB of which 13, peak 0.40 GB, weight budget 0.39 GB (planned card use 0.39), weights on card 0.34 GB [A40 B5 D4 C79 P41], same tokens as first arm True; text: ' Stephens , which was performed in 2001 at the Royal Court Theatre'
+ours cap 0.5 GB ordinary A+P  prefill 8168.5 tok/s, generation 16.29 tok/s, perplexity -, peak 0.39 GB, weight budget 0.39 GB (planned card use 0.39), weights on card 0.33 GB [A14 P155], same tokens as first arm True; text: ' Stephens , which was performed in 2001 at the Royal Court Theatre'
+ours cap 0.7 GB planner       prefill 12003.6 tok/s, generation 25.29 tok/s, perplexity OOM in perplexity: CUDA out of memory. Tried to allocate 38.00 MiB. GPU 0 has a total capacity of 14.56 GiB of which 13, peak 0.60 GB, weight budget 0.59 GB (planned card use 0.59), weights on card 0.54 GB [A95 B3 D8 C27 P36], same tokens as first arm True; text: ' Stephens , which was performed in 2001 at the Royal Court Theatre'
+ours cap 0.7 GB ordinary A+P  prefill 6942.8 tok/s, generation 20.06 tok/s, perplexity -, peak 0.58 GB, weight budget 0.59 GB (planned card use 0.59), weights on card 0.53 GB [A36 P133], same tokens as first arm True; text: ' Stephens , which was performed in 2001 at the Royal Court Theatre'
+OURS DONE

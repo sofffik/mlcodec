@@ -15,7 +15,7 @@ for a in "$@"; do case "$a" in *snapshot_download*) echo "/content/fake-model"; 
 case "${1:-}" in *ours_gen.py|*llama_arms.py) echo "fake measurement $*"; exit 0;; esac
 exit 0
 EOF
-for c in git cmake pip nvidia-smi tar; do printf '#!/usr/bin/env bash\necho "stub %s $*"\nexit 0\n' "$c" > "$S/$c"; done
+for c in git cmake pip nvidia-smi tar cc; do printf '#!/usr/bin/env bash\necho "stub %s $*"\nexit 0\n' "$c" > "$S/$c"; done
 printf '#!/usr/bin/env bash\necho "stub nvidia-smi"\nexit 0\n' > "$S/nvidia-smi"
 chmod +x "$S"/*
 cp "$HERE/$MAIN" "$W/content/"; [ -f "$HERE/build.sh" ] && cp "$HERE/build.sh" "$W/content/"

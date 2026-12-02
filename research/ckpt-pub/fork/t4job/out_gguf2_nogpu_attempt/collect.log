@@ -1,0 +1,5 @@
+15:27:53 no T4: 5a944180........&variant=GPU&accelerator=T4&shape=hm: Service Unavailable
+15:31:11 no L4: 355ddc9e........&variant=GPU&accelerator=L4: Service Unavailable
+15:34:40 no A100: 6064a5c2........&variant=GPU&accelerator=A100: Service Unavailable
+15:42:00 no T4: 02953caf........&variant=GPU&accelerator=T4&shape=hm: Service Unavailable
+15:45:20 no L4: ad4b5785........&variant=GPU&accelerator=L4: Service Unavailable

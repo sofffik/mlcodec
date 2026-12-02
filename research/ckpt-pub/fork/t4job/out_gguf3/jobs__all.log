@@ -1,0 +1,93 @@
++ date
+Tue Dec  1 04:41:17 PM UTC 2026
++ step setup 1200 'mkdir -p pkg && tar -xzf mlcodec_src_gguf3.tar.gz -C pkg && pip install -q zstandard psutil gguf huggingface_hub lz4 ./pkg && curl -sL --fail https://raw.githubusercontent.com/srijs/rust-gearhash/adad44e7141cfd29d898cf6e0858f50b995db286/src/table.rs | grep -o "0x[0-9a-fA-F]\{16\}" | sed s/0x// > gear_table.txt && test $(wc -l < gear_table.txt) -eq 256 && cc -O2 -o gear gear.c && python pkg/tests/test_ggufq_c.py && python -c "import mlcodec, zstandard, psutil; print(mlcodec.__version__)"'
++ n=setup
++ lim=1200
++ cmd='mkdir -p pkg && tar -xzf mlcodec_src_gguf3.tar.gz -C pkg && pip install -q zstandard psutil gguf huggingface_hub lz4 ./pkg && curl -sL --fail https://raw.githubusercontent.com/srijs/rust-gearhash/adad44e7141cfd29d898cf6e0858f50b995db286/src/table.rs | grep -o "0x[0-9a-fA-F]\{16\}" | sed s/0x// > gear_table.txt && test $(wc -l < gear_table.txt) -eq 256 && cc -O2 -o gear gear.c && python pkg/tests/test_ggufq_c.py && python -c "import mlcodec, zstandard, psutil; print(mlcodec.__version__)"'
++ '[' -f jobs/setup.ok ']'
++ rm -f jobs/setup.failed
++ echo '=== setup'
+=== setup
++ timeout 1200 bash -c 'mkdir -p pkg && tar -xzf mlcodec_src_gguf3.tar.gz -C pkg && pip install -q zstandard psutil gguf huggingface_hub lz4 ./pkg && curl -sL --fail https://raw.githubusercontent.com/srijs/rust-gearhash/adad44e7141cfd29d898cf6e0858f50b995db286/src/table.rs | grep -o "0x[0-9a-fA-F]\{16\}" | sed s/0x// > gear_table.txt && test $(wc -l < gear_table.txt) -eq 256 && cc -O2 -o gear gear.c && python pkg/tests/test_ggufq_c.py && python -c "import mlcodec, zstandard, psutil; print(mlcodec.__version__)"'
+[PASS] C dequant == gguf dequant Q8_0
+[PASS] own values predict own codes Q8_0 (100.000 % of identifiable codes exact, 100.0 % identifiable)
+[PASS] encode -> decode byte-identical Q8_0, noisy ref
+[PASS] encode -> decode byte-identical Q8_0, garbage law
+[PASS] C dequant == gguf dequant Q4_0
+[PASS] own values predict own codes Q4_0 (100.000 % of identifiable codes exact, 100.0 % identifiable)
+[PASS] encode -> decode byte-identical Q4_0, noisy ref
+[PASS] encode -> decode byte-identical Q4_0, garbage law
+[PASS] C dequant == gguf dequant Q4_1
+[PASS] own values predict own codes Q4_1 (100.000 % of identifiable codes exact, 100.0 % identifiable)
+[PASS] encode -> decode byte-identical Q4_1, noisy ref
+[PASS] encode -> decode byte-identical Q4_1, garbage law
+[PASS] C dequant == gguf dequant Q5_0
+[PASS] own values predict own codes Q5_0 (100.000 % of identifiable codes exact, 100.0 % identifiable)
+[PASS] encode -> decode byte-identical Q5_0, noisy ref
+[PASS] encode -> decode byte-identical Q5_0, garbage law
+[PASS] C dequant == gguf dequant Q5_1
+[PASS] own values predict own codes Q5_1 (100.000 % of identifiable codes exact, 100.0 % identifiable)
+[PASS] encode -> decode byte-identical Q5_1, noisy ref
+[PASS] encode -> decode byte-identical Q5_1, garbage law
+[PASS] C dequant == gguf dequant IQ4_NL
+[PASS] own values predict own codes IQ4_NL (100.000 % of identifiable codes exact, 100.0 % identifiable)
+[PASS] encode -> decode byte-identical IQ4_NL, noisy ref
+[PASS] encode -> decode byte-identical IQ4_NL, garbage law
+[PASS] C dequant == gguf dequant Q2_K
+[PASS] own values predict own codes Q2_K (100.000 % of identifiable codes exact, 93.6 % identifiable)
+[PASS] encode -> decode byte-identical Q2_K, noisy ref
+[PASS] encode -> decode byte-identical Q2_K, garbage law
+[PASS] C dequant == gguf dequant Q3_K
+[PASS] own values predict own codes Q3_K (100.000 % of identifiable codes exact, 98.5 % identifiable)
+[PASS] encode -> decode byte-identical Q3_K, noisy ref
+[PASS] encode -> decode byte-identical Q3_K, garbage law
+[PASS] C dequant == gguf dequant Q4_K
+[PASS] own values predict own codes Q4_K (100.000 % of identifiable codes exact, 98.5 % identifiable)
+[PASS] encode -> decode byte-identical Q4_K, noisy ref
+[PASS] encode -> decode byte-identical Q4_K, garbage law
+[PASS] C dequant == gguf dequant Q5_K
+[PASS] own values predict own codes Q5_K (100.000 % of identifiable codes exact, 98.5 % identifiable)
+[PASS] encode -> decode byte-identical Q5_K, noisy ref
+[PASS] encode -> decode byte-identical Q5_K, garbage law
+[PASS] C dequant == gguf dequant Q6_K
+[PASS] own values predict own codes Q6_K (100.000 % of identifiable codes exact, 99.6 % identifiable)
+[PASS] encode -> decode byte-identical Q6_K, noisy ref
+[PASS] encode -> decode byte-identical Q6_K, garbage law
+[PASS] C dequant == gguf dequant IQ4_XS
+[PASS] own values predict own codes IQ4_XS (100.000 % of identifiable codes exact, 98.4 % identifiable)
+[PASS] encode -> decode byte-identical IQ4_XS, noisy ref
+[PASS] encode -> decode byte-identical IQ4_XS, garbage law
+[PASS] C dequant == gguf dequant IQ3_S
+[PASS] own values predict own codes IQ3_S (100.000 % of identifiable codes exact, 100.0 % identifiable)
+[PASS] encode -> decode byte-identical IQ3_S, noisy ref
+[PASS] encode -> decode byte-identical IQ3_S, garbage law
+ggufq C tests passed
+0.2.11
++ touch jobs/setup.ok
++ nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
+/content/all_gguf3.sh: line 15: nvidia-smi: command not found
++ step gguf3 16000 'python /content/gguf_bench2.py /content/out 10 unsloth/Qwen3.5-0.8B-GGUF'
++ n=gguf3
++ lim=16000
++ cmd='python /content/gguf_bench2.py /content/out 10 unsloth/Qwen3.5-0.8B-GGUF'
++ '[' -f jobs/gguf3.ok ']'
++ rm -f jobs/gguf3.failed
++ echo '=== gguf3'
+=== gguf3
++ timeout 16000 bash -c 'python /content/gguf_bench2.py /content/out 10 unsloth/Qwen3.5-0.8B-GGUF'
+=== 2026-12-01 16:41 | 8 CPUs | free disk 242 GB | repos: handy-computer/Qwen3-ASR-1.7B-gguf, prism-ml/Ternary-Bonsai-2-9B-gguf, turintech/gemma-4-E2B-it-Artemis-GGUF, peculiar-ragdoll/Sharp-Spark-X2.5-4B-GGUF, CompendiumLabs/bge-large-en-v1.5-gguf, HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced, Qwen/Qwen2.5-1.5B-Instruct-GGUF, openbmb/MiniCPM5-2B-GGUF, ccore/Qwen3.5-4B-3D-Coder, Serveurperso/OmniVoice-GGUF, unsloth/Qwen3.5-0.8B-GGUF
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+--- handy-computer/Qwen3-ASR-1.7B-gguf: 6 files, 14.89 GB (downloaded in 74 s; group B, F16 True, release None)
+     Qwen3-ASR-1.7B-BF16.gguf                    4083.1 MB ->  66.30 % (55 s) | 0.0 % of the file linked | other 0.04, ref BF16 66.07, ref F16 0.18, ref F32 0.01
+     Qwen3-ASR-1.7B-F16.gguf                     4091.4 MB ->   0.00 % (48 s) | 0.0 % of the file linked | float F16 vs ref 0.00, float F32 vs ref 0.00, other 0.00
+     Qwen3-ASR-1.7B-Q4_K_M.gguf                  1319.8 MB ->   1.71 % (67 s) | 1.4 % of the file linked | codes exact 99.94 %, within 1 100.00 % | law exact 99.88 %, within 1 99.95 % | codes Q4_K 0.00, codes Q6_K 0.00, codes Q8_0 0.19, law Q6_K 1.48, law vs ref Q4_K 0.03, law vs ref Q8_0 0.00, other 0.00
+     Qwen3-ASR-1.7B-Q5_K_M.gguf                  1517.3 MB ->   0.01 % (48 s) | 28.0 % of the file linked | codes exact 100.00 %, within 1 100.00 % | law exact 100.00 %, within 1 100.00 % | codes Q5_K 0.00, law vs ref Q5_K 0.00, other 0.00
+     Qwen3-ASR-1.7B-Q6_K.gguf                    1692.6 MB ->   3.10 % (39 s) | 16.2 % of the file linked | codes exact 100.00 %, within 1 100.00 % | law exact 99.91 %, within 1 99.93 % | codes Q6_K 0.00, law Q6_K 3.09, law vs ref Q6_K 0.01, other 0.00
+     Qwen3-ASR-1.7B-Q8_0.gguf                    2185.0 MB ->   1.49 % (52 s) | 7.8 % of the file linked | codes exact 99.20 %, within 1 100.00 % | law exact 100.00 %, within 1 100.00 % | codes Q8_0 1.49, law vs ref Q8_0 0.00, other 0.00
+     Qwen3-ASR-1.7B-BF16.gguf                 rebuilt EXACT (19 s, 213 MB/s)
+     Qwen3-ASR-1.7B-F16.gguf                  rebuilt EXACT (21 s, 191 MB/s)
+     Qwen3-ASR-1.7B-Q4_K_M.gguf               rebuilt EXACT (52 s, 25 MB/s)
+     Qwen3-ASR-1.7B-Q5_K_M.gguf               rebuilt EXACT (41 s, 37 MB/s)
+     Qwen3-ASR-1.7B-Q6_K.gguf                 rebuilt EXACT (26 s, 65 MB/s)
+     Qwen3-ASR-1.7B-Q8_0.gguf                 rebuilt EXACT (25 s, 88 MB/s)
+   TOTAL handy-computer/Qwen3-ASR-1.7B-gguf: 14.89 GB | ours 18.91 % (pack 48 MB/s, rebuild 81 MB/s, every file EXACT) | Xet emulation 90.17 % (231182 chunks, 217103 unique, 76 s) | zstd-9 long 2 GB window 81.58 % (119 s)
