@@ -62,9 +62,11 @@ def main(k):
     except Exception as e:
         print("STREPO %s | upstream %s cannot be downloaded without a token (%s) | %.2f %% (unchanged)" % (repo, base, type(e).__name__, 100.0 * alone / raw)); print("STREF DONE"); return
     esz = sum(os.path.getsize(p) for p in ext)
-    names = [os.path.basename(p) for p in ext]
-    if len(set(names)) != len(names) or set(names) & {os.path.basename(p) for p in files}:
-        print("STREPO %s | upstream files share a name (%s): skipped" % (repo, names[:4])); print("STREF DONE"); return
+    taken = {os.path.basename(p) for p in files}                         # a container names files by their base name: make them distinct
+    for i, p in enumerate(ext):
+        if os.path.basename(p) in taken:
+            q = os.path.join(os.path.dirname(p), "up%d__%s" % (i, os.path.basename(p))); os.replace(p, q); ext[i] = q
+        taken.add(os.path.basename(ext[i]))
     lb = []; t = time.time(); b = G.pack(files, box, log=lb.append, external=ext); tb = time.time() - t; size = os.path.getsize(box)
     for l in lb:
         if "upstream weights" in str(l): print("  " + str(l).strip()[:200])

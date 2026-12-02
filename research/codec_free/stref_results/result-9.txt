@@ -1,0 +1,7 @@
+mode stref job 9 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+Serveurperso/OmniVoice-GGUF: 8 GGUF files, 6.40 GB | upstream: k2-fsa/OmniVoice | 2 of 2 safetensors files, 3.26 GB, chain Serveurperso/OmniVoice-GGUF -> k2-fsa/OmniVoice
+without upstream: 38.80 % of raw | pack 57 s = 113 MB/s
+STREPO Serveurperso/OmniVoice-GGUF | upstream files share a name (['model.safetensors', 'model.safetensors']): skipped
+STREF DONE
+FILES: result.txt 

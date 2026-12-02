@@ -1,0 +1,12 @@
+mode stref job 3 | 4 cpus |  AMD EPYC 9V45 96-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+peculiar-ragdoll/Sharp-Spark-X2.5-4B-GGUF: 4 GGUF files, 9.54 GB | upstream: XHToken/Spark-X2.5-4B | 5 of 5 safetensors files, 8.22 GB, chain peculiar-ragdoll/Sharp-Spark-X2.5-4B-GGUF -> XHToken/Spark-X2.5-4B
+without upstream: 43.18 % of raw | pack 244 s = 39 MB/s
+  upstream weights: 290 of 722 tensors paired with a tensor of model-00003-of-00005.safetensors, model-00004-of-00005.safetensors, model-00002-of-00005.safetensors, model-00001-of-00005.safetensors, mod
+   Sharp-Spark-X2.5-4B-Q6_K_XL.gguf                            59.18 % ->   5.77 % of its size
+   Sharp-Spark-X2.5-4B-Q5_K_XL.gguf                            52.62 % ->   4.36 % of its size
+   Sharp-Spark-X2.5-4B-Q4_K_XL.gguf                            10.08 % ->   3.65 % of its size
+   Spark-X2.5-4B-cyber.imatrix.gguf                            79.77 % ->  79.77 % of its size
+STREPO peculiar-ragdoll/Sharp-Spark-X2.5-4B-GGUF | upstream XHToken/Spark-X2.5-4B (8.22 GB, named, not stored) | without it 43.18 % of raw -> with it 4.73 % | pack 27 MB/s (without: 39) | rebuild EXACT (all 4 files, sha256), 53 MB/s | total 929 s
+STREF DONE
+FILES: result.txt 

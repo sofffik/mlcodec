@@ -58,3 +58,32 @@ Predictions
 Decision: a fall of 4 points or more on the eleven -> this becomes the default advice ("name the upstream weights"),
 the row permutation of q/k is added next, and the survey groups are re-ranked. Under 2 points -> kept as an option,
 no further work.
+
+## OUTCOME, whole repositories (2026-12-02 22:35; run 46954918533, 13 jobs; `stref_results/`, table in SUMMARY.txt)
+Every measured repository (12 of 13) rebuilt EXACT: all files, sha256, from container + upstream weights.
+% of raw: real Xet | ours before tonight | ours now without upstream | with the upstream weights named
+Qwen3-ASR-1.7B 90.43 | 18.90 | 18.80 | 0.64      bge-large 81.43 | 22.14 | 22.04 | 0.13      MiniCPM5-2B 99.91 | 46.30 | 46.10 | 0.29
+unsloth Qwen3.5-0.8B 47.94 | 12.37 | 12.14 | 4.11  Sharp-Spark 82.74 | 45.95 | 43.18 | 4.73    Qwen2.5-1.5B (official) 80.70 | 22.80 | 22.71 | 15.99
+gemma-E2B Artemis 67.76 | 47.83 | 47.39 | 21.79    ccore 3D-Coder 98.66 | 64.17 | 62.99 | 56.49  Ternary-Bonsai 79.16 | 66.24 | 66.22 | 61.50
+HauhauCS 98.69 | 95.29 | 95.29 | 78.83             OmniVoice 88.88 | 38.87 | 38.80 | not measured
+bartowski Qwen2.5-0.5B - | - | 9.82 | 1.32         bartowski SmolLM2-360M - | - | 10.76 | 1.30 (290 of 290 tensors paired: the row order was found)
+THE ELEVEN (109.0 GB): Xet 81.27 % | before tonight 41.55 % | now 41.10 % | with upstream weights 24.32 %.
+
+Predictions
+- upstream found and downloadable for 8-10 of 13: 12 (Google's QAT repository listed and downloaded without a token).
+- third-party conversions fall by 8-20 points: 8.0 (unsloth), 8.5 and 9.5 (bartowski), 18.2 (handy-computer),
+  21.9 (bge), 25.6 (turintech), 45.8 (MiniCPM5): held or better.
+- official conversion (Qwen2.5-1.5B): "no change or a small one": -6.7 points; 115 of 339 tensors paired. Partly held.
+- fine-tunes whose card names the original base, "no change": WRONG in the good direction for Sharp-Spark (-38.5: it
+  holds the same weights as the base) and partly for HauhauCS (-16.5), ccore (-6.5), Ternary (-4.7): some tensors
+  of a fine-tune are untouched copies of the base.
+- the eleven together 34-39 %: 24.32 %. Better than predicted.
+- every rebuild exact: held, 12 of 12.
+- pack speed with upstream within 0.7-1.2x of without: FAILED in 4 of 12 (0.16x HauhauCS, 0.43x Ternary, 0.5x Artemis,
+  0.69x Sharp-Spark). Cause: where the upstream does not match, a tensor is still coded against it and against the
+  float coder, and the smaller is kept: the work is done twice. Where it matches, the speed is the same.
+Defect of the job: OmniVoice's upstream has two files both named model.safetensors (in two folders); the job skipped it.
+What is left in the 24.3 %: Ternary 7.9 GB, HauhauCS 6.2 GB (0.5 GB with the right reference - PREDICTION_xext.md),
+ccore 4.4, OmniVoice 2.5, Artemis 2.3, Qwen2.5-1.5B 2.1 of 26.5 GB.
+Decision, as written before the run (a fall of 4 points or more): "name the upstream weights" becomes the advice for
+every GGUF repository; the row order is already built; the survey groups are to be re-ranked.

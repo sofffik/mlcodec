@@ -1,0 +1,12 @@
+mode stref job 0 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+handy-computer/Qwen3-ASR-1.7B-gguf: 6 GGUF files, 14.89 GB | upstream: Qwen/Qwen3-ASR-1.7B | 2 of 2 safetensors files, 4.70 GB, chain handy-computer/Qwen3-ASR-1.7B-gguf -> Qwen/Qwen3-ASR-1.7B
+without upstream: 18.80 % of raw | pack 292 s = 51 MB/s
+  upstream weights: 707 of 709 tensors paired with a tensor of model-00001-of-00002.safetensors, model-00002-of-00002.safetensors
+   Qwen3-ASR-1.7B-BF16.gguf                                    66.12 % ->   0.04 % of its size
+   Qwen3-ASR-1.7B-F16.gguf                                      0.14 % ->   0.00 % of its size
+   Qwen3-ASR-1.7B-Q4_K_M.gguf                                   1.63 % ->   1.63 % of its size
+   Qwen3-ASR-1.7B-Q5_K_M.gguf                                   0.02 % ->   0.02 % of its size
+STREPO handy-computer/Qwen3-ASR-1.7B-gguf | upstream Qwen/Qwen3-ASR-1.7B (4.70 GB, named, not stored) | without it 18.80 % of raw -> with it 0.64 % | pack 51 MB/s (without: 51) | rebuild EXACT (all 6 files, sha256), 75 MB/s | total 945 s
+STREF DONE
+FILES: result.txt 

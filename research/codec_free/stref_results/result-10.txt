@@ -1,0 +1,12 @@
+mode stref job 10 | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+unsloth/Qwen3.5-0.8B-GGUF: 25 GGUF files, 14.08 GB | upstream: Qwen/Qwen3.5-0.8B | 1 of 1 safetensors files, 1.75 GB, chain unsloth/Qwen3.5-0.8B-GGUF -> Qwen/Qwen3.5-0.8B
+without upstream: 12.14 % of raw | pack 247 s = 57 MB/s
+  upstream weights: 393 of 474 tensors paired with a tensor of model.safetensors-00001-of-00001.safetensors
+   Qwen3.5-0.8B-BF16.gguf                                      66.10 % ->   0.19 % of its size
+   mmproj-F32.gguf                                             32.16 % ->   0.00 % of its size
+   mmproj-BF16.gguf                                             2.02 % ->   0.78 % of its size
+   Qwen3.5-0.8B-IQ4_NL.gguf                                     5.11 % ->   5.11 % of its size
+STREPO unsloth/Qwen3.5-0.8B-GGUF | upstream Qwen/Qwen3.5-0.8B (1.75 GB, named, not stored) | without it 12.14 % of raw -> with it 4.11 % | pack 60 MB/s (without: 57) | rebuild EXACT (all 25 files, sha256), 117 MB/s | total 686 s
+STREF DONE
+FILES: result.txt 

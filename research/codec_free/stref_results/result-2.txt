@@ -1,0 +1,12 @@
+mode stref job 2 | 4 cpus |  Intel(R) Xeon(R) 6975P-C | Python 3.12.16 | free GB: /   91G /mnt   91G
+mlcodec 0.2.11 integer coder True
+turintech/gemma-4-E2B-it-Artemis-GGUF: 8 GGUF files, 10.46 GB | upstream: google/gemma-4-E2B-it-qat-q4_0-unquantized | 1 of 1 safetensors files, 10.21 GB, chain turintech/gemma-4-E2B-it-Artemis-GGUF -> google/gemma-4-E2B-it-qat-q4_0-unquantized
+without upstream: 47.39 % of raw | pack 94 s = 112 MB/s
+  upstream weights: 1607 of 1993 tensors paired with a tensor of model.safetensors
+   gemma-4-E2B-it-Artemis-IQ2_M.gguf                           95.27 % ->  28.99 % of its size
+   mmproj-BF16.gguf                                            49.71 % ->   0.10 % of its size
+   gemma-4-E2B-it-Artemis-Q3_K_L.gguf                          45.77 % ->   2.02 % of its size
+   mtp-gemma-4-E2B-it-Artemis-Q4_0.gguf                        76.51 % ->  76.51 % of its size
+STREPO turintech/gemma-4-E2B-it-Artemis-GGUF | upstream google/gemma-4-E2B-it-qat-q4_0-unquantized (10.21 GB, named, not stored) | without it 47.39 % of raw -> with it 21.79 % | pack 56 MB/s (without: 112) | rebuild EXACT (all 8 files, sha256), 126 MB/s | total 484 s
+STREF DONE
+FILES: result.txt 
