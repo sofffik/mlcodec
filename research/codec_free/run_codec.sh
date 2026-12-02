@@ -18,12 +18,16 @@ elif [ "$MODE" = "gprof" ]; then
   python gprof.py 2>&1 | grep -v Warn | cut -c1-230 | tail -90
 elif [ "$MODE" = "xref" ]; then
   python xref_job.py "$ID" 2>&1 | grep -v Warn | cut -c1-420 | tail -40
+elif [ "$MODE" = "xext" ]; then
+  python xext_job.py "$ID" 2>&1 | grep -v Warn | cut -c1-420 | tail -40
 elif [ "$MODE" = "uab2" ]; then
   python unpack_ab2.py 2>&1 | grep -v Warn | cut -c1-300 | tail -20
 elif [ "$MODE" = "tok" ]; then
   python -m pip install -q tokenizers > /dev/null 2>&1; python tok_job.py 2>&1 | grep -v Warn | cut -c1-420 | tail -30
 elif [ "$MODE" = "layout" ]; then
   python layout_job.py 2>&1 | grep -v Warn | cut -c1-420 | tail -60
+elif [ "$MODE" = "layout2" ]; then
+  python layout2_job.py 2>&1 | grep -v Warn | cut -c1-330 | tail -40
 elif [ "$MODE" = "wctx" ]; then
   python wctx.py 2>&1 | grep -v Warn | cut -c1-200 | tail -60
 elif [ "$MODE" = "xet" ]; then
