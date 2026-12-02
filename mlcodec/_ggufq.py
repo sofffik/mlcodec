@@ -1,11 +1,14 @@
 """ctypes wrapper of src_c/ggufq.c (the GGUF repo mode's prediction and code packing), split across threads.
 The C library is the only implementation of the prediction, so packing and unpacking agree on every machine."""
-import ctypes, os
+import ctypes, os, threading
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from .gguf_parse import TYPES
 
 TID = {v[0]: k for k, v in TYPES.items()}
+TID["IQ3_S+"] = 121                       # IQ3_S coded the codebook way (rank codes); a coder id, not a GGUF type
+CBOOK = ("IQ2_XXS", "IQ2_XS", "IQ2_S", "IQ3_XXS", "IQ3_S+")
+_PREP = threading.Lock()
 _here = os.path.dirname(os.path.abspath(__file__))
 _lib = None
 _info = {}
@@ -23,6 +26,7 @@ def _load():
                 lib.gq_decode.argtypes = [I, P, L, P, P]; lib.gq_decode.restype = I
                 lib.gq_dequant.argtypes = [I, P, L, P]; lib.gq_dequant.restype = I
                 lib.gq_nlaw.argtypes = [I]; lib.gq_nlaw.restype = I
+                lib.gq_cb_prepare.argtypes = [I]; lib.gq_cb_prepare.restype = I
                 lib.gq_unzig.argtypes = [P, I, L, P]; lib.gq_unzig.restype = I
                 lib.gq_zig.argtypes = [P, L, P, P]; lib.gq_zig.restype = I
                 lib.gq_lawget.argtypes = [I, P, L, P]; lib.gq_lawget.restype = I
@@ -53,6 +57,9 @@ def info(ty):
     """(block bytes, weights per block, integer codes per block) or None"""
     if ty not in _info:
         o = np.zeros(4, np.int32)
+        if ty in CBOOK:                                # the candidate table is built once, before any thread uses it
+            with _PREP:
+                if lib().gq_cb_prepare(TID[ty]): raise MemoryError("ggufq: no memory for the codebook table")
         _info[ty] = None if ty not in TID or lib().gq_info(TID[ty], o.ctypes.data) else (int(o[0]), int(o[1]), int(o[2]))
     return _info[ty]
 
@@ -121,7 +128,7 @@ def decode(ty, blocks, ref, res, threads=None):
     def run(ab):
         a, b = ab
         return L.gq_decode(t, blocks[a:b].ctypes.data, b - a, ref[a:b].ctypes.data, res[a:b].ctypes.data)
-    _map(run, _parts(n, threads))
+    if any(_map(run, _parts(n, threads))): raise ValueError("container: a quant code that no encoder writes")
     return blocks
 
 

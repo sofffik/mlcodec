@@ -58,6 +58,37 @@ for ty in TYPES:
         for s in G.BLOCK[ty][2]: out[:, s] = blocks[:, s]
         C.decode(ty, out, ref, res)
         check("encode -> decode byte-identical %s, %s" % (ty, label), np.array_equal(out, blocks))
+# ---- codebook types (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, and IQ3_S coded the same way under the coder name "IQ3_S+"):
+# sign codes + one rank code a group. Any block bytes must come back; the law (scale, sub-block multipliers) is given.
+CB = {"IQ2_XXS": [0, 1] + [9 + 8 * i for i in range(8)], "IQ2_XS": [0, 1] + list(range(66, 74)), "IQ2_S": [0, 1] + list(range(74, 82)),
+      "IQ3_XXS": [0, 1] + [69 + 4 * i for i in range(8)], "IQ3_S+": [0, 1] + list(range(106, 110))}
+for cty, lawpos in CB.items():
+    ty = cty.rstrip("+"); bs, wpb, nc = C.info(cty); n = 512; nsg = G.CBOOK[ty]
+    b = rng.integers(0, 256, (n, bs), dtype=np.uint8); b[:, 0:2] = F16(0.01, n)
+    v = C.dequant(cty, b)
+    if have_gguf: check("C dequant == gguf dequant %s (codebook coder)" % cty, np.array_equal(v, G._dequant(b, ty)))
+    res, zeros = C.encode(cty, b, v)
+    check("own values give code 0 everywhere %s" % cty, res.shape == (n, nc) and not res.any() and zeros == res.size)
+    def back(blocks, ref, res):
+        out = np.zeros_like(blocks); law = blocks[:, lawpos].copy()
+        if ty in G.LAWMASK: law[:, 2:] &= 0xF0          # what the container keeps: the 4 law bits of the shared byte
+        out[:, lawpos] = law; C.decode(cty, out, ref, res); return out
+    wild = rng.standard_normal((n, wpb)).astype(np.float32); wild[::7, ::5] = np.nan; wild[1::7, ::3] = np.inf; wild[2::7] = 0.0; wild[3::7] *= 1e30
+    gl = rng.integers(0, 256, (n, bs), dtype=np.uint8)
+    for label, blocks, ref in (("noisy ref", b, v * (1 + 0.2 * rng.standard_normal(v.shape).astype(np.float32))), ("unrelated ref", b, rng.standard_normal((n, wpb)).astype(np.float32)),
+                               ("garbage law", gl, rng.standard_normal((n, wpb)).astype(np.float32)), ("nan / inf / zero / huge ref", gl, wild)):
+        res, _ = C.encode(cty, blocks, ref)
+        check("encode -> decode byte-identical %s, %s" % (cty, label), np.array_equal(back(blocks, ref, res), blocks) and res.min() >= 0)
+        if label == "noisy ref":
+            rk = res[:, nsg:]; check("a near reference gives small ranks %s (rank 0: %.1f %%, sign codes 0: %.1f %%)" % (cty, 100 * (rk == 0).mean(), 100 * (res[:, :nsg] == 0).mean()), (rk == 0).mean() > 0.4 and (res[:, :nsg] == 0).mean() > 0.95)
+    res, _ = C.encode(cty, b, v)
+    for label, col, val in (("sign code 2", 0, 2), ("rank code past the codebook", nc - 1, 30000), ("negative code", nc - 1, -1)):
+        bad = res.copy(); bad[5, col] = val
+        try: back(b, v, bad); ok = False
+        except ValueError: ok = True
+        check("decode refuses a %s %s" % (label, cty), ok)
+    one = C.encode(cty, b, v, threads=1)[0]; many = C.encode(cty, b, v, threads=4)[0]
+    check("threads do not change the codes %s" % cty, np.array_equal(one, many))
 # the law prediction with the search results kept (one search a block) must give the law of the two-pass path, bit for bit
 for ty in ("Q4_K", "Q5_K", "Q2_K", "Q6_K", "Q3_K", "Q8_0", "Q4_0", "Q4_1", "Q5_0", "Q5_1"):
     if not C.supported(ty) or not C.nlaw(ty): continue

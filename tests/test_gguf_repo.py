@@ -20,6 +20,7 @@ def check(name, ok):
 # 1. code layouts: bytes -> codes -> bytes is the identity on random bytes (every bit of the code region is used)
 for ty, (bs, wpb, laws, cs, _) in G.BLOCK.items():
     cb = rng.integers(0, 256, (64, cs.stop - cs.start), dtype=np.uint8)
+    if ty in G.CBOOK and ty != "IQ3_S": continue      # codebook types: no Python layout helpers, covered by tests/test_ggufq_c.py
     check("layout round trip %s" % ty, np.array_equal(G.code_bytes(G.codes_of(cb, ty), ty), cb))
     if ty == "IQ3_S": continue              # 320 codes per block, not one per weight: covered by tests/test_ggufq_c.py
     # weight order agrees with gguf's own dequantisation: value(w) == value of a block whose every code is code(w)
@@ -311,5 +312,43 @@ if os.path.isdir(LEG):
         check("a version-6 container of the earlier format (outside file) is rebuilt byte-identical", same(o6, names[1:]) and sorted(os.listdir(o6)) == sorted(names[1:]))
 else:
     print("[SKIP] legacy containers: tests/data/legacy is not in this copy")
+# ---- codebook types in a repository: IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS and IQ3_S next to the float file they came from
+def near_cb(ref, ty, flip):
+    """blocks of a codebook type that a quantiser could have made from ref: the coder's own choice for a random scale,
+    a share `flip` of the rank codes moved to the second-nearest row"""
+    from mlcodec import _ggufq as GQ
+    cty = G._cty(ty); bs, wpb, nc = GQ.info(cty); n = ref.size // wpb; nsg = G.CBOOK[ty]
+    blk = rng.integers(0, 256, (n, bs), dtype=np.uint8); blk[:, 0:2] = np.frombuffer(np.float16([0.0006 if ty.startswith("IQ3_X") else 0.0012] * n).tobytes(), np.uint8).reshape(n, 2)
+    for s in G.BLOCK[ty][2][1:]: blk[:, s] = rng.integers(96, 160, (n, s.stop - s.start), dtype=np.uint8)
+    res = np.zeros((n, nc), np.int16); res[:, nsg:] = rng.random((n, nc - nsg)) < flip
+    return GQ.decode(cty, blk, ref.reshape(n, wpb), res).reshape(-1)
+
+with tempfile.TemporaryDirectory() as d:
+    rows, cols = 32, 1024; names = ["IQ2_XXS", "IQ2_XS", "IQ2_S", "IQ3_XXS", "IQ3_S"]
+    W = {ty: (rng.standard_normal((rows, cols)) * 0.02).astype(np.float32) for ty in names}
+    f32 = os.path.join(d, "c-f32.gguf"); write(f32, [("%s.weight" % ty.lower(), W[ty], None, None) for ty in names])
+    iq = os.path.join(d, "c-iq.gguf"); write(iq, [("%s.weight" % ty.lower(), near_cb(W[ty].reshape(-1), ty, 0.1), ty, (rows, cols)) for ty in names])
+    jk = os.path.join(d, "c-junk.gguf"); write(jk, [("%s.weight" % ty.lower(), rng.integers(0, 256, rows * cols // 256 * G.BLOCK[ty][0], dtype=np.uint8), ty, (rows, cols)) for ty in names])
+    box = os.path.join(d, "cb.fdlg"); r = G.pack([iq, jk, f32], box, log=lambda s: print(s)); by = {x["file"]: x for x in r["files"]}
+    check("codebook-type file predicted from the float file (%.1f %% of its size)" % by["c-iq.gguf"]["pct"], by["c-iq.gguf"]["pct"] < 25)
+    rb = os.path.join(d, "rb"); G.unpack(box, rb, log=lambda s: None)
+    check("codebook-type repository rebuilt byte-identical (also random blocks)", all(open(p, "rb").read() == open(os.path.join(rb, os.path.basename(p)), "rb").read() for p in (f32, iq, jk)))
+    # the codebook file alone, the float file named as an outside reference
+    box2 = os.path.join(d, "cbx.fdlg"); r2 = G.pack([iq], box2, log=lambda s: None, external=[f32])
+    rb2 = os.path.join(d, "rb2"); G.unpack(box2, rb2, external=[f32], log=lambda s: None)
+    check("codebook-type file against an outside float file (%.1f %%), rebuilt byte-identical" % r2["files"][-1]["pct"],
+          r2["files"][-1]["pct"] < 25 and open(iq, "rb").read() == open(os.path.join(rb2, "c-iq.gguf"), "rb").read())
+    # an IQ3_S segment written the older way (residuals, no "cb" flag) is still read
+    only = os.path.join(d, "c-iq3s.gguf"); write(only, [("iq3_s.weight", near_cb(W["IQ3_S"].reshape(-1), "IQ3_S", 0.1), "IQ3_S", (rows, cols))])
+    f3 = os.path.join(d, "c3-f32.gguf"); write(f3, [("iq3_s.weight", W["IQ3_S"], None, None)])
+    keep = dict(G.CBOOK); G.CBOOK.pop("IQ3_S")
+    try:
+        box3 = os.path.join(d, "old.fdlg"); r3 = G.pack([only, f3], box3, log=lambda s: None)
+    finally:
+        G.CBOOK.clear(); G.CBOOK.update(keep)
+    rb3 = os.path.join(d, "rb3"); G.unpack(box3, rb3, log=lambda s: None)
+    box4 = os.path.join(d, "new.fdlg"); r4 = G.pack([only, f3], box4, log=lambda s: None)
+    check("IQ3_S coded the older way is still rebuilt byte-identical; the new coding is smaller (%.1f %% -> %.1f %%)" % (r3["files"][-1]["pct"], r4["files"][-1]["pct"]),
+          open(only, "rb").read() == open(os.path.join(rb3, "c-iq3s.gguf"), "rb").read() and r4["files"][-1]["pct"] < r3["files"][-1]["pct"])
 print("gguf repo tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
 sys.exit(1 if FAILS else 0)

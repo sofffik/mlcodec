@@ -6,7 +6,8 @@ element count) gets ONE reference seat: its finest occurrence anywhere in the re
 are links. Per stored file:
   - its non-tensor bytes (header, metadata, tokenizer, padding): zstd with the reference's header as a raw dictionary,
   - tensors byte-identical to one already stored (any file): a link,
-  - Q8_0 / Q4_0 / Q4_1 / Q5_0 / Q5_1 / IQ4_NL / Q2_K / Q3_K / Q4_K / Q5_K / Q6_K / IQ4_XS / IQ3_S tensors (and the
+  - Q8_0 / Q4_0 / Q4_1 / Q5_0 / Q5_1 / IQ4_NL / Q2_K / Q3_K / Q4_K / Q5_K / Q6_K / IQ4_XS / IQ3_S / IQ3_XXS / IQ2_S /
+    IQ2_XS / IQ2_XXS tensors (and the
     repacked Q4_0_4_4 / _4_8 / _8_8 / IQ4_NL_4_4 / _4_8 / _8_8): the block law predicted from the seat's values with
     llama.cpp's own search and kept as a difference (`laws="predict"`; `laws="fast"` predicts the K-type law from the
     search's starting point), plus the integer codes as residuals against the prediction (`clip(rint((ref - b) / a))`
@@ -44,13 +45,27 @@ BLOCK = {
     "Q6_K": (210, 256, [slice(192, 210)], slice(0, 192), (0, 63)),
     "IQ4_XS": (136, 256, [slice(0, 8)], slice(8, 136), (0, 15)),
     "IQ3_S": (110, 256, [slice(0, 2), slice(106, 110)], slice(2, 106), (0, 511)),
+    # codebook types (CBOOK below): the law is the fp16 scale and the 4-bit multipliers of the sub-blocks; in the two XXS
+    # types a multiplier is the high half of a byte whose low half holds sign bits (LAWMASK). The "code bytes" entry is
+    # only the rest of the block: these types have no Python layout helpers, the C library is their one implementation
+    "IQ2_XXS": (66, 256, [slice(0, 2)] + [slice(9 + 8 * i, 10 + 8 * i) for i in range(8)], slice(2, 66), (0, 287)),
+    "IQ2_XS": (74, 256, [slice(0, 2), slice(66, 74)], slice(2, 66), (0, 543)),
+    "IQ2_S": (82, 256, [slice(0, 2), slice(74, 82)], slice(2, 74), (0, 1055)),
+    "IQ3_XXS": (98, 256, [slice(0, 2)] + [slice(69 + 4 * i, 70 + 4 * i) for i in range(8)], slice(2, 98), (0, 271)),
 }
 # how fine a type's values are, used only to choose the reference: a file may be predicted from one of its own
 # fineness or finer, never from a coarser one (bits per weight, with the float types above every quant)
 FINE = {"F32": 6.0, "BF16": 5.2, "F16": 5.0, "Q8_0": 4.0, "Q6_K": 3.0, "Q5_K": 2.6, "Q5_0": 2.5, "Q5_1": 2.5,
-        "Q4_K": 2.2, "IQ4_XS": 2.1, "Q4_0": 2.0, "Q4_1": 2.0, "IQ4_NL": 2.0, "Q3_K": 1.5, "IQ3_S": 1.4, "Q2_K": 1.0}
+        "Q4_K": 2.2, "IQ4_XS": 2.1, "Q4_0": 2.0, "Q4_1": 2.0, "IQ4_NL": 2.0, "Q3_K": 1.5, "IQ3_S": 1.4, "IQ3_XXS": 1.3,
+        "Q2_K": 1.0, "IQ2_S": 0.9, "IQ2_XS": 0.8, "IQ2_XXS": 0.7}
 TABLE = {"IQ4_NL", "IQ4_XS"}                                       # non-linear codebook: predict the nearest code value
-NCODE = {"IQ3_S": 320}                                             # integer codes per block when not one per weight
+NCODE = {"IQ3_S": 320, "IQ2_XXS": 256, "IQ2_XS": 256, "IQ2_S": 288, "IQ3_XXS": 288}   # integer codes per block when not one per weight
+# codebook types -> sign codes per block (the rest of the block's codes are one rank code per group of 4 or 8 weights).
+# Coded by src_c/ggufq.c "codebook types": stored sign XOR predicted sign; rank of the stored codebook row among the
+# rows nearest to the reference. Sign codes and rank codes are two separate streams of the segment ("sg", "res").
+# IQ3_S is coded this way in every new container (segment flag "cb"); without the flag it is the older residual coding.
+CBOOK = {"IQ2_XXS": 224, "IQ2_XS": 224, "IQ2_S": 256, "IQ3_XXS": 224, "IQ3_S": 256}
+LAWMASK = {"IQ2_XXS", "IQ3_XXS"}                                    # one-byte law fields: only the high 4 bits are law
 KV4 = np.array([-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113], np.float32)
 MID4 = (KV4[1:] + KV4[:-1]) / np.float32(2)
 # legacy repacked types (ggml ids 31-33, 36-38): base blocks of nr rows interleaved in chunks of bsi bytes
@@ -334,7 +349,9 @@ def _pair(GQ, mm, t, cands, threads):
     elif ty in BLOCK and GQ.supported(ty):
         bsz, wpb, nc = GQ.info(ty); nblk = nb // bsz; m = min(nblk, max(16, (1 << 14) // wpb)); i0 = (nblk - m) // 2; floor = 0.3
         act = np.frombuffer(mm, np.uint8, m * bsz, off + i0 * bsz).reshape(-1, bsz)
-        score = lambda cm, ct: GQ.encode(ty, act, _ref_values(cm, ct, i0 * wpb, (i0 + m) * wpb).reshape(-1, wpb), threads)[1] / (m * nc)
+        def score(cm, ct):
+            h, tot = _hits(GQ, ty, act, _ref_values(cm, ct, i0 * wpb, (i0 + m) * wpb).reshape(-1, wpb), threads)
+            return h / max(tot, 1)
     else:
         return None
     got = None
@@ -425,6 +442,21 @@ def _ref_values(mm, info, w0, w1):
         v = GQ.dequant(ty, np.frombuffer(mm, np.uint8, (b1 - b0) * bs, off + b0 * bs).reshape(-1, bs)).reshape(-1)
         return v[w0 - b0 * wpb:w1 - b0 * wpb]
     raise KeyError(ty)
+
+
+def _cty(ty):
+    """the C coder's name of a codebook type"""
+    return "IQ3_S+" if ty == "IQ3_S" else ty
+
+
+def _hits(GQ, ty, blk, ref, threads):
+    """(codes predicted exactly, codes counted) on a sample of blocks. For the codebook types only the rank codes count:
+    a sign code is right half the time against ANY reference, which would lift an unrelated one over the floors"""
+    if ty in CBOOK:
+        r = GQ.encode(_cty(ty), blk, ref, threads)[0][:, CBOOK[ty]:]
+        return int((r == 0).sum()), r.size
+    res, z = GQ.encode(ty, blk, ref, threads)
+    return z, res.size
 
 
 def _seat_key(GQ, t):
@@ -642,8 +674,8 @@ def _pack(paths, out_path, threads, level, log, external, laws):
                     bsz, wpb = BLOCK[ty][0], BLOCK[ty][1]; nblk = nb // bsz    # which reference is closer? measured on a sample from the middle
                     m = min(nblk, max(64, (1 << 18) // wpb)); i0 = (nblk - m) // 2
                     smp = np.frombuffer(mm, np.uint8, m * bsz, off + i0 * bsz).reshape(-1, bsz)
-                    hx = GQ.encode(ty, smp, _ref_values(mms[xs[0]], xs[1], i0 * wpb, (i0 + m) * wpb).reshape(-1, wpb), threads)[1]
-                    hs = GQ.encode(ty, smp, _ref_values(mms[sp], st_, i0 * wpb, (i0 + m) * wpb).reshape(-1, wpb), threads)[1]; smp = None
+                    hx = _hits(GQ, ty, smp, _ref_values(mms[xs[0]], xs[1], i0 * wpb, (i0 + m) * wpb).reshape(-1, wpb), threads)[0]
+                    hs = _hits(GQ, ty, smp, _ref_values(mms[sp], st_, i0 * wpb, (i0 + m) * wpb).reshape(-1, wpb), threads)[0]; smp = None
                     if hx > hs and predicted(xs[0], xs[1], {"rf": fidx[xs[0]], "rs": xwhere[(name, n)], "rt": xs[1][1]}, "outside"): continue
                 if predicted(sp, st_, {"rf": fidx[sp], "rs": where[(name, n)], "rt": st_[1]}, "seat"): continue
                 k = o.put(zc_plain.compress(bytes(mm[off:off + nb]))); segs.append({"k": "z", "len": nb, "b": k}); add("plain " + ty, k)
@@ -693,11 +725,11 @@ def rank_external(path, candidates, threads=None, tensors=8):
                     try:
                         for t in big:
                             name, ty, n, off, nb = t[:5]; bsz, wpb, nc = GQ.info(ty); nblk = nb // bsz
-                            m = min(nblk, max(64, (1 << 18) // wpb)); i0 = (nblk - m) // 2; tot += m * nc
+                            m = min(nblk, max(64, (1 << 18) // wpb)); i0 = (nblk - m) // 2; tot += m * (nc - CBOOK.get(ty, 0))
                             r = by.get((name, n))
                             if r is None: continue
                             smp = np.frombuffer(mm, np.uint8, m * bsz, off + i0 * bsz).reshape(-1, bsz)
-                            hit += GQ.encode(ty, smp, _ref_values(cm, r, i0 * wpb, (i0 + m) * wpb).reshape(-1, wpb), threads)[1]; smp = None
+                            hit += _hits(GQ, ty, smp, _ref_values(cm, r, i0 * wpb, (i0 + m) * wpb).reshape(-1, wpb), threads)[0]; smp = None
                     finally: cm.close()
                 out.append((hit / max(tot, 1), c))
         finally: mm.close()
@@ -733,6 +765,7 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True):
     """one quantised tensor against its seat: codes as residuals, the law against llama.cpp's own search.
     -> (segment without the seat pointer, cost parts) or (None, None) when plain zstd is smaller"""
     name, ty, n, off, nb, ne0 = t
+    if ty in CBOOK: return _code_cbook(GQ, zc_plain, o, mm, t, rmm, rinfo, threads)
     ilv = None; src = None; bty = ty; parts = {}
     if ty in INTERLEAVED:
         bty, nr, bsi = INTERLEAVED[ty]; rawt = np.frombuffer(mm, np.uint8, nb, off)
@@ -786,6 +819,38 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True):
     seg = {"k": "q", "len": nb, "ty": bty, "name": name, "law": kl, "res": kr, "wide": wide, "ilv": ilv, "ne0": ne0, "lawp": lawp, "lwide": lwide}
     if rc: seg["rc"] = 1                                               # the code residuals are an integer-coder stream, not zstd
     if lc: seg["lc"] = 1                                               # the same for the law residuals
+    return seg, parts
+
+
+def _code_cbook(GQ, zc_plain, o, mm, t, rmm, rinfo, threads):
+    """one tensor of a codebook type (CBOOK) against its seat: sign codes and rank codes as two streams, the law bytes
+    (scale and sub-block multipliers) as they are. -> (segment, cost parts) or (None, None) when plain zstd is smaller"""
+    name, ty, n, off, nb, ne0 = t
+    cty = _cty(ty); bs, wpb, laws, cs, _ = BLOCK[ty]; nblk = nb // bs; nsg = CBOOK[ty]
+    law = io.BytesIO(); sparts = []; iparts = []; hist = np.zeros(3, np.int64)
+    for i0 in range(0, nblk, CHUNK):
+        i1 = min(nblk, i0 + CHUNK)
+        blk = np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
+        res = GQ.encode(cty, blk, _ref_values(rmm, rinfo, i0 * wpb, i1 * wpb).reshape(-1, wpb), threads)[0]
+        sparts.append(res[:, :nsg].astype(np.uint8)); iparts.append(res[:, nsg:].astype(np.uint16))
+        for s in laws:
+            lb = np.ascontiguousarray(blk[:, s])
+            law.write((lb & 0xF0 if ty in LAWMASK and s.stop - s.start == 1 else lb).tobytes())
+        hist += [int((res == 0).sum()), int((res == 1).sum()), res.size]
+    blk = res = None
+    sg = np.concatenate(sparts).reshape(-1) if sparts else np.zeros(0, np.uint8); sparts = None
+    ix = np.concatenate(iparts).reshape(-1) if iparts else np.zeros(0, np.uint16); iparts = None
+    wide = bool(ix.size and int(ix.max()) > 255)
+    if not wide: ix = ix.astype(np.uint8)
+    szz, sc = _res_pack(zc_plain, sg, threads); rzz, rc = _res_pack(zc_plain, ix, threads); lz = zc_plain.compress(law.getvalue())
+    if hist[0] < 0.5 * hist[2]:
+        if len(zc_plain.compress(bytes(mm[off:off + nb]))) < len(lz) + len(rzz) + len(szz):
+            return None, None
+    kl = o.put(lz); kr = o.put(rzz); ks = o.put(szz)
+    parts = {"law " + ty: o.blobs[kl][1], "codes " + ty: o.blobs[kr][1] + o.blobs[ks][1], "_hist": hist}
+    seg = {"k": "q", "len": nb, "ty": ty, "name": name, "law": kl, "res": kr, "sg": ks, "wide": wide, "ilv": None, "ne0": ne0, "lawp": 0, "lwide": False, "cb": 1}
+    if rc: seg["rc"] = 1
+    if sc: seg["sc"] = 1                                               # the sign codes are an integer-coder stream, not zstd
     return seg, parts
 
 
@@ -845,7 +910,7 @@ def _validate(man, csize):
         if not x.get("ext") and any(sg["k"] == "ext" for sg in x["segs"]): raise ValueError("container: an external segment in a stored file")
         for si, sg in enumerate(x["segs"]):
             if sg["len"] < 0: raise ValueError("container: negative length")
-            for key in ("b", "law", "res"):
+            for key in ("b", "law", "res", "sg"):
                 if key in sg and not 0 <= sg[key] < len(bl): raise ValueError("container: blob index out of range")
             if sg["k"] == "link":
                 if not (isinstance(sg["f"], int) and 0 <= sg["f"] < len(fs)) or not (sg["f"] <= fi or fs[sg["f"]].get("ext")) or not 0 <= sg["s"] < len(fs[sg["f"]]["segs"]) or (sg["f"] == fi and sg["s"] >= si):
@@ -864,6 +929,9 @@ def _validate(man, csize):
                 if sg["k"] == "q":
                     from . import _ggufq as _GQ
                     if sg["ty"] not in BLOCK or sg["len"] % BLOCK[sg["ty"]][0]: raise ValueError("container: bad quant segment")
+                    if sg.get("cb"):
+                        if sg["ty"] not in CBOOK or "sg" not in sg or sg.get("lawp") or sg.get("ilv") or man["version"] < 7: raise ValueError("container: bad codebook segment")
+                    elif sg["ty"] in CBOOK and sg["ty"] != "IQ3_S" or "sg" in sg: raise ValueError("container: bad quant segment")
                     n = sg["len"] // BLOCK[sg["ty"]][0] * BLOCK[sg["ty"]][1]
                     if sg.get("lawp") and not _GQ.nlaw(sg["ty"]): raise ValueError("container: %s has no predicted law" % sg["ty"])
                     if sg.get("lawp") not in (None, 0, 1, 2, False, True): raise ValueError("container: unknown law coding %r" % sg.get("lawp"))
@@ -995,7 +1063,10 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
                 else:
                     lawb = np.frombuffer(zd_plain.decompress(blob(s["law"]), max_output_size=nblk * bs), np.uint8)
                     if lawb.size != nblk * sum(sl.stop - sl.start for sl in laws): raise ValueError("container: law bytes have the wrong length")
-                res = _res_unpack(zd_plain, blob(s["res"]), s.get("rc"), np.uint16 if s["wide"] else np.uint8, nblk * nc, threads)
+                cb = bool(s.get("cb")); nsg = CBOOK[ty] if cb else 0
+                if cb: sgn = _res_unpack(zd_plain, blob(s["sg"]), s.get("sc"), np.uint8, nblk * nsg, threads).reshape(nblk, nsg)
+                res = _res_unpack(zd_plain, blob(s["res"]), s.get("rc"), np.uint16 if s["wide"] else np.uint8, nblk * (nc - nsg), threads)
+                if cb: res = res.reshape(nblk, nc - nsg)
                 ilv = s.get("ilv"); parts = []; lp = 0
                 for i0 in range(0, nblk, CHUNK):
                     i1 = min(nblk, i0 + CHUNK); m = i1 - i0
@@ -1012,7 +1083,11 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
                         for sl in laws:
                             w = sl.stop - sl.start
                             blk[:, sl] = lawb[lp:lp + m * w].reshape(m, w); lp += m * w
-                    GQ.decode(ty, blk, ref, GQ.unzig(res[i0 * nc:i1 * nc], threads).reshape(m, nc), threads)
+                    if cb:
+                        r = np.empty((m, nc), np.int16); r[:, :nsg] = sgn[i0:i1]; r[:, nsg:] = np.minimum(res[i0:i1].astype(np.int32), 32767)
+                        GQ.decode(_cty(ty), blk, ref, r, threads)
+                    else:
+                        GQ.decode(ty, blk, ref, GQ.unzig(res[i0 * nc:i1 * nc], threads).reshape(m, nc), threads)
                     if ilv: parts.append(blk)
                     else: f.write(blk.tobytes())
                 if ilv:

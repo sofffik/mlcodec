@@ -7,6 +7,7 @@
  * Types use ggml's ids. Layouts follow ggml's block structs. Copyright Sofia Budman. */
 #include <stdint.h>
 #include <string.h>
+#include <stdlib.h>
 #include <math.h>
 #include "ggufq_tables.h"
 
@@ -17,7 +18,9 @@
 #endif
 
 enum { T_F32 = 0, T_F16 = 1, T_Q4_0 = 2, T_Q4_1 = 3, T_Q5_0 = 6, T_Q5_1 = 7, T_Q8_0 = 8, T_Q2_K = 10, T_Q3_K = 11,
-       T_Q4_K = 12, T_Q5_K = 13, T_Q6_K = 14, T_IQ4_NL = 20, T_IQ3_S = 21, T_IQ4_XS = 23 };
+       T_Q4_K = 12, T_Q5_K = 13, T_Q6_K = 14, T_IQ4_NL = 20, T_IQ3_S = 21, T_IQ4_XS = 23,
+       T_IQ2_XXS = 16, T_IQ2_XS = 17, T_IQ3_XXS = 18, T_IQ2_S = 22,
+       T_IQ3_S_R = 121 };                             /* IQ3_S coded the codebook way (below); not a GGUF type id */
 
 static const float KV4[16] = {-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113};
 
@@ -47,6 +50,11 @@ static int tinfo(int t, int *bs, int *wpb, int *nc, int *lo, int *hi) {
     case T_Q6_K: *bs = 210; *wpb = 256; *lo = 0; *hi = 63; break;
     case T_IQ4_XS: *bs = 136; *wpb = 256; *lo = 0; *hi = 15; break;
     case T_IQ3_S: *bs = 110; *wpb = 256; *lo = 0; *hi = 511; break;
+    case T_IQ2_XXS: *bs = 66; *wpb = 256; *lo = 0; *hi = 32 + 255; *nc = 224 + 32; return 0;     /* codebook types: */
+    case T_IQ2_XS: *bs = 74; *wpb = 256; *lo = 0; *hi = 32 + 511; *nc = 224 + 32; return 0;      /* sign codes, then */
+    case T_IQ2_S: *bs = 82; *wpb = 256; *lo = 0; *hi = 32 + 1023; *nc = 256 + 32; return 0;      /* one rank code a group */
+    case T_IQ3_XXS: *bs = 98; *wpb = 256; *lo = 0; *hi = 16 + 255; *nc = 224 + 64; return 0;
+    case T_IQ3_S_R: *bs = 110; *wpb = 256; *lo = 0; *hi = 16 + 511; *nc = 256 + 64; return 0;
     default: return -1;
     }
     *nc = (t == T_IQ3_S) ? 320 : *wpb;
@@ -225,7 +233,21 @@ static void law(int t, const uint8_t *b, float *a, float *c) {
             for (w = 32 * ib; w < 32 * ib + 32; w++) { a[w] = dl; c[w] = 0.0f; }
         }
     } break;
-    case T_IQ3_S: {                                  /* a = step of the 32-weight sub-block */
+    case T_IQ2_XXS: case T_IQ3_XXS: {                /* a = step of the 32-weight sub-block; its 4 bits sit above the signs */
+        float d = h2f(b), f = (t == T_IQ2_XXS) ? 0.25f : 0.5f;
+        for (int s = 0; s < 8; s++) {
+            float db = d * (0.5f + (float)((t == T_IQ2_XXS ? b[2 + 8 * s + 7] : b[66 + 4 * s + 3]) >> 4)) * f;
+            for (w = 32 * s; w < 32 * s + 32; w++) { a[w] = db; c[w] = 0.0f; }
+        }
+    } break;
+    case T_IQ2_XS: case T_IQ2_S: {                   /* a = step of the 16-weight sub-block */
+        float d = h2f(b); const uint8_t *sc = b + (t == T_IQ2_XS ? 66 : 74);
+        for (int s = 0; s < 16; s++) {
+            float db = d * (0.5f + (float)((sc[s / 2] >> (4 * (s & 1))) & 15)) * 0.25f;
+            for (w = 16 * s; w < 16 * s + 16; w++) { a[w] = db; c[w] = 0.0f; }
+        }
+    } break;
+    case T_IQ3_S: case T_IQ3_S_R: {                  /* a = step of the 32-weight sub-block */
         float d = h2f(b);
         for (int s = 0; s < 8; s++) {
             float db = d * (1.0f + 2.0f * (float)((b[106 + s / 2] >> (4 * (s & 1))) & 15));
@@ -292,10 +314,234 @@ static void predict(int t, const uint8_t *b, const float *ref, int16_t *p) {
     }
 }
 
+/* ---------------------------------------------------------------- codebook types: IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS
+ * (and IQ3_S once more, as id T_IQ3_S_R, for new containers). A block is: one fp16 scale, a 4-bit multiplier for each
+ * sub-block, a sign for every weight (in three of the types 7 stored signs for 8 weights: the 8th makes the number of
+ * negatives even), and for each group of 4 or 8 weights the index of a row of a fixed codebook of magnitudes.
+ * Codes of a block, in this order:
+ *   sign codes   stored sign XOR predicted sign. Predicted: the sign of the reference; where the parity rule holds
+ *                and the reference has an odd number of negatives in the 8, the weight of smallest magnitude is
+ *                flipped (what ggml's quantiser does, without its importance weights).
+ *   rank codes   one for each group. With the block's own step and the STORED signs, the group of the reference
+ *                becomes a point y; it is rounded to the lattice of the codebook's levels, and a table gives the K
+ *                codebook rows nearest to that lattice point. The code is the rank of the stored row among those K
+ *                by distance to y (ties: table order), or K + row when it is not among them.
+ * Measured on real files (unsloth/Qwen3.5-0.8B-GGUF, research/codec_free/PREDICTION_iqprobe.md): the stored row is
+ * the nearest for 82-92 % of the groups and among the 4 nearest for 98.7-99.9 %, so a rank costs 0.5-1.0 bit where
+ * the index field costs 8-10. Any block bytes are rebuilt exactly: the codes are a bijection given the reference. */
+typedef struct { int t, gw, ng, nlev, par, K; const unsigned char *grid; float lev[8]; int16_t *lut; } cbk;
+static cbk CB[] = {
+    {T_IQ2_XXS, 8, 256, 3, 1, 32, &GQ_IQ2XXS_GRID[0][0], {8, 25, 43}, 0},
+    {T_IQ2_XS, 8, 512, 3, 1, 32, &GQ_IQ2XS_GRID[0][0], {8, 25, 43}, 0},
+    {T_IQ2_S, 8, 1024, 3, 0, 32, &GQ_IQ2S_GRID[0][0], {8, 25, 43}, 0},
+    {T_IQ3_XXS, 4, 256, 8, 1, 16, &GQ_IQ3XXS_GRID[0][0], {4, 12, 20, 28, 36, 44, 52, 62}, 0},
+    {T_IQ3_S_R, 4, 512, 8, 0, 16, &GQ_IQ3S_GRID[0][0], {1, 3, 5, 7, 9, 11, 13, 15}, 0},
+};
+static cbk *cb_of(int t) {
+    for (size_t i = 0; i < sizeof CB / sizeof CB[0]; i++) if (CB[i].t == t) return &CB[i];
+    return 0;
+}
+
+/* lattice point (one level a weight) -> its K nearest codebook rows, nearest first, ties by row number. Integers. */
+static int cb_prepare(cbk *k) {
+    if (k->lut) return 0;
+    int nk = 1, K = k->K, gw = k->gw;
+    for (int j = 0; j < gw; j++) nk *= k->nlev;
+    int16_t *lut = (int16_t *)malloc((size_t)nk * (size_t)K * sizeof(int16_t));
+    if (!lut) return -1;
+    for (int key = 0; key < nk; key++) {
+        int v[8], bd[32], m = 0, x = key; int16_t *bi = lut + (size_t)key * K;
+        for (int j = 0; j < gw; j++) { v[j] = (int)k->lev[x % k->nlev]; x /= k->nlev; }
+        for (int i = 0; i < k->ng; i++) {
+            const unsigned char *g = k->grid + (size_t)i * gw; int dd = 0, p;
+            for (int j = 0; j < gw; j++) { int e = v[j] - (int)g[j]; dd += e * e; }
+            if (m == K) { if (dd >= bd[K - 1]) continue; p = K - 1; } else p = m++;
+            while (p > 0 && bd[p - 1] > dd) { bd[p] = bd[p - 1]; bi[p] = bi[p - 1]; p--; }
+            bd[p] = dd; bi[p] = (int16_t)i;
+        }
+    }
+    k->lut = lut;
+    return 0;
+}
+
+EXPORT int gq_cb_prepare(int t) {                    /* call once for a codebook type before any threads use it */
+    cbk *k = cb_of(t);
+    return k ? cb_prepare(k) : 0;
+}
+
+static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
+static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
+static void sign7(unsigned si, uint8_t *neg) {       /* 7 stored signs -> 8: the last one makes the count even */
+    unsigned par = 0;
+    for (int j = 0; j < 7; j++) { neg[j] = (uint8_t)((si >> j) & 1); par ^= (si >> j) & 1; }
+    neg[7] = (uint8_t)par;
+}
+static unsigned pack7(const uint8_t *neg) { unsigned si = 0; for (int j = 0; j < 7; j++) si |= (unsigned)(neg[j] & 1) << j; return si; }
+
+/* the stored sign of each of the 256 weights (1 = negative) and the codebook row of each group */
+static void cb_get(const cbk *k, const uint8_t *b, uint8_t *neg, int *idx) {
+    int g, w, j;
+    switch (k->t) {
+    case T_IQ2_XXS: case T_IQ3_XXS:
+        for (int s = 0; s < 8; s++) {
+            uint32_t aux = rd32(k->t == T_IQ2_XXS ? b + 2 + 8 * s + 4 : b + 66 + 4 * s);
+            for (int q = 0; q < 4; q++) sign7((aux >> (7 * q)) & 127, neg + 8 * (4 * s + q));
+            if (k->t == T_IQ2_XXS) for (int q = 0; q < 4; q++) idx[4 * s + q] = b[2 + 8 * s + q];
+        }
+        if (k->t == T_IQ3_XXS) for (g = 0; g < 64; g++) idx[g] = b[2 + g];
+        break;
+    case T_IQ2_XS:
+        for (g = 0; g < 32; g++) {
+            unsigned v = (unsigned)b[2 + 2 * g] | ((unsigned)b[3 + 2 * g] << 8);
+            idx[g] = (int)(v & 511); sign7(v >> 9, neg + 8 * g);
+        }
+        break;
+    case T_IQ2_S:
+        for (g = 0; g < 32; g++) {
+            idx[g] = (int)b[2 + g] | (((b[66 + (g >> 2)] >> (2 * (g & 3))) & 3) << 8);
+            for (j = 0; j < 8; j++) neg[8 * g + j] = (uint8_t)((b[34 + g] >> j) & 1);
+        }
+        break;
+    default:                                         /* T_IQ3_S_R */
+        for (w = 0; w < 256; w++) neg[w] = (uint8_t)((b[74 + (w >> 3)] >> (w & 7)) & 1);
+        for (g = 0; g < 64; g++) idx[g] = (int)b[2 + g] | (((b[66 + (g >> 3)] >> (g & 7)) & 1) << 8);
+    }
+}
+
+/* inverse of cb_get; the sub-block multipliers (the law) are already in the block and are kept */
+static void cb_put(const cbk *k, uint8_t *b, const uint8_t *neg, const int *idx) {
+    int g, w, j;
+    switch (k->t) {
+    case T_IQ2_XXS: case T_IQ3_XXS:
+        for (int s = 0; s < 8; s++) {
+            uint8_t *p = (k->t == T_IQ2_XXS) ? b + 2 + 8 * s + 4 : b + 66 + 4 * s;
+            uint32_t aux = rd32(p) & 0xF0000000u;
+            for (int q = 0; q < 4; q++) aux |= (uint32_t)pack7(neg + 8 * (4 * s + q)) << (7 * q);
+            wr32(p, aux);
+            if (k->t == T_IQ2_XXS) for (int q = 0; q < 4; q++) b[2 + 8 * s + q] = (uint8_t)idx[4 * s + q];
+        }
+        if (k->t == T_IQ3_XXS) for (g = 0; g < 64; g++) b[2 + g] = (uint8_t)idx[g];
+        break;
+    case T_IQ2_XS:
+        for (g = 0; g < 32; g++) {
+            unsigned v = ((unsigned)idx[g] & 511) | (pack7(neg + 8 * g) << 9);
+            b[2 + 2 * g] = (uint8_t)v; b[3 + 2 * g] = (uint8_t)(v >> 8);
+        }
+        break;
+    case T_IQ2_S:
+        memset(b + 66, 0, 8);
+        for (g = 0; g < 32; g++) {
+            unsigned sg = 0;
+            for (j = 0; j < 8; j++) sg |= (unsigned)(neg[8 * g + j] & 1) << j;
+            b[2 + g] = (uint8_t)(idx[g] & 255); b[34 + g] = (uint8_t)sg;
+            b[66 + (g >> 2)] |= (uint8_t)(((idx[g] >> 8) & 3) << (2 * (g & 3)));
+        }
+        break;
+    default:                                         /* T_IQ3_S_R */
+        memset(b + 66, 0, 8); memset(b + 74, 0, 32);
+        for (w = 0; w < 256; w++) b[74 + (w >> 3)] |= (uint8_t)((neg[w] & 1) << (w & 7));
+        for (g = 0; g < 64; g++) { b[2 + g] = (uint8_t)(idx[g] & 255); b[66 + (g >> 3)] |= (uint8_t)(((idx[g] >> 8) & 1) << (g & 7)); }
+    }
+}
+
+static void cb_psign(const cbk *k, const float *ref, uint8_t *pn) {
+    for (int w = 0; w < 256; w++) pn[w] = ref[w] < 0.0f;
+    if (!k->par) return;
+    for (int g = 0; g < 32; g++) {
+        const float *x = ref + 8 * g; int nn = 0, im = 0;
+        for (int j = 0; j < 8; j++) nn += pn[8 * g + j];
+        if (!(nn & 1)) continue;
+        float mn = x[0] * x[0];
+        for (int j = 1; j < 8; j++) { float ax = x[j] * x[j]; if (ax < mn) { mn = ax; im = j; } }
+        pn[8 * g + im] ^= 1;
+    }
+}
+
+/* the group as a point y in units of the step, and the candidate rows of its lattice point */
+static const int16_t *cb_cand(const cbk *k, const float *ref, const uint8_t *neg, float db, float *y) {
+    int key = 0, mul = 1;
+    for (int j = 0; j < k->gw; j++) {
+        float v = neg[j] ? -ref[j] : ref[j], t = (db != 0.0f) ? v / db : 0.0f;
+        if (!(t > -1.0e4f)) t = (t == t) ? -1.0e4f : 0.0f;         /* not a number -> 0; bounded, so every distance is finite */
+        if (t > 1.0e4f) t = 1.0e4f;
+        y[j] = t;
+        int L = 0;
+        for (int l = 0; l + 1 < k->nlev; l++) L += t > 0.5f * (k->lev[l] + k->lev[l + 1]);
+        key += L * mul; mul *= k->nlev;
+    }
+    return k->lut + (size_t)key * (size_t)k->K;
+}
+static float cb_dist(const cbk *k, const float *y, int row) {
+    const unsigned char *g = k->grid + (size_t)row * (size_t)k->gw; float d = 0.0f;
+    for (int j = 0; j < k->gw; j++) { float e = y[j] - (float)g[j]; d += e * e; }
+    return d;
+}
+
+static int64_t cb_encode1(const cbk *k, const uint8_t *b, const float *ref, int16_t *res) {
+    uint8_t neg[256], pn[256]; int idx[64]; float a[256], c[256], y[8];
+    int gw = k->gw, K = k->K, ngr = 256 / gw, nsg = k->par ? 224 : 256, g, j, i; int64_t z = 0;
+    cb_get(k, b, neg, idx); cb_psign(k, ref, pn); law(k->t, b, a, c);
+    if (k->par) { for (g = 0; g < 32; g++) for (j = 0; j < 7; j++) res[7 * g + j] = (int16_t)(neg[8 * g + j] ^ pn[8 * g + j]); }
+    else for (j = 0; j < 256; j++) res[j] = (int16_t)(neg[j] ^ pn[j]);
+    for (g = 0; g < ngr; g++) {
+        const int16_t *cand = cb_cand(k, ref + g * gw, neg + g * gw, a[g * gw], y); int pos = -1, r = 0;
+        for (i = 0; i < K; i++) if (cand[i] == idx[g]) { pos = i; break; }
+        if (pos < 0) { res[nsg + g] = (int16_t)(K + idx[g]); continue; }
+        float da = cb_dist(k, y, cand[pos]);
+        for (i = 0; i < K; i++) if (i != pos) { float d = cb_dist(k, y, cand[i]); r += (d < da) || (d == da && i < pos); }
+        res[nsg + g] = (int16_t)r;
+    }
+    for (j = 0; j < nsg + ngr; j++) z += res[j] == 0;
+    return z;
+}
+
+static int cb_decode1(const cbk *k, uint8_t *b, const float *ref, const int16_t *res) {
+    uint8_t neg[256], pn[256]; int idx[64]; float a[256], c[256], y[8], dc[32];
+    int gw = k->gw, K = k->K, ngr = 256 / gw, nsg = k->par ? 224 : 256, g, j, i;
+    cb_psign(k, ref, pn); law(k->t, b, a, c);
+    for (j = 0; j < nsg; j++) if (res[j] & ~1) return -1;
+    if (k->par) for (g = 0; g < 32; g++) {
+        unsigned par = 0;
+        for (j = 0; j < 7; j++) { neg[8 * g + j] = (uint8_t)(pn[8 * g + j] ^ res[7 * g + j]); par ^= neg[8 * g + j]; }
+        neg[8 * g + 7] = (uint8_t)par;
+    } else for (j = 0; j < 256; j++) neg[j] = (uint8_t)(pn[j] ^ res[j]);
+    for (g = 0; g < ngr; g++) {
+        int code = res[nsg + g];
+        if (code < 0 || code >= K + k->ng) return -1;
+        if (code >= K) { idx[g] = code - K; continue; }
+        const int16_t *cand = cb_cand(k, ref + g * gw, neg + g * gw, a[g * gw], y); int pick = 0;
+        for (i = 0; i < K; i++) dc[i] = cb_dist(k, y, cand[i]);
+        if (code == 0) { for (i = 1; i < K; i++) if (dc[i] < dc[pick]) pick = i; }
+        else for (pick = 0; pick < K; pick++) {
+            int r = 0;
+            for (i = 0; i < K; i++) if (i != pick) r += (dc[i] < dc[pick]) || (dc[i] == dc[pick] && i < pick);
+            if (r == code) break;
+        }
+        if (pick >= K) return -1;
+        idx[g] = cand[pick];
+    }
+    cb_put(k, b, neg, idx);
+    return 0;
+}
+
+static void cb_dequant1(const cbk *k, const uint8_t *b, float *y) {
+    uint8_t neg[256]; int idx[64]; float a[256], c[256];
+    cb_get(k, b, neg, idx); law(k->t, b, a, c);
+    for (int w = 0; w < 256; w++) {
+        float v = a[w] * (float)k->grid[(size_t)idx[w / k->gw] * (size_t)k->gw + (size_t)(w % k->gw)];
+        y[w] = neg[w] ? -v : v;
+    }
+}
+
 EXPORT int64_t gq_encode(int t, const uint8_t *blocks, int64_t nblk, const float *ref, int16_t *res) {
     int bs, wpb, nc, lo, hi; int16_t q[320], p[320];
     if (tinfo(t, &bs, &wpb, &nc, &lo, &hi)) return -1;
-    int64_t zeros = 0;
+    int64_t zeros = 0; cbk *k = cb_of(t);
+    if (k) {
+        if (cb_prepare(k)) return -1;
+        for (int64_t i = 0; i < nblk; i++) zeros += cb_encode1(k, blocks + i * bs, ref + i * wpb, res + i * nc);
+        return zeros;
+    }
     for (int64_t i = 0; i < nblk; i++) {
         get_codes(t, blocks + i * bs, q); predict(t, blocks + i * bs, ref + i * wpb, p);
         for (int k = 0; k < nc; k++) { int16_t r = (int16_t)(q[k] - p[k]); res[i * nc + k] = r; zeros += (r == 0); }
@@ -304,8 +550,13 @@ EXPORT int64_t gq_encode(int t, const uint8_t *blocks, int64_t nblk, const float
 }
 
 EXPORT int gq_decode(int t, uint8_t *blocks, int64_t nblk, const float *ref, const int16_t *res) {
-    int bs, wpb, nc, lo, hi; int16_t q[320], p[320];
+    int bs, wpb, nc, lo, hi; int16_t q[320], p[320]; cbk *k = cb_of(t);
     if (tinfo(t, &bs, &wpb, &nc, &lo, &hi)) return -1;
+    if (k) {                                         /* -1: a code no encoder writes (damaged container) */
+        if (cb_prepare(k)) return -1;
+        for (int64_t i = 0; i < nblk; i++) if (cb_decode1(k, blocks + i * bs, ref + i * wpb, res + i * nc)) return -1;
+        return 0;
+    }
     for (int64_t i = 0; i < nblk; i++) {
         predict(t, blocks + i * bs, ref + i * wpb, p);
         for (int k = 0; k < nc; k++) q[k] = (int16_t)(p[k] + res[i * nc + k]);
@@ -315,8 +566,9 @@ EXPORT int gq_decode(int t, uint8_t *blocks, int64_t nblk, const float *ref, con
 }
 
 EXPORT int gq_dequant(int t, const uint8_t *blocks, int64_t nblk, float *out) {
-    int bs, wpb, nc, lo, hi; int16_t q[320]; float a[256], c[256];
+    int bs, wpb, nc, lo, hi; int16_t q[320]; float a[256], c[256]; cbk *k = cb_of(t);
     if (tinfo(t, &bs, &wpb, &nc, &lo, &hi)) return -1;
+    if (k) { for (int64_t i = 0; i < nblk; i++) cb_dequant1(k, blocks + i * bs, out + i * wpb); return 0; }
     for (int64_t i = 0; i < nblk; i++) {
         const uint8_t *b = blocks + i * bs; float *y = out + i * wpb;
         get_codes(t, b, q); law(t, b, a, c);

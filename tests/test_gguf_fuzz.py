@@ -117,11 +117,21 @@ with tempfile.TemporaryDirectory() as d:
     g16 = os.path.join(d, "v-f16.gguf"); writeg(g16, [("a.weight", f.astype(np.float16), None)])
     gq4 = os.path.join(d, "v-q4.gguf"); writeg(gq4, [("a.weight", near(f.astype(np.float16).astype(np.float32).reshape(-1), "Q4_K"), "Q4_K")])
     gq8 = os.path.join(d, "v-q8.gguf"); writeg(gq8, [("a.weight", gguf.quants.quantize(f.astype(np.float16).astype(np.float32), T.Q8_0), "Q8_0")])
-    files = [g16, gq4, gq8]; box = os.path.join(d, "v7.fdlg"); G.pack(files, box, log=lambda s: None, external=[stf], laws="fast")
+    def near_cb(ref, ty):                                    # a codebook-type tensor: the coder's own choice, a tenth of the rows second-nearest
+        from mlcodec import _ggufq as GQ
+        cty = G._cty(ty); bs, wpb, nc = GQ.info(cty); n = ref.size // wpb; nsg = G.CBOOK[ty]; blk = r.integers(0, 256, (n, bs), dtype=np.uint8)
+        blk[:, 0:2] = np.frombuffer(np.float16([0.0012] * n).tobytes(), np.uint8).reshape(n, 2)
+        for sl in G.BLOCK[ty][2][1:]: blk[:, sl] = r.integers(96, 160, (n, sl.stop - sl.start), dtype=np.uint8)
+        res = np.zeros((n, nc), np.int16); res[:, nsg:] = r.random((n, nc - nsg)) < 0.1
+        return GQ.decode(cty, blk, ref.reshape(n, wpb), res).reshape(-1)
+    giq = os.path.join(d, "v-iq2.gguf"); writeg(giq, [("a.weight", near_cb(f.astype(np.float16).astype(np.float32).reshape(-1), "IQ2_XXS"), "IQ2_XXS")])
+    gi3 = os.path.join(d, "v-iq3.gguf"); writeg(gi3, [("a.weight", near_cb(f.astype(np.float16).astype(np.float32).reshape(-1), "IQ3_S"), "IQ3_S")])
+    files = [g16, gq4, gq8, giq, gi3]; box = os.path.join(d, "v7.fdlg"); G.pack(files, box, log=lambda s: None, external=[stf], laws="fast")
     with open(box, "rb") as fh: man = G._manifest(fh)
     segs = [sg for x in man["files"] for sg in x["segs"]]
-    check("version-7 container holds a row order, a cheap law and integer-coded residuals (version %d)" % man["version"],
-          man["version"] == 7 and any("pm" in sg for sg in segs) and any(sg.get("lawp") == 2 for sg in segs) and any(sg.get("rc") for sg in segs))
+    check("version-7 container holds a row order, a cheap law, integer-coded residuals and two codebook segments (version %d)" % man["version"],
+          man["version"] == 7 and any("pm" in sg for sg in segs) and any(sg.get("lawp") == 2 for sg in segs) and any(sg.get("rc") for sg in segs)
+          and sum(bool(sg.get("cb")) for sg in segs) == 2)
     out = os.path.join(d, "ok"); G.unpack(box, out, log=lambda s: None, external=[stf])
     check("version-7 container rebuilds byte-identical", all(open(p, "rb").read() == open(os.path.join(out, os.path.basename(p)), "rb").read() for p in files))
     cb = open(box, "rb").read(); good = wrong = 0; M = 300

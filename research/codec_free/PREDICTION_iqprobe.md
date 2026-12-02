@@ -28,3 +28,16 @@ too would lower it further. Limits: one model, attention tensors only, importanc
 hit rates, not a coded size.
 Decision, by the rule written before: both under 60 % -> build them in C. IQ2_XXS + IQ3_XXS = 7.8 % of the Hub's GGUF
 bytes, today stored at ~98 %.
+
+## Second probe, before the C code: is a missed entry near? (written 2026-12-03 01:40, before the run)
+The estimate above pays the whole index field (8-10 bits) for every missed entry. If the true entry is usually among
+the few nearest ones, its RANK in the list of nearest entries is a much cheaper code. Real fixtures now on the laptop
+(`C:\tmp\iqdata`, 8192 blocks x 4 tensors a type, same repository; IQ2_S and IQ3_S added).
+Predictions
+- the true entry is among the 4 nearest for >= 97 % (IQ3_XXS) and >= 93 % (IQ2_XXS, IQ2_S) of the groups;
+- cost of an index as the entropy of its rank (16 candidates + escape): IQ3_XXS 0.9 -> 0.6 bits, IQ2_XXS 2.2 -> 1.3 bits;
+- a table from the rounded lattice point to its 16 nearest entries (the fast way, no search over the whole codebook)
+  holds the true entry for >= 97 % of the groups and loses under 0.1 bit an index against the exact ranking;
+- IQ2_S (1024 entries): index exact 70-80 %, signs (explicit, no parity) exact 99 %+ per weight.
+Decision: rank code if it saves more than 10 % of the estimated cost; the table size K = the smallest with a loss
+under 0.05 bit an index.
