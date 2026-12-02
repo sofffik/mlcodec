@@ -20,6 +20,10 @@ elif [ "$MODE" = "xref" ]; then
   python xref_job.py "$ID" 2>&1 | grep -v Warn | cut -c1-420 | tail -40
 elif [ "$MODE" = "xext" ]; then
   python xext_job.py "$ID" 2>&1 | grep -v Warn | cut -c1-420 | tail -40
+elif [ "$MODE" = "xscore" ]; then
+  python -m pip install -q requests > /dev/null 2>&1; python xscore_job.py "$ID" 2>&1 | grep -v Warn | cut -c1-420 | tail -60
+elif [ "$MODE" = "stref" ]; then
+  python stref_job.py "$ID" 2>&1 | grep -v Warn | cut -c1-420 | tail -40
 elif [ "$MODE" = "uab2" ]; then
   python unpack_ab2.py 2>&1 | grep -v Warn | cut -c1-300 | tail -20
 elif [ "$MODE" = "tok" ]; then

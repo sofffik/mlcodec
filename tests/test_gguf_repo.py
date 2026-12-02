@@ -250,6 +250,17 @@ with tempfile.TemporaryDirectory() as d:
     check("quant-only repository against upstream safetensors: %d bytes against %d" % (os.path.getsize(bq_), os.path.getsize(bqn)), os.path.getsize(bq_) < 0.5 * os.path.getsize(bqn))
     rq2 = os.path.join(d, "u-rq"); G.unpack(bq_, rq2, log=lambda s: None, external=[stf])
     check("quant-only repository against upstream safetensors: byte-identical", all(open(p, "rb").read() == open(os.path.join(rq2, os.path.basename(p)), "rb").read() for p in (gq4, gq8)))
+    # the converter permuted the ROWS of a matrix (llama-architecture q / k): found from the data, stored, undone
+    pr = rng.permutation(rows); stp = os.path.join(xd, "perm.safetensors")
+    write_st(stp, [("model.layers.0.self_attn.q_proj.weight", ba[np.argsort(pr)], "BF16"), ("model.layers.0.mlp.up_proj.weight", bb, "BF16"), ("model.norm.weight", to_bf16(norm), "BF16")])
+    bp_ = os.path.join(d, "u-perm.fdlg"); rp_ = G.pack([g16, gq4, gq8], bp_, log=lambda s: print(s), external=[stp]); byp = {x["file"]: x for x in rp_["files"]}
+    check("rows in another order: the float file costs %.2f %% (%d bytes; with rows in place %d)" % (byp["u-f16.gguf"]["pct"], os.path.getsize(bp_), os.path.getsize(bs_)), byp["u-f16.gguf"]["pct"] < 3 and os.path.getsize(bp_) < os.path.getsize(bs_) + 2000)
+    rpd = os.path.join(d, "u-rperm"); G.unpack(bp_, rpd, log=lambda s: None, external=[stp])
+    check("rows in another order: byte-identical", all(open(p, "rb").read() == open(os.path.join(rpd, os.path.basename(p)), "rb").read() for p in (g16, gq4, gq8)))
+    bpq = os.path.join(d, "u-permq.fdlg"); G.pack([gq4, gq8], bpq, log=lambda s: print(s), external=[stp])
+    check("rows in another order, quant-only repository: %d bytes against %d alone" % (os.path.getsize(bpq), os.path.getsize(bqn)), os.path.getsize(bpq) < 0.5 * os.path.getsize(bqn))
+    rpq = os.path.join(d, "u-rpermq"); G.unpack(bpq, rpq, log=lambda s: None, external=[stp])
+    check("rows in another order, quant-only repository: byte-identical", all(open(p, "rb").read() == open(os.path.join(rpq, os.path.basename(p)), "rb").read() for p in (gq4, gq8)))
     bad = os.path.join(xd, "bad.safetensors"); open(bad, "wb").write(b"\x10\x00\x00\x00\x00\x00\x00\x00not json at all!")
     bb_ = os.path.join(d, "u-bad.fdlg"); G.pack([gq4, gq8], bb_, log=lambda s: None, external=[bad]); rb_ = os.path.join(d, "u-rbad"); G.unpack(bb_, rb_, log=lambda s: None, external=[bad])
     check("an unreadable safetensors file is harmless", all(open(p, "rb").read() == open(os.path.join(rb_, os.path.basename(p)), "rb").read() for p in (gq4, gq8)))

@@ -332,6 +332,21 @@ def _pair(GQ, mm, t, cands, threads):
     for group in (first[:32], rest[:64]):                            # the same layer first; the others only if none of those fits
         sc = [score(cm, ct) for cm, cp, ct in group]
         if sc and max(sc) >= floor: k = int(np.argmax(sc)); got = (group[k][1], group[k][2]); break
+    c = t[5] if len(t) > 5 else 0
+    if got is None and c and 1 < n // c <= 1 << 16 and n % c == 0 and n <= 1 << 26:   # the same rows in another order?
+        rows = n // c; cols = np.unique(np.linspace(0, c - 1, min(c, 48)).astype(np.int64)); mine = None
+        for cm, cp, ct in (first or rest)[:8]:
+            if ct[1] not in FLOAT or (ct[5] if len(ct) > 5 else 0) != c: continue
+            if mine is None:
+                mine = _ref_values(mm, t, 0, n).reshape(rows, c)[:, cols].astype(np.float64); m2 = (mine * mine).sum(1)
+            theirs = _ref_values(cm, ct, 0, n).reshape(rows, c)[:, cols].astype(np.float64); t2 = (theirs * theirs).sum(1)
+            perm = np.empty(rows, np.uint32)
+            for a in range(0, rows, 2048):
+                perm[a:a + 2048] = np.argmin(m2[a:a + 2048, None] + t2[None, :] - 2.0 * (mine[a:a + 2048] @ theirs.T), axis=1)
+            if np.array_equal(perm, np.arange(rows)): continue
+            cand = tuple(ct[:6]) + (perm,)
+            if score(cm, cand) >= floor: got = (cp, cand); break
+        mine = theirs = None
     act = score = None                                               # no view of the map may outlive this call
     return got
 
@@ -371,8 +386,21 @@ def _sha_file(p):
     return h.hexdigest()
 
 
+def _ref_perm(mm, info, w0, w1):
+    """the same for a float reference whose rows are taken in the order info[6] (row length info[5])"""
+    name, ty, n, off, nb, c, perm = info[:7]
+    if ty not in FLOAT or not c: raise ValueError("container: a row permutation needs a float reference")
+    isz = 4 if ty == "F32" else 2; rows = nb // isz // c
+    if perm.size != rows or rows * c * isz != nb or (rows and int(perm.max()) >= rows): raise ValueError("container: bad row permutation")
+    r0 = w0 // c; r1 = -(-w1 // c)
+    blk = np.frombuffer(mm, np.float32 if ty == "F32" else np.float16 if ty == "F16" else np.uint16, rows * c, off).reshape(rows, c)[perm[r0:r1]].reshape(-1)
+    v = blk if ty == "F32" else _f16_to_f32(blk) if ty == "F16" else (blk.astype(np.uint32) << 16).view(np.float32)
+    return v[w0 - r0 * c:w1 - r0 * c]
+
+
 def _ref_values(mm, info, w0, w1):
     """float32 values of weights w0..w1 of a reference tensor"""
+    if len(info) > 6 and info[6] is not None: return _ref_perm(mm, info, w0, w1)
     name, ty, n, off, nb = info[:5]
     if ty == "F32":
         return np.frombuffer(mm, np.float32, w1 - w0, off + 4 * w0).copy()
@@ -499,7 +527,7 @@ def pack(paths, out_path, threads=None, level=1, log=print, external=()):
     xwhere = {k: next(i for i, s in enumerate(lay[p]) if s[0] == "t" and s[1][3] == t[3]) for k, (p, t) in xseat.items()}
     zdict = _header_dict(zs, mms[order[0]], tls[order[0]] or [])
     zc_plain = zs.ZstdCompressor(level=9, threads=-1); zc_dict = zs.ZstdCompressor(level=19, dict_data=zdict)
-    seen = {}
+    seen = {}; pmblob = {}
     man = {"version": 6 if external else 5, "files": []}
     stats = []
     with open(out_path, "wb") as f:
@@ -532,6 +560,10 @@ def pack(paths, out_path, threads=None, level=1, log=print, external=()):
                 def predicted(rp, rtens, rref, tag):
                     """this tensor against the reference tensor rtens of file rp; True when a segment was written"""
                     rt = rtens[1]; rmm = mms[rp]
+                    if len(rtens) > 6 and rtens[6] is not None:      # its rows in another order: the order is stored once
+                        pk = (rp, rtens[3])
+                        if pk not in pmblob: pmblob[pk] = o.put(zc_plain.compress(rtens[6].astype("<u4").tobytes()))
+                        rref = dict(rref, pm=pmblob[pk], pc=int(rtens[5]))
                     usable = rt in FLOAT or GQ.supported(rt)
                     if usable and ty in FLOAT:
                         isz = 4 if ty == "F32" else 2; ut = np.uint32 if ty == "F32" else np.uint16
@@ -841,6 +873,9 @@ def unpack(container, out_dir, names=None, threads=None, log=print, external=())
                 if s["k"] not in ("q", "fx") or bool(files[s["rf"]].get("ext")) != (phase == 0): continue
                 rf, rs, rt = s["rf"], s["rs"], s["rt"]
                 rinfo = (s.get("name", ""), rt, None, int(offs[rf][rs]), files[rf]["segs"][rs]["len"])
+                if "pm" in s:                                        # the reference's rows in a stored order
+                    pm = np.frombuffer(zd_plain.decompress(blob(s["pm"]), max_output_size=4 << 20), "<u4")
+                    rinfo = rinfo + (int(s["pc"]), pm)
                 rmm = rmap(rf); f.seek(int(offs[i][si]))
                 if s["k"] == "fx":
                     ty = s["ty"]; isz = 4 if ty == "F32" else 2; ut = np.uint32 if ty == "F32" else np.uint16; n = s["len"] // isz
