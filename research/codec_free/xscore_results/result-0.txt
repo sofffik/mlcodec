@@ -1,0 +1,37 @@
+mode xscore job 0 | 4 cpus |  AMD EPYC 9V45 96-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+target repository HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced | 3 GGUF files, 7.8 GB | largest: Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf 7.4 GB, mtp-gemma-4-12B-it.gguf 0.3 GB
+target file Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf (7.4 GB): 667 tensors, sampled 8 of type ['Q6_K'] | fetched 18 MB
+candidates found: 66 repositories (scoring the first 14 that hold a GGUF file)
+   score 0.1294 | unsloth/gemma-4-12b-it-GGUF                                gemma-4-12b-it-BF16.gguf                   23.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 21 MB
+   score 0.0000 | unsloth/gemma-4-12b-it-GGUF                                MTP/mtp-gemma-4-12b-it-BF16.gguf            0.9 GB | 0 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 17 MB
+   score 0.1295 | lmstudio-community/gemma-4-12B-it-GGUF                     gemma-4-12B-it-Q8_0.gguf                   12.7 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 19 MB
+   score 0.1436 | lmstudio-community/gemma-4-12B-it-GGUF                     gemma-4-12B-it-Q6_K.gguf                    9.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 18 MB
+   score 0.1294 | ggml-org/gemma-4-12B-it-GGUF                               gemma-4-12B-it-BF16.gguf                   23.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 21 MB
+   score 0.0000 | ggml-org/gemma-4-12B-it-GGUF                               mtp-gemma-4-12B-it-BF16.gguf                0.9 GB | 0 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 17 MB
+   score 0.1296 | yuxinlu1/gemma-4-12B-coder-fable5-composer2.5-v1-GGUF      gemma4-coding-Q8_0.gguf                    12.7 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 19 MB
+   score 0.1435 | yuxinlu1/gemma-4-12B-coder-fable5-composer2.5-v1-GGUF      gemma4-coding-Q6_K.gguf                     9.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 18 MB
+   score 0.1294 | bartowski/gemma-4-12B-it-GGUF                              gemma-4-12B-it-bf16.gguf                   23.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 21 MB
+   score 0.1295 | bartowski/gemma-4-12B-it-GGUF                              gemma-4-12B-it-Q8_0.gguf                   12.7 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 19 MB
+   score 0.0000 | yuxinlu1/gemma-4-12B-agentic-fable5-composer2.5-v2-3.5x-ta MTP/gemma-4-12B-it-MTP-BF16.gguf            0.9 GB | 0 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 17 MB
+   score 0.0000 | yuxinlu1/gemma-4-12B-agentic-fable5-composer2.5-v2-3.5x-ta MTP/gemma-4-12B-it-MTP-F16.gguf             0.9 GB | 0 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 17 MB
+   score 0.1294 | EldanRing/Winnow-12B                                       gguf/Winnow-12B-BF16.gguf                  23.8 GB | 8 of 8 tensors found | fine-tune of google/gemma-4-12B-it | fetched 21 MB
+   score 0.0000 | EldanRing/Winnow-12B                                       gguf/Gemma-4-12B-IT-Assistant-BF16.gguf     0.9 GB | 0 of 8 tensors found | fine-tune of google/gemma-4-12B-it | fetched 17 MB
+   score 0.0713 | Mawdistical-S1/Synica-12B-GGUF                             Synica-12B-BF16.gguf                       23.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B | fetched 21 MB
+   score 0.0709 | Mawdistical-S1/Synica-12B-GGUF                             Synica-12B-Q8_0.gguf                       12.7 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B | fetched 19 MB
+   score 0.1294 | Mungert/gemma-4-12B-it-GGUF                                gemma-4-12B-it-bf16.gguf                   23.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B | fetched 21 MB
+   score 0.1295 | Mungert/gemma-4-12B-it-GGUF                                gemma-4-12B-it-q8_0.gguf                   12.7 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B | fetched 19 MB
+   score 0.0709 | DhruvalLabs/gemma-4-12B-GGUF                               gemma-4-12B-Q8_0.gguf                      12.7 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B | fetched 19 MB
+   score 0.0717 | DhruvalLabs/gemma-4-12B-GGUF                               gemma-4-12B-Q6_K.gguf                       9.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B | fetched 18 MB
+   score 0.0712 | ggml-org/gemma-4-12B-GGUF                                  gemma-4-12B-BF16.gguf                      23.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B | fetched 21 MB
+   score 0.0709 | ggml-org/gemma-4-12B-GGUF                                  gemma-4-12B-Q8_0.gguf                      12.7 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B | fetched 19 MB
+   score 0.0709 | Xylolabs/gemma-4-12B-GGUF                                  gemma-4-12B-Q8_0.gguf                      12.7 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B | fetched 19 MB
+   score 0.0712 | Xylolabs/gemma-4-12B-GGUF                                  gemma-4-12B-Q6_K.gguf                       9.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B | fetched 18 MB
+   score 0.1434 | diarizers-community/DiarizationLM-Gemma-4-12B-v1           DiarizationLM-Gemma-4-12B-v1-q4_k_m.gguf    7.4 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B | fetched 18 MB
+   score 0.1294 | professorf/gemma-4-12B-it-gguf                             gemma-4-12B-it-f16.gguf                    23.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B | fetched 21 MB
+   score 0.1295 | professorf/gemma-4-12B-it-gguf                             gemma-4-12B-it-q8_0.gguf                   12.7 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B | fetched 19 MB
+   candidates without a GGUF file of a known type: 17 (google/gemma-4-12B-it, lmstudio-community/gemma-4-12B-it-MLX-4bit, lmstudio-community/gemma-4-12B-it-MLX-8bit, lmstudio-community/gemma-4-12B-it-MLX-6bit, lmstudio-community/gemma-4-12B-it-MLX-5bit, cyankiwi/gemma-4-12B-it-AWQ-INT4)
+XSCORE HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced | target Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf 7.4 GB | best reference: lmstudio-community/gemma-4-12B-it-GGUF / gemma-4-12B-it-Q6_K.gguf (9.8 GB), score 0.1436, found by: quantisation of google/gemma-4-12B-it | 27 candidates scored in 121 s
+full measurement skipped: target 7.4 GB (limit 26), reference 9.8 GB (limit 45), score 0.14 (limit 0.20), shards 1
+XSCORE DONE
+FILES: result.txt 

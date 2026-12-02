@@ -1,0 +1,26 @@
+mode xscore job 5 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+target repository mradermacher/Cyber-Ornith-1.5-9B-OBLITERATED-i1-GGUF | 25 GGUF files, 110.2 GB | largest: Cyber-Ornith-1.5-9B-OBLITERATED.i1-Q6_K.gguf 7.4 GB, Cyber-Ornith-1.5-9B-OBLITERATED.i1-Q5_K_M.gguf 6.5 GB, Cyber-Ornith-1.5-9B-OBLITERATED.i1-Q5_K_S.gguf 6.3 GB
+target file Cyber-Ornith-1.5-9B-OBLITERATED.i1-Q6_K.gguf (7.4 GB): 427 tensors, sampled 8 of type ['Q6_K'] | fetched 18 MB
+candidates found: 16 repositories (scoring the first 14 that hold a GGUF file)
+   score 1.0000 | mradermacher/Cyber-Ornith-1.5-9B-OBLITERATED-GGUF          Cyber-Ornith-1.5-9B-OBLITERATED.f16.gguf   17.9 GB | 8 of 8 tensors found | name rule: static sibling of an imatrix repository | fetched 21 MB
+   score 0.9479 | mradermacher/Cyber-Ornith-1.5-9B-OBLITERATED-GGUF          yber-Ornith-1.5-9B-OBLITERATED.Q8_0.gguf    9.5 GB | 8 of 8 tensors found | name rule: static sibling of an imatrix repository | fetched 19 MB
+   score 0.9479 | Atomic-Germ/Cyber-Ornith-1.5-9B-GGUF                       yber-Ornith-1.5-9B-OBLITERATED.Q8_0.gguf    9.5 GB | 8 of 8 tensors found | quantisation of DuoNeural/Cyber-Ornith-1.5-9B-OBLITERATED | fetched 19 MB
+   score 0.5669 | Atomic-Germ/Cyber-Ornith-1.5-9B-GGUF                       er-Ornith-1.5-9B-OBLITERATED.Q4_K_M.gguf    5.6 GB | 8 of 8 tensors found | quantisation of DuoNeural/Cyber-Ornith-1.5-9B-OBLITERATED | fetched 18 MB
+   score 1.0000 | DuoNeural/Cyber-Ornith-1.5-9B-OBLITERATED-GGUF             yber-Ornith-1.5-9B-OBLITERATED-BF16.gguf   17.9 GB | 8 of 8 tensors found | quantisation of OBLITERATUS/Ornith-1.5-9B-OBLITERATED | fetched 21 MB
+   score 0.9479 | DuoNeural/Cyber-Ornith-1.5-9B-OBLITERATED-GGUF             yber-Ornith-1.5-9B-OBLITERATED-Q8_0.gguf    9.5 GB | 8 of 8 tensors found | quantisation of OBLITERATUS/Ornith-1.5-9B-OBLITERATED | fetched 19 MB
+   score 0.3207 | mradermacher/Ornith-1.5-9B-OBLITERATED-GGUF                Ornith-1.5-9B-OBLITERATED.f16.gguf         18.4 GB | 8 of 8 tensors found | quantisation of OBLITERATUS/Ornith-1.5-9B-OBLITERATED | fetched 21 MB
+   score 0.3063 | mradermacher/Ornith-1.5-9B-OBLITERATED-GGUF                Ornith-1.5-9B-OBLITERATED.Q8_0.gguf         9.8 GB | 8 of 8 tensors found | quantisation of OBLITERATUS/Ornith-1.5-9B-OBLITERATED | fetched 19 MB
+   score 0.3204 | mradermacher/Ornith-1.5-9B-OBLITERATED-i1-GGUF             Ornith-1.5-9B-OBLITERATED.i1-Q6_K.gguf      7.6 GB | 8 of 8 tensors found | quantisation of OBLITERATUS/Ornith-1.5-9B-OBLITERATED | fetched 18 MB
+   score 0.2638 | mradermacher/Ornith-1.5-9B-OBLITERATED-i1-GGUF             Ornith-1.5-9B-OBLITERATED.i1-Q5_K_M.gguf    6.6 GB | 8 of 8 tensors found | quantisation of OBLITERATUS/Ornith-1.5-9B-OBLITERATED | fetched 18 MB
+   score 0.2289 | sli3/Cyber-Ornith-1.5-9B-GGUF                              Cyber-Ornith-1.5-9B-Q8_0.gguf               9.5 GB | 8 of 8 tensors found | name search 'Cyber Ornith 1.5 9B' | fetched 19 MB
+   score 0.2354 | sli3/Cyber-Ornith-1.5-9B-GGUF                              Cyber-Ornith-1.5-9B-Q6_K-imatrix.gguf       7.4 GB | 8 of 8 tensors found | name search 'Cyber Ornith 1.5 9B' | fetched 18 MB
+   score 0.5467 | Esthlan/Uncensored-Cyber-Ornith-1.5-9B-Q4_K_M-GGUF         censored-cyber-ornith-1.5-9b-q4_k_m.gguf    5.6 GB | 8 of 8 tensors found | name search 'Cyber Ornith 1.5 9B' | fetched 18 MB
+   score 0.0000 | gbuzhf/Ornith-1.5-35B-A3B-Abliterated-CyberTiel-Calibrated ted-CyberTiel_Calibrated-MTPv2-BF16.gguf   71.1 GB | 0 of 8 tensors found | name search 'Cyber Ornith 1.5' | fetched 17 MB
+   candidates without a GGUF file of a known type: 8 (DuoNeural/Cyber-Ornith-1.5-9B-OBLITERATED, cmdhawk/Cyber-Ornith-1.5-9B-OBLITERATED-MLX-6bit, Atomic-Germ/Cyber-Ornith-1.5-9B-NPU2, liodon-ai/Cyber-Ornith-1.5-9B-OBLITERATED-FP8, piotreknow02/Cyber-Ornith-1.5-9B-OBLITERATED-NVFP4, 0xSojalSec/Uncensored-Cyber-Ornith-1.5-9B)
+XSCORE mradermacher/Cyber-Ornith-1.5-9B-OBLITERATED-i1-GGUF | target Cyber-Ornith-1.5-9B-OBLITERATED.i1-Q6_K.gguf 7.4 GB | best reference: mradermacher/Cyber-Ornith-1.5-9B-OBLITERATED-GGUF / Cyber-Ornith-1.5-9B-OBLITERATED.f16.gguf (17.9 GB), score 1.0000, found by: name rule: static sibling of an imatrix repository | 14 candidates scored in 79 s
+   pack log:   Cyber-Ornith-1.5-9B-OBLITERATED.i1-Q6_K.gguf    7359.3 MB ->   6.88 % (434 s) | 0.1 % of the file linked | codes exact 100.00 %, within 1 100.00 % | law exact 100.00 %, within 1 100.00 % | codes Q6_K 0.00, law Q6_K 6.84, law vs seat Q6_K 0.00, other 0.04
+XMEASURED mradermacher/Cyber-Ornith-1.5-9B-OBLITERATED-i1-GGUF | score 1.0000 | alone 99.86 % | with the reference named 6.88 % of the target (0.506 GB) | pack 14 MB/s (alone 88 MB/s)
+rebuild: EXACT (sha256 equal) | 31 MB/s
+XSCORE DONE
+FILES: result.txt 

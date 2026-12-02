@@ -1,0 +1,37 @@
+mode xscore job 8 | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+target repository google/gemma-4-12B-it-qat-q4_0-gguf | 2 GGUF files, 7.2 GB | largest: gemma-4-12b-it-qat-q4_0.gguf 7.0 GB
+target file gemma-4-12b-it-qat-q4_0.gguf (7.0 GB): 667 tensors, sampled 8 of type ['Q4_0', 'Q6_K'] | fetched 18 MB
+candidates found: 51 repositories (scoring the first 14 that hold a GGUF file)
+   score 1.0000 | lmstudio-community/gemma-4-12B-it-QAT-GGUF                 gemma-4-12B-it-QAT-Q4_0.gguf                7.0 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 18 MB
+   score 0.0000 | unsloth/gemma-4-12B-it-qat-GGUF                            MTP/mtp-gemma-4-12B-it-BF16.gguf            0.9 GB | 0 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 17 MB
+   score 0.0000 | unsloth/gemma-4-12B-it-qat-GGUF                            MTP/mtp-gemma-4-12B-it-F16.gguf             0.9 GB | 0 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 17 MB
+   score 1.0000 | huihui-ai/Huihui-gemma-4-12B-it-qat-q4_0-unquantized-ablit t-q4_0-unquantized-abliterated-bf16.gguf   23.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 21 MB
+   score 0.0000 | huihui-ai/Huihui-gemma-4-12B-it-qat-q4_0-unquantized-ablit mtp-ggml-model-bf16.gguf                    0.9 GB | 0 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 17 MB
+   score 0.9970 | dahara1/gemma-4-12B-it-qat-UD-japanese-imatrix             gemma-4-12B-it-qat-ja-Q8_0.gguf            12.7 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 19 MB
+   score 0.9874 | dahara1/gemma-4-12B-it-qat-UD-japanese-imatrix             gemma-4-12B-it-qat-ja-Q6_K.gguf             9.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 18 MB
+   score 0.9996 | turintech/gemma-4-12B-it-Artemis-GGUF                      gemma-4-12B-it-Artemis-Q4_0.gguf            6.7 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 18 MB
+   score 0.0000 | turintech/gemma-4-12B-it-Artemis-GGUF                      MTP/mtp-gemma-4-12B-it-Artemis-Q4_0.gguf    0.3 GB | 0 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 17 MB
+   score 0.9997 | Yiriru/gemma-4-12B-it-qat-GGUF                             gemma-4-12B-it-qat-Q4_0.gguf                6.7 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 18 MB
+   score 0.0000 | Yiriru/gemma-4-12B-it-qat-GGUF                             gemma-4-12B-it-qat-assistant-Q4_0.gguf      0.3 GB | 0 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 17 MB
+   score 1.0000 | prithivMLmods/gemma-4-12B-it-qat-GGUF                      -4-12B-it-qat-q4_0-unquantized.BF16.gguf   23.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 21 MB
+   score 1.0000 | prithivMLmods/gemma-4-12B-it-qat-GGUF                      a-4-12B-it-qat-q4_0-unquantized.F16.gguf   23.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 21 MB
+   score 0.9710 | mradermacher/gemma-4-12B-it-qat-q4_0-unquantized-i1-GGUF   B-it-qat-q4_0-unquantized.i1-Q4_K_M.gguf    7.4 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 18 MB
+   score 0.9633 | mradermacher/gemma-4-12B-it-qat-q4_0-unquantized-i1-GGUF   B-it-qat-q4_0-unquantized.i1-Q4_K_S.gguf    7.0 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 18 MB
+   score 0.9555 | julienp79/onkun-gemma-4-12b-it-rslora-qat                  onkun-gemma-4-12b-it-rslora-qat-f16.gguf   23.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 21 MB
+   score 0.9521 | julienp79/onkun-gemma-4-12b-it-rslora-qat                  nkun-gemma-4-12b-it-rslora-qat-Q8_0.gguf   12.7 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 19 MB
+   score 0.9781 | Nimbus-Labs/Nimbus-Orage-12B                               Nimbus-Orage-12B-Q5_K_M.gguf                8.5 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | fetched 18 MB
+   score 0.6180 | unsloth/gemma-4-12b-it-GGUF                                gemma-4-12b-it-BF16.gguf                   23.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 21 MB
+   score 0.0000 | unsloth/gemma-4-12b-it-GGUF                                MTP/mtp-gemma-4-12b-it-BF16.gguf            0.9 GB | 0 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 17 MB
+   score 0.9706 | HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced       Uncensored-HauhauCS-Balanced-Q4_K_M.gguf    7.4 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 18 MB
+   score 0.6171 | lmstudio-community/gemma-4-12B-it-GGUF                     gemma-4-12B-it-Q8_0.gguf                   12.7 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 19 MB
+   score 0.6089 | lmstudio-community/gemma-4-12B-it-GGUF                     gemma-4-12B-it-Q6_K.gguf                    9.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 18 MB
+   score 0.6180 | ggml-org/gemma-4-12B-it-GGUF                               gemma-4-12B-it-BF16.gguf                   23.8 GB | 8 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 21 MB
+   score 0.0000 | ggml-org/gemma-4-12B-it-GGUF                               mtp-gemma-4-12B-it-BF16.gguf                0.9 GB | 0 of 8 tensors found | quantisation of google/gemma-4-12B-it | fetched 17 MB
+   candidates without a GGUF file of a known type: 18 (google/gemma-4-12B-it-qat-q4_0-unquantized, google/gemma-4-12B-it-qat-w4a16-ct, mlx-community/gemma-4-12B-it-qat-OptiQ-4bit, cyankiwi/gemma-4-12B-it-qat-AWQ-INT4, coder3101/gemma-4-12B-it-qat-q4_0-unquantized-heretic, huihui-ai/Huihui-gemma-4-12B-it-qat-q4_0-unquantized-abliterated)
+XSCORE google/gemma-4-12B-it-qat-q4_0-gguf | target gemma-4-12b-it-qat-q4_0.gguf 7.0 GB | best reference: lmstudio-community/gemma-4-12B-it-QAT-GGUF / gemma-4-12B-it-QAT-Q4_0.gguf (7.0 GB), score 1.0000, found by: quantisation of google/gemma-4-12B-it-qat-q4_0-unquantized | 25 candidates scored in 79 s
+   pack log:   gemma-4-12b-it-qat-q4_0.gguf                6975.9 MB ->   0.06 % (30 s) | 99.8 % of the file linked | other 0.06
+XMEASURED google/gemma-4-12B-it-qat-q4_0-gguf | score 1.0000 | alone 94.79 % | with the reference named 0.06 % of the target (0.004 GB) | pack 159 MB/s (alone 126 MB/s)
+rebuild: EXACT (sha256 equal) | 180 MB/s
+XSCORE DONE
+FILES: result.txt 

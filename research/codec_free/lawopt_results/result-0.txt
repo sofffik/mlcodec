@@ -1,0 +1,7 @@
+mode lawopt job 0 | 4 cpus |  Intel(R) Xeon(R) 6975P-C | Python 3.12.16 | free GB: /   91G /mnt   91G
+mlcodec 0.2.11 integer coder True
+HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced: 1 file(s), 7.38 GB | outside reference: gemma-4-12B-it-qat-UD-Q4_K_XL.gguf
+LAWOPT HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced | laws=predict | container 6.53 % of raw (0.482 GB) | pack 474 s = 15.6 MB/s | rebuild 335 s = 22.0 MB/s | EXACT (sha256)
+LAWOPT HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced | laws=fast    | container 7.31 % of raw (0.539 GB) | pack 173 s = 42.7 MB/s | rebuild 72 s = 102.7 MB/s | EXACT (sha256)
+LAWOPT DONE
+FILES: result.txt 

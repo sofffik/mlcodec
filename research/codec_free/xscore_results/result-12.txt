@@ -1,0 +1,23 @@
+mode xscore job 12 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+target repository peasantsmith/Hy4-Flash-Maya-GGUF | 12 GGUF files, 512.2 GB | largest: Maya-L/Hy4-Flash-Maya-L-IQ4_XS-00001-of-00002.gguf 89.5 GB, Maya-M/Hy4-Flash-Maya-M-IQ3_XXS-00001-of-00002.gguf 68.4 GB, Maya-L/Hy4-Flash-Maya-L-IQ4_XS-00002-of-00002.gguf 63.4 GB
+target file Maya-L/Hy4-Flash-Maya-L-IQ4_XS-00001-of-00002.gguf (89.5 GB): 1379 tensors, sampled 8 of type ['Q5_K'] | fetched 18 MB
+candidates found: 26 repositories (scoring the first 14 that hold a GGUF file)
+   score 0.6072 | AngelSlim/Hy4-flash-GGUF                                   Hy4-flash-Q4_K_M.gguf                     168.3 GB | 8 of 8 tensors found | quantisation of tencent/Hy4-flash | fetched 22 MB
+   score 0.9438 | Xylolabs/Hy4-flash-GGUF                                    Hy4-flash-Q8_0.gguf                       228.9 GB | 8 of 8 tensors found | quantisation of tencent/Hy4-flash | fetched 23 MB
+   score 0.9001 | Xylolabs/Hy4-flash-GGUF                                    Hy4-flash-Q6_K.gguf                       193.3 GB | 8 of 8 tensors found | quantisation of tencent/Hy4-flash | fetched 23 MB
+   score 0.9521 | Serveurperso/Hy4-flash-GGUF                                BF16/Hy4-flash-220B-A12B-v1.0-BF16.gguf   438.8 GB | 8 of 8 tensors found | quantisation of tencent/Hy4-flash | fetched 34 MB
+   score 0.9438 | Serveurperso/Hy4-flash-GGUF                                Q8_0/Hy4-flash-220B-A12B-v1.0-Q8_0.gguf   232.8 GB | 8 of 8 tensors found | quantisation of tencent/Hy4-flash | fetched 23 MB
+   score 0.5362 | nace-ai/Hy4-flash-GGUF                                     Hy4-flash-Q4_K_M.gguf                     127.2 GB | 8 of 8 tensors found | quantisation of tencent/Hy4-flash | fetched 26 MB
+   score 0.2986 | nace-ai/Hy4-flash-GGUF                                     Hy4-flash-Q3_K_M.gguf                     107.5 GB | 8 of 8 tensors found | quantisation of tencent/Hy4-flash | fetched 26 MB
+   score 0.8635 | hletrd/Hy4-flash-Uncensored-GGUF                           Hy4-flash-Uncensored-Q5_K_M.gguf          176.7 GB | 8 of 8 tensors found | quantisation of tencent/Hy4-flash | fetched 22 MB
+   score 0.6083 | hletrd/Hy4-flash-Uncensored-GGUF                           Hy4-flash-Uncensored-Q4_K_M.gguf          161.2 GB | 8 of 8 tensors found | quantisation of tencent/Hy4-flash | fetched 22 MB
+   score 0.0000 | kaitchup/Hy4-flash-dondon-GGUF                             Hy4-flash-dondon-engram-Q8_0.gguf          67.3 GB | 0 of 8 tensors found | quantisation of tencent/Hy4-flash | fetched 4 MB
+   score 0.0000 | kaitchup/Hy4-flash-dondon-GGUF                             Hy4-flash-dondon-engram-Q4_0.gguf          35.6 GB | 0 of 8 tensors found | quantisation of tencent/Hy4-flash | fetched 4 MB
+   score 0.9438 | mrfakename/Hy4-flash-abliterated-GGUF                      Hy4-flash-abliterated-Q8_0.gguf           228.9 GB | 8 of 8 tensors found | name search 'Hy4 flash' | fetched 23 MB
+   score 0.9001 | mrfakename/Hy4-flash-abliterated-GGUF                      Hy4-flash-abliterated-Q6_K.gguf           193.3 GB | 8 of 8 tensors found | name search 'Hy4 flash' | fetched 23 MB
+   candidates without a GGUF file of a known type: 19 (tencent/Hy4-flash, alesha-pro/Hy4-flash-Uncensored-GGUF, AtomicChat/Hy4-flash-GGUF, bertholomus/Hy4-flash-exlr8-k2-k3-k4, Harsha001/Hy4-flash-ROCmFPX, byobChat/Hy4-flash-NVFP4-GPTQ-Basalt)
+XSCORE peasantsmith/Hy4-Flash-Maya-GGUF | target Maya-L/Hy4-Flash-Maya-L-IQ4_XS-00001-of-00002.gguf 89.5 GB | best reference: Serveurperso/Hy4-flash-GGUF / BF16/Hy4-flash-220B-A12B-v1.0-BF16.gguf (438.8 GB), score 0.9521, found by: quantisation of tencent/Hy4-flash | 13 candidates scored in 48 s
+full measurement skipped: target 89.5 GB (limit 26), reference 438.8 GB (limit 45), score 0.95 (limit 0.20), shards 4
+XSCORE DONE
+FILES: result.txt 

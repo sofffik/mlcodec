@@ -1,0 +1,7 @@
+mode lawopt job 1 | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+peculiar-ragdoll/Sharp-Spark-X2.5-4B-GGUF: 1 file(s), 3.61 GB | outside reference: Spark-X2.5-4B-Q8_0.gguf
+LAWOPT peculiar-ragdoll/Sharp-Spark-X2.5-4B-GGUF | laws=predict | container 9.30 % of raw (0.336 GB) | pack 117 s = 30.9 MB/s | rebuild 21 s = 173.2 MB/s | EXACT (sha256)
+LAWOPT peculiar-ragdoll/Sharp-Spark-X2.5-4B-GGUF | laws=fast    | container 9.30 % of raw (0.336 GB) | pack 62 s = 58.6 MB/s | rebuild 21 s = 169.7 MB/s | EXACT (sha256)
+LAWOPT DONE
+FILES: result.txt 

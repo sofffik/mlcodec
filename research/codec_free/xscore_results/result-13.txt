@@ -1,0 +1,29 @@
+mode xscore job 13 | 4 cpus |  Intel(R) Xeon(R) 6975P-C | Python 3.12.16 | free GB: /   91G /mnt   91G
+mlcodec 0.2.11 integer coder True
+target repository mudler/Ornith-1.5-35B-A3B-APEX-GGUF | 8 GGUF files, 143.6 GB | largest: Ornith-1.5-35B-A3B-APEX-I-Balanced.gguf 25.3 GB, Ornith-1.5-35B-A3B-APEX-Balanced.gguf 25.3 GB, Ornith-1.5-35B-A3B-APEX-I-Quality.gguf 22.8 GB
+target file Ornith-1.5-35B-A3B-APEX-I-Balanced.gguf (25.3 GB): 733 tensors, sampled 8 of type ['Q5_K', 'Q6_K'] | fetched 18 MB
+candidates found: 27 repositories (scoring the first 14 that hold a GGUF file)
+   score 0.6751 | peculiar-ragdoll/Tiel-Coder-35B-A3B-GGUF-MTP               Tiel-Coder-35B-A3B-MTP-UD-Q5_K_S.gguf      25.3 GB | 8 of 8 tensors found | quantisation of ornith-ai/Ornith-1.5-35B-A3B | fetched 18 MB
+   score 0.5114 | peculiar-ragdoll/Tiel-Coder-35B-A3B-GGUF-MTP               Tiel-Coder-35B-A3B-MTP-UD-Q4_K_S.gguf      21.3 GB | 8 of 8 tensors found | quantisation of ornith-ai/Ornith-1.5-35B-A3B | fetched 18 MB
+   score 0.6751 | peculiar-ragdoll/Tiel-Coder-35B-A3B-GGUF                   Tiel-Coder-35B-A3B-UD-Q5_K_S.gguf          24.9 GB | 8 of 8 tensors found | quantisation of ornith-ai/Ornith-1.5-35B-A3B | fetched 18 MB
+   score 0.5114 | peculiar-ragdoll/Tiel-Coder-35B-A3B-GGUF                   Tiel-Coder-35B-A3B-UD-Q4_K_S.gguf          20.9 GB | 8 of 8 tensors found | quantisation of ornith-ai/Ornith-1.5-35B-A3B | fetched 18 MB
+   score 0.9555 | dealignai/Ornith-1.5-35B-A3B-UNCENSORED-GGUF               Ornith-1.5-35B-A3B-CRACK-Q8_0.gguf         37.8 GB | 8 of 8 tensors found | quantisation of ornith-ai/Ornith-1.5-35B-A3B | fetched 19 MB
+   score 0.8090 | dealignai/Ornith-1.5-35B-A3B-UNCENSORED-GGUF               Ornith-1.5-35B-A3B-CRACK-Q6_K.gguf         29.2 GB | 8 of 8 tensors found | quantisation of ornith-ai/Ornith-1.5-35B-A3B | fetched 18 MB
+   score 0.9555 | AtomicChat/Ornith-1.5-35B-A3B-GGUF                         Ornith-1.5-35B-A3B-Q8_0.gguf               36.9 GB | 8 of 8 tensors found | quantisation of ornith-ai/Ornith-1.5-35B-A3B | fetched 19 MB
+   score 0.2395 | AtomicChat/Ornith-1.5-35B-A3B-GGUF                         mtp-Ornith-1.5-35B-A3B-Q8_0.gguf            2.0 GB | 2 of 8 tensors found | quantisation of ornith-ai/Ornith-1.5-35B-A3B | fetched 17 MB
+   score 1.0000 | bartowski/Ornith-1.5-35B-A3B-GGUF                          5B-A3B-bf16/Ornith-1.5-35B-A3B-bf16.gguf   71.1 GB | 8 of 8 tensors found | quantisation of ornith-ai/Ornith-1.5-35B-A3B | fetched 25 MB
+   score 0.9555 | bartowski/Ornith-1.5-35B-A3B-GGUF                          Ornith-1.5-35B-A3B-Q8_0.gguf               37.8 GB | 8 of 8 tensors found | quantisation of ornith-ai/Ornith-1.5-35B-A3B | fetched 19 MB
+   score 0.2500 | gbuzhf/Ornith-1.5-35B-A3B-Abliterated-MTP-UD-APEX-GGUF     -1.5-35B-A3B-Abliterated-MTPv2-BF16.gguf    3.7 GB | 2 of 8 tensors found | quantisation of ornith-ai/Ornith-1.5-35B-A3B | fetched 18 MB
+   score 0.0000 | gbuzhf/Ornith-1.5-35B-A3B-Abliterated-MTP-UD-APEX-GGUF     ith-1.5-35B-A3B-jzinno_DFlash2-BF16.gguf    1.1 GB | 0 of 8 tensors found | quantisation of ornith-ai/Ornith-1.5-35B-A3B | fetched 17 MB
+   score 0.9191 | ressl/Ornith-1.5-35B-A3B-uncensored-GGUF                   Ornith-1.5-35B-A3B-uncensored-Q8_0.gguf    37.8 GB | 8 of 8 tensors found | fine-tune of ornith-ai/Ornith-1.5-35B-A3B | fetched 19 MB
+   score 0.8970 | ressl/Ornith-1.5-35B-A3B-uncensored-GGUF                   Ornith-1.5-35B-A3B-uncensored-Q6_K.gguf    29.2 GB | 8 of 8 tensors found | fine-tune of ornith-ai/Ornith-1.5-35B-A3B | fetched 18 MB
+   score 1.0000 | ornith-ai/Ornith-1.5-35B-A3B-GGUF                          Ornith-1.5-35B-BF16.gguf                   71.1 GB | 8 of 8 tensors found | name search 'Ornith 1.5 35B A3B' | fetched 21 MB
+   score 0.9555 | ornith-ai/Ornith-1.5-35B-A3B-GGUF                          Ornith-1.5-35B-Q8_0.gguf                   37.8 GB | 8 of 8 tensors found | name search 'Ornith 1.5 35B A3B' | fetched 19 MB
+   score 0.0000 | lavendercomputing/Ornith-1.5-35B-A3B-Heretic-MTP-APEX-GSQ- tic-MTP-APEX-GSQ-RCO-Q6_K-MTP-draft.gguf    0.7 GB | 0 of 8 tensors found | name search 'Ornith 1.5 35B A3B' | fetched 17 MB
+   score 0.9555 | mradermacher/Huihui-Ornith-1.5-35B-A3B-abliterated-GGUF    Ornith-1.5-35B-A3B-abliterated.Q8_0.gguf   37.8 GB | 8 of 8 tensors found | name search 'Ornith 1.5 35B A3B' | fetched 19 MB
+   score 0.9350 | mradermacher/Huihui-Ornith-1.5-35B-A3B-abliterated-GGUF    Ornith-1.5-35B-A3B-abliterated.Q6_K.gguf   29.2 GB | 8 of 8 tensors found | name search 'Ornith 1.5 35B A3B' | fetched 18 MB
+   candidates without a GGUF file of a known type: 17 (ornith-ai/Ornith-1.5-35B-A3B, mudler/Ornith-1.5-35B-A3B-APEX-MTP-GGUF, SC117/Ornith-1.5-35B-A3B-Heretic-MTP-APEX-GGUF, Anjielon/Thor-T-35B-A3B, pfeifferj/Ornith-1.5-35B-A3B-GSQ-RCO-GGUF, mavis-ai/Ornith1.5-35B-MoE-Q3T)
+XSCORE mudler/Ornith-1.5-35B-A3B-APEX-GGUF | target Ornith-1.5-35B-A3B-APEX-I-Balanced.gguf 25.3 GB | best reference: bartowski/Ornith-1.5-35B-A3B-GGUF / Ornith-1.5-35B-A3B-bf16/Ornith-1.5-35B-A3B-bf16.gguf (71.1 GB), score 1.0000, found by: quantisation of ornith-ai/Ornith-1.5-35B-A3B | 19 candidates scored in 84 s
+full measurement skipped: target 25.3 GB (limit 26), reference 71.1 GB (limit 45), score 1.00 (limit 0.20), shards 2
+XSCORE DONE
+FILES: result.txt 

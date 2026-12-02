@@ -1,0 +1,30 @@
+mode xscore job 2 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+target repository InternScience/Sage-A1.5-Q4_K_M-GGUF | 2 GGUF files, 22.6 GB | largest: Sage-A1.5-Q4_K_M.gguf 21.7 GB
+target file Sage-A1.5-Q4_K_M.gguf (21.7 GB): 753 tensors, sampled 8 of type ['Q4_K', 'Q6_K'] | fetched 18 MB
+candidates found: 28 repositories (scoring the first 14 that hold a GGUF file)
+   score 0.9509 | InternScience/Sage-A1.5-Q8_0-GGUF                          Sage-A1.5-Q8_0.gguf                        37.8 GB | 8 of 8 tensors found | quantisation of InternScience/Sage-A1.5 | fetched 19 MB
+   score 0.9713 | SC117/Sage-A1.5-abliterated-MTP-FIT-GGUF                   Sage-A1.5-abliterated-MTP-BF16.gguf        71.1 GB | 8 of 8 tensors found | quantisation of InternScience/Sage-A1.5 | fetched 21 MB
+   score 0.0000 | SC117/Sage-A1.5-abliterated-MTP-FIT-GGUF                   e-A1.5-abliterated-MTP-BF16-imatrix.gguf    0.4 GB | 0 of 8 tensors found | quantisation of InternScience/Sage-A1.5 | fetched 4 MB
+   score 0.9390 | mradermacher/Sage-A1.5-i1-GGUF                             Sage-A1.5.i1-Q6_K.gguf                     29.2 GB | 8 of 8 tensors found | quantisation of InternScience/Sage-A1.5 | fetched 18 MB
+   score 0.9343 | mradermacher/Sage-A1.5-i1-GGUF                             Sage-A1.5.i1-Q5_K_M.gguf                   25.3 GB | 8 of 8 tensors found | quantisation of InternScience/Sage-A1.5 | fetched 18 MB
+   score 0.9167 | luis030/Sage-A1.5-abliterated-Strata-GGUF                  A1.5-abliterated-MTP-Q4_K_M-ssmbf16.gguf   21.7 GB | 8 of 8 tensors found | quantisation of InternScience/Sage-A1.5 | fetched 18 MB
+   score 0.9509 | gbuzhf/Sage-A1.5-Sangreal-ICE                              Sage-A1.5-Q8_0.gguf                        37.8 GB | 8 of 8 tensors found | quantisation of InternScience/Sage-A1.5 | fetched 19 MB
+   score 0.9413 | na0x2c6/Sage-A1.5-GGUF                                     Sage-A1.5-Q4_K_M.gguf                      21.7 GB | 8 of 8 tensors found | quantisation of InternScience/Sage-A1.5 | fetched 18 MB
+   score 1.0000 | InternScience/Sage-A1.5-F16-GGUF                           Sage-A1.5-F16.gguf                         71.1 GB | 8 of 8 tensors found | quantisation of InternScience/Sage-A1.5 | fetched 21 MB
+   score 1.0000 | prithivMLmods/Sage-A1.5-MXFP4-MoE-MTP-GGUF                 Sage-A1.5.BF16.gguf                        71.1 GB | 8 of 8 tensors found | quantisation of InternScience/Sage-A1.5 | fetched 21 MB
+   score 0.9961 | prithivMLmods/Sage-A1.5-MXFP4-MoE-MTP-GGUF                 Sage-A1.5.Q6_K.gguf                        29.2 GB | 8 of 8 tensors found | quantisation of InternScience/Sage-A1.5 | fetched 18 MB
+   score 1.0000 | ykarout/Strata-Sage-A1.5-GGUF                              Sage-A1.5-Q4_K_M-ssmbf16.gguf              21.7 GB | 8 of 8 tensors found | quantisation of InternScience/Sage-A1.5 | fetched 18 MB
+   score 0.4640 | ethanwtodd/Sage-A1.5-Q4_K-Q8_0-GGUF                        Sage-A1.5-Q4_K-Q8_0.gguf                   21.2 GB | 8 of 8 tensors found | name search 'Sage A1.5 Q4 K' | fetched 18 MB
+   score 1.0000 | webmp3/Sakura-Sage-A1.5-Q4_K_M-GGUF                        Sakura-Sage-A1.5-Q4_K_M.gguf               21.7 GB | 8 of 8 tensors found | name search 'Sage A1.5 Q4 K' | fetched 18 MB
+   score 0.9168 | mradermacher/Sage-A1.5-Heretic-Abliterated-Uncensored-i1-G etic-Abliterated-Uncensored.i1-Q6_K.gguf   28.5 GB | 8 of 8 tensors found | name search 'Sage A1.5' | fetched 18 MB
+   score 0.9121 | mradermacher/Sage-A1.5-Heretic-Abliterated-Uncensored-i1-G ic-Abliterated-Uncensored.i1-Q5_K_M.gguf   24.7 GB | 8 of 8 tensors found | name search 'Sage A1.5' | fetched 18 MB
+   score 0.9184 | mradermacher/Sage-A1.5-Ablitrex-abliterated-BF16-i1-GGUF   5-Ablitrex-abliterated-BF16.i1-Q6_K.gguf   28.5 GB | 8 of 8 tensors found | name search 'Sage A1.5' | fetched 18 MB
+   score 0.9137 | mradermacher/Sage-A1.5-Ablitrex-abliterated-BF16-i1-GGUF   Ablitrex-abliterated-BF16.i1-Q5_K_M.gguf   24.7 GB | 8 of 8 tensors found | name search 'Sage A1.5' | fetched 18 MB
+   score 0.9303 | mradermacher/Sage-A1.5-Heretic-Abliterated-Uncensored-GGUF Heretic-Abliterated-Uncensored.Q8_0.gguf   36.9 GB | 8 of 8 tensors found | name search 'Sage A1.5' | fetched 19 MB
+   score 0.9661 | mradermacher/Sage-A1.5-Heretic-Abliterated-Uncensored-GGUF Heretic-Abliterated-Uncensored.Q6_K.gguf   28.5 GB | 8 of 8 tensors found | name search 'Sage A1.5' | fetched 18 MB
+   candidates without a GGUF file of a known type: 13 (InternScience/Sage-A1.5, IsValorum/Sage-A1.5-APEX-I-MiniPlus-V2.1-GGUF, Harsha001/Sage-A1.5-ROCmFPX, TheFusionCube/Sage-A1.5-Concise, sam33339999/Sage-A1.5-Heretic-Abliterated-Uncensored, Blackfrost-AI/SAGE-A1P5-DERISKED-BF16-V2)
+XSCORE InternScience/Sage-A1.5-Q4_K_M-GGUF | target Sage-A1.5-Q4_K_M.gguf 21.7 GB | best reference: InternScience/Sage-A1.5-F16-GGUF / Sage-A1.5-F16.gguf (71.1 GB), score 1.0000, found by: quantisation of InternScience/Sage-A1.5 | 20 candidates scored in 71 s
+full measurement skipped: target 21.7 GB (limit 26), reference 71.1 GB (limit 45), score 1.00 (limit 0.20), shards 1
+XSCORE DONE
+FILES: result.txt 
