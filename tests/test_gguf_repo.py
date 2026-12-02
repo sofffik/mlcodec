@@ -275,5 +275,16 @@ with tempfile.TemporaryDirectory() as d:
     bb_ = os.path.join(d, "u-bad.fdlg"); G.pack([gq4, gq8], bb_, log=lambda s: None, external=[bad]); rb_ = os.path.join(d, "u-rbad"); G.unpack(bb_, rb_, log=lambda s: None, external=[bad])
     check("an unreadable safetensors file is harmless", all(open(p, "rb").read() == open(os.path.join(rb_, os.path.basename(p)), "rb").read() for p in (gq4, gq8)))
     check("an external file with a stored file's name is refused", refused(lambda: G.pack([e4, os.path.join(xd, "..", "e-q5_k_m.gguf")], os.path.join(d, "c.fdlg"), log=lambda s: None, external=[os.path.join(d, "ext", "e-q5_k_m.gguf")]), "name"))
+# containers written by the code before the file table had a checksum (trailer FDLGGUF1, versions 5 and 6) are still read
+LEG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "legacy")
+if os.path.isdir(LEG):
+    with tempfile.TemporaryDirectory() as d:
+        names = ("l-f16.gguf", "l-q8_0.gguf", "l-q4_k.gguf"); same = lambda od, ns: all(open(os.path.join(od, n), "rb").read() == open(os.path.join(LEG, n), "rb").read() for n in ns)
+        o5 = os.path.join(d, "o5"); G.unpack(os.path.join(LEG, "v5.fdlg"), o5, log=lambda s: None)
+        check("a version-5 container of the earlier format is rebuilt byte-identical", same(o5, names))
+        o6 = os.path.join(d, "o6"); G.unpack(os.path.join(LEG, "v6.fdlg"), o6, log=lambda s: None, external=[os.path.join(LEG, "l-f16.gguf")])
+        check("a version-6 container of the earlier format (outside file) is rebuilt byte-identical", same(o6, names[1:]) and sorted(os.listdir(o6)) == sorted(names[1:]))
+else:
+    print("[SKIP] legacy containers: tests/data/legacy is not in this copy")
 print("gguf repo tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
 sys.exit(1 if FAILS else 0)

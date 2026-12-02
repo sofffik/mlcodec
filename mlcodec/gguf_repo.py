@@ -20,6 +20,7 @@ import hashlib, io, json, os, struct, sys, time
 import numpy as np
 
 MAGIC = b"FDLGGUF1"
+MAGIC2 = b"FDLGGUF2"                                               # trailer of a container whose file table is checksummed
 CHUNK = 1 << 15                                                    # blocks per chunk
 # block bytes, weights per block, law byte slices, code byte slice, code range (ggml struct layouts)
 BLOCK = {
@@ -637,11 +638,10 @@ def pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="p
         for p in external:                                           # named, not stored
             man["files"].append({"name": os.path.basename(p), "size": sizes[p], "sha256": _sha(mms[p], 0, sizes[p]), "ext": 1,
                                  "segs": [{"k": "ext", "len": (s[1][4] if s[0] == "t" else s[2] - s[1])} for s in lay[p]]})
-        if any(sg.get("rc") or sg.get("lc") or sg.get("lawp") == 2 or "pm" in sg for x in man["files"] for sg in x["segs"]):
-            man["version"] = 7                                       # residuals through the integer coder, a cheap law, or a row order
+        man["version"] = 7                                           # 7: the file table is checksummed (and may hold the newer segment codings)
         man["blobs"] = o.blobs
         mj = json.dumps(man).encode()
-        f.write(mj); f.write(struct.pack("<Q", len(mj))); f.write(MAGIC)
+        f.write(mj); f.write(hashlib.blake2b(mj, digest_size=8).digest()); f.write(struct.pack("<Q", len(mj))); f.write(MAGIC2)
     for p in order + external:
         if hasattr(mms[p], "close"): mms[p].close()
         fhs[p].close()
@@ -777,9 +777,23 @@ def _fmt(st):
 
 # ---------------------------------------------------------------- unpack
 def _manifest(f):
-    f.seek(0, 2); end = f.tell(); f.seek(end - 16); n, magic = struct.unpack("<Q8s", f.read(16))
+    """the file table of a container. A version-7 container (trailer FDLGGUF2) carries a checksum of the table: one
+    damaged byte in a name, a size or an offset is refused here instead of producing a file under another name."""
+    f.seek(0, 2); end = f.tell()
+    if end < 24: raise ValueError("not an FDLGGUF1 container")
+    f.seek(end - 16); n, magic = struct.unpack("<Q8s", f.read(16))
+    if magic == MAGIC2:
+        if n > end - 32: raise ValueError("container: damaged trailer")
+        f.seek(end - 24 - n); mj = f.read(n); dg = f.read(8)
+        if hashlib.blake2b(mj, digest_size=8).digest() != dg: raise ValueError("container: the file table is damaged (checksum mismatch)")
+        man = json.loads(mj)
+        if not isinstance(man, dict) or man.get("version", 0) < 7: raise ValueError("container: a checksummed trailer on an older version")
+        return man
     if magic != MAGIC: raise ValueError("not an FDLGGUF1 container")
-    f.seek(end - 16 - n); return json.loads(f.read(n))
+    if n > end - 24: raise ValueError("container: damaged trailer")
+    f.seek(end - 16 - n); man = json.loads(f.read(n))
+    if isinstance(man, dict) and man.get("version", 0) >= 7: raise ValueError("container: version 7 needs the checksummed trailer")
+    return man
 
 
 def _seat_bytes(rt, n):
@@ -841,6 +855,25 @@ def _validate(man, csize):
 
 
 def unpack(container, out_dir, names=None, threads=None, log=print, external=(), check_external="after"):
+    """Rebuild files from a container (see _unpack for the steps). If anything fails - a damaged container, a wrong
+    outside file, a full disk - every file this call had started to write is removed before the error is raised:
+    no half-written file is left under a real name."""
+    made = []; opened = []
+    try:
+        return _unpack(container, out_dir, names, threads, log, external, check_external, made, opened)
+    except BaseException as e:
+        import traceback
+        traceback.clear_frames(e.__traceback__)                      # the failed frames hold views of the maps; drop them so the maps can close
+        for o in reversed(opened):
+            try: o.close()
+            except Exception: pass
+        for q in made:
+            try: os.remove(q)
+            except OSError: pass
+        raise
+
+
+def _unpack(container, out_dir, names, threads, log, external, check_external, made, opened):
     """Three passes over files of their final size: segments stored on their own (seats among them), then segments
     predicted from a seat (every seat is already written), then links (their targets are never links)."""
     import mmap
@@ -848,7 +881,7 @@ def unpack(container, out_dir, names=None, threads=None, log=print, external=(),
     zs = _zstd(); threads = threads or os.cpu_count()
     from . import _ggufq as GQ
     os.makedirs(out_dir, exist_ok=True)
-    cf = open(container, "rb"); man = _manifest(cf); blobs = man["blobs"]
+    cf = open(container, "rb"); opened.append(cf); man = _manifest(cf); blobs = man["blobs"]
     def blob(k):
         a, n = blobs[k]; cf.seek(a); return cf.read(n)
     _validate(man, os.path.getsize(container))
@@ -880,6 +913,7 @@ def unpack(container, out_dir, names=None, threads=None, log=print, external=(),
     for i in need:                                                   # pass 1: everything stored on its own
         x = files[i]
         if x.get("ext"): continue
+        made.append(path[i])
         with open(path[i], "wb") as f:                               # no pre-sizing: on Windows truncate() writes the zeros
             for si, s in enumerate(x["segs"]):
                 if s["k"] == "z" and not s.get("d"):
@@ -901,8 +935,9 @@ def unpack(container, out_dir, names=None, threads=None, log=print, external=(),
     fhs = {}; mms = {}
     def rmap(i):
         if i not in mms:
-            fhs[i] = open(path[i], "rb")
+            fhs[i] = open(path[i], "rb"); opened.append(fhs[i])
             mms[i] = mmap.mmap(fhs[i].fileno(), 0, access=mmap.ACCESS_READ) if files[i]["size"] else b""
+            if files[i]["size"]: opened.append(mms[i])
         return mms[i]
     zd_plain = zs.ZstdDecompressor(); zd_dict = zs.ZstdDecompressor(dict_data=zdict) if zdict else None
     for phase, i in [(ph, i) for ph in (0, 1) for i in need]:        # pass 2: dictionary gaps and predicted segments -

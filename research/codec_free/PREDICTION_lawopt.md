@@ -35,3 +35,24 @@ stores it. New predictions for the same three jobs:
 2. Rebuild speed 'predict' -> 'fast': HauhauCS 11 -> 60-150 MB/s; the whole repository 1.2-2x.
 3. Pack speed: 'predict' 15-25 MB/s on HauhauCS (new code), 'fast' 30-80 MB/s.
 4. Every rebuild exact.
+
+## OUTCOME (2026-12-02 22:15; run 46954893352, three jobs, 4-core runners; every rebuild EXACT by sha256)
+
+| case | laws | container | pack | rebuild |
+|---|---|---|---|---|
+| HauhauCS Q4_K_M 7.38 GB + QAT base K-type quant (outside) | predict | 6.53 % | 15.6 MB/s | 22.0 MB/s |
+| | fast | 7.31 % | 42.7 MB/s | 102.7 MB/s |
+| Sharp-Spark Q6_K_XL 3.6 GB + outside Q8_0 | predict | 9.30 % | 30.9 MB/s | 173 MB/s |
+| | fast | 9.30 % | 58.6 MB/s | 170 MB/s |
+| unsloth/Qwen3.5-0.8B-GGUF, 25 files, 14.08 GB, own float file | predict | 12.14 % | 73.7 MB/s | 117 MB/s |
+| | fast | 12.33 % | 98.4 MB/s | 179 MB/s |
+
+Against the old code on the same files: HauhauCS with this reference 8.42 % -> 6.53 % (pack 9 -> 15.6, rebuild
+11 -> 22 MB/s); Sharp-Spark 12.15 % -> 9.30 %; the whole repository 12.37 % (run 6) -> 12.14 %.
+Predictions (second set): size cost of 'fast' - HauhauCS predicted 9.0-10.5 %, got 7.31 % (+0.78 point over
+'predict'): better; Sharp-Spark 9-11 %: held (9.30, both settings the same); whole repository +0.3-1.5 points:
++0.19, slightly better. Rebuild HauhauCS 60-150 MB/s: held (102.7, 4.7x); whole repository 1.2-2x: held (1.53x).
+Pack: held (15.6 and 42.7). Exact: held.
+Price list: laws='fast' costs 0.2-0.8 point of size and rebuilds 1.5-4.7x faster, packs 1.3-2.7x faster.
+My recommendation, by the rule written before the run (under 4 points, 5x on K-quant rebuilds - 4.7x here, just
+under): 'fast' as the default for serving, 'predict' for cold storage. The default is her decision; it is 'predict' now.

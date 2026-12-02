@@ -202,10 +202,10 @@ with tempfile.TemporaryDirectory() as tmp:
     def broken(fix):
         p = os.path.join(tmp, "bad.fdlg")
         with open(out, "rb") as f: raw = f.read()
-        n, = struct.unpack("<Q", raw[-16:-8])
-        man = json.loads(raw[-16 - n:-16]); fix(man)
-        mj = json.dumps(man).encode()
-        with open(p, "wb") as f: f.write(raw[:-16 - n] + mj + struct.pack("<Q", len(mj)) + G.MAGIC)
+        n, = struct.unpack("<Q", raw[-16:-8]); assert raw[-8:] == G.MAGIC2     # the file table with its checksum (version 7)
+        man = json.loads(raw[-24 - n:-24]); fix(man)
+        mj = json.dumps(man).encode(); import hashlib
+        with open(p, "wb") as f: f.write(raw[:-24 - n] + mj + hashlib.blake2b(mj, digest_size=8).digest() + struct.pack("<Q", len(mj)) + G.MAGIC2)
         return p
     def first_q(man):
         for x in man["files"]:
@@ -236,10 +236,7 @@ with tempfile.TemporaryDirectory() as tmp:
         gguf_write(p, [(nm, ty, SHAPE[nm], real_law(ty, W[nm], 0.004)) for nm in NAMES])
     out, st = G.pack(paths, os.path.join(tmp, "p.fdlg"), threads=2, log=lambda *a: None), None
     with open(os.path.join(tmp, "p.fdlg"), "rb") as f:
-        n, = struct.unpack("<Q", f.read()[-16:-8])
-    with open(os.path.join(tmp, "p.fdlg"), "rb") as f:
-        raw = f.read(); import json as _json
-        man = _json.loads(raw[-16 - n:-16])
+        man = G._manifest(f)
     pct = 100.0 * sum(s["stored"] for s in out["files"]) / out["total_in"]
     # container v5: one seat per tensor; every predicted segment of the Q4_K file must point at the Q8_0 file
     fnames = [x["name"] for x in man["files"]]

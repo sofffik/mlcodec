@@ -91,5 +91,58 @@ with tempfile.TemporaryDirectory() as d:
         except Exception:
             bad_ok += 1
     check("damaged container: always an exception or an exact rebuild (%d/%d), never a wrong file (%d)" % (bad_ok, M, leaked), leaked == 0)
+
+# container version 7: an outside safetensors file with its rows in another order, cheap laws, integer-coded residuals
+with tempfile.TemporaryDirectory() as d:
+    import gguf, json
+    from gguf.constants import GGMLQuantizationType as T
+    r = np.random.default_rng(5); rows, cols = 64, 1024
+    def writeg(path, tensors):
+        w = gguf.GGUFWriter(path, "llama"); w.add_name("fuzz7")
+        for name, arr, ty in tensors:
+            if ty is None: w.add_tensor(name, arr)
+            else: w.add_tensor(name, np.ascontiguousarray(arr).view(np.uint8).reshape(rows, -1), raw_dtype=T[ty])
+        w.write_header_to_file(); w.write_kv_data_to_file(); w.write_tensors_to_file(); w.close()
+    def near(ref, ty):
+        bs, wpb, laws, cs, (lo, hi) = G.BLOCK[ty]; n = ref.size // wpb; blk = r.integers(0, 256, (n, bs), dtype=np.uint8)
+        blk[:, 0:4] = np.frombuffer(np.float16([0.01, 0.005] * n).tobytes(), np.uint8).reshape(n, 4)
+        from mlcodec import _ggufq as GQ                     # most blocks get the law the cheap prediction gives, so that it is chosen
+        own = blk.copy(); GQ.lawput(ty, own, GQ.lawpred(ty, ref.reshape(n, wpb), keep=True, cheap=True)[0]); m = r.random(n) < 0.9; blk[m] = own[m]
+        q = G.predict(blk, ref.reshape(n, wpb), ty).astype(np.int32); q += (r.random(q.shape) < 0.02) * r.choice([-1, 1], q.shape)
+        blk[:, cs] = G.code_bytes(np.clip(q, lo, hi).astype(np.int16), ty); return blk.reshape(-1)
+    u = (r.standard_normal((rows, cols)) * 0.02).astype(np.float32); bf = ((u.view(np.uint32) + 0x7FFF + ((u.view(np.uint32) >> 16) & 1)) >> 16).astype(np.uint16)
+    f = (bf.astype(np.uint32) << 16).view(np.float32); order = r.permutation(rows)
+    raw = np.ascontiguousarray(bf[np.argsort(order)]).tobytes(); hj = json.dumps({"model.layers.0.q.weight": {"dtype": "BF16", "shape": [rows, cols], "data_offsets": [0, len(raw)]}}).encode(); hj += b" " * (-len(hj) % 8)
+    stf = os.path.join(d, "up.safetensors"); open(stf, "wb").write(struct.pack("<Q", len(hj)) + hj + raw)
+    g16 = os.path.join(d, "v-f16.gguf"); writeg(g16, [("a.weight", f.astype(np.float16), None)])
+    gq4 = os.path.join(d, "v-q4.gguf"); writeg(gq4, [("a.weight", near(f.astype(np.float16).astype(np.float32).reshape(-1), "Q4_K"), "Q4_K")])
+    gq8 = os.path.join(d, "v-q8.gguf"); writeg(gq8, [("a.weight", gguf.quants.quantize(f.astype(np.float16).astype(np.float32), T.Q8_0), "Q8_0")])
+    files = [g16, gq4, gq8]; box = os.path.join(d, "v7.fdlg"); G.pack(files, box, log=lambda s: None, external=[stf], laws="fast")
+    with open(box, "rb") as fh: man = G._manifest(fh)
+    segs = [sg for x in man["files"] for sg in x["segs"]]
+    check("version-7 container holds a row order, a cheap law and integer-coded residuals (version %d)" % man["version"],
+          man["version"] == 7 and any("pm" in sg for sg in segs) and any(sg.get("lawp") == 2 for sg in segs) and any(sg.get("rc") for sg in segs))
+    out = os.path.join(d, "ok"); G.unpack(box, out, log=lambda s: None, external=[stf])
+    check("version-7 container rebuilds byte-identical", all(open(p, "rb").read() == open(os.path.join(out, os.path.basename(p)), "rb").read() for p in files))
+    cb = open(box, "rb").read(); good = wrong = 0; M = 300
+    for k in range(M):
+        b = bytearray(cb)
+        for _ in range(rng.randint(1, 3)): b[rng.randrange(len(b))] ^= 1 << rng.randrange(8)
+        bp = os.path.join(d, "dmg.fdlg"); open(bp, "wb").write(b); od = os.path.join(d, "o%d" % k)
+        try: G.unpack(bp, od, log=lambda s: None, external=[stf])
+        except Exception: pass
+        left = [x for x in (os.listdir(od) if os.path.isdir(od) else []) if x.endswith(".gguf")]
+        bad = [x for x in left if not os.path.exists(os.path.join(d, x)) or open(os.path.join(od, x), "rb").read() != open(os.path.join(d, x), "rb").read()]
+        wrong += bool(bad); good += not bad
+    check("damaged version-7 container: no wrong file is ever left behind (%d clean of %d)" % (good, M), wrong == 0)
+    es = bytearray(open(stf, "rb").read()); wrong = 0
+    for k in range(40):
+        b = bytearray(es); b[len(hj) + 8 + rng.randrange(len(raw))] ^= 1 << rng.randrange(8)
+        dd = os.path.join(d, "x%d" % k); os.makedirs(dd); sp = os.path.join(dd, "up.safetensors"); open(sp, "wb").write(b); od = os.path.join(d, "xo%d" % k)
+        try: G.unpack(box, od, log=lambda s: None, external=[sp]); refused = False
+        except ValueError as e: refused = "not the one" in str(e)
+        left = [x for x in (os.listdir(od) if os.path.isdir(od) else []) if x.endswith(".gguf")]
+        wrong += (not refused) or any(not os.path.exists(os.path.join(d, x)) or open(os.path.join(od, x), "rb").read() != open(os.path.join(d, x), "rb").read() for x in left)
+    check("a damaged outside file is named and refused, no wrong file left (40 cases)", wrong == 0)
 print("gguf fuzz tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
 sys.exit(1 if FAILS else 0)
