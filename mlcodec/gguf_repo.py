@@ -387,7 +387,7 @@ def _float_arr(mlcodec, mm, ty, off, nb):
 DT = {"F16": "float16", "BF16": "bfloat16", "F32": "float32"}
 
 
-def pack(paths, out_path, threads=None, level=1, log=print):
+def pack(paths, out_path, threads=None, level=1, log=print, external=()):
     """Every tensor (name, element count) gets ONE reference seat: its finest occurrence anywhere in the repo (FINE:
     a float before Q8_0 before Q6_K ..., so a finer tensor is never predicted from a coarser one; round 60b). The
     seat is stored on its own (floats with mlcodec, a quantised seat with zstd), never predicted, so references never
@@ -400,9 +400,11 @@ def pack(paths, out_path, threads=None, level=1, log=print):
     import mlcodec
     from . import _ggufq as GQ
     zs = _zstd(); threads = threads or os.cpu_count()
-    paths = list(dict.fromkeys(paths))
+    paths = list(dict.fromkeys(paths)); external = [e for e in dict.fromkeys(external) if e not in paths]
+    names = [os.path.basename(p) for p in paths + external]
+    if len(set(names)) != len(names): raise ValueError("two files share the name %s" % next(x for x in names if names.count(x) > 1))
     tls = {}; sizes = {}
-    for p in paths:
+    for p in paths + external:
         tls[p] = _tensors(p); sizes[p] = os.path.getsize(p)
         if tls[p] is None: log("  %s: rejected by the strict GGUF parser, stored whole" % os.path.basename(p))
     seat = {}                                                        # (name, n) -> (path, tensor)
@@ -413,17 +415,24 @@ def pack(paths, out_path, threads=None, level=1, log=print):
     held = {p: 0 for p in paths}
     for p, t in seat.values(): held[p] += t[4]
     order = sorted(paths, key=lambda p: -held[p])                    # the file holding most seats first (header dict)
-    fidx = {p: i for i, p in enumerate(order)}
-    lay = {p: (_layout(tls[p], sizes[p]) if tls[p] is not None else [("gap", 0, sizes[p])]) for p in order}
+    xseat = {}                                                       # (name, n) -> (external path, tensor): its finest external occurrence
+    for p in external:
+        for t in tls[p] or []:
+            k = (t[0], t[2]); c = xseat.get(k)
+            if c is None or _seat_key(GQ, t) > _seat_key(GQ, c[1]): xseat[k] = (p, t)
+    fidx = {p: i for i, p in enumerate(order + external)}
+    lay = {p: (_layout(tls[p], sizes[p]) if tls[p] is not None else [("gap", 0, sizes[p])]) for p in order + external}
+    xwhere = {k: next(i for i, s in enumerate(lay[p]) if s[0] == "t" and s[1][3] == t[3]) for k, (p, t) in xseat.items()}
+    xsha = {}
     where = {}                                                       # (name, n) -> segment index of the seat
     for k, (p, t) in seat.items():
         where[k] = next(i for i, s in enumerate(lay[p]) if s[0] == "t" and s[1][3] == t[3])
-    fhs = {p: open(p, "rb") for p in order}
-    mms = {p: (mmap.mmap(fhs[p].fileno(), 0, access=mmap.ACCESS_READ) if sizes[p] else b"") for p in order}
+    fhs = {p: open(p, "rb") for p in order + external}
+    mms = {p: (mmap.mmap(fhs[p].fileno(), 0, access=mmap.ACCESS_READ) if sizes[p] else b"") for p in order + external}
     zdict = _header_dict(zs, mms[order[0]], tls[order[0]] or [])
     zc_plain = zs.ZstdCompressor(level=9, threads=-1); zc_dict = zs.ZstdCompressor(level=19, dict_data=zdict)
     seen = {}
-    man = {"version": 5, "files": []}
+    man = {"version": 6 if external else 5, "files": []}
     stats = []
     with open(out_path, "wb") as f:
         f.write(MAGIC); o = _Out(f); o.pos = len(MAGIC)
@@ -441,43 +450,69 @@ def pack(paths, out_path, threads=None, level=1, log=print):
                 t = item[1]; name, ty, n, off, nb, ne0 = t
                 h = _sha(mm, off, nb)
                 sp, st_ = seat[(name, n)]
-                is_seat = sp == p and st_[3] == off                      # a seat is always stored, never a link
+                is_seat = sp == p and st_[3] == off                      # a seat is always stored, never a link to a local file
+                xs = xseat.get((name, n))
+                if xs is not None and xs[1][1] == ty and xs[1][4] == nb:  # the same type and size outside: perhaps the same bytes
+                    xk = (xs[0], xs[1][3])
+                    if xk not in xsha: xsha[xk] = _sha(mms[xs[0]], xs[1][3], nb)
+                    if xsha[xk] == h:
+                        segs.append({"k": "link", "len": nb, "f": fidx[xs[0]], "s": xwhere[(name, n)]}); linked[0] += nb; continue
                 if h in seen and not is_seat:
                     segs.append({"k": "link", "len": nb, "f": seen[h][0], "s": seen[h][1]}); linked[0] += nb; continue
                 seen.setdefault(h, (fi, len(segs)))
+
+                def predicted(rp, rtens, rref, tag):
+                    """this tensor against the reference tensor rtens of file rp; True when a segment was written"""
+                    rt = rtens[1]; rmm = mms[rp]
+                    usable = rt in FLOAT or GQ.supported(rt)
+                    if usable and ty in FLOAT:
+                        isz = 4 if ty == "F32" else 2; ut = np.uint32 if ty == "F32" else np.uint16
+                        xb = io.BytesIO(); zero = 0; step = 1 << 24
+                        for w0 in range(0, n, step):
+                            w1 = min(n, w0 + step)
+                            act = np.frombuffer(mm, ut, w1 - w0, off + isz * w0)
+                            x = act ^ float_bits(_ref_values(rmm, rtens, w0, w1), ty)
+                            zero += int((x == 0).sum()); xb.write(x.tobytes())
+                        xz = zc_plain.compress(xb.getvalue()); xb = None
+                        if zero < 0.5 * n:
+                            mz = mlcodec.compress(_float_arr(mlcodec, mm, ty, off, nb), threads=threads, level=level)
+                            if len(mz) < len(xz):
+                                k = o.put(mz); segs.append({"k": "mlc", "len": nb, "b": k, "dt": DT[ty], "n": nb // isz}); add(("seat " if is_seat else "float ") + ty, k); return True
+                        k = o.put(xz); segs.append(dict({"k": "fx", "len": nb, "b": k, "ty": ty, "name": name}, **rref)); add("float %s vs %s" % (ty, tag), k)
+                        return True
+                    if usable and ((ty in BLOCK and GQ.supported(ty)) or (ty in INTERLEAVED and ne0 % 32 == 0 and (n // ne0) % INTERLEAVED[ty][1] == 0)):
+                        seg, parts = _code_quant(GQ, zc_plain, o, mm, t, rmm, rtens, threads)
+                        if seg is not None:
+                            segs.append(dict(seg, **rref))
+                            for key, v in parts.items():
+                                if key.startswith("_"): cost.setdefault(key, np.zeros(3, np.int64)); cost[key] += v
+                                else: cost[key] = cost.get(key, 0) + v
+                            return True
+                    return False
+
                 if is_seat:
+                    if xs is not None and predicted(xs[0], xs[1], {"rf": fidx[xs[0]], "rs": xwhere[(name, n)], "rt": xs[1][1]}, "outside"): continue
                     if ty in FLOAT:
                         k = o.put(mlcodec.compress(_float_arr(mlcodec, mm, ty, off, nb), threads=threads, level=level))
                         segs.append({"k": "mlc", "len": nb, "b": k, "dt": DT[ty], "n": nb // (4 if ty == "F32" else 2)}); add("seat " + ty, k)
                     else:
                         k = o.put(zc_plain.compress(bytes(mm[off:off + nb]))); segs.append({"k": "z", "len": nb, "b": k}); add("seat " + ty, k)
                     continue
-                rt = st_[1]; rinfo = st_; rmm = mms[sp]
-                rref = {"rf": fidx[sp], "rs": where[(name, n)], "rt": rt}
-                usable = rt in FLOAT or GQ.supported(rt)
-                if usable and ty in FLOAT:
-                    isz = 4 if ty == "F32" else 2; ut = np.uint32 if ty == "F32" else np.uint16
-                    xb = io.BytesIO(); zero = 0; step = 1 << 24
-                    for w0 in range(0, n, step):
-                        w1 = min(n, w0 + step)
-                        act = np.frombuffer(mm, ut, w1 - w0, off + isz * w0)
-                        x = act ^ float_bits(_ref_values(rmm, rinfo, w0, w1), ty)
-                        zero += int((x == 0).sum()); xb.write(x.tobytes())
-                    xz = zc_plain.compress(xb.getvalue()); xb = None
-                    if zero < 0.5 * n:
-                        mz = mlcodec.compress(_float_arr(mlcodec, mm, ty, off, nb), threads=threads, level=level)
-                        if len(mz) < len(xz):
-                            k = o.put(mz); segs.append({"k": "mlc", "len": nb, "b": k, "dt": DT[ty], "n": nb // isz}); add("float " + ty, k); continue
-                    k = o.put(xz); segs.append(dict({"k": "fx", "len": nb, "b": k, "ty": ty, "name": name}, **rref)); add("float %s vs seat" % ty, k)
-                    continue
-                if usable and ((ty in BLOCK and GQ.supported(ty)) or (ty in INTERLEAVED and ne0 % 32 == 0 and (n // ne0) % INTERLEAVED[ty][1] == 0)):
-                    seg, parts = _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads)
-                    if seg is not None:
-                        segs.append(dict(seg, **rref))
-                        for key, v in parts.items():
-                            if key.startswith("_"): cost.setdefault(key, np.zeros(3, np.int64)); cost[key] += v
-                            else: cost[key] = cost.get(key, 0) + v
-                        continue
+                if xs is not None and xs[1][1] == st_[1] and xs[1][4] == st_[4]:   # is the local seat itself a link to the outside tensor?
+                    xk = (xs[0], xs[1][3]); sk = (sp, st_[3])                      # then it is written last (links are), so refer to the outside one
+                    if xk not in xsha: xsha[xk] = _sha(mms[xs[0]], xs[1][3], xs[1][4])
+                    if sk not in xsha: xsha[sk] = _sha(mms[sp], st_[3], st_[4])
+                    if xsha[xk] == xsha[sk]:
+                        if predicted(xs[0], xs[1], {"rf": fidx[xs[0]], "rs": xwhere[(name, n)], "rt": xs[1][1]}, "outside"): continue
+                        k = o.put(zc_plain.compress(bytes(mm[off:off + nb]))); segs.append({"k": "z", "len": nb, "b": k}); add("plain " + ty, k); continue
+                if xs is not None and ty in BLOCK and GQ.supported(ty) and all(r[1] in FLOAT or GQ.supported(r[1]) for r in (xs[1], st_)):
+                    bsz, wpb = BLOCK[ty][0], BLOCK[ty][1]; nblk = nb // bsz    # which reference is closer? measured on a sample from the middle
+                    m = min(nblk, max(64, (1 << 18) // wpb)); i0 = (nblk - m) // 2
+                    smp = np.frombuffer(mm, np.uint8, m * bsz, off + i0 * bsz).reshape(-1, bsz)
+                    hx = GQ.encode(ty, smp, _ref_values(mms[xs[0]], xs[1], i0 * wpb, (i0 + m) * wpb).reshape(-1, wpb), threads)[1]
+                    hs = GQ.encode(ty, smp, _ref_values(mms[sp], st_, i0 * wpb, (i0 + m) * wpb).reshape(-1, wpb), threads)[1]; smp = None
+                    if hx > hs and predicted(xs[0], xs[1], {"rf": fidx[xs[0]], "rs": xwhere[(name, n)], "rt": xs[1][1]}, "outside"): continue
+                if predicted(sp, st_, {"rf": fidx[sp], "rs": where[(name, n)], "rt": st_[1]}, "seat"): continue
                 k = o.put(zc_plain.compress(bytes(mm[off:off + nb]))); segs.append({"k": "z", "len": nb, "b": k}); add("plain " + ty, k)
             sha = _sha(mm, 0, size)
             act = x = None
@@ -490,10 +525,13 @@ def pack(paths, out_path, threads=None, level=1, log=print):
             if lhist is not None and lhist[2]:
                 st["law_zero"] = lhist[0] / lhist[2]; st["law_within1"] = lhist[1] / lhist[2]
             stats.append(st); log(_fmt(st))
+        for p in external:                                           # named, not stored
+            man["files"].append({"name": os.path.basename(p), "size": sizes[p], "sha256": _sha(mms[p], 0, sizes[p]), "ext": 1,
+                                 "segs": [{"k": "ext", "len": (s[1][4] if s[0] == "t" else s[2] - s[1])} for s in lay[p]]})
         man["blobs"] = o.blobs
         mj = json.dumps(man).encode()
         f.write(mj); f.write(struct.pack("<Q", len(mj))); f.write(MAGIC)
-    for p in order:
+    for p in order + external:
         if hasattr(mms[p], "close"): mms[p].close()
         fhs[p].close()
     return {"files": stats, "total_in": sum(s["size"] for s in stats), "total_out": os.path.getsize(out_path)}
@@ -582,7 +620,7 @@ def _seat_bytes(rt, n):
 
 def _validate(man, csize):
     """the container is untrusted too: every blob inside the file, every segment index, length and seat consistent"""
-    if man.get("version") != 5: raise ValueError("container: format version %r, this build reads 5" % man.get("version"))
+    if man.get("version") not in (5, 6): raise ValueError("container: format version %r, this build reads 5 and 6" % man.get("version"))
     bl = man.get("blobs"); fs = man.get("files")
     if not isinstance(bl, list) or not isinstance(fs, list) or not fs: raise ValueError("container: bad manifest")
     for a, n in bl:
@@ -593,12 +631,14 @@ def _validate(man, csize):
         if os.path.basename(nm) != nm or nm in ("", ".", "..") or nm in names: raise ValueError("container: bad file name %r" % nm)
         names.add(nm)
         if sum(sg["len"] for sg in x["segs"]) != x["size"]: raise ValueError("container: segments of %s do not add up" % nm)
+        if x.get("ext") and (man["version"] != 6 or any(sg["k"] != "ext" for sg in x["segs"])): raise ValueError("container: bad external file entry")
+        if not x.get("ext") and any(sg["k"] == "ext" for sg in x["segs"]): raise ValueError("container: an external segment in a stored file")
         for si, sg in enumerate(x["segs"]):
             if sg["len"] < 0: raise ValueError("container: negative length")
             for key in ("b", "law", "res"):
                 if key in sg and not 0 <= sg[key] < len(bl): raise ValueError("container: blob index out of range")
             if sg["k"] == "link":
-                if not 0 <= sg["f"] <= fi or not 0 <= sg["s"] < len(fs[sg["f"]]["segs"]) or (sg["f"] == fi and sg["s"] >= si):
+                if not (isinstance(sg["f"], int) and 0 <= sg["f"] < len(fs)) or not (sg["f"] <= fi or fs[sg["f"]].get("ext")) or not 0 <= sg["s"] < len(fs[sg["f"]]["segs"]) or (sg["f"] == fi and sg["s"] >= si):
                     raise ValueError("container: bad link")
                 tg = fs[sg["f"]]["segs"][sg["s"]]
                 if tg["len"] != sg["len"] or tg["k"] == "link": raise ValueError("container: bad link target")
@@ -607,7 +647,9 @@ def _validate(man, csize):
                 if not (isinstance(rf, int) and 0 <= rf < len(fs) and isinstance(rs, int) and 0 <= rs < len(fs[rf]["segs"])):
                     raise ValueError("container: bad seat pointer")
                 seat = fs[rf]["segs"][rs]
-                if seat["k"] not in ("z", "mlc"): raise ValueError("container: a seat must be stored on its own")
+                outside = lambda q: q["k"] in ("q", "fx") and isinstance(q.get("rf"), int) and 0 <= q["rf"] < len(fs) and bool(fs[q["rf"]].get("ext"))
+                if not (seat["k"] in ("z", "mlc", "ext") or (outside(seat) and not fs[fi].get("ext"))): raise ValueError("container: a seat must be stored on its own, or coded against an external file")
+                if seat["k"] == "ext" and not fs[rf].get("ext"): raise ValueError("container: bad external seat")
                 n = sg["len"] // (4 if sg.get("ty") == "F32" else 2) if sg["k"] == "fx" else None
                 if sg["k"] == "q":
                     from . import _ggufq as _GQ
@@ -624,7 +666,7 @@ def _validate(man, csize):
             if sg["k"] == "mlc" and sg["n"] * (4 if sg["dt"] == "float32" else 2) != sg["len"]: raise ValueError("container: bad float segment")
 
 
-def unpack(container, out_dir, names=None, threads=None, log=print):
+def unpack(container, out_dir, names=None, threads=None, log=print, external=()):
     """Three passes over files of their final size: segments stored on their own (seats among them), then segments
     predicted from a seat (every seat is already written), then links (their targets are never links)."""
     import mmap
@@ -636,7 +678,9 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
     def blob(k):
         a, n = blobs[k]; cf.seek(a); return cf.read(n)
     _validate(man, os.path.getsize(container))
-    files = man["files"]; want = set(names) if names else {x["name"] for x in files}
+    files = man["files"]; want = set(names) if names else {x["name"] for x in files if not x.get("ext")}
+    if any(x.get("ext") and x["name"] in want for x in files): raise ValueError("an external file is not stored in the container and cannot be asked for")
+    given = {os.path.basename(e): e for e in (external or ())}
     need = {i for i, x in enumerate(files) if x["name"] in want}
     while True:                                                      # files the wanted ones depend on
         more = set()
@@ -650,10 +694,17 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
     need = sorted(need)
     offs = {i: np.concatenate([[0], np.cumsum([s["len"] for s in files[i]["segs"]])]).astype(np.int64) for i in need}
     path = {i: os.path.join(out_dir, files[i]["name"]) for i in need}
+    for i in need:                                                   # external files: the reader's own, checked, never written
+        x = files[i]
+        if not x.get("ext"): continue
+        if x["name"] not in given: raise ValueError("this container needs the external file %s (%d bytes, sha256 %s)" % (x["name"], x["size"], x["sha256"]))
+        if os.path.getsize(given[x["name"]]) != x["size"] or _sha_file(given[x["name"]]) != x["sha256"]: raise ValueError("external file %s is not the one this container was packed against" % x["name"])
+        path[i] = given[x["name"]]
     t0 = time.time()
     hdr = None
     for i in need:                                                   # pass 1: everything stored on its own
         x = files[i]
+        if x.get("ext"): continue
         with open(path[i], "wb") as f:                               # no pre-sizing: on Windows truncate() writes the zeros
             for si, s in enumerate(x["segs"]):
                 if s["k"] == "z" and not s.get("d"):
@@ -679,13 +730,14 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
             mms[i] = mmap.mmap(fhs[i].fileno(), 0, access=mmap.ACCESS_READ) if files[i]["size"] else b""
         return mms[i]
     zd_plain = zs.ZstdDecompressor(); zd_dict = zs.ZstdDecompressor(dict_data=zdict) if zdict else None
-    for i in need:                                                   # pass 2: dictionary gaps and predicted segments
-        x = files[i]
+    for phase, i in [(ph, i) for ph in (0, 1) for i in need]:        # pass 2: dictionary gaps and predicted segments -
+        x = files[i]                                                 # first those coded against an external file, then the rest
+        if x.get("ext"): continue
         with open(path[i], "r+b") as f:
             for si, s in enumerate(x["segs"]):
-                if s["k"] == "z" and s.get("d"):
+                if s["k"] == "z" and s.get("d") and phase == 0:
                     f.seek(int(offs[i][si])); f.write(zd_dict.decompress(blob(s["b"]), max_output_size=s["len"]))
-                if s["k"] not in ("q", "fx"): continue
+                if s["k"] not in ("q", "fx") or bool(files[s["rf"]].get("ext")) != (phase == 0): continue
                 rf, rs, rt = s["rf"], s["rs"], s["rt"]
                 rinfo = (s.get("name", ""), rt, None, int(offs[rf][rs]), files[rf]["segs"][rs]["len"])
                 rmm = rmap(rf); f.seek(int(offs[i][si]))
@@ -733,6 +785,7 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
                     f.write(interleave(np.concatenate(parts), s["ne0"], ilv[0], ilv[1], ilv[2]).tobytes())
     for i in need:                                                   # pass 3: links
         x = files[i]
+        if x.get("ext"): continue
         with open(path[i], "r+b") as f:
             for si, s in enumerate(x["segs"]):
                 if s["k"] != "link": continue
@@ -745,7 +798,7 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
     for g in fhs.values(): g.close()
     done = []
     from concurrent.futures import ThreadPoolExecutor
-    wanted = [i for i in need if files[i]["name"] in want]
+    wanted = [i for i in need if files[i]["name"] in want and not files[i].get("ext")]
     with ThreadPoolExecutor(max(1, min(threads, len(wanted) or 1))) as ex:             # sha256 releases the interpreter lock
         digest = dict(zip(wanted, ex.map(_sha_file, [path[i] for i in wanted])))
     for i in wanted:
@@ -754,10 +807,10 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
         log("  %-40s rebuilt %s" % (x["name"], "EXACT" if ok else "MISMATCH"))
         if not ok: raise ValueError("rebuilt %s does not match its sha256" % x["name"])
         done.append(path[i])
-    tot = sum(files[i]["size"] for i in need)
+    tot = sum(files[i]["size"] for i in need if not files[i].get("ext"))
     log("  rebuilt %d files, %.0f MB in %.1f s (%.0f MB/s)" % (len(need), tot / 1e6, time.time() - t0, tot / 1e6 / max(time.time() - t0, 1e-9)))
     for i in need:                                                   # helper files the wanted ones needed
-        if files[i]["name"] not in want: os.remove(path[i])
+        if files[i]["name"] not in want and not files[i].get("ext"): os.remove(path[i])   # never an external file: it is the reader's own
     cf.close()
     return done
 
