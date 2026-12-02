@@ -31,6 +31,7 @@ def _load():
                 lib.gq_lawcond.argtypes = [I, P, L, P]; lib.gq_lawcond.restype = I
                 lib.gq_lawpred2.argtypes = [I, P, L, P, P]; lib.gq_lawpred2.restype = I
                 lib.gq_lawcond2.argtypes = [I, P, L, P]; lib.gq_lawcond2.restype = I
+                lib.gq_lawcheap2.argtypes = [I, P, L, P, P]; lib.gq_lawcheap2.restype = I
                 lib.gq_nhead.argtypes = [I]; lib.gq_nhead.restype = I
                 lib.gq_init.argtypes = []; lib.gq_init.restype = None
                 lib.gq_init()
@@ -167,17 +168,18 @@ def lawcond(ty, ref, v, threads=None):
     return v
 
 
-def lawpred(ty, ref, threads=None, keep=False):
+def lawpred(ty, ref, threads=None, keep=False, cheap=False):
     """ref float32 (n, weights) -> the law llama.cpp's own search would write for those values, uint16 (n, nlaw).
     keep=True: -> (law, sm) with sm float32 (n, 32) = the sub-block scales and mins the search found, for lawcond_sm
-    (None for a type without sub-blocks): the search is then not run a second time."""
+    (None for a type without sub-blocks): the search is then not run a second time.
+    cheap=True (with keep): the law from the STARTING point of each search, one pass a sub-block instead of the search."""
     bs, wpb, nc = info(ty); nl = nlaw(ty); n = ref.shape[0]
     ref = np.ascontiguousarray(ref, np.float32); assert ref.shape == (n, wpb)
     out = np.empty((n, nl), np.uint16); t = TID[ty]; L = lib()
     sm = np.empty((n, 32), np.float32) if keep and nhead(ty) < nl else None
     def run(ab):
         a, b = ab
-        if sm is not None: return L.gq_lawpred2(t, ref[a:b].ctypes.data, b - a, out[a:b].ctypes.data, sm[a:b].ctypes.data)
+        if sm is not None: return (L.gq_lawcheap2 if cheap else L.gq_lawpred2)(t, ref[a:b].ctypes.data, b - a, out[a:b].ctypes.data, sm[a:b].ctypes.data)
         return L.gq_lawpred(t, ref[a:b].ctypes.data, b - a, out[a:b].ctypes.data)
     if any(_map(run, _parts(n, threads))): raise ValueError("no law for %s" % ty)
     return (out, sm) if keep else out

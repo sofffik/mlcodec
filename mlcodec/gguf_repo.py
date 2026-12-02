@@ -486,11 +486,13 @@ def pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="p
     import mlcodec
     from . import _ggufq as GQ
     if laws not in ("predict", "fast"): raise ValueError("laws must be 'predict' or 'fast'")
-    # laws="fast": the law of a K-type block (its scales and mins) is stored as it is instead of being predicted by
-    # re-running the quantiser's scale search. The container is a few points larger and the rebuild no longer runs that
-    # search, which is nearly all of its time for K-types (measured on real files: 11-21 MB/s with the search, 207 MB/s
-    # for a file whose law happened to be stored). Laws that cost nothing to predict (Q8_0, Q4_0, ...) are predicted
-    # either way. unpack() needs no flag: each segment says how its law was stored.
+    # laws="fast": the law of a K-type block (its scales and mins) is predicted from the STARTING point of the quantiser's
+    # scale search (one pass a sub-block) instead of by re-running the search (about forty passes). The rebuild then
+    # never runs the search, which is nearly all of its time for K-types (measured on real files: 11-21 MB/s with the
+    # search, 207 MB/s for a file whose law happened to be stored). Price, measured on real tensors: the law costs
+    # 3.47 / 1.87 / 2.75 % of a Q4_K / Q5_K / Q6_K file instead of 2.89 / 1.70 / 2.43 % (stored as it is: 7.26 / 5.93 /
+    # 6.95 %). Laws that cost nothing to predict (Q8_0, Q4_0, ...) are the same either way. unpack() needs no flag:
+    # each segment says how its law was coded (lawp: 0 stored, 1 full search, 2 starting point).
     zs = _zstd(); threads = threads or os.cpu_count()
     paths = list(dict.fromkeys(paths)); external = [e for e in dict.fromkeys(external) if e not in paths]
     names = [os.path.basename(p) for p in paths + external]
@@ -719,7 +721,7 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True):
     bs, wpb, laws, cs, _ = BLOCK[bty]; nblk = nb // bs
     law = io.BytesIO(); rparts = []; hist = np.zeros(3, np.int64); wide = False
     nl = GQ.nlaw(bty); nh = GQ.nhead(bty); lparts = []; lhist = np.zeros(3, np.int64); lmax = 0
-    if not search and nh < nl: nl = 0                              # a law that needs the scale search: stored, not predicted
+    cheap = not search and nh < nl                                 # a law that needs the scale search: predicted from its starting point
     for i0 in range(0, nblk, CHUNK):
         i1 = min(nblk, i0 + CHUNK)
         blk = src[i0:i1] if src is not None else np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
@@ -730,7 +732,7 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True):
         hist += [z0, z1, zz.size]
         if nl:
             act = GQ.lawget(bty, blk)
-            pr, sm = GQ.lawpred(bty, ref, threads, keep=True)
+            pr, sm = GQ.lawpred(bty, ref, threads, keep=True, cheap=cheap)
             pr = _lawfull(GQ, bty, ref, pr, act[:, :nh], nh, nl, threads, sm)
             dl = act.astype(np.int32) - pr.astype(np.int32)
             zl = ((dl << 1) ^ (dl >> 31)).astype(np.uint32)
@@ -747,7 +749,7 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True):
         lr = np.concatenate(lparts, axis=1) if lparts else np.zeros((nl, 0), np.uint16)
         lwide = lmax > 255
         lrz, lcc = _res_pack(zc_plain, np.ascontiguousarray(lr if lwide else lr.astype(np.uint8)).reshape(-1), threads, both=True)
-        if len(lrz) < len(lz): lz = lrz; lawp = 1; lc = lcc
+        if len(lrz) < len(lz): lz = lrz; lawp = 2 if cheap else 1; lc = lcc
     if hist[0] < 0.5 * hist[2]:
         if len(zc_plain.compress(bytes(mm[off:off + nb]))) < len(lz) + len(rzz):
             return None, None
@@ -824,6 +826,7 @@ def _validate(man, csize):
                     if sg["ty"] not in BLOCK or sg["len"] % BLOCK[sg["ty"]][0]: raise ValueError("container: bad quant segment")
                     n = sg["len"] // BLOCK[sg["ty"]][0] * BLOCK[sg["ty"]][1]
                     if sg.get("lawp") and not _GQ.nlaw(sg["ty"]): raise ValueError("container: %s has no predicted law" % sg["ty"])
+                    if sg.get("lawp") not in (None, 0, 1, 2, False, True): raise ValueError("container: unknown law coding %r" % sg.get("lawp"))
                     if sg.get("ilv"):
                         nr, bsi, xr = sg["ilv"]; ne0 = sg.get("ne0")
                         if nr not in (4, 8) or bsi not in (4, 8) or xr not in (0, 0x88) or not isinstance(ne0, int) or ne0 <= 0 or ne0 % 32 or sg["len"] % (ne0 // 32 * 18 * nr):
@@ -939,7 +942,7 @@ def unpack(container, out_dir, names=None, threads=None, log=print, external=())
                     if nl:
                         zl = lawb[:, i0:i1].astype(np.int32).T
                         dl = (zl >> 1) ^ -(zl & 1)
-                        pr, sm = GQ.lawpred(ty, ref, threads, keep=True)
+                        pr, sm = GQ.lawpred(ty, ref, threads, keep=True, cheap=s.get("lawp") == 2)
                         head = ((pr[:, :nh].astype(np.int32) + dl[:, :nh]) & 0xFFFF).astype(np.uint16)
                         pr = _lawfull(GQ, ty, ref, pr, head, nh, nl, threads, sm)
                         GQ.lawput(ty, blk, ((pr.astype(np.int32) + dl) & 0xFFFF).astype(np.uint16))

@@ -24,6 +24,10 @@ elif [ "$MODE" = "xscore" ]; then
   python -m pip install -q requests > /dev/null 2>&1; python xscore_job.py "$ID" 2>&1 | grep -v Warn | cut -c1-420 | tail -60
 elif [ "$MODE" = "stref" ]; then
   python stref_job.py "$ID" 2>&1 | grep -v Warn | cut -c1-420 | tail -40
+elif [ "$MODE" = "gtests" ]; then
+  for t in test_gguf_repo test_gguf_fuzz test_gguf_law test_ggufq_c test_ints test_robustness; do python pkg/tests/$t.py 2>&1 | grep "FAIL\|Traceback\|Error" | head -5 | cut -c1-240; python pkg/tests/$t.py 2>&1 | tail -1 | cut -c1-200; done
+elif [ "$MODE" = "lawopt" ]; then
+  python lawopt_job.py "$ID" 2>&1 | grep -v Warn | cut -c1-420 | tail -20
 elif [ "$MODE" = "uab2" ]; then
   python unpack_ab2.py 2>&1 | grep -v Warn | cut -c1-300 | tail -20
 elif [ "$MODE" = "tok" ]; then

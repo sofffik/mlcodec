@@ -264,7 +264,7 @@ with tempfile.TemporaryDirectory() as d:
     # laws="fast": K-type laws stored instead of predicted - a larger container, the same bytes back, no scale search on rebuild
     bfa = os.path.join(d, "u-fast.fdlg"); rfa = G.pack([g16, gq4, gq8], bfa, log=lambda s: None, external=[stf], laws="fast")
     with open(bfa, "rb") as fh: mfa = G._manifest(fh)
-    check("laws='fast': no K-type law is predicted, cheap laws still are", all(not sg.get("lawp") for x in mfa["files"] for sg in x["segs"] if sg["k"] == "q" and sg["ty"] in ("Q4_K", "Q5_K", "Q6_K", "Q2_K", "Q3_K")) and any(sg.get("lawp") for x in mfa["files"] for sg in x["segs"] if sg["k"] == "q" and sg["ty"] == "Q8_0"))
+    check("laws='fast': no K-type law uses the full search (lawp 1), cheap laws still are predicted", all(sg.get("lawp") in (0, 2) for x in mfa["files"] for sg in x["segs"] if sg["k"] == "q" and sg["ty"] in ("Q4_K", "Q5_K", "Q6_K", "Q2_K", "Q3_K")) and any(sg.get("lawp") for x in mfa["files"] for sg in x["segs"] if sg["k"] == "q" and sg["ty"] == "Q8_0"))
     rfd = os.path.join(d, "u-rfast"); G.unpack(bfa, rfd, log=lambda s: None, external=[stf])
     check("laws='fast': byte-identical (%d bytes against %d with predicted laws)" % (os.path.getsize(bfa), os.path.getsize(bs_)), all(open(p, "rb").read() == open(os.path.join(rfd, os.path.basename(p)), "rb").read() for p in (g16, gq4, gq8)))
     try: G.pack([gq4], os.path.join(d, "u-x.fdlg"), log=lambda s: None, laws="quick"); check("an unknown laws value is refused", False)
