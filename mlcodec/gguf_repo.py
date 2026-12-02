@@ -416,8 +416,9 @@ def pack(paths, out_path, threads=None, level=1, log=print):
                 cost[key] = cost.get(key, 0) + o.blobs[k][1]
             for item in lay[p]:
                 if item[0] == "gap":
-                    a, b = item[1], item[2]; zc = zc_plain if fi == 0 else zc_dict
-                    k = o.put(zc.compress(bytes(mm[a:b]))); segs.append({"k": "z", "len": b - a, "b": k, "d": fi > 0, "g": 1}); add("other", k)
+                    a, b = item[1], item[2]; dic = fi > 0 and b - a <= 1 << 26   # the header dictionary is for headers: a whole
+                    zc = zc_dict if dic else zc_plain                            # rejected file goes through the threaded coder
+                    k = o.put(zc.compress(bytes(mm[a:b]))); segs.append({"k": "z", "len": b - a, "b": k, "d": dic, "g": 1}); add("other", k)
                     continue
                 t = item[1]; name, ty, n, off, nb, ne0 = t
                 h = _sha(mm, off, nb)
@@ -635,8 +636,7 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
     hdr = None
     for i in need:                                                   # pass 1: everything stored on its own
         x = files[i]
-        with open(path[i], "wb") as f:
-            f.truncate(x["size"])
+        with open(path[i], "wb") as f:                               # no pre-sizing: on Windows truncate() writes the zeros
             for si, s in enumerate(x["segs"]):
                 if s["k"] == "z" and not s.get("d"):
                     f.seek(int(offs[i][si])); f.write(zs.ZstdDecompressor().decompress(blob(s["b"]), max_output_size=s["len"]))
@@ -648,6 +648,8 @@ def unpack(container, out_dir, names=None, threads=None, log=print):
                     else:
                         a = np.asarray(a)
                     f.seek(int(offs[i][si])); f.write(a.view(np.uint8).tobytes())
+            f.seek(0, 2)
+            if f.tell() < x["size"]: f.truncate(x["size"])           # only the tail a later pass fills
     zdict = None
     if 0 in need:                                                    # the header of the first file is the dictionary
         with open(path[0], "rb") as g: m0 = g.read(_first_tensor_offset(files[0]))
