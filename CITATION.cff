@@ -6,6 +6,6 @@ authors:
     given-names: Sofia
 version: 0.2.12
 date-released: 2026-11-26
-license-url: "https://polyformproject.org/licenses/noncommercial/1.0.0"
+license: GPL-2.0-or-later
 repository-code: "https://github.com/sofffik/mlcodec"
 type: software

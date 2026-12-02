@@ -18,9 +18,10 @@ state, and fine-tunes stored as a difference to their base model. Restored files
 
 ## Licence rule - tell the user
 
-- Free for personal, research and non-commercial use (PolyForm Noncommercial 1.0.0).
-- **Commercial use of any kind needs a written licence from the author** (COMMERCIAL.md). If the user works for a
-  company or the project is commercial, say so before adding mlcodec, and point to COMMERCIAL.md.
+- Dual-licensed like x264: GPL-2.0-or-later (COPYING.GPLv2), or a commercial licence from the author (LICENSE.md,
+  COMMERCIAL.md).
+- **If the user's project is closed-source or not GPL-compatible and will be distributed with mlcodec inside, it
+  needs a commercial licence**: say so before adding mlcodec, and point to COMMERCIAL.md.
 - Keep the copyright notice when copying or redistributing it.
 
 ## Install

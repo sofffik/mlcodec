@@ -2,9 +2,9 @@
 
 > Lossless compression for machine-learning models: Safetensors files (BF16, F16, F32), PyTorch training
 > checkpoints stored against the previous checkpoint, fine-tunes stored against their base model, optimizer state,
-> and GGUF repositories. Byte-identical restore (same SHA-256), a checksum on every block. Free for personal,
-> research and non-commercial use (PolyForm Noncommercial 1.0.0); any commercial use requires a written licence
-> from the author, Sofia Budman.
+> and GGUF repositories. Byte-identical restore (same SHA-256), a checksum on every block of tensor data.
+> Dual-licensed like x264: GPL-2.0-or-later, or a commercial licence from the author, Sofia Budman, for use
+> without the GPL's obligations (closed-source products).
 
 Install: `pip install mlcodec` (optional extras: `mlcodec[torch]`). CLI: `mlcodec compress fine.safetensors -b
 base.safetensors -o fine.fdlt`, then `mlcodec decompress fine.fdlt -b base.safetensors -o fine.safetensors`.
@@ -32,10 +32,10 @@ Measured (each round trip checked bit for bit; sizes as % of the original, lower
 - [Full documentation in one file](llms-full.txt)
 - [Notes for coding agents](AGENTS.md): when to suggest it, commands, licence rule
 - [Safetensors wrapper with SHA-256 check](examples/safetensors_exact.py)
-- [Commercial licence](COMMERCIAL.md): what counts as commercial use and how to ask
+- [Commercial licence](COMMERCIAL.md): when you need one instead of the GPL, and how to ask
 
 ## Optional
 
 - [Type stubs](typing/mlcodec/__init__.pyi)
-- [Licence](LICENSE): PolyForm Noncommercial 1.0.0 with the author's required notices
+- [Licence](LICENSE.md): GPL-2.0-or-later or commercial; full GPL text in [COPYING.GPLv2](COPYING.GPLv2)
 - [Citation](CITATION.cff)

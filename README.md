@@ -5,7 +5,8 @@ mlcodec makes model files, training checkpoints and fine-tunes smaller, and give
 lossless in the sense that FLAC is lossless for audio and FFV1 for video. A restored `.safetensors` file has the same
 SHA-256 as the original.
 
-Free for personal, research and non-commercial use. Commercial use needs a licence from the author ([details](#licence)).
+Open source under the GPL (version 2 or later), or under a commercial licence from the author for use without the
+GPL's obligations, as with x264 ([details](#licence)).
 
 ```bash
 pip install mlcodec
@@ -340,9 +341,13 @@ signatures).
 
 Copyright (c) 2026 Sofia Budman.
 
-- **Free** for personal use, study, research, and for non-commercial organisations (schools, universities,
-  charities, public bodies), under the [PolyForm Noncommercial License 1.0.0](LICENSE).
-- **Commercial use of any kind needs a written licence from the author**: see [COMMERCIAL.md](COMMERCIAL.md).
-- Keep the copyright notice in every copy you pass on.
+mlcodec is dual-licensed; you choose one licence ([LICENSE.md](LICENSE.md)):
+
+- **GNU General Public License, version 2 or later** ([COPYING.GPLv2](COPYING.GPLv2)). If you distribute a
+  program that contains mlcodec, the whole program must be distributed under the GPL with its source code.
+- **Commercial licence** from the author, to use mlcodec in closed-source software or devices without the GPL's
+  obligations: see [COMMERCIAL.md](COMMERCIAL.md).
+- Keep the copyright notice in every copy you pass on. One table in the C sources comes from ggml (MIT); its notice
+  is in [LICENSE.md](LICENSE.md).
 
 If you use mlcodec in published work, please cite it ([CITATION.cff](CITATION.cff)).
