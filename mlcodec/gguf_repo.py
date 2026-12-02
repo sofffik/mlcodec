@@ -280,9 +280,66 @@ def float_bits(ref32, ty):
 
 
 # ---------------------------------------------------------------- reading GGUF files
+def _is_st(path):
+    return str(path).lower().endswith(".safetensors")
+
+
+def _st_tensors(path):
+    """the float tensors of a safetensors file, in the same form as _tensors(): (name, type, n, offset, bytes, last dimension),
+    ordered by offset; None when the header cannot be read. Other dtypes are left out (their bytes fall into gaps)."""
+    size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        head = f.read(8)
+        if len(head) < 8: return None
+        n = struct.unpack("<Q", head)[0]
+        if n < 2 or n > min(size - 8, 1 << 28): return None
+        try: h = json.loads(f.read(n))
+        except ValueError: return None
+    out = []
+    for name, v in h.items():
+        if name == "__metadata__" or not isinstance(v, dict): continue
+        try:
+            dt = v["dtype"]; shape = [int(x) for x in v["shape"]]; a, b = (int(x) for x in v["data_offsets"])
+        except (KeyError, TypeError, ValueError): return None
+        if dt not in FLOAT: continue
+        cnt = int(np.prod(shape, dtype=np.int64)) if shape else 1
+        if cnt <= 0 or b - a != cnt * (4 if dt == "F32" else 2) or a < 0 or 8 + n + b > size: return None
+        out.append((name, dt, cnt, 8 + n + a, b - a, shape[-1] if shape else 1))
+    out.sort(key=lambda x: x[3])
+    if any(out[i][3] + out[i][4] > out[i + 1][3] for i in range(len(out) - 1)): return None
+    return out
+
+
+def _pair(GQ, mm, t, cands, threads):
+    """the upstream tensor, among those with the same number of elements, that predicts tensor t best on a sample from its
+    middle - or None when none does. cands: [(map, path, tensor)]. A float tensor is scored by the share of values that are
+    bit-equal after the cast, a quantised one by the share of codes predicted exactly. Names are used only to try the
+    tensors with the same first number (the layer) first; the choice is by measurement."""
+    import re
+    name, ty, n, off, nb = t[:5]; num = re.findall(r"\d+", name)[:1]
+    first = [c for c in cands if re.findall(r"\d+", c[2][0])[:1] == num]; rest = [c for c in cands if re.findall(r"\d+", c[2][0])[:1] != num]
+    if ty in FLOAT:
+        isz = 4 if ty == "F32" else 2; m = min(n, 1 << 14); w0 = (n - m) // 2; floor = 0.5
+        act = np.frombuffer(mm, np.uint32 if ty == "F32" else np.uint16, m, off + isz * w0)
+        score = lambda cm, ct: float((float_bits(_ref_values(cm, ct, w0, w0 + m), ty) == act).mean())
+    elif ty in BLOCK and GQ.supported(ty):
+        bsz, wpb, nc = GQ.info(ty); nblk = nb // bsz; m = min(nblk, max(16, (1 << 14) // wpb)); i0 = (nblk - m) // 2; floor = 0.3
+        act = np.frombuffer(mm, np.uint8, m * bsz, off + i0 * bsz).reshape(-1, bsz)
+        score = lambda cm, ct: GQ.encode(ty, act, _ref_values(cm, ct, i0 * wpb, (i0 + m) * wpb).reshape(-1, wpb), threads)[1] / (m * nc)
+    else:
+        return None
+    got = None
+    for group in (first[:32], rest[:64]):                            # the same layer first; the others only if none of those fits
+        sc = [score(cm, ct) for cm, cp, ct in group]
+        if sc and max(sc) >= floor: k = int(np.argmax(sc)); got = (group[k][1], group[k][2]); break
+    act = score = None                                               # no view of the map may outlive this call
+    return got
+
+
 def _tensors(path):
     """[(name, type name, n elements, absolute data offset, n bytes)] in file order, or None for a file the strict
-    parser rejects (it is then stored whole, as opaque bytes)"""
+    parser rejects (it is then stored whole, as opaque bytes). A .safetensors file gives its float tensors."""
+    if _is_st(path): return _st_tensors(path)
     import mmap
     from .gguf_parse import parse, Malformed
     with open(path, "rb") as f:
@@ -417,18 +474,29 @@ def pack(paths, out_path, threads=None, level=1, log=print, external=()):
     order = sorted(paths, key=lambda p: -held[p])                    # the file holding most seats first (header dict)
     xseat = {}                                                       # (name, n) -> (external path, tensor): its finest external occurrence
     for p in external:
+        if _is_st(p): continue                                       # paired by content below: its tensor names are not GGUF names
         for t in tls[p] or []:
             k = (t[0], t[2]); c = xseat.get(k)
             if c is None or _seat_key(GQ, t) > _seat_key(GQ, c[1]): xseat[k] = (p, t)
     fidx = {p: i for i, p in enumerate(order + external)}
     lay = {p: (_layout(tls[p], sizes[p]) if tls[p] is not None else [("gap", 0, sizes[p])]) for p in order + external}
-    xwhere = {k: next(i for i, s in enumerate(lay[p]) if s[0] == "t" and s[1][3] == t[3]) for k, (p, t) in xseat.items()}
     xsha = {}
     where = {}                                                       # (name, n) -> segment index of the seat
     for k, (p, t) in seat.items():
         where[k] = next(i for i, s in enumerate(lay[p]) if s[0] == "t" and s[1][3] == t[3])
     fhs = {p: open(p, "rb") for p in order + external}
     mms = {p: (mmap.mmap(fhs[p].fileno(), 0, access=mmap.ACCESS_READ) if sizes[p] else b"") for p in order + external}
+    stx = [p for p in external if _is_st(p) and tls[p]]
+    if stx:                                                          # upstream weights: pair each model tensor with one of theirs
+        bycount = {}; npair = 0
+        for p in stx:
+            for t in tls[p]: bycount.setdefault(t[2], []).append((mms[p], p, t))
+        for k, (sp, st0) in seat.items():
+            if k in xseat or k[1] not in bycount: continue
+            got = _pair(GQ, mms[sp], st0, bycount[k[1]], threads)
+            if got is not None: xseat[k] = got; npair += 1
+        log("  upstream weights: %d of %d tensors paired with a tensor of %s" % (npair, len(seat), ", ".join(os.path.basename(p) for p in stx)))
+    xwhere = {k: next(i for i, s in enumerate(lay[p]) if s[0] == "t" and s[1][3] == t[3]) for k, (p, t) in xseat.items()}
     zdict = _header_dict(zs, mms[order[0]], tls[order[0]] or [])
     zc_plain = zs.ZstdCompressor(level=9, threads=-1); zc_dict = zs.ZstdCompressor(level=19, dict_data=zdict)
     seen = {}

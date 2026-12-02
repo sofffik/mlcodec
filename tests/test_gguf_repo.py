@@ -224,6 +224,35 @@ with tempfile.TemporaryDirectory() as d:
     xs_ = os.path.join(xd, "stranger-f16.gguf"); write(xs_, [("a.weight", wb, None, None), ("b.weight", wa, None, None), ("norm", norm, None, None)])
     rk = G.rank_external(e4, [xs_, xq, xf])
     check("nearest relative: %s" % ", ".join("%s %.3f" % (os.path.basename(c), s) for s, c in rk), [os.path.basename(c) for s, c in rk] == ["base-f16.gguf", "base-q8_0.gguf", "stranger-f16.gguf"] and rk[0][0] > 0.9 and rk[2][0] < rk[1][0] - 0.1)   # random laws clip many codes whatever the reference: the stranger still scores high
+    # the model's ORIGINAL safetensors weights as the external reference: other tensor names, another float type
+    def write_st(path, tensors):
+        import json as J, struct as S
+        head = {}; pos = 0; blobs = []
+        for name, arr, dt in tensors:
+            raw = np.ascontiguousarray(arr).tobytes(); head[name] = {"dtype": dt, "shape": list(arr.shape), "data_offsets": [pos, pos + len(raw)]}; pos += len(raw); blobs.append(raw)
+        hj = J.dumps(head).encode(); hj += b" " * (-len(hj) % 8)
+        with open(path, "wb") as f: f.write(S.pack("<Q", len(hj))); f.write(hj); [f.write(b) for b in blobs]
+    def to_bf16(a32): u = a32.view(np.uint32); return ((u + 0x7FFF + ((u >> 16) & 1)) >> 16).astype(np.uint16)
+    ua = (rng.standard_normal((rows, cols)) * 0.02).astype(np.float32); ub = (rng.standard_normal((rows, cols)) * 0.05).astype(np.float32)
+    ba, bb = to_bf16(ua), to_bf16(ub); fa = (ba.astype(np.uint32) << 16).view(np.float32); fb = (bb.astype(np.uint32) << 16).view(np.float32)   # what the upstream file holds
+    stf = os.path.join(xd, "model.safetensors")
+    write_st(stf, [("model.embed.ids", np.arange(10, dtype=np.int64), "I64"), ("model.layers.0.mlp.up_proj.weight", bb, "BF16"), ("model.layers.0.mlp.down_proj.weight", ba, "BF16"),
+                   ("model.norm.weight", to_bf16(norm), "BF16"), ("model.stranger", to_bf16((rng.standard_normal((rows, cols)) * 0.02).astype(np.float32)), "BF16")])
+    g16 = os.path.join(d, "u-f16.gguf"); write(g16, [("a.weight", fa.astype(np.float16), None, None), ("b.weight", fb.astype(np.float16), None, None), ("norm", norm, None, None)])
+    gq4 = os.path.join(d, "u-q4_k_m.gguf"); write(gq4, [("a.weight", near(fa.astype(np.float16).astype(np.float32).reshape(-1), "Q4_K", 0.01), "Q4_K", (rows, cols)), ("norm", norm, None, None)])
+    gq8 = os.path.join(d, "u-q8_0.gguf"); write(gq8, [("a.weight", gguf.quants.quantize(fa.astype(np.float16).astype(np.float32), T.Q8_0), "Q8_0", (rows, cols)), ("norm", norm, None, None)])
+    bn = os.path.join(d, "u-none.fdlg"); G.pack([g16, gq4, gq8], bn, log=lambda s: None)
+    bs_ = os.path.join(d, "u-st.fdlg"); rs_ = G.pack([g16, gq4, gq8], bs_, log=lambda s: print(s), external=[stf]); bys = {x["file"]: x for x in rs_["files"]}
+    check("upstream safetensors: the float file costs %.2f %% (without it %d bytes, with it %d)" % (bys["u-f16.gguf"]["pct"], os.path.getsize(bn), os.path.getsize(bs_)), bys["u-f16.gguf"]["pct"] < 3 and os.path.getsize(bs_) < 0.3 * os.path.getsize(bn))
+    ru = os.path.join(d, "u-rb"); G.unpack(bs_, ru, log=lambda s: None, external=[stf])
+    check("upstream safetensors: byte-identical", all(open(p, "rb").read() == open(os.path.join(ru, os.path.basename(p)), "rb").read() for p in (g16, gq4, gq8)) and sorted(os.listdir(ru)) == ["u-f16.gguf", "u-q4_k_m.gguf", "u-q8_0.gguf"])
+    bq_ = os.path.join(d, "u-q.fdlg"); bqn = os.path.join(d, "u-qn.fdlg"); G.pack([gq4, gq8], bqn, log=lambda s: None); rq_ = G.pack([gq4, gq8], bq_, log=lambda s: print(s), external=[stf])
+    check("quant-only repository against upstream safetensors: %d bytes against %d" % (os.path.getsize(bq_), os.path.getsize(bqn)), os.path.getsize(bq_) < 0.5 * os.path.getsize(bqn))
+    rq2 = os.path.join(d, "u-rq"); G.unpack(bq_, rq2, log=lambda s: None, external=[stf])
+    check("quant-only repository against upstream safetensors: byte-identical", all(open(p, "rb").read() == open(os.path.join(rq2, os.path.basename(p)), "rb").read() for p in (gq4, gq8)))
+    bad = os.path.join(xd, "bad.safetensors"); open(bad, "wb").write(b"\x10\x00\x00\x00\x00\x00\x00\x00not json at all!")
+    bb_ = os.path.join(d, "u-bad.fdlg"); G.pack([gq4, gq8], bb_, log=lambda s: None, external=[bad]); rb_ = os.path.join(d, "u-rbad"); G.unpack(bb_, rb_, log=lambda s: None, external=[bad])
+    check("an unreadable safetensors file is harmless", all(open(p, "rb").read() == open(os.path.join(rb_, os.path.basename(p)), "rb").read() for p in (gq4, gq8)))
     check("an external file with a stored file's name is refused", refused(lambda: G.pack([e4, os.path.join(xd, "..", "e-q5_k_m.gguf")], os.path.join(d, "c.fdlg"), log=lambda s: None, external=[os.path.join(d, "ext", "e-q5_k_m.gguf")]), "name"))
 print("gguf repo tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
 sys.exit(1 if FAILS else 0)
