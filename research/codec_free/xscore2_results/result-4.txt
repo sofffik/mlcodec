@@ -1,0 +1,57 @@
+mode xscore2 job 4 | 4 cpus |  AMD EPYC 9V45 96-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+target repository peculiar-ragdoll/Sharp-Spark-X2.5-4B-GGUF | 4 GGUF files, 9.5 GB
+target file Sharp-Spark-X2.5-4B-Q6_K_XL.gguf (3.6 GB): sampled 8 tensors of type ['Q8_0']
+candidates: 80 repositories (two steps through the model tree + name search), scoring the 24 most similar by name that hold GGUF files; bases: ['XHToken/Spark-X2.5-4B', 'XHToken/Spark-X2.5-4B-Base']
+   score 1.0000 | abenzerps/Spark-X2.5-4B-GGUF                             Spark-X2.5-4B-Q8_0.gguf                   4.4 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 0.3499 | abenzerps/Spark-X2.5-4B-GGUF                             Spark-X2.5-4B-Q6_K.gguf                   3.4 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 1.0000 | XHToken/Spark-X2.5-4B-GGUF                               Spark-X2.5-4B-Q8_0.gguf                   4.4 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 0.2848 | XHToken/Spark-X2.5-4B-GGUF                               Spark-X2.5-4B-Q4_K_M.gguf                 2.6 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 1.0000 | ngquocvinh/Spark-X2.5-4B-GGUF                            Spark-X2.5-4B-Q8_0.gguf                   4.4 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 0.3504 | ngquocvinh/Spark-X2.5-4B-GGUF                            Spark-X2.5-4B-Q6_K.gguf                   3.4 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 0.9915 | eaddario/Spark-X2.5-4B-GGUF                              Spark-X2.5-4B-F16.gguf                    8.2 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 0.9189 | eaddario/Spark-X2.5-4B-GGUF                              Spark-X2.5-4B-Q8_0.gguf                   4.4 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 0.9915 | mradermacher/Spark-X2.5-4B-GGUF                          Spark-X2.5-4B.f16.gguf                    8.2 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 1.0000 | mradermacher/Spark-X2.5-4B-GGUF                          Spark-X2.5-4B.Q8_0.gguf                   4.4 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 0.9915 | sizzlebop/Spark-X2.5-4B-GGUF                             Spark-X2.5-4B-BF16.gguf                   8.2 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 1.0000 | sizzlebop/Spark-X2.5-4B-GGUF                             Spark-X2.5-4B-Q8_0.gguf                   4.4 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 0.3517 | darioooooo0o/Spark-X2.5-4B-GGUF                          Spark-X2.5-4B-Q6_K.gguf                   3.4 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 0.3071 | darioooooo0o/Spark-X2.5-4B-GGUF                          Spark-X2.5-4B-Q5_K_M.gguf                 3.0 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 0.9915 | Myric/Spark-X2.5-4B-GGUF                                 Spark-X2.5-4B-BF16.gguf                   8.2 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 1.0000 | Myric/Spark-X2.5-4B-GGUF                                 Spark-X2.5-4B-Q8_0.gguf                   4.4 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 0.9915 | lainlives/Spark-X2.5-4B-GGUF                             spark-x2.5-bf16.gguf                      8.2 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 0.9915 | lainlives/Spark-X2.5-4B-GGUF                             spark-x2.5-fp16.gguf                      8.2 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 0.9915 | YTan2000/Spark-X2.5-4B-GGUF                              bf16/Spark-X2.5-4B-BF16.gguf              8.2 GB | 8 of 8 found | name similarity 0.71 | quantized of XHToken/Spark-X2.5-4B
+   score 1.0000 | miifanboy/Spark-X2.5-4B-i1-GGUF                          Spark-X2.5-4B-Q8_0.gguf                   4.4 GB | 8 of 8 found | name similarity 0.48 | quantized of XHToken/Spark-X2.5-4B
+   score 0.3510 | miifanboy/Spark-X2.5-4B-i1-GGUF                          Spark-X2.5-4B-Q6_K.gguf                   3.4 GB | 8 of 8 found | name similarity 0.48 | quantized of XHToken/Spark-X2.5-4B
+   score 0.3509 | mradermacher/Spark-X2.5-4B-i1-GGUF                       Spark-X2.5-4B.i1-Q6_K.gguf                3.4 GB | 8 of 8 found | name similarity 0.48 | quantized of XHToken/Spark-X2.5-4B
+   score 0.3063 | mradermacher/Spark-X2.5-4B-i1-GGUF                       Spark-X2.5-4B.i1-Q5_K_M.gguf              3.0 GB | 8 of 8 found | name similarity 0.48 | quantized of XHToken/Spark-X2.5-4B
+   score 1.0000 | qikuanz/Spark-X2.5-4B                                    Spark-X2.5-4B-Q8_0.gguf                   4.4 GB | 8 of 8 found | name similarity 0.47 | quantized of XHToken/Spark-X2.5-4B-Base
+   score 0.2848 | qikuanz/Spark-X2.5-4B                                    Spark-X2.5-4B-Q4_K_M.gguf                 2.6 GB | 8 of 8 found | name similarity 0.47 | quantized of XHToken/Spark-X2.5-4B-Base
+   score 0.2848 | LlamaPal/Spark-X2.5-4B-Q4_K_M-GGUF                       Spark-X2.5-4B-Q4_K_M.gguf                 2.6 GB | 8 of 8 found | name similarity 0.43 | quantized of XHToken/Spark-X2.5-4B
+   score 0.0000 | XHToken/Spark-X2.5-1.7B-GGUF                             Spark-X2.5-1.7B-Q8_0.gguf                 1.8 GB | 0 of 8 found | name similarity 0.43 | name search 'Spark X2.5'
+   score 0.0000 | XHToken/Spark-X2.5-1.7B-GGUF                             Spark-X2.5-1.7B-Q4_K_M.gguf               1.1 GB | 0 of 8 found | name similarity 0.43 | name search 'Spark X2.5'
+   score 0.0000 | Mungert/Spark-X2.5-1.7B-GGUF                             Spark-X2.5-1.7B-bf16.gguf                 3.4 GB | 0 of 8 found | name similarity 0.43 | name search 'Spark X2.5'
+   score 0.0000 | Mungert/Spark-X2.5-1.7B-GGUF                             Spark-X2.5-1.7B-f16.gguf                  3.4 GB | 0 of 8 found | name similarity 0.43 | name search 'Spark X2.5'
+   score 0.0000 | ngquocvinh/Spark-X2.5-1.7B-GGUF                          Spark-X2.5-1.7B-Q8_0.gguf                 1.8 GB | 0 of 8 found | name similarity 0.43 | name search 'Spark X2.5'
+   score 0.0000 | ngquocvinh/Spark-X2.5-1.7B-GGUF                          Spark-X2.5-1.7B-Q6_K.gguf                 1.4 GB | 0 of 8 found | name similarity 0.43 | name search 'Spark X2.5'
+   score 0.6087 | wepiqx/Spark-X2.5-4B-ASHQ1-GGUF                          Spark-X2.5-4B-BF16-ASHQ1-4000.gguf        4.2 GB | 8 of 8 found | name similarity 0.42 | quantized of XHToken/Spark-X2.5-4B
+   score 0.0489 | wepiqx/Spark-X2.5-4B-ASHQ1-GGUF                          Spark-X2.5-4B-BF16-ASHQ1-2000.gguf        2.1 GB | 4 of 8 found | name similarity 0.42 | quantized of XHToken/Spark-X2.5-4B
+   score 0.0460 | uwuowonya/Spark-X2.5-4B-Base-GGUF-i1                     Spark-X2.5-4B-Base-fp16.gguf              8.2 GB | 8 of 8 found | name similarity 0.40 | quantized of XHToken/Spark-X2.5-4B-Base
+   score 0.0457 | uwuowonya/Spark-X2.5-4B-Base-GGUF-i1                     Spark-X2.5-4B-Base-q8_0.gguf              4.4 GB | 8 of 8 found | name similarity 0.40 | quantized of XHToken/Spark-X2.5-4B-Base
+   score 0.9013 | ItsOkayNow/Spark-X2.5-4B-Heretic-GGUF                    Spark-X2.5-4B-Heretic-F16.gguf            8.2 GB | 8 of 8 found | name similarity 0.38 | quantisation of soyaakinohara/Spark-X2.5-4B-Heretic (a variant of the 
+   score 0.9053 | ItsOkayNow/Spark-X2.5-4B-Heretic-GGUF                    Spark-X2.5-4B-Heretic-Q8_0.gguf           4.4 GB | 8 of 8 found | name similarity 0.38 | quantisation of soyaakinohara/Spark-X2.5-4B-Heretic (a variant of the 
+   score 0.0272 | Unluckkie/Spark-X2.6-4B-Sharp-IK-GGUF                    Spark-X2.6-4B-Q8_0.gguf                   4.4 GB | 8 of 8 found | name similarity 0.38 | name search 'Sharp Spark'
+   score 0.5334 | Takenoko12345678/Spark-X2.5-4B-Japanese-GGUF             Spark-X2.5-4B-Japanese-Q8_0.gguf          4.4 GB | 8 of 8 found | name similarity 0.37 | quantisation of Takenoko12345678/Spark-X2.5-4B-Japanese (a variant of 
+   score 0.2637 | Takenoko12345678/Spark-X2.5-4B-Japanese-GGUF             park-X2.5-4B-Japanese-Q4_K_M.gguf.gguf    2.6 GB | 8 of 8 found | name similarity 0.37 | quantisation of Takenoko12345678/Spark-X2.5-4B-Japanese (a variant of 
+   score 0.8172 | soyaakinohara/Spark-X2.5-4B-Heretic-jp-gguf              Spark-X2.5-4B-Heretic-jp-BF16.gguf        8.2 GB | 8 of 8 found | name similarity 0.36 | quantized of XHToken/Spark-X2.5-4B
+   score 0.8156 | soyaakinohara/Spark-X2.5-4B-Heretic-jp-gguf              Spark-X2.5-4B-Heretic-jp-Q8_0.gguf        4.4 GB | 8 of 8 found | name similarity 0.36 | quantized of XHToken/Spark-X2.5-4B
+   score 0.8483 | InfinimindCreations/Spark-X2.5-4B-uncensored-GGUF        Spark-X2.5-4B-uncensored-BF16.gguf        8.2 GB | 8 of 8 found | name similarity 0.34 | name search 'Spark X2.5 4B'
+   score 0.8527 | InfinimindCreations/Spark-X2.5-4B-uncensored-GGUF        Spark-X2.5-4B-uncensored-Q8_0.gguf        4.4 GB | 8 of 8 found | name similarity 0.34 | name search 'Spark X2.5 4B'
+   score 0.9915 | XHToken/Spark-X2.5-4B                                    5 safetensors file(s)                     8.2 GB | 8 of 8 paired | upstream safetensors | fetched 5 MB
+   score 0.0000 | XHToken/Spark-X2.5-4B-Base                               5 safetensors file(s)                     8.2 GB | 0 of 8 paired | upstream safetensors | fetched 1 MB
+XSCORE2 peculiar-ragdoll/Sharp-Spark-X2.5-4B-GGUF | target Sharp-Spark-X2.5-4B-Q6_K_XL.gguf 3.6 GB | best reference: abenzerps/Spark-X2.5-4B-GGUF / Spark-X2.5-4B-Q8_0.gguf (4.4 GB, gguf), score 1.0000, found by: quantized of XHToken/Spark-X2.5-4B | 47 references scored in 147 s
+   pack log:   Sharp-Spark-X2.5-4B-Q6_K_XL.gguf            3612.4 MB ->   9.30 % (65 s) | 27.8 % of the file linked | codes exact 95.15 %, within 1 100.00 % | codes Q6_K 3.61, law Q6_K 5.59, other 0.04, seat F32 0.05
+XMEASURED2 peculiar-ragdoll/Sharp-Spark-X2.5-4B-GGUF | reference kind gguf, score 1.0000 | alone 98.76 % | with the reference named: laws=predict 9.30 % of the target, pack 52 MB/s, rebuild 257 MB/s, EXACT | laws=fast 9.30 %, pack 96 MB/s, rebuild 226 MB/s, EXACT
+XSCORE2 DONE
+FILES: result.txt 

@@ -1,0 +1,52 @@
+mode xscore2 job 0 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+target repository HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced | 3 GGUF files, 7.8 GB
+target file Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf (7.4 GB): sampled 8 tensors of type ['Q6_K']
+candidates: 252 repositories (two steps through the model tree + name search), scoring the 24 most similar by name that hold GGUF files; bases: ['google/gemma-4-12B-it', 'google/gemma-4-12B']
+   score 1.0000 | AgentAnon/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced    censored-HauhauCS-Balanced-Q4_K_M.gguf    7.4 GB | 8 of 8 found | name similarity 1.00 | quantized of google/gemma-4-12B-it
+   score 1.0000 | mdcreativeagent/Gemma4-12B-QAT-Uncensored-HauhauCS-Balan censored-HauhauCS-Balanced-Q4_K_M.gguf    7.4 GB | 8 of 8 found | name similarity 1.00 | name search 'Gemma4 12B QAT Uncensored'
+   score 0.9999 | SanderSyS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-SF ored-HauhauCS-Balanced-SFT-Q4_K_M.gguf    7.4 GB | 8 of 8 found | name similarity 0.92 | name search 'Gemma4 12B QAT Uncensored'
+   score 0.1295 | TrevorJS/gemma-4-12B-it-uncensored-GGUF                  gemma-4-12B-it-uncensored-Q8_0.gguf      12.7 GB | 8 of 8 found | name similarity 0.39 | quantisation of TrevorJS/gemma-4-12B-it-uncensored (a variant of the b
+   score 0.1436 | TrevorJS/gemma-4-12B-it-uncensored-GGUF                  gemma-4-12B-it-uncensored-Q4_K_M.gguf     7.4 GB | 8 of 8 found | name similarity 0.39 | quantisation of TrevorJS/gemma-4-12B-it-uncensored (a variant of the b
+   score 0.1295 | AgentAnon/gemma-4-12B-it-uncensored-GGUF                 gemma-4-12B-it-uncensored-Q8_0.gguf      12.7 GB | 8 of 8 found | name similarity 0.39 | quantisation of TrevorJS/gemma-4-12B-it-uncensored (a variant of the b
+   score 0.1436 | AgentAnon/gemma-4-12B-it-uncensored-GGUF                 gemma-4-12B-it-uncensored-Q4_K_M.gguf     7.4 GB | 8 of 8 found | name similarity 0.39 | quantisation of TrevorJS/gemma-4-12B-it-uncensored (a variant of the b
+   score 0.1295 | Iambackup/gemma-4-12B-it-uncensored-GGUF                 gemma-4-12B-it-uncensored-Q8_0.gguf      12.7 GB | 8 of 8 found | name similarity 0.39 | quantisation of TrevorJS/gemma-4-12B-it-uncensored (a variant of the b
+   score 0.1436 | Iambackup/gemma-4-12B-it-uncensored-GGUF                 gemma-4-12B-it-uncensored-Q4_K_M.gguf     7.4 GB | 8 of 8 found | name similarity 0.39 | quantisation of TrevorJS/gemma-4-12B-it-uncensored (a variant of the b
+   score 0.1295 | Ishowbackup/gemma-4-12B-it-uncensored-GGUF               gemma-4-12B-it-uncensored-Q8_0.gguf      12.7 GB | 8 of 8 found | name similarity 0.39 | quantisation of TrevorJS/gemma-4-12B-it-uncensored (a variant of the b
+   score 0.1436 | Ishowbackup/gemma-4-12B-it-uncensored-GGUF               gemma-4-12B-it-uncensored-Q4_K_M.gguf     7.4 GB | 8 of 8 found | name similarity 0.39 | quantisation of TrevorJS/gemma-4-12B-it-uncensored (a variant of the b
+   score 0.1294 | zaakirio/gemma-4-12b-it-uncensored-GGUF                  gemma-4-12b-it-uncensored-f16.gguf       23.8 GB | 8 of 8 found | name similarity 0.39 | name search 'Gemma4 12B'
+   score 0.1295 | zaakirio/gemma-4-12b-it-uncensored-GGUF                  gemma-4-12b-it-uncensored-Q8_0.gguf      12.7 GB | 8 of 8 found | name similarity 0.39 | name search 'Gemma4 12B'
+   score 0.0000 | HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive      nsored-HauhauCS-Aggressive-Q5_K_M.gguf    5.8 GB | 0 of 8 found | name similarity 0.39 | name search 'gemma 4'
+   score 0.0000 | HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive      nsored-HauhauCS-Aggressive-Q4_K_M.gguf    5.3 GB | 0 of 8 found | name similarity 0.39 | name search 'gemma 4'
+   score 0.1295 | mradermacher/gemma-4-12B-it-uncensored-heretic-GGUF      -4-12B-it-uncensored-heretic.Q8_0.gguf   12.7 GB | 8 of 8 found | name similarity 0.36 | quantisation of llmfan46/gemma-4-12B-it-uncensored-heretic (a variant 
+   score 0.1436 | mradermacher/gemma-4-12B-it-uncensored-heretic-GGUF      -4-12B-it-uncensored-heretic.Q6_K.gguf    9.8 GB | 8 of 8 found | name similarity 0.36 | quantisation of llmfan46/gemma-4-12B-it-uncensored-heretic (a variant 
+   score 0.1294 | llmfan46/gemma-4-12B-it-uncensored-heretic-GGUF          -4-12B-it-uncensored-heretic-BF16.gguf   23.8 GB | 8 of 8 found | name similarity 0.36 | quantisation of llmfan46/gemma-4-12B-it-uncensored-heretic (a variant 
+   score 0.1295 | llmfan46/gemma-4-12B-it-uncensored-heretic-GGUF          -4-12B-it-uncensored-heretic-Q8_0.gguf   12.7 GB | 8 of 8 found | name similarity 0.36 | quantisation of llmfan46/gemma-4-12B-it-uncensored-heretic (a variant 
+   score 0.1294 | claymorecrystal/gemma-4-12B-it-uncensored-heretic-GGUF   -4-12B-it-uncensored-heretic-BF16.gguf   23.8 GB | 8 of 8 found | name similarity 0.36 | quantisation of llmfan46/gemma-4-12B-it-uncensored-heretic (a variant 
+   score 0.1295 | claymorecrystal/gemma-4-12B-it-uncensored-heretic-GGUF   -4-12B-it-uncensored-heretic-Q8_0.gguf   12.7 GB | 8 of 8 found | name similarity 0.36 | quantisation of llmfan46/gemma-4-12B-it-uncensored-heretic (a variant 
+   score 0.1435 | mradermacher/gemma-4-12B-it-uncensored-heretic-i1-GGUF   12B-it-uncensored-heretic.i1-Q6_K.gguf    9.8 GB | 8 of 8 found | name similarity 0.35 | quantisation of llmfan46/gemma-4-12B-it-uncensored-heretic (a variant 
+   score 0.1435 | mradermacher/gemma-4-12B-it-uncensored-heretic-i1-GGUF   B-it-uncensored-heretic.i1-Q5_K_M.gguf    8.5 GB | 8 of 8 found | name similarity 0.35 | quantisation of llmfan46/gemma-4-12B-it-uncensored-heretic (a variant 
+   score 0.7539 | llmfan46/gemma-4-12B-it-qat-q4_0-uncensored-heretic-GGUF -qat-q4_0-uncensored-heretic-Q4_0.gguf    7.6 GB | 8 of 8 found | name similarity 0.32 | name search 'Gemma4 12B QAT Uncensored'
+   score 0.7220 | OS-Software/gemma-4-12B-it-qat-q4_0-uncensored-heretic-v t-q4_0-uncensored-heretic-v3-Q4_0.gguf    6.7 GB | 8 of 8 found | name similarity 0.31 | quantized of google/gemma-4-12B-it
+   score 0.1250 | llmfan46/gemma-4-12B-it-qat-q4_0-uncensored-heretic-NVFP qat-q4_0-uncensored-heretic-NVFP4.gguf    8.2 GB | 1 of 8 found | name similarity 0.29 | name search 'Gemma4 12B QAT Uncensored'
+   score 0.1296 | mradermacher/gemma-4-12B-it-abliterated-uncensored-GGUF  2B-it-abliterated-uncensored.Q8_0.gguf   12.7 GB | 8 of 8 found | name similarity 0.28 | quantisation of OpenYourMind/gemma-4-12B-it-abliterated-uncensored (a 
+   score 0.1435 | mradermacher/gemma-4-12B-it-abliterated-uncensored-GGUF  2B-it-abliterated-uncensored.Q6_K.gguf    9.8 GB | 8 of 8 found | name similarity 0.28 | quantisation of OpenYourMind/gemma-4-12B-it-abliterated-uncensored (a 
+   score 0.1296 | klh23/gemma-4-12B-it-abliterated-uncensored-GGUF         2B-it-abliterated-uncensored.Q8_0.gguf   12.7 GB | 8 of 8 found | name similarity 0.28 | quantisation of OpenYourMind/gemma-4-12B-it-abliterated-uncensored (a 
+   score 0.1435 | klh23/gemma-4-12B-it-abliterated-uncensored-GGUF         2B-it-abliterated-uncensored.Q6_K.gguf    9.8 GB | 8 of 8 found | name similarity 0.28 | quantisation of OpenYourMind/gemma-4-12B-it-abliterated-uncensored (a 
+   score 0.1434 | mradermacher/gemma-4-12B-it-abliterated-uncensored-i1-GG it-abliterated-uncensored.i1-Q6_K.gguf    9.8 GB | 8 of 8 found | name similarity 0.27 | quantisation of OpenYourMind/gemma-4-12B-it-abliterated-uncensored (a 
+   score 0.1434 | mradermacher/gemma-4-12B-it-abliterated-uncensored-i1-GG -abliterated-uncensored.i1-Q5_K_M.gguf    8.5 GB | 8 of 8 found | name similarity 0.27 | quantisation of OpenYourMind/gemma-4-12B-it-abliterated-uncensored (a 
+   score 0.9242 | mradermacher/gemma-4-12B-it-qat-q4_0-unquantized-uncenso antized-uncensored-heretic.Q4_K_M.gguf    7.4 GB | 8 of 8 found | name similarity 0.27 | name search 'Gemma4 12B QAT Uncensored'
+   score 0.7014 | mradermacher/gemma-4-12B-it-qat-q4_0-unquantized-uncenso antized-uncensored-heretic.Q4_K_S.gguf    7.0 GB | 8 of 8 found | name similarity 0.27 | name search 'Gemma4 12B QAT Uncensored'
+   score 0.9242 | mradermacher/gemma-4-12B-it-qat-q4_0-unquantized-uncenso ized-uncensored-heretic-v3.Q4_K_M.gguf    7.4 GB | 8 of 8 found | name similarity 0.26 | name search 'Gemma4 12B QAT Uncensored'
+   score 0.7014 | mradermacher/gemma-4-12B-it-qat-q4_0-unquantized-uncenso ized-uncensored-heretic-v3.Q4_K_S.gguf    7.0 GB | 8 of 8 found | name similarity 0.26 | name search 'Gemma4 12B QAT Uncensored'
+   score 0.9818 | mradermacher/gemma-4-12B-it-qat-q4_0-unquantized-uncenso d-uncensored-heretic-v3.i1-Q4_K_M.gguf    7.4 GB | 8 of 8 found | name similarity 0.25 | name search 'Gemma4 12B QAT Uncensored'
+   score 0.7203 | mradermacher/gemma-4-12B-it-qat-q4_0-unquantized-uncenso d-uncensored-heretic-v3.i1-Q4_K_S.gguf    7.0 GB | 8 of 8 found | name similarity 0.25 | name search 'Gemma4 12B QAT Uncensored'
+   score 0.7539 | motionsilse/Gemma-4-12B-QAT-Heretic-StyleTune-GGUF       QAT-Heretic-StyleTune-Q4_0-Q8Head.gguf    8.0 GB | 8 of 8 found | name similarity 0.21 | quantisation of Gryphe/Gemma-4-12B-StyleTune (a variant of the base)
+   score 0.0717 | oscarwest1/gemma-4-12B-Q6_K-GGUF                         gemma-4-12B-Q6_K.gguf                     9.8 GB | 8 of 8 found | name similarity 0.20 | quantized of google/gemma-4-12B
+   score 0.0000 | google/gemma-4-12B-it                                    1 safetensors file(s)                    23.9 GB | 0 of 8 paired | upstream safetensors | fetched 1 MB
+   score 0.0000 | google/gemma-4-12B                                       1 safetensors file(s)                    23.9 GB | 0 of 8 paired | upstream safetensors | fetched 1 MB
+XSCORE2 HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced | target Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf 7.4 GB | best reference: AgentAnon/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced / Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf (7.4 GB, gguf), score 1.0000, found by: quantized of google/gemma-4-12B-it | 42 references scored in 106 s
+   pack log:   Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf    7381.4 MB ->   0.05 % (39 s) | 99.8 % of the file linked | other 0.05
+XMEASURED2 HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced | reference kind gguf, score 1.0000 | alone 96.82 % | with the reference named: laws=predict 0.05 % of the target, pack 147 MB/s, rebuild 105 MB/s, EXACT | laws=fast 0.05 %, pack 148 MB/s, rebuild 116 MB/s, EXACT
+XSCORE2 DONE
+FILES: result.txt 

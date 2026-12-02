@@ -1,0 +1,55 @@
+mode xscore2 job 8 | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+target repository google/gemma-4-12B-it-qat-q4_0-gguf | 2 GGUF files, 7.2 GB
+target file gemma-4-12b-it-qat-q4_0.gguf (7.0 GB): sampled 8 tensors of type ['Q4_0', 'Q6_K']
+candidates: 193 repositories (two steps through the model tree + name search), scoring the 24 most similar by name that hold GGUF files; bases: ['google/gemma-4-12B-it-qat-q4_0-unquantized', 'google/gemma-4-12B-it']
+   score 1.0000 | Nihgsmile/gemma-4-12B-it-qat-q4_0-gguf                   gemma-4-12b-it-qat-q4_0.gguf              7.0 GB | 8 of 8 found | name similarity 1.00 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.9969 | FastFlowLM/gemma-4-12B-it-qat-q4_0-gguf                  mma-4-12B-it-qat-q4_0-q8_0-lmhead.gguf    7.2 GB | 8 of 8 found | name similarity 1.00 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.9681 | FastFlowLM/gemma-4-12B-it-qat-q4_0-gguf                  mma-4-12B-it-qat-q4_0-q4_0-lmhead.gguf    6.7 GB | 8 of 8 found | name similarity 1.00 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 1.0000 | CodeTimmy/gemma-4-12B-it-qat-q4_0-gguf-no-mmproj         gemma-4-12b-it-qat-q4_0.gguf              7.0 GB | 8 of 8 found | name similarity 0.70 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 1.0000 | lmstudio-community/gemma-4-12B-it-QAT-GGUF               gemma-4-12B-it-QAT-Q4_0.gguf              7.0 GB | 8 of 8 found | name similarity 0.67 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.0000 | unsloth/gemma-4-12B-it-qat-GGUF                          MTP/mtp-gemma-4-12B-it-BF16.gguf          0.9 GB | 0 of 8 found | name similarity 0.67 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.0000 | unsloth/gemma-4-12B-it-qat-GGUF                          MTP/mtp-gemma-4-12B-it-F16.gguf           0.9 GB | 0 of 8 found | name similarity 0.67 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.9997 | Yiriru/gemma-4-12B-it-qat-GGUF                           gemma-4-12B-it-qat-Q4_0.gguf              6.7 GB | 8 of 8 found | name similarity 0.67 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.0000 | Yiriru/gemma-4-12B-it-qat-GGUF                           gemma-4-12B-it-qat-assistant-Q4_0.gguf    0.3 GB | 0 of 8 found | name similarity 0.67 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 1.0000 | prithivMLmods/gemma-4-12B-it-qat-GGUF                    -12B-it-qat-q4_0-unquantized.BF16.gguf   23.8 GB | 8 of 8 found | name similarity 0.67 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 1.0000 | prithivMLmods/gemma-4-12B-it-qat-GGUF                    4-12B-it-qat-q4_0-unquantized.F16.gguf   23.8 GB | 8 of 8 found | name similarity 0.67 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 1.0000 | JMingo/gemma-4-12B-it-qat-GGUF                           gemma-4-12B-it-qat-BF16.gguf             23.8 GB | 8 of 8 found | name similarity 0.67 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.0000 | JMingo/gemma-4-12B-it-qat-GGUF                           mtp-gemma-4-12B-it-qat-BF16.gguf          0.9 GB | 0 of 8 found | name similarity 0.67 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.0000 | Amod1arc/gemma-4-12B-it-qat-GGUF                         MTP/mtp-gemma-4-12B-it-BF16.gguf          0.9 GB | 0 of 8 found | name similarity 0.67 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.0000 | Amod1arc/gemma-4-12B-it-qat-GGUF                         MTP/mtp-gemma-4-12B-it-F16.gguf           0.9 GB | 0 of 8 found | name similarity 0.67 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.9997 | xbill9/gemma-4-12B-it-qat-q4_0-exact-gguf                gemma-4-12B-it-q4_0-exact.gguf            6.7 GB | 8 of 8 found | name similarity 0.65 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.9685 | mradermacher/gemma-4-12B-it-qat-q4_0-unquantized-GGUF    2B-it-qat-q4_0-unquantized.Q4_K_M.gguf    7.4 GB | 8 of 8 found | name similarity 0.53 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.9628 | mradermacher/gemma-4-12B-it-qat-q4_0-unquantized-GGUF    2B-it-qat-q4_0-unquantized.Q4_K_S.gguf    7.0 GB | 8 of 8 found | name similarity 0.53 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.6180 | unsloth/gemma-4-12b-it-GGUF                              gemma-4-12b-it-BF16.gguf                 23.8 GB | 8 of 8 found | name similarity 0.52 | quantized of google/gemma-4-12B-it
+   score 0.0000 | unsloth/gemma-4-12b-it-GGUF                              MTP/mtp-gemma-4-12b-it-BF16.gguf          0.9 GB | 0 of 8 found | name similarity 0.52 | quantized of google/gemma-4-12B-it
+   score 0.6171 | lmstudio-community/gemma-4-12B-it-GGUF                   gemma-4-12B-it-Q8_0.gguf                 12.7 GB | 8 of 8 found | name similarity 0.52 | quantized of google/gemma-4-12B-it
+   score 0.6089 | lmstudio-community/gemma-4-12B-it-GGUF                   gemma-4-12B-it-Q6_K.gguf                  9.8 GB | 8 of 8 found | name similarity 0.52 | quantized of google/gemma-4-12B-it
+   score 0.6180 | ggml-org/gemma-4-12B-it-GGUF                             gemma-4-12B-it-BF16.gguf                 23.8 GB | 8 of 8 found | name similarity 0.52 | quantized of google/gemma-4-12B-it
+   score 0.0000 | ggml-org/gemma-4-12B-it-GGUF                             mtp-gemma-4-12B-it-BF16.gguf              0.9 GB | 0 of 8 found | name similarity 0.52 | quantized of google/gemma-4-12B-it
+   score 0.6180 | bartowski/gemma-4-12B-it-GGUF                            gemma-4-12B-it-bf16.gguf                 23.8 GB | 8 of 8 found | name similarity 0.52 | quantized of google/gemma-4-12B-it
+   score 0.6171 | bartowski/gemma-4-12B-it-GGUF                            gemma-4-12B-it-Q8_0.gguf                 12.7 GB | 8 of 8 found | name similarity 0.52 | quantized of google/gemma-4-12B-it
+   score 0.5978 | Xylolabs/gemma-4-12B-it-GGUF                             gemma-4-12B-it-Q5_K_M.gguf                8.5 GB | 8 of 8 found | name similarity 0.52 | quantized of google/gemma-4-12B-it
+   score 0.4795 | Xylolabs/gemma-4-12B-it-GGUF                             gemma-4-12B-it-Q3_K_M-imat.gguf           6.1 GB | 8 of 8 found | name similarity 0.52 | quantized of google/gemma-4-12B-it
+   score 0.9710 | mradermacher/gemma-4-12B-it-qat-q4_0-unquantized-i1-GGUF it-qat-q4_0-unquantized.i1-Q4_K_M.gguf    7.4 GB | 8 of 8 found | name similarity 0.50 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.9633 | mradermacher/gemma-4-12B-it-qat-q4_0-unquantized-i1-GGUF it-qat-q4_0-unquantized.i1-Q4_K_S.gguf    7.0 GB | 8 of 8 found | name similarity 0.50 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.0000 | developerjeremylive/gemma-4-12B-it-qat-GGUF-etheroi      MTP/gemma-4-12B-it-BF16-MTP.gguf          0.9 GB | 0 of 8 found | name similarity 0.50 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.0000 | developerjeremylive/gemma-4-12B-it-qat-GGUF-etheroi      MTP/gemma-4-12B-it-F16-MTP.gguf           0.9 GB | 0 of 8 found | name similarity 0.50 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.6094 | mradermacher/gemma-4-12B-it-i1-GGUF                      gemma-4-12B-it.i1-Q6_K.gguf               9.8 GB | 8 of 8 found | name similarity 0.48 | quantized of google/gemma-4-12B-it
+   score 0.5979 | mradermacher/gemma-4-12B-it-i1-GGUF                      gemma-4-12B-it.i1-Q5_K_M.gguf             8.5 GB | 8 of 8 found | name similarity 0.48 | quantized of google/gemma-4-12B-it
+   score 0.9845 | DevQuasar/google.gemma-4-12B-it-qat-q4_0-unquantized-GGU -12B-it-qat-q4_0-unquantized.Q6_K.gguf    9.8 GB | 8 of 8 found | name similarity 0.45 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.7886 | DevQuasar/google.gemma-4-12B-it-qat-q4_0-unquantized-GGU 2B-it-qat-q4_0-unquantized.Q3_K_M.gguf    6.1 GB | 8 of 8 found | name similarity 0.45 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.9681 | OS-Software/gemma-4-12B-it-qat-q4_0-uncensored-heretic-v t-q4_0-uncensored-heretic-v3-Q4_0.gguf    6.7 GB | 8 of 8 found | name similarity 0.42 | quantized of google/gemma-4-12B-it
+   score 0.9996 | turintech/gemma-4-12B-it-Artemis-GGUF                    gemma-4-12B-it-Artemis-Q4_0.gguf          6.7 GB | 8 of 8 found | name similarity 0.39 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.0000 | turintech/gemma-4-12B-it-Artemis-GGUF                    P/mtp-gemma-4-12B-it-Artemis-Q4_0.gguf    0.3 GB | 0 of 8 found | name similarity 0.39 | quantized of google/gemma-4-12B-it-qat-q4_0-unquantized
+   score 0.6180 | SC117/Gemma-4-12B-it-heretic-GGUF                        Gemma-4-12B-it-heretic-f16.gguf          23.8 GB | 8 of 8 found | name similarity 0.39 | quantized of google/gemma-4-12B-it
+   score 0.6171 | SC117/Gemma-4-12B-it-heretic-GGUF                        Gemma-4-12B-it-heretic-Q8_0.gguf         12.7 GB | 8 of 8 found | name similarity 0.39 | quantized of google/gemma-4-12B-it
+   score 0.6180 | zaakirio/gemma-4-12b-it-uncensored-GGUF                  gemma-4-12b-it-uncensored-f16.gguf       23.8 GB | 8 of 8 found | name similarity 0.35 | name search 'gemma 4 12B it'
+   score 0.6171 | zaakirio/gemma-4-12b-it-uncensored-GGUF                  gemma-4-12b-it-uncensored-Q8_0.gguf      12.7 GB | 8 of 8 found | name similarity 0.35 | name search 'gemma 4 12B it'
+   score 1.0000 | google/gemma-4-12B-it-qat-q4_0-unquantized               1 safetensors file(s)                    23.9 GB | 8 of 8 paired | upstream safetensors | fetched 5 MB
+   score 0.5721 | google/gemma-4-12B-it                                    1 safetensors file(s)                    23.9 GB | 6 of 8 paired | upstream safetensors | fetched 4 MB
+XSCORE2 google/gemma-4-12B-it-qat-q4_0-gguf | target gemma-4-12b-it-qat-q4_0.gguf 7.0 GB | best reference: Nihgsmile/gemma-4-12B-it-qat-q4_0-gguf / gemma-4-12b-it-qat-q4_0.gguf (7.0 GB, gguf), score 1.0000, found by: quantized of google/gemma-4-12B-it-qat-q4_0-unquantized | 45 references scored in 137 s
+   pack log:   gemma-4-12b-it-qat-q4_0.gguf                6975.9 MB ->   0.06 % (31 s) | 99.8 % of the file linked | other 0.06
+XMEASURED2 google/gemma-4-12B-it-qat-q4_0-gguf | reference kind gguf, score 1.0000 | alone 94.79 % | with the reference named: laws=predict 0.06 % of the target, pack 156 MB/s, rebuild 242 MB/s, EXACT | laws=fast 0.06 %, pack 154 MB/s, rebuild 226 MB/s, EXACT
+XSCORE2 DONE
+FILES: result.txt 

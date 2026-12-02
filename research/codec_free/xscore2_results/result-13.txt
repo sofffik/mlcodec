@@ -1,0 +1,53 @@
+mode xscore2 job 13 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+target repository mudler/Ornith-1.5-35B-A3B-APEX-GGUF | 8 GGUF files, 143.6 GB
+target file Ornith-1.5-35B-A3B-APEX-I-Balanced.gguf (25.3 GB): sampled 8 tensors of type ['Q5_K', 'Q6_K']
+candidates: 96 repositories (two steps through the model tree + name search), scoring the 24 most similar by name that hold GGUF files; bases: ['ornith-ai/Ornith-1.5-35B-A3B']
+   score 0.9555 | AtomicChat/Ornith-1.5-35B-A3B-GGUF                       Ornith-1.5-35B-A3B-Q8_0.gguf             36.9 GB | 8 of 8 found | name similarity 0.64 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.2395 | AtomicChat/Ornith-1.5-35B-A3B-GGUF                       mtp-Ornith-1.5-35B-A3B-Q8_0.gguf          2.0 GB | 2 of 8 found | name similarity 0.64 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 1.0000 | bartowski/Ornith-1.5-35B-A3B-GGUF                        -A3B-bf16/Ornith-1.5-35B-A3B-bf16.gguf   71.1 GB | 8 of 8 found | name similarity 0.64 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.9555 | bartowski/Ornith-1.5-35B-A3B-GGUF                        Ornith-1.5-35B-A3B-Q8_0.gguf             37.8 GB | 8 of 8 found | name similarity 0.64 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.6188 | na0x2c6/Ornith-1.5-35B-A3B-GGUF                          Ornith-1.5-35B-A3B-Q4_K_M-hq.gguf        22.4 GB | 8 of 8 found | name similarity 0.64 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.6188 | na0x2c6/Ornith-1.5-35B-A3B-GGUF                          Ornith-1.5-35B-A3B-Q4_K_M.gguf           21.7 GB | 8 of 8 found | name similarity 0.64 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 1.0000 | ornith-ai/Ornith-1.5-35B-A3B-GGUF                        Ornith-1.5-35B-BF16.gguf                 71.1 GB | 8 of 8 found | name similarity 0.64 | name search 'Ornith 1.5 35B A3B'
+   score 0.9555 | ornith-ai/Ornith-1.5-35B-A3B-GGUF                        Ornith-1.5-35B-Q8_0.gguf                 37.8 GB | 8 of 8 found | name similarity 0.64 | name search 'Ornith 1.5 35B A3B'
+   score 0.9598 | mradermacher/Ornith-1.5-35B-A3B-i1-GGUF                  Ornith-1.5-35B-A3B.i1-Q6_K.gguf          29.2 GB | 8 of 8 found | name similarity 0.58 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.7830 | mradermacher/Ornith-1.5-35B-A3B-i1-GGUF                  Ornith-1.5-35B-A3B.i1-Q5_K_M.gguf        25.3 GB | 8 of 8 found | name similarity 0.58 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.5058 | peelsa/Ornith-1.5-35B-A3B-ablit-GGUF                     Ornith-1.5-35B-A3B-ablit-Q4_K_M.gguf     21.7 GB | 8 of 8 found | name similarity 0.58 | quantisation of peelsa/Ornith-1.5-35B-A3B-ablit (a variant of the base
+   score 0.9621 | gbuzhf/Ornith-1.5-35B-MTP-UD-APEX-GGUF                   Ornith-1.5-35B-MTP-UD-Q6_K.gguf          30.2 GB | 8 of 8 found | name similarity 0.56 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.6737 | gbuzhf/Ornith-1.5-35B-MTP-UD-APEX-GGUF                   Ornith-1.5-35B-MTP-UD-Q5_K_S.gguf        25.8 GB | 8 of 8 found | name similarity 0.56 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.2500 | gbuzhf/Ornith-1.5-35B-A3B-Abliterated-MTP-UD-APEX-GGUF   .5-35B-A3B-Abliterated-MTPv2-BF16.gguf    3.7 GB | 2 of 8 found | name similarity 0.51 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.0000 | gbuzhf/Ornith-1.5-35B-A3B-Abliterated-MTP-UD-APEX-GGUF   h-1.5-35B-A3B-jzinno_DFlash2-BF16.gguf    1.1 GB | 0 of 8 found | name similarity 0.51 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.0000 | na0x2c6/Ornith-1.5-35B-A3B-DFlash-GGUF                   Ornith-1.5-35B-A3B-DFlash-BF16.gguf       0.8 GB | 0 of 8 found | name similarity 0.50 | quantisation of ornith-ai/Ornith-1.5-35B-A3B-DFlash (a variant of the 
+   score 0.0000 | na0x2c6/Ornith-1.5-35B-A3B-DFlash-GGUF                   Ornith-1.5-35B-A3B-DFlash-Q8_0.gguf       0.4 GB | 0 of 8 found | name similarity 0.50 | quantisation of ornith-ai/Ornith-1.5-35B-A3B-DFlash (a variant of the 
+   score 1.0000 | PocketAiHub/Ornith-1.5-35B-A3B-Abliterated-GGUF          nith-1.5-35B-A3B-Abliterated-BF16.gguf   69.4 GB | 8 of 8 found | name similarity 0.47 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.9555 | PocketAiHub/Ornith-1.5-35B-A3B-Abliterated-GGUF          nith-1.5-35B-A3B-Abliterated-Q8_0.gguf   36.9 GB | 8 of 8 found | name similarity 0.47 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.9555 | alztrk/Ornith-1.5-35B-A3B-Abliterated-GGUF               Ornith-1.5-35B-Abliterated-Q8_0.gguf     36.9 GB | 8 of 8 found | name similarity 0.47 | quantisation of alztrk/Ornith-1.5-35B-A3B-Abliterated (a variant of th
+   score 0.7786 | alztrk/Ornith-1.5-35B-A3B-Abliterated-GGUF               .5-35B-Abliterated-Dynamic-Q5_K_M.gguf   24.7 GB | 8 of 8 found | name similarity 0.47 | quantisation of alztrk/Ornith-1.5-35B-A3B-Abliterated (a variant of th
+   score 0.9225 | mradermacher/Ornith-1.5-35B-A3B-abliterated-GGUF         nith-1.5-35B-A3B-abliterated.Q8_0.gguf   36.9 GB | 8 of 8 found | name similarity 0.47 | quantisation of pottokao/Ornith-1.5-35B-A3B-abliterated (a variant of 
+   score 0.9002 | mradermacher/Ornith-1.5-35B-A3B-abliterated-GGUF         nith-1.5-35B-A3B-abliterated.Q6_K.gguf   28.5 GB | 8 of 8 found | name similarity 0.47 | quantisation of pottokao/Ornith-1.5-35B-A3B-abliterated (a variant of 
+   score 0.5114 | peculiar-ragdoll/Unsloth-Ornith-1.5-35B-A3B              loth-Ornith-1.5-35B-A3B-UD-Q4_K_S.gguf   20.9 GB | 8 of 8 found | name similarity 0.44 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.9217 | mradermacher/Ornith-1.5-35B-A3B-abliterated-i1-GGUF      h-1.5-35B-A3B-abliterated.i1-Q6_K.gguf   28.5 GB | 8 of 8 found | name similarity 0.44 | quantisation of pottokao/Ornith-1.5-35B-A3B-abliterated (a variant of 
+   score 0.7450 | mradermacher/Ornith-1.5-35B-A3B-abliterated-i1-GGUF      1.5-35B-A3B-abliterated.i1-Q5_K_M.gguf   24.7 GB | 8 of 8 found | name similarity 0.44 | quantisation of pottokao/Ornith-1.5-35B-A3B-abliterated (a variant of 
+   score 0.9555 | dealignai/Ornith-1.5-35B-A3B-UNCENSORED-GGUF             Ornith-1.5-35B-A3B-CRACK-Q8_0.gguf       37.8 GB | 8 of 8 found | name similarity 0.44 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.8090 | dealignai/Ornith-1.5-35B-A3B-UNCENSORED-GGUF             Ornith-1.5-35B-A3B-CRACK-Q6_K.gguf       29.2 GB | 8 of 8 found | name similarity 0.44 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.9643 | lmcoleman/Ornith-1.5-35B-A3B-MagicQuant-GGUF             Ornith-1.5-35B-A3B-Q6_K-v2.gguf          30.9 GB | 8 of 8 found | name similarity 0.44 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.6847 | lmcoleman/Ornith-1.5-35B-A3B-MagicQuant-GGUF             Ornith-1.5-35B-A3B-Q5_K_M.gguf           24.6 GB | 8 of 8 found | name similarity 0.44 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.9555 | therickcain/Ornith-1.5-35B-A3B-UNCENSORED-GGUF           Ornith-1.5-35B-A3B-CRACK-Q8_0.gguf       37.8 GB | 8 of 8 found | name similarity 0.44 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.8090 | therickcain/Ornith-1.5-35B-A3B-UNCENSORED-GGUF           Ornith-1.5-35B-A3B-CRACK-Q6_K.gguf       29.2 GB | 8 of 8 found | name similarity 0.44 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.9191 | ressl/Ornith-1.5-35B-A3B-uncensored-GGUF                 rnith-1.5-35B-A3B-uncensored-Q8_0.gguf   37.8 GB | 8 of 8 found | name similarity 0.44 | finetune of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.8970 | ressl/Ornith-1.5-35B-A3B-uncensored-GGUF                 rnith-1.5-35B-A3B-uncensored-Q6_K.gguf   29.2 GB | 8 of 8 found | name similarity 0.44 | finetune of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.0000 | lavendercomputing/Ornith-1.5-35B-A3B-Heretic-MTP-APEX-GS c-MTP-APEX-GSQ-RCO-Q6_K-MTP-draft.gguf    0.7 GB | 0 of 8 found | name similarity 0.44 | name search 'Ornith 1.5 35B A3B'
+   score 0.0000 | Cobra91310/Ornith-1.5-35B-A3B-DFlash2-draft-GGUF         -35B-A3B-DFlash2-draft-jzinno-F16.gguf    1.1 GB | 0 of 8 found | name similarity 0.41 | quantisation of jzinno/Ornith-1.5-35B-A3B-DFlash2 (a variant of the ba
+   score 0.9555 | mradermacher/Huihui-Ornith-1.5-35B-A3B-abliterated-GGUF  nith-1.5-35B-A3B-abliterated.Q8_0.gguf   37.8 GB | 8 of 8 found | name similarity 0.41 | name search 'Ornith 1.5 35B A3B'
+   score 0.9350 | mradermacher/Huihui-Ornith-1.5-35B-A3B-abliterated-GGUF  nith-1.5-35B-A3B-abliterated.Q6_K.gguf   29.2 GB | 8 of 8 found | name similarity 0.41 | name search 'Ornith 1.5 35B A3B'
+   score 0.9554 | junafinity/Ornith-1.5-35B-A3B-uncensored-GGUF-8bit       rnith-1.5-35B-A3B-uncensored-Q8_0.gguf   37.8 GB | 8 of 8 found | name similarity 0.39 | quantized of ornith-ai/Ornith-1.5-35B-A3B
+   score 0.0000 | ornith-ai/Ornith-1.5-397B-GGUF                           Ornith-1.5-397B-Q8_0.gguf               428.5 GB | 0 of 8 found | name similarity 0.36 | name search 'Ornith 1.5'
+   score 0.0000 | ornith-ai/Ornith-1.5-397B-GGUF                           Ornith-1.5-397B-Q6_K.gguf               331.0 GB | 0 of 8 found | name similarity 0.36 | name search 'Ornith 1.5'
+   score 0.0000 | ornith-ai/Ornith-1.5-9B-GGUF                             Ornith-1.5-9B-BF16.gguf                  18.4 GB | 0 of 8 found | name similarity 0.33 | name search 'Ornith 1.5'
+   score 0.0000 | ornith-ai/Ornith-1.5-9B-GGUF                             Ornith-1.5-9B-Q8_0.gguf                   9.8 GB | 0 of 8 found | name similarity 0.33 | name search 'Ornith 1.5'
+   score 0.5000 | ornith-ai/Ornith-1.5-35B-A3B                             16 safetensors file(s)                   71.9 GB | 4 of 8 paired | upstream safetensors | fetched 3 MB
+XSCORE2 mudler/Ornith-1.5-35B-A3B-APEX-GGUF | target Ornith-1.5-35B-A3B-APEX-I-Balanced.gguf 25.3 GB | best reference: bartowski/Ornith-1.5-35B-A3B-GGUF / Ornith-1.5-35B-A3B-bf16/Ornith-1.5-35B-A3B-bf16.gguf (71.1 GB, gguf), score 1.0000, found by: quantized of ornith-ai/Ornith-1.5-35B-A3B | 44 references scored in 104 s
+full measurement skipped: sharded target False, score 1.00, needs 126 GB of 93 free
+XSCORE2 DONE
+FILES: result.txt 

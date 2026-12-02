@@ -74,3 +74,39 @@ search (a Q8_0 in another repository, score 0.991): 97.10 -> 7.48 % of the targe
 same fine-tune in another repository (score 0.9996): 98.77 -> 4.97 %, rebuilt exact, 32 MB/s.
 First pass in all: 16 repositories, a reference with score >= 0.9 for 12; five measured for real
 (12.15 [9.30 with the new code], 6.88, 0.06, 7.48, 4.97 % of the target); all five rebuilt exact.
+
+## OUTCOME of the second pass (2026-12-03 00:10; run 46956426387, 18 jobs; `xscore2_results/`)
+Twelve repositories measured for real, each with laws='predict' and laws='fast'; all 24 rebuilds EXACT.
+% of the target file: alone | reference named, predict | fast | rebuild MB/s predict / fast | the reference found
+HauhauCS Q4_K_M 7.4 GB        96.82 | 0.05 | 0.05 | 105 / 116 | the SAME file re-uploaded in another repository
+HyperCLOVAX Q4_K_M 1.1 GB     97.37 | 0.10 | 0.10 | 509 / 513 | the same quant in another repository
+Sage-A1.5 Q4_K_M 21.7 GB      97.16 | 0.14 | 0.87 |  15 /  66 | the same quant re-uploaded
+Google QAT Q4_0 7.0 GB        94.79 | 0.06 | 0.06 | 242 / 226 | a re-upload
+cyjin Qwen3.8-27B IQ4_XS 16.5 98.77 | 4.47 | 4.49 |  38 /  46 | a Q8_0 of the same fine-tune elsewhere
+DeepBeepMeep MiniMax-H3 14.6  97.10 | 4.53 | 6.67 |  12 /  42 | a Q8_0 elsewhere
+leejet MiniMax-H3 Q4_K_M 18.8 96.62 | 6.79 | 7.91 |  23 /  57 | a Q8_0 elsewhere
+mradermacher i1-Q6_K 7.4      99.86 | 6.90 | 7.78 |  44 /  53 | the static sibling's f16
+Sharp-Spark Q6_K_XL 3.6       98.76 | 9.30 | 9.30 | 257 / 226 | a Q8_0 elsewhere
+Swift IQ3_S 12.1              99.22 | 42.94 | 43.47 | 22 /  32 | bartowski bf16, score 0.989
+Underdog IQ2-mix 8.3          99.31 | 79.04 | 79.05 | 33 /  44 | unsloth Qwen3.8-27B Q8_0, score 0.914
+Not packed (too large for the machine): mudler Ornith 35B (score 1.00), RVN IQ3_S 88.9 GB (0.989), Hy4-Flash-Maya
+(0.952), deepseek (0.947), POCKET-Darwin (0.485), GLM-CYBER (0.446), Hy4-preview (nothing found).
+
+Predictions
+a. HauhauCS, a reference >= 0.9 found: held - but what it found is an identical re-upload of the file itself.
+b. Upstream safetensors paired >= 0.9 for at least 2 of {GLM-CYBER, POCKET-Darwin, Hy4-preview}: FAILED, 0 of 3 -
+   their cards name no repository with safetensors (GLM's base is itself a quantised repository; Hy4-preview names
+   none). Where upstream safetensors exist the remote pairing worked for small models (Spark 0.99, Cyber-Ornith 1.00,
+   Google QAT 1.00) and only partly for larger ones (2-4 of 8 tensors: Sage, Qwen3.8-27B, Ornith 35B).
+   Cause not measured; suspected: tensors the converter concatenates (attn_qkv) have no upstream tensor of the same
+   element count, and the row-order search is switched off in the remote scorer.
+c. "6-15 % wherever the score is >= 0.95": FAILED for Swift (0.989 -> 42.9 %); Underdog 0.914 -> 79 %.
+   Cause: the score is taken on the 8 largest tensors of types the coder predicts; a file whose bytes are mostly in
+   other types (IQ3_S, IQ2 mixes) scores high on a small part of itself. The scorer must also report which share of
+   the file is in predictable types (job `cover`, running). 'fast' within 1.5 points of 'predict': held in 10 of 11
+   (MiniMax +2.1); rebuild 1.1-4.4x faster where the law is predicted.
+d. Group D computed from the scores: WITHDRAWN until the coverage is known - the scores of the 0.5-1.2 TB
+   repositories (deepseek: an IQ2_XXS / Q2_K file; Maya: IQ4_XS) may be of the same kind as Swift's.
+Honest reading of the four 0.05-0.14 % cases: they are byte-identical re-uploads. Xet's cross-repository
+deduplication on the Hub removes those too; our per-repository Xet figures do not include it. What is ours is the
+4.5-9.3 % group: a quant rebuilt from a DIFFERENT file (a Q8_0 or float file of the same weights).

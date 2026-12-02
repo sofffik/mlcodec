@@ -1,0 +1,46 @@
+mode xscore2 job 1 | 4 cpus |  Intel(R) Xeon(R) 6975P-C | Python 3.12.16 | free GB: /   91G /mnt   91G
+mlcodec 0.2.11 integer coder True
+target repository rippertnt/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF | 1 GGUF files, 1.1 GB
+target file hyperclovax-seed-text-instruct-1.5b-q4_k_m.gguf (1.1 GB): sampled 8 tensors of type ['Q4_K', 'Q6_K']
+candidates: 66 repositories (two steps through the model tree + name search), scoring the 24 most similar by name that hold GGUF files; bases: ['naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B']
+   score 1.0000 | cherryDavid/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-G ax-seed-text-instruct-1.5b-q4_k_m.gguf    1.1 GB | 8 of 8 found | name similarity 1.00 | quantized of naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+   score 0.8706 | kdh0304/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF  ax-seed-text-instruct-1.5b-q4_k_m.gguf    1.0 GB | 7 of 8 found | name similarity 1.00 | quantized of naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+   score 1.0000 | kexplo/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF   ax-seed-text-instruct-1.5b-q4_k_m.gguf    1.1 GB | 8 of 8 found | name similarity 1.00 | quantized of naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+   score 0.8706 | bqhuy/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF    ax-seed-text-instruct-1.5b-q4_k_m.gguf    1.0 GB | 7 of 8 found | name similarity 1.00 | quantized of naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+   score 0.8706 | yeebwn/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF   ax-seed-text-instruct-1.5b-q4_k_m.gguf    1.0 GB | 7 of 8 found | name similarity 1.00 | quantized of naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+   score 0.8705 | naver-ellm/HyperCLOVAX-SEED-Text-Instruct-1.5B-GGUF      AX-SEED-Text-Instruct-1.5B-Q4_K_M.gguf    1.0 GB | 7 of 8 found | name similarity 0.79 | quantized of naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+   score 0.8750 | kammbo/HyperCLOVAX-SEED-Text-Instruct-1.5B-GGUF          hyper_clova_seed-1.5b-f16.gguf            3.2 GB | 7 of 8 found | name similarity 0.79 | quantized of naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+   score 0.8706 | kammbo/HyperCLOVAX-SEED-Text-Instruct-1.5B-GGUF          hyper_clova_seed-1.5b-Q4_K_M.gguf         1.0 GB | 7 of 8 found | name similarity 0.79 | quantized of naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+   score 0.5892 | chunbai88/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q5_0-GGUF  ovax-seed-text-instruct-1.5b-q5_0.gguf    1.3 GB | 8 of 8 found | name similarity 0.78 | quantized of naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+   score 0.9456 | cherryDavid/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q8_0-GGU ovax-seed-text-instruct-1.5b-q8_0.gguf    1.9 GB | 8 of 8 found | name similarity 0.78 | quantized of naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+   score 0.8306 | jjkim110523/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q8_0-GGU ovax-seed-text-instruct-1.5b-q8_0.gguf    1.7 GB | 7 of 8 found | name similarity 0.78 | quantized of naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+   score 0.8306 | Crow13/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q8_0-GGUF     ovax-seed-text-instruct-1.5b-q8_0.gguf    1.7 GB | 7 of 8 found | name similarity 0.78 | quantized of naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+   score 0.5296 | Crow13/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q5_K_S-GGUF   ax-seed-text-instruct-1.5b-q5_k_s.gguf    1.1 GB | 7 of 8 found | name similarity 0.76 | quantized of naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+   score 0.8750 | mradermacher/HyperCLOVAX-SEED-Text-Instruct-1.5B-hf-GGUF AX-SEED-Text-Instruct-1.5B-hf.f16.gguf    3.2 GB | 7 of 8 found | name similarity 0.75 | quantisation of minpeter/HyperCLOVAX-SEED-Text-Instruct-1.5B-hf (a var
+   score 0.8306 | mradermacher/HyperCLOVAX-SEED-Text-Instruct-1.5B-hf-GGUF X-SEED-Text-Instruct-1.5B-hf.Q8_0.gguf    1.7 GB | 7 of 8 found | name similarity 0.75 | quantisation of minpeter/HyperCLOVAX-SEED-Text-Instruct-1.5B-hf (a var
+   score 0.8306 | sorryhyun/HyperCLOVAX-SEED-Text-Instruct-1.5B-gguf-q8_0  SEED-Text-Instruct-1.5B-gguf-q8_0.gguf    1.7 GB | 7 of 8 found | name similarity 0.73 | quantized of naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+   score 0.8750 | sorryhyun/HyperCLOVAX-SEED-Text-Instruct-1.5B-gguf-bf16  SEED-Text-Instruct-1.5B-gguf-bf16.gguf    3.2 GB | 7 of 8 found | name similarity 0.71 | quantized of naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B
+   score 0.8097 | mradermacher/HyperCLOVAX-SEED-Text-Instruct-1.5B-hf-i1-G EED-Text-Instruct-1.5B-hf.i1-Q6_K.gguf    1.3 GB | 7 of 8 found | name similarity 0.71 | quantisation of minpeter/HyperCLOVAX-SEED-Text-Instruct-1.5B-hf (a var
+   score 0.8097 | mradermacher/HyperCLOVAX-SEED-Text-Instruct-1.5B-hf-i1-G D-Text-Instruct-1.5B-hf.i1-Q5_K_M.gguf    1.2 GB | 7 of 8 found | name similarity 0.71 | quantisation of minpeter/HyperCLOVAX-SEED-Text-Instruct-1.5B-hf (a var
+   score 0.0000 | naver-ellm/HyperCLOVAX-SEED-Text-Instruct-0.5B-GGUF      LOVAX-SEED-Text-Instruct-0.5B-f16.gguf    1.4 GB | 0 of 8 found | name similarity 0.66 | name search 'HyperCLOVAX SEED Text Instruct'
+   score 0.0000 | naver-ellm/HyperCLOVAX-SEED-Text-Instruct-0.5B-GGUF      ct-0.5B-calendar-actions-lora-f16.gguf    0.0 GB | 0 of 8 found | name similarity 0.66 | name search 'HyperCLOVAX SEED Text Instruct'
+   score 0.0000 | Mungert/HyperCLOVAX-SEED-Text-Instruct-0.5B-GGUF         OVAX-SEED-Text-Instruct-0.5B-bf16.gguf    1.1 GB | 0 of 8 found | name similarity 0.66 | name search 'HyperCLOVAX SEED Text Instruct'
+   score 0.0000 | Mungert/HyperCLOVAX-SEED-Text-Instruct-0.5B-GGUF         OVAX-SEED-Text-Instruct-0.5B-q8_0.gguf    0.6 GB | 0 of 8 found | name similarity 0.66 | name search 'HyperCLOVAX SEED Text Instruct'
+   score 0.0000 | mradermacher/HyperCLOVAX-SEED-Text-Instruct-0.5B-GGUF    LOVAX-SEED-Text-Instruct-0.5B.f16.gguf    1.1 GB | 0 of 8 found | name similarity 0.66 | name search 'HyperCLOVAX SEED Text Instruct'
+   score 0.0000 | mradermacher/HyperCLOVAX-SEED-Text-Instruct-0.5B-GGUF    OVAX-SEED-Text-Instruct-0.5B.Q8_0.gguf    0.6 GB | 0 of 8 found | name similarity 0.66 | name search 'HyperCLOVAX SEED Text Instruct'
+   score 0.0000 | mradermacher/HyperCLOVAX-SEED-Text-Instruct-0.5B-i1-GGUF X-SEED-Text-Instruct-0.5B.i1-Q6_K.gguf    0.5 GB | 0 of 8 found | name similarity 0.63 | name search 'HyperCLOVAX SEED Text Instruct'
+   score 0.0000 | mradermacher/HyperCLOVAX-SEED-Text-Instruct-0.5B-i1-GGUF SEED-Text-Instruct-0.5B.i1-Q5_K_M.gguf    0.4 GB | 0 of 8 found | name similarity 0.63 | name search 'HyperCLOVAX SEED Text Instruct'
+   score 0.0000 | mradermacher/HyperCLOVAX-SEED-Text-Instruct-0.5B-hf-i1-G EED-Text-Instruct-0.5B-hf.i1-Q6_K.gguf    0.5 GB | 0 of 8 found | name similarity 0.60 | name search 'HyperCLOVAX SEED Text Instruct'
+   score 0.0000 | mradermacher/HyperCLOVAX-SEED-Text-Instruct-0.5B-hf-i1-G D-Text-Instruct-0.5B-hf.i1-Q5_K_M.gguf    0.4 GB | 0 of 8 found | name similarity 0.60 | name search 'HyperCLOVAX SEED Text Instruct'
+   score 0.0000 | DevQuasar/naver-hyperclovax.HyperCLOVAX-SEED-Text-Instru LOVAX-SEED-Text-Instruct-0.5B.f16.gguf    1.1 GB | 0 of 8 found | name similarity 0.56 | name search 'HyperCLOVAX SEED Text Instruct'
+   score 0.0000 | DevQuasar/naver-hyperclovax.HyperCLOVAX-SEED-Text-Instru OVAX-SEED-Text-Instruct-0.5B.Q8_0.gguf    0.6 GB | 0 of 8 found | name similarity 0.56 | name search 'HyperCLOVAX SEED Text Instruct'
+   score 0.0000 | mradermacher/Heretic-HyperCLOVAX-SEED-Text-Instruct-0.5B LOVAX-SEED-Text-Instruct-0.5B.f16.gguf    1.1 GB | 0 of 8 found | name similarity 0.56 | name search 'HyperCLOVAX SEED Text Instruct'
+   score 0.0000 | mradermacher/Heretic-HyperCLOVAX-SEED-Text-Instruct-0.5B OVAX-SEED-Text-Instruct-0.5B.Q8_0.gguf    0.6 GB | 0 of 8 found | name similarity 0.56 | name search 'HyperCLOVAX SEED Text Instruct'
+   score 0.0000 | mradermacher/Heretic-HyperCLOVAX-SEED-Text-Instruct-0.5B X-SEED-Text-Instruct-0.5B.i1-Q6_K.gguf    0.5 GB | 0 of 8 found | name similarity 0.54 | name search 'HyperCLOVAX SEED Text Instruct'
+   score 0.0000 | mradermacher/Heretic-HyperCLOVAX-SEED-Text-Instruct-0.5B SEED-Text-Instruct-0.5B.i1-Q5_K_M.gguf    0.4 GB | 0 of 8 found | name similarity 0.54 | name search 'HyperCLOVAX SEED Text Instruct'
+   naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B    upstream safetensors not readable without a token (gated) or malformed
+XSCORE2 rippertnt/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF | target hyperclovax-seed-text-instruct-1.5b-q4_k_m.gguf 1.1 GB | best reference: cherryDavid/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF / hyperclovax-seed-text-instruct-1.5b-q4_k_m.gguf (1.1 GB, gguf), score 1.0000, found by: quantized of naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B | 35 references scored in 56 s
+   pack log:   hyperclovax-seed-text-instruct-1.5b-q4_k_m.gguf    1134.0 MB ->   0.10 % (3 s) | 99.6 % of the file linked | other 0.10
+XMEASURED2 rippertnt/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF | reference kind gguf, score 1.0000 | alone 97.37 % | with the reference named: laws=predict 0.10 % of the target, pack 269 MB/s, rebuild 509 MB/s, EXACT | laws=fast 0.10 %, pack 261 MB/s, rebuild 513 MB/s, EXACT
+XSCORE2 DONE
+FILES: result.txt 

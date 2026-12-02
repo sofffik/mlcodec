@@ -1,0 +1,18 @@
+mode xscore2 job 9 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+target repository antirez/deepseek-v4.1-flash-gguf | 12 GGUF files, 1234.0 GB
+target file DeepSeek-V4.1-Flash-1017-IQ2_XXS-Q2_K-imatrix.gguf (365.7 GB): sampled 8 tensors of type ['Q2_K']
+candidates: 73 repositories (two steps through the model tree + name search), scoring the 24 most similar by name that hold GGUF files; bases: ['deepseek-ai/DeepSeek-V4.1-Flash']
+   score 0.0000 | kyuz0/deepseek-v4.1-flash-gguf                           pSeek-V4.1-Flash-1017-vision-BF16.gguf    1.0 GB | 0 of 8 found | name similarity 1.00 | quantized of deepseek-ai/DeepSeek-V4.1-Flash
+   score 0.0000 | vcruz305/DeepSeek-V4.1-Flash-GGUF                        DeepSeek-V4.1-Flash-Q8_0.gguf           508.0 GB | 0 of 8 found | name similarity 1.00 | quantized of deepseek-ai/DeepSeek-V4.1-Flash
+   score 0.9473 | vcruz305/DeepSeek-V4.1-Flash-GGUF                        DeepSeek-V4.1-Flash-Q4_K_M.gguf         444.7 GB | 8 of 8 found | name similarity 1.00 | quantized of deepseek-ai/DeepSeek-V4.1-Flash
+   score 0.0000 | Solstice-AI/DeepSeek-V4.1-Flash-GGUF                     DeepSeek-V4.1-Flash-Q8_0.gguf           508.0 GB | 0 of 8 found | name similarity 1.00 | quantized of deepseek-ai/DeepSeek-V4.1-Flash
+   score 0.9473 | Solstice-AI/DeepSeek-V4.1-Flash-GGUF                     DeepSeek-V4.1-Flash-Q4_K_M.gguf         444.7 GB | 8 of 8 found | name similarity 1.00 | quantized of deepseek-ai/DeepSeek-V4.1-Flash
+   score 0.0000 | unsloth/DeepSeek-V4.1-Flash-1017-GGUF                    ark-DeepSeek-V4.1-Flash-1017-BF16.gguf    8.5 GB | 0 of 8 found | name similarity 0.67 | name search 'deepseek v4.1 flash'
+   score 0.0000 | unsloth/DeepSeek-V4.1-Flash-1017-GGUF                    ark-DeepSeek-V4.1-Flash-1017-Q8_0.gguf    8.0 GB | 0 of 8 found | name similarity 0.67 | name search 'deepseek v4.1 flash'
+   score 0.0000 | shashanth-27xA9/DeepSeek-V4.1-Flash-SuperExpert-8GB      v4.1-flash-superexpert-8gb-q4_k_m.gguf    4.2 GB | 0 of 8 found | name similarity 0.45 | quantized of deepseek-ai/DeepSeek-V4.1-Flash
+   score 0.0000 | deepseek-ai/DeepSeek-V4.1-Flash                          48 safetensors file(s)                  510.3 GB | 0 of 8 paired | upstream safetensors | fetched 11 MB
+XSCORE2 antirez/deepseek-v4.1-flash-gguf | target DeepSeek-V4.1-Flash-1017-IQ2_XXS-Q2_K-imatrix.gguf 365.7 GB | best reference: vcruz305/DeepSeek-V4.1-Flash-GGUF / DeepSeek-V4.1-Flash-Q4_K_M.gguf (444.7 GB, gguf), score 0.9473, found by: quantized of deepseek-ai/DeepSeek-V4.1-Flash | 9 references scored in 45 s
+full measurement skipped: sharded target False, score 0.95, needs 1180 GB of 93 free
+XSCORE2 DONE
+FILES: result.txt 

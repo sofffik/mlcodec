@@ -1,0 +1,50 @@
+mode xscore2 job 2 | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+target repository InternScience/Sage-A1.5-Q4_K_M-GGUF | 2 GGUF files, 22.6 GB
+target file Sage-A1.5-Q4_K_M.gguf (21.7 GB): sampled 8 tensors of type ['Q4_K', 'Q6_K']
+candidates: 65 repositories (two steps through the model tree + name search), scoring the 24 most similar by name that hold GGUF files; bases: ['InternScience/Sage-A1.5']
+   score 1.0000 | webmp3/Sakura-Sage-A1.5-Q4_K_M-GGUF                      Sakura-Sage-A1.5-Q4_K_M.gguf             21.7 GB | 8 of 8 found | name similarity 0.68 | name search 'Sage A1.5 Q4 K'
+   score 0.4640 | ethanwtodd/Sage-A1.5-Q4_K-Q8_0-GGUF                      Sage-A1.5-Q4_K-Q8_0.gguf                 21.2 GB | 8 of 8 found | name similarity 0.56 | quantized of InternScience/Sage-A1.5
+   score 0.9509 | InternScience/Sage-A1.5-Q8_0-GGUF                        Sage-A1.5-Q8_0.gguf                      37.8 GB | 8 of 8 found | name similarity 0.47 | quantized of InternScience/Sage-A1.5
+   score 0.9961 | InternScience/Sage-A1.5-Q6_K-GGUF                        Sage-A1.5-Q6_K.gguf                      29.2 GB | 8 of 8 found | name similarity 0.47 | quantized of InternScience/Sage-A1.5
+   score 0.9413 | na0x2c6/Sage-A1.5-GGUF                                   Sage-A1.5-Q4_K_M.gguf                    21.7 GB | 8 of 8 found | name similarity 0.47 | quantized of InternScience/Sage-A1.5
+   score 0.9509 | mradermacher/Sage-A1.5-GGUF                              Sage-A1.5.Q8_0.gguf                      37.8 GB | 8 of 8 found | name similarity 0.47 | quantized of InternScience/Sage-A1.5
+   score 0.9961 | mradermacher/Sage-A1.5-GGUF                              Sage-A1.5.Q6_K.gguf                      29.2 GB | 8 of 8 found | name similarity 0.47 | quantized of InternScience/Sage-A1.5
+   score 0.9390 | mradermacher/Sage-A1.5-i1-GGUF                           Sage-A1.5.i1-Q6_K.gguf                   29.2 GB | 8 of 8 found | name similarity 0.41 | quantized of InternScience/Sage-A1.5
+   score 0.9343 | mradermacher/Sage-A1.5-i1-GGUF                           Sage-A1.5.i1-Q5_K_M.gguf                 25.3 GB | 8 of 8 found | name similarity 0.41 | quantized of InternScience/Sage-A1.5
+   score 1.0000 | InternScience/Sage-A1.5-F16-GGUF                         Sage-A1.5-F16.gguf                       71.1 GB | 8 of 8 found | name similarity 0.39 | quantized of InternScience/Sage-A1.5
+   score 1.0000 | ykarout/Strata-Sage-A1.5-GGUF                            Sage-A1.5-Q4_K_M-ssmbf16.gguf            21.7 GB | 8 of 8 found | name similarity 0.33 | quantized of InternScience/Sage-A1.5
+   score 0.9509 | mradermacher/Sage-A1.5-Concise-GGUF                      Sage-A1.5-Concise.Q8_0.gguf              37.8 GB | 8 of 8 found | name similarity 0.32 | quantisation of TheFusionCube/Sage-A1.5-Concise (a variant of the base
+   score 0.9961 | mradermacher/Sage-A1.5-Concise-GGUF                      Sage-A1.5-Concise.Q6_K.gguf              29.2 GB | 8 of 8 found | name similarity 0.32 | quantisation of TheFusionCube/Sage-A1.5-Concise (a variant of the base
+   score 0.9509 | TheFusionCube/Sage-A1.5-Concise-GGUF                     Sage-A1.5-Concise-Q8_0.gguf              37.8 GB | 8 of 8 found | name similarity 0.32 | quantisation of TheFusionCube/Sage-A1.5-Concise (a variant of the base
+   score 0.9961 | TheFusionCube/Sage-A1.5-Concise-GGUF                     Sage-A1.5-Concise-Q6_K.gguf              29.2 GB | 8 of 8 found | name similarity 0.32 | quantisation of TheFusionCube/Sage-A1.5-Concise (a variant of the base
+   score 0.9390 | mradermacher/Sage-A1.5-Concise-i1-GGUF                   Sage-A1.5-Concise.i1-Q6_K.gguf           29.2 GB | 8 of 8 found | name similarity 0.29 | quantisation of TheFusionCube/Sage-A1.5-Concise (a variant of the base
+   score 0.9343 | mradermacher/Sage-A1.5-Concise-i1-GGUF                   Sage-A1.5-Concise.i1-Q5_K_M.gguf         25.3 GB | 8 of 8 found | name similarity 0.29 | quantisation of TheFusionCube/Sage-A1.5-Concise (a variant of the base
+   score 1.0000 | prithivMLmods/Sage-A1.5-MXFP4-MoE-MTP-GGUF               Sage-A1.5.BF16.gguf                      71.1 GB | 8 of 8 found | name similarity 0.27 | quantized of InternScience/Sage-A1.5
+   score 0.9961 | prithivMLmods/Sage-A1.5-MXFP4-MoE-MTP-GGUF               Sage-A1.5.Q6_K.gguf                      29.2 GB | 8 of 8 found | name similarity 0.27 | quantized of InternScience/Sage-A1.5
+   score 0.9167 | luis030/Sage-A1.5-abliterated-Strata-GGUF                .5-abliterated-MTP-Q4_K_M-ssmbf16.gguf   21.7 GB | 8 of 8 found | name similarity 0.23 | quantized of InternScience/Sage-A1.5
+   score 0.9713 | SC117/Sage-A1.5-abliterated-MTP-FIT-GGUF                 Sage-A1.5-abliterated-MTP-BF16.gguf      71.1 GB | 8 of 8 found | name similarity 0.22 | quantized of InternScience/Sage-A1.5
+   score 0.0000 | SC117/Sage-A1.5-abliterated-MTP-FIT-GGUF                 A1.5-abliterated-MTP-BF16-imatrix.gguf    0.4 GB | 0 of 8 found | name similarity 0.22 | quantized of InternScience/Sage-A1.5
+   score 0.9509 | gbuzhf/Sage-A1.5-Sangreal-ICE                            Sage-A1.5-Q8_0.gguf                      37.8 GB | 8 of 8 found | name similarity 0.21 | quantized of InternScience/Sage-A1.5
+   score 0.9308 | mradermacher/Sage-A1.5-Ablitrex-abliterated-BF16-GGUF    .5-Ablitrex-abliterated-BF16.Q8_0.gguf   36.9 GB | 8 of 8 found | name similarity 0.20 | quantisation of mostwanted002/Sage-A1.5-Ablitrex-abliterated-BF16 (a v
+   score 0.9732 | mradermacher/Sage-A1.5-Ablitrex-abliterated-BF16-GGUF    .5-Ablitrex-abliterated-BF16.Q6_K.gguf   28.5 GB | 8 of 8 found | name similarity 0.20 | quantisation of mostwanted002/Sage-A1.5-Ablitrex-abliterated-BF16 (a v
+   score 0.9509 | mradermacher/SAGE-A1P5-DERISKED-BF16-V2-GGUF             SAGE-A1P5-DERISKED-BF16-V2.Q8_0.gguf     37.8 GB | 8 of 8 found | name similarity 0.19 | quantisation of Blackfrost-AI/SAGE-A1P5-DERISKED-BF16-V2 (a variant of
+   score 0.9961 | mradermacher/SAGE-A1P5-DERISKED-BF16-V2-GGUF             SAGE-A1P5-DERISKED-BF16-V2.Q6_K.gguf     29.2 GB | 8 of 8 found | name similarity 0.19 | quantisation of Blackfrost-AI/SAGE-A1P5-DERISKED-BF16-V2 (a variant of
+   score 0.9184 | mradermacher/Sage-A1.5-Ablitrex-abliterated-BF16-i1-GGUF Ablitrex-abliterated-BF16.i1-Q6_K.gguf   28.5 GB | 8 of 8 found | name similarity 0.19 | quantisation of mostwanted002/Sage-A1.5-Ablitrex-abliterated-BF16 (a v
+   score 0.9137 | mradermacher/Sage-A1.5-Ablitrex-abliterated-BF16-i1-GGUF litrex-abliterated-BF16.i1-Q5_K_M.gguf   24.7 GB | 8 of 8 found | name similarity 0.19 | quantisation of mostwanted002/Sage-A1.5-Ablitrex-abliterated-BF16 (a v
+   score 0.9389 | mradermacher/SAGE-A1P5-DERISKED-BF16-V2-i1-GGUF          AGE-A1P5-DERISKED-BF16-V2.i1-Q6_K.gguf   29.2 GB | 8 of 8 found | name similarity 0.18 | quantisation of Blackfrost-AI/SAGE-A1P5-DERISKED-BF16-V2 (a variant of
+   score 0.9342 | mradermacher/SAGE-A1P5-DERISKED-BF16-V2-i1-GGUF          E-A1P5-DERISKED-BF16-V2.i1-Q5_K_M.gguf   25.3 GB | 8 of 8 found | name similarity 0.18 | quantisation of Blackfrost-AI/SAGE-A1P5-DERISKED-BF16-V2 (a variant of
+   score 0.9303 | mradermacher/Sage-A1.5-Heretic-Abliterated-Uncensored-GG retic-Abliterated-Uncensored.Q8_0.gguf   36.9 GB | 8 of 8 found | name similarity 0.16 | quantisation of sam33339999/Sage-A1.5-Heretic-Abliterated-Uncensored (
+   score 0.9661 | mradermacher/Sage-A1.5-Heretic-Abliterated-Uncensored-GG retic-Abliterated-Uncensored.Q6_K.gguf   28.5 GB | 8 of 8 found | name similarity 0.16 | quantisation of sam33339999/Sage-A1.5-Heretic-Abliterated-Uncensored (
+   score 0.9168 | mradermacher/Sage-A1.5-Heretic-Abliterated-Uncensored-i1 ic-Abliterated-Uncensored.i1-Q6_K.gguf   28.5 GB | 8 of 8 found | name similarity 0.16 | quantisation of sam33339999/Sage-A1.5-Heretic-Abliterated-Uncensored (
+   score 0.9121 | mradermacher/Sage-A1.5-Heretic-Abliterated-Uncensored-i1 -Abliterated-Uncensored.i1-Q5_K_M.gguf   24.7 GB | 8 of 8 found | name similarity 0.16 | quantisation of sam33339999/Sage-A1.5-Heretic-Abliterated-Uncensored (
+   score 0.9509 | mradermacher/Tema_Q-X8-Thinking-GGUF                     Tema_Q-X8-Thinking.Q8_0.gguf             37.8 GB | 8 of 8 found | name similarity 0.07 | quantisation of temaq-org/Tema_Q-X8-Thinking (a variant of the base)
+   score 0.9961 | mradermacher/Tema_Q-X8-Thinking-GGUF                     Tema_Q-X8-Thinking.Q6_K.gguf             29.2 GB | 8 of 8 found | name similarity 0.07 | quantisation of temaq-org/Tema_Q-X8-Thinking (a variant of the base)
+   score 0.9389 | mradermacher/Tema_Q-X8-Thinking-i1-GGUF                  Tema_Q-X8-Thinking.i1-Q6_K.gguf          29.2 GB | 8 of 8 found | name similarity 0.07 | quantisation of temaq-org/Tema_Q-X8-Thinking (a variant of the base)
+   score 0.9342 | mradermacher/Tema_Q-X8-Thinking-i1-GGUF                  Tema_Q-X8-Thinking.i1-Q5_K_M.gguf        25.3 GB | 8 of 8 found | name similarity 0.07 | quantisation of temaq-org/Tema_Q-X8-Thinking (a variant of the base)
+   score 0.2500 | InternScience/Sage-A1.5                                  15 safetensors file(s)                   71.9 GB | 2 of 8 paired | upstream safetensors | fetched 6 MB
+XSCORE2 InternScience/Sage-A1.5-Q4_K_M-GGUF | target Sage-A1.5-Q4_K_M.gguf 21.7 GB | best reference: webmp3/Sakura-Sage-A1.5-Q4_K_M-GGUF / Sakura-Sage-A1.5-Q4_K_M.gguf (21.7 GB, gguf), score 1.0000, found by: name search 'Sage A1.5 Q4 K' | 40 references scored in 142 s
+   pack log:   Sage-A1.5-Q4_K_M.gguf                      21713.5 MB ->   0.14 % (1794 s) | 23.6 % of the file linked | codes exact 100.00 %, within 1 100.00 % | law exact 99.99 %, within 1 100.00 % | codes Q4_K 0.03, codes Q6_K 0.00, law Q6_K 0.09, law vs seat Q4_K 0.00, other 0.01
+XMEASURED2 InternScience/Sage-A1.5-Q4_K_M-GGUF | reference kind gguf, score 1.0000 | alone 97.16 % | with the reference named: laws=predict 0.14 % of the target, pack 12 MB/s, rebuild 15 MB/s, EXACT | laws=fast 0.87 %, pack 30 MB/s, rebuild 66 MB/s, EXACT
+XSCORE2 DONE
+FILES: result.txt 
