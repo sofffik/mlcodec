@@ -67,3 +67,10 @@ b. Upstream safetensors reachable (not gated) and paired with score >= 0.9 for a
 c. New full measurements (expected 4-7 cases): 6-15 % of the target wherever the score is >= 0.95; laws='fast' within
    1.5 points of laws='predict' and rebuilding 2-8x faster.
 d. Group D computed from the scores: from ~95 % today to 25-45 % (first pass alone gives about 38 %).
+
+First pass, the last two jobs (2026-12-02 23:15): DeepBeepMeep/MiniMax-H3 Q4_K_M 14.6 GB, reference found by name
+search (a Q8_0 in another repository, score 0.991): 97.10 -> 7.48 % of the target, rebuilt exact; rebuild only 6 MB/s
+(old code, and a 27.5 GB reference on a 16 GB machine). cyjin-yl Qwen3.8-27B IQ4_XS 16.5 GB, reference a Q8_0 of the
+same fine-tune in another repository (score 0.9996): 98.77 -> 4.97 %, rebuilt exact, 32 MB/s.
+First pass in all: 16 repositories, a reference with score >= 0.9 for 12; five measured for real
+(12.15 [9.30 with the new code], 6.88, 0.06, 7.48, 4.97 % of the target); all five rebuilt exact.

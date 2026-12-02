@@ -1,0 +1,30 @@
+mode xscore job 3 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+target repository DeepBeepMeep/MiniMax-H3 | 2 GGUF files, 23.1 GB | largest: Qwen3-VL-32B-Instruct/qwen3vl-32B-MiniMax-H3-Q4_K_M.gguf 14.6 GB, Qwen3-VL-32B-Instruct/qwen3vl-32B-MiniMax-H3-Q2_K.gguf 8.5 GB
+target file Qwen3-VL-32B-Instruct/qwen3vl-32B-MiniMax-H3-Q4_K_M.gguf (14.6 GB): 902 tensors, sampled 8 of type ['Q4_K'] | fetched 5 MB
+candidates found: 9 repositories (scoring the first 14 that hold a GGUF file)
+   score 0.0000 | unsloth/MiniMax-H3-GGUF                                    minimax_h3_fl2va_pruned-Q8_0.gguf          21.4 GB | 0 of 8 tensors found | name search 'MiniMax H3' | fetched 4 MB
+   score 0.0000 | unsloth/MiniMax-H3-GGUF                                    minimax_h3_ref2va_pruned-Q8_0.gguf         21.4 GB | 0 of 8 tensors found | name search 'MiniMax H3' | fetched 4 MB
+   score 0.0000 | Hearthscale/MiniMax-H3-Image-GGUF                          minimax_h3_image_pruned-Q8_0.gguf          21.4 GB | 0 of 8 tensors found | name search 'MiniMax H3' | fetched 4 MB
+   score 0.0000 | Hearthscale/MiniMax-H3-Image-GGUF                          minimax_h3_image_pruned-Q5_K_M.gguf        13.9 GB | 0 of 8 tensors found | name search 'MiniMax H3' | fetched 4 MB
+   score 0.0000 | Abiray/MiniMax-H3-Pruned-GGUF                              MiniMax-H3-FL2VA-Pruned-Q8_0.gguf          21.6 GB | 0 of 8 tensors found | name search 'MiniMax H3' | fetched 4 MB
+   score 0.0000 | Abiray/MiniMax-H3-Pruned-GGUF                              MiniMax-H3-Ref2VA-Pruned-Q8_0.gguf         21.6 GB | 0 of 8 tensors found | name search 'MiniMax H3' | fetched 4 MB
+   score 0.0000 | realrebelai/MiniMax-H3_GGUFs                               MiniMax-H3-FL2VA-Q4_K_M.gguf               19.9 GB | 0 of 8 tensors found | name search 'MiniMax H3' | fetched 4 MB
+   score 0.0000 | realrebelai/MiniMax-H3_GGUFs                               MiniMax-H3-REF2VA-Q4_K_M.gguf              19.9 GB | 0 of 8 tensors found | name search 'MiniMax H3' | fetched 4 MB
+   score 0.0000 | leejet/MiniMax-H3-GGUF                                     minimax_h3_fl2va-Q4_K_M.gguf               18.8 GB | 0 of 8 tensors found | name search 'MiniMax H3' | fetched 4 MB
+   score 0.0000 | leejet/MiniMax-H3-GGUF                                     minimax_h3_ref2va-Q4_K_M.gguf              18.8 GB | 0 of 8 tensors found | name search 'MiniMax H3' | fetched 4 MB
+   score 0.0000 | Abiray/MiniMax-H3-Image-GGUF                               MiniMax-H3-Image-Pruned-Q5_K_M.gguf        14.1 GB | 0 of 8 tensors found | name search 'MiniMax H3' | fetched 4 MB
+   score 0.0000 | Abiray/MiniMax-H3-Image-GGUF                               MiniMax-H3-Image-Pruned-Q4_K_M.gguf        11.6 GB | 0 of 8 tensors found | name search 'MiniMax H3' | fetched 4 MB
+   score 0.0000 | unsloth/MiniMax-H3-Image-GGUF                              minimax_h3_image_pruned-Q8_0.gguf          22.0 GB | 0 of 8 tensors found | name search 'MiniMax H3' | fetched 4 MB
+   score 0.0000 | unsloth/MiniMax-H3-Image-GGUF                              minimax_h3_image_pruned-Q6_K.gguf          16.6 GB | 0 of 8 tensors found | name search 'MiniMax H3' | fetched 4 MB
+   score 0.0000 | Abiray/MiniMax-H3-GGUF                                     unet/MiniMax-H3-FL2VA-Q8_0.gguf            36.0 GB | 0 of 8 tensors found | name search 'MiniMax H3' | fetched 4 MB
+   score 0.0000 | Abiray/MiniMax-H3-GGUF                                     unet/MiniMax-H3-Ref2VA-Q8_0.gguf           36.0 GB | 0 of 8 tensors found | name search 'MiniMax H3' | fetched 4 MB
+   score 0.9910 | webmp3/Sakura-MiniMax-H3-Uncensored-GGUF                   extEncoder-Uncensored-Q8_0-25.60GiB.gguf   27.5 GB | 8 of 8 tensors found | name search 'MiniMax H3' | fetched 6 MB
+   score 0.9673 | webmp3/Sakura-MiniMax-H3-Uncensored-GGUF                   extEncoder-Uncensored-Q6_K-20.13GiB.gguf   21.6 GB | 8 of 8 tensors found | name search 'MiniMax H3' | fetched 6 MB
+   candidates without a GGUF file of a known type: 0 ()
+XSCORE DeepBeepMeep/MiniMax-H3 | target Qwen3-VL-32B-Instruct/qwen3vl-32B-MiniMax-H3-Q4_K_M.gguf 14.6 GB | best reference: webmp3/Sakura-MiniMax-H3-Uncensored-GGUF / Sakura-MiniMax-H3-TextEncoder-Uncensored-Q8_0-25.60GiB.gguf (27.5 GB), score 0.9910, found by: name search 'MiniMax H3' | 18 candidates scored in 12 s
+   pack log:   qwen3vl-32B-MiniMax-H3-Q4_K_M.gguf         14577.0 MB ->   7.48 % (2778 s) | 0.0 % of the file linked | codes exact 98.88 %, within 1 99.93 % | law exact 75.44 %, within 1 89.63 % | codes Q4_K 3.49, codes Q5_K 0.03, codes Q6_K 0.15, float F16 vs outside 0.00, float F32 vs outside 0.00, law Q4_K 0.02, law Q6_K 0.12, law vs seat
+XMEASURED DeepBeepMeep/MiniMax-H3 | score 0.9910 | alone 97.10 % | with the reference named 7.48 % of the target (1.091 GB) | pack 5 MB/s (alone 56 MB/s)
+rebuild: EXACT (sha256 equal) | 6 MB/s
+XSCORE DONE
+FILES: result.txt 
