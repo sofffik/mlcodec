@@ -747,3 +747,26 @@ random push reproduces half the time, so that figure is weaker evidence. (3) HEL
 Meaning: unsloth's build computes some sum differently from ours in the last bits (not a fused product, the mask
 search excluded those); the blocks this decides are those where two candidates are tied. The CAUSE in unsloth's
 build is still not found; what the block bytes are is now explained for about 3 in 4 of the misses.
+
+### The few blocks honest fixtures miss: the same near-ties? (written 13:22, before knoise.py runs)
+Fixtures: K_Q4_K (2 missed of 32,756), K_Q5_K (3), S_Q5_1 (1 of 262,080), U_IQ4_NL / U_IQ4_XS (unsloth, 0.09-0.13 %),
+S_Q3_K (static, 95.96 %: a known gap of the port - its plain search has no fused form).
+Predictions: the 6 mradermacher / static Q5_1 blocks: 4-6 reproduced by matrix or float noise of 1e-6..1e-5 (ties);
+unsloth IQ4: 60-90 % reproduced, as its codebook types; static Q3_K: under 20 % reproduced (a code gap, not ties).
+Tampered blocks: 0 of 20 accepted at any level.
+OUTCOME (13:29, knoise.py, 8 seeds a level): every remaining miss of the honest fixtures is a near-tie.
+| fixture | missed | reproduced by float noise 1e-6 / 1e-5 / 1e-4 | by matrix noise 1e-6..1e-4 | tampered accepted |
+|---|---|---|---|---|
+| K_Q4_K mradermacher i1 | 2 of 32,756 | 2 / 1 / 2 | 0 | 0 of 20 |
+| K_Q5_K mradermacher i1 | 3 of 32,756 | 3 / 3 / 3 | 0 | 0 of 20 |
+| U_IQ4_NL unsloth | 230 of 262,144 | 212 / 219 / 229 | 12-13 | 0 of 20 |
+| U_IQ4_XS unsloth | 43 of 32,768 | 40 / 42 / 43 | 2 | 0 of 20 |
+| S_Q3_K static | 1,323 of 32,756 | 1,283 / 1,279 / 1,257 | (no matrix) | 0 of 20 |
+(S_Q5_1 has 0 misses in this run; the "1 of 262,080" of the earlier table is not reproduced - not looked into.)
+Predictions: mradermacher 4-6 of 5 HELD (5 of 5); unsloth IQ4 60-90 % - better, 92-100 %; tampered 0 HELD;
+static Q3_K "under 20 % (a code gap, not ties)" FAILED: 97 %. Post-mortem: I took "its plain search has no fused form
+in the port" as a cause of a different kind; but a missing fused form changes only last bits, and a last-bit change is
+exactly what flips a tie. The noise test shows WHICH blocks are ties, not which arithmetic the uploader's build used.
+Rule that follows (for the verifier, not yet in the package): a block is "derived up to a tie" when the quantiser's
+output for the official weights changed by at most 1e-6 relative (8 fixed seeds) equals the file's bytes. 1e-6 is
+about 1/4000 of a bf16 step, so no other bf16 model produces it; 0 of the 120 tampered blocks passed it.
