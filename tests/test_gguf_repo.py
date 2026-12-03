@@ -444,5 +444,50 @@ with tempfile.TemporaryDirectory() as d:
     try: G.unpack(os.path.join(d, "dmg.fdlg"), od, log=lambda s: None); ok = False
     except Exception: ok = not [x for x in (os.listdir(od) if os.path.isdir(od) else []) if x.endswith(".gguf")]
     check("a damaged matrix inside the container: refused, no file left", ok)
+# ---- codebook types as ggml's quantiser makes them: the tensor is re-quantised exactly, only a patch list is stored
+with tempfile.TemporaryDirectory() as d:
+    import struct
+    from mlcodec import _ggufq as GQ, imatrix as IMX
+    rows, cols = 16, 1024; cx = list(GQ.CBX); st = list(GQ.CBX_STATIC); key = lambda ty: "%s.weight" % ty.lower()
+    W = {ty: (rng.standard_normal((rows, cols)) * 0.02).astype(np.float32) for ty in cx + ["s" + ty for ty in st]}
+    for a in W.values(): a.reshape(-1)[::97] = -2e-8      # an F16 file of the model holds -0 here: the stored sign tells which file the quantiser read
+    mp = os.path.join(d, "imatrix.dat"); r2 = np.random.default_rng(21)
+    with open(mp, "wb") as fh:
+        fh.write(struct.pack("<i", len(cx)))
+        for ty in cx:
+            kb = key(ty).encode(); v = (np.exp(r2.standard_normal(cols) * 2) * 7).astype(np.float32)
+            fh.write(struct.pack("<i", len(kb)) + kb + struct.pack("<ii", 7, cols) + v.tobytes())
+    imx = IMX.parse(open(mp, "rb").read())
+    tile = lambda ty: G._qw_tile(imx[key(ty)], cols, 0, rows * cols).reshape(-1, 256)
+    made = {ty: GQ.requant(ty, G._h16(W[ty]).reshape(-1, 256), tile(ty), None, GQ.FZ_GCC, GQ.GZ_ALL) for ty in cx}      # a fused build reading an F16 file
+    made["IQ2_S"] = made["IQ2_S"].copy(); made["IQ2_S"][[3, 17, 40]] = rng.integers(0, 256, (3, made["IQ2_S"].shape[1]), dtype=np.uint8)   # three blocks no quantiser wrote
+    stat = {ty: GQ.requant(ty, W["s" + ty].reshape(-1, 256), None, None, 0, 0) for ty in st}                              # a plain build, no matrix
+    f32 = os.path.join(d, "x-f32.gguf"); write(f32, [(key(ty), W[ty], None, None) for ty in cx] + [("s" + key(ty), W["s" + ty], None, None) for ty in st])
+    xq = os.path.join(d, "x-q.gguf"); write(xq, [(key(ty), made[ty].reshape(-1), ty, (rows, cols)) for ty in cx])
+    xs = os.path.join(d, "x-s.gguf"); write(xs, [("s" + key(ty), stat[ty].reshape(-1), ty, (rows, cols)) for ty in st])
+    files = [xq, xs, f32]; same = lambda out: all(open(pp, "rb").read() == open(os.path.join(out, os.path.basename(pp)), "rb").read() for pp in files)
+    segs_of = lambda box: {sg["name"]: sg for x in G._manifest(open(box, "rb"))["files"] for sg in x["segs"] if sg.get("k") == "q"}
+    box = os.path.join(d, "cx.fdlg"); r = G.pack(files, box, log=lambda s: None, imatrix=mp); sg = segs_of(box); by = {x["file"]: x for x in r["files"]}
+    check("all five matrix-made codebook tensors are re-quantised exactly: the build mask and the F16 reading are found (file %.3f %% of its size)" % by["x-q.gguf"]["pct"],
+          all(sg[key(ty)].get("cx") == 1 and sg[key(ty)].get("fz") == format(GQ.FZ_GCC, "x") and sg[key(ty)].get("gz") == format(GQ.GZ_ALL, "x") and sg[key(ty)].get("h16") == 1 for ty in cx)
+          and by["x-q.gguf"]["pct"] < 2.0)       # the three foreign blocks are most of what is left
+    check("codebook tensors quantised without a matrix are re-quantised exactly too (file %.3f %% of its size)" % by["x-s.gguf"]["pct"],
+          all(sg["s" + key(ty)].get("cx") == 2 and "h16" not in sg["s" + key(ty)] for ty in st) and by["x-s.gguf"]["pct"] < 0.5)
+    rb = os.path.join(d, "rb"); G.unpack(box, rb, log=lambda s: None)
+    rb1 = os.path.join(d, "rb1"); G.unpack(box, rb1, log=lambda s: None, threads=1)
+    check("re-quantised container rebuilt byte-identical, with any number of threads, also the three blocks no quantiser wrote", same(rb) and same(rb1))
+    box2 = os.path.join(d, "nomx.fdlg"); r2_ = G.pack(files, box2, log=lambda s: None); sg2 = segs_of(box2); rb2 = os.path.join(d, "rb2"); G.unpack(box2, rb2, log=lambda s: None)
+    check("without the matrix those tensors are coded the older way (file %.1f %%), the no-matrix ones still exactly; rebuilt byte-identical" % {x["file"]: x for x in r2_["files"]}["x-q.gguf"]["pct"],
+          all("cx" not in sg2[key(ty)] and sg2[key(ty)].get("cb") for ty in cx) and all(sg2["s" + key(ty)].get("cx") == 2 for ty in st) and same(rb2))
+    box3 = os.path.join(d, "fast.fdlg"); G.pack(files, box3, log=lambda s: None, imatrix=mp, laws="fast"); sg3 = segs_of(box3); rb3 = os.path.join(d, "rb3"); G.unpack(box3, rb3, log=lambda s: None)
+    check('laws="fast" does not run the quantiser again, rebuilt byte-identical', all("cx" not in v for v in sg3.values()) and same(rb3))
+    def refused(change):
+        with open(box, "rb") as fh: man = G._manifest(fh)
+        q = [g for x in man["files"] for g in x["segs"] if g.get("cx")]; change(q)
+        try: G._validate(man, os.path.getsize(box)); return False
+        except ValueError: return True
+    check("a re-quantised segment with an unknown kind, a bad mask, another type or law fields is refused",
+          refused(lambda q: q[0].update(cx=3)) and refused(lambda q: q[0].update(gz="xyz")) and refused(lambda q: q[0].update(ty="Q4_K")) and refused(lambda q: q[0].update(law=0))
+          and refused(lambda q: q[0].update(h16=2)) and refused(lambda q: [g for g in q if g["cx"] == 2][0].update(ty="IQ2_XS")) and not refused(lambda q: None))
 print("gguf repo tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
 sys.exit(1 if FAILS else 0)

@@ -125,4 +125,4 @@ alone is 1.9 of the 2.8 GB gained: it holds an IQ2_M file (IQ2_S tensors, a code
 75.97 % of its size without upstream, 7.72 % with) and a Q3_K_L file (45.73 -> 2.02 %). The same file moves the
 "without upstream" figure (47.39 -> 33.00 %). Sharp-Spark 4.73 -> 1.89 %, unsloth 4.11 -> 1.28 %.
 What still holds the total: Ternary-Bonsai 61.47 %, HauhauCS 78.83 %, ccore 55.72 %, Qwen2.5-1.5B 15.87 % (no float
-that matches their quants); these four are 20.0 of the 21.3 GB left.
+that matches their quants); these four are 20.5 of the 21.3 GB left.

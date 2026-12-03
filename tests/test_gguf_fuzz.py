@@ -155,5 +155,34 @@ with tempfile.TemporaryDirectory() as d:
         left = [x for x in (os.listdir(od) if os.path.isdir(od) else []) if x.endswith(".gguf")]
         wrong += (not refused) or any(not os.path.exists(os.path.join(d, x)) or open(os.path.join(od, x), "rb").read() != open(os.path.join(d, x), "rb").read() for x in left)
     check("a damaged outside file is named and refused, no wrong file left (40 cases)", wrong == 0)
+# a re-quantised codebook tensor (the quantiser run again + a patch list): damage must never leave a wrong file
+with tempfile.TemporaryDirectory() as d:
+    import gguf
+    from gguf.constants import GGMLQuantizationType as T
+    from mlcodec import _ggufq as GQ
+    r = np.random.default_rng(9); rows, cols = 16, 1024; f = (r.standard_normal((rows, cols)) * 0.02).astype(np.float32)
+    def writeg(path, name, arr, ty):
+        w = gguf.GGUFWriter(path, "llama"); w.add_name("fuzzcx")
+        if ty is None: w.add_tensor(name, arr)
+        else: w.add_tensor(name, np.ascontiguousarray(arr).view(np.uint8).reshape(rows, -1), raw_dtype=T[ty])
+        w.write_header_to_file(); w.write_kv_data_to_file(); w.write_tensors_to_file(); w.close()
+    blk = GQ.requant("IQ3_S", f.reshape(-1, 256), None, None, 0, 0); blk[[5, 9]] = r.integers(0, 256, (2, blk.shape[1]), dtype=np.uint8)
+    g32 = os.path.join(d, "c-f32.gguf"); writeg(g32, "a.weight", f, None); gq = os.path.join(d, "c-iq3.gguf"); writeg(gq, "a.weight", blk, "IQ3_S")
+    box = os.path.join(d, "cx.fdlg"); G.pack([g32, gq], box, log=lambda s: None)
+    with open(box, "rb") as fh: man = G._manifest(fh)
+    out = os.path.join(d, "ok"); G.unpack(box, out, log=lambda s: None)
+    check("container with a re-quantised codebook tensor (two patched blocks) rebuilds byte-identical",
+          any(sg.get("cx") == 2 for x in man["files"] for sg in x["segs"]) and all(open(pp, "rb").read() == open(os.path.join(out, os.path.basename(pp)), "rb").read() for pp in (g32, gq)))
+    cb = open(box, "rb").read(); good = wrong = 0; M = 200
+    for k in range(M):
+        b = bytearray(cb)
+        for _ in range(rng.randint(1, 3)): b[rng.randrange(len(b))] ^= 1 << rng.randrange(8)
+        bp = os.path.join(d, "dmg.fdlg"); open(bp, "wb").write(b); od = os.path.join(d, "o%d" % k)
+        try: G.unpack(bp, od, log=lambda s: None)
+        except Exception: pass
+        left = [x for x in (os.listdir(od) if os.path.isdir(od) else []) if x.endswith(".gguf")]
+        bad = [x for x in left if open(os.path.join(od, x), "rb").read() != open(os.path.join(d, x), "rb").read()]
+        wrong += bool(bad); good += not bad
+    check("damaged container with a re-quantised tensor: no wrong file is ever left behind (%d clean of %d)" % (good, M), wrong == 0)
 print("gguf fuzz tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
 sys.exit(1 if FAILS else 0)

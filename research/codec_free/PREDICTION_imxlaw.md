@@ -206,3 +206,44 @@ The third run (47013804293) has everything except this. From the first run's com
 repacked copies were about 40 % of what was left.
 Prediction: case 6 2.4-3.0 %, case 7 2.5-3.1 % (third run predicted 4.2-4.8 %); the four Q4_0 files under 0.3 % of
 themselves each; what remains is the codebook files (about four fifths of it). Every file byte-identical.
+
+## Codebook types re-quantised exactly (2026-12-03; probes in research/intcoder/cbx/)
+Question: the codebook files were 40 % of what remained of an i1 repository. Can ggml's own quantiser for these types
+be run again and give the stored bytes, as for the K types?
+Measured on real tensors (mradermacher i1 files of Qwen2.5-Coder-0.5B, the upstream float, the repository's
+imatrix.dat; 32 756 blocks a type), whole blocks byte-identical:
+| step | IQ2_XXS | IQ2_XS | IQ2_S | IQ3_XXS | IQ3_S |
+|---|---|---|---|---|---|
+| port of the routine, levels of make_qp_quants as int, build mask A | 99.805 % | - | - | - | - |
+| + levels as unsigned bytes, as ggml keeps them | 100.000 % | 100.000 % | 99.966 % | 99.997 % | 99.982 % |
+| + the float tensor through fp16 first | 100.000 % | 100.000 % | 100.000 % | 100.000 % | 100.000 % |
+| the same without any fused product | 99.979 % | 98.96 % | 98.10 % | 99.30 % | 99.90 % |
+Three causes, each found by reading the blocks that missed:
+1. make_qp_quants writes its levels into uint8_t while one weight of a group is negative after the parity flip: the
+   level -1 is read back as 255, the starting error is inflated and another starting scale wins (0.2 % of IQ2_XXS
+   blocks; the stored block was a candidate my port scored 0.05-0.7 % lower).
+2. the fused products of the build (as for the K types).
+3. the quantiser read an F16 file of the model: weights near 1e-8 are -0 there and their stored sign is "plus"
+   (0.02 % of the weights change, 1-11 blocks of 32 756).
+One wrong shortcut of mine, measured: skipping a candidate equal to the one before WITHOUT comparing its on-grid
+flags changed 1-3 % of the blocks (the flags of the accepted candidate decide the last pass).
+Through the whole container, byte-identical, % of the tensor: IQ2_XXS 18.13 -> 0.01, IQ3_XXS 13.34 -> 0.01,
+IQ2_S 10.84 -> 0.01, IQ3_S 9.98 -> 0.01. Speed of the re-quantiser, laptop, 8 threads, MB/s of the quant file:
+IQ2_XXS 6-7, IQ2_XS 5-6, IQ2_S 9-12, IQ3_XXS 6, IQ3_S 10 (the older codebook coding rebuilds at 14-24 on the same
+files). Not ported: IQ1_S, IQ1_M.
+
+## Fourth whole-repository run (written 2026-12-03 04:23, before it; cases 5, 6, 7, 9 with the exact codebook re-quantiser)
+The third run (47013804293) and the W32 run (47014912173) are still in flight; the second (47009096788) gave
+case 5 1.96 %, case 6 4.52 %, case 7 4.77 % (K types with masks, no IQ4, no W32).
+Predictions (composition from the first run: of case 6's 991 MB left, the codebook files held 40 %, the repacked Q4_0
+files 35 %; IQ1_S and IQ1_M, not ported, are about 180 MB of the codebook part)
+1. case 6: 1.3-1.9 % of 19.27 GB; case 7: 1.3-2.0 %; case 5: 0.9-1.3 %.
+2. the eight IQ2 / IQ3 files of each i1 repository under 1 % of themselves; IQ1_S / IQ1_M unchanged (20-25 %).
+3. case 9 (bartowski, his matrix, his build): his IQ2 / IQ3 files also under 1 % (the routine has no site of the one
+   that differs between the two builds).
+4. speed, 4 server cores: pack 8-14 MB/s and rebuild 9-16 MB/s for cases 6 and 7 (21 / 38 and 14 / 24 before): the
+   quantiser runs again for a third of the bytes.
+5. every file byte-identical.
+Decision rule: all identical and prediction 1 holds -> exact re-quantisation stays the default of laws="predict"
+(laws="fast" does not use it) and the branch is pushed to dev; rebuild under 10 MB/s -> speed of the neighbour
+search is the next work item.

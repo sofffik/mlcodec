@@ -806,7 +806,11 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=No
     """one quantised tensor against its seat: codes as residuals, the law against llama.cpp's own search.
     -> (segment without the seat pointer, cost parts) or (None, None) when plain zstd is smaller"""
     name, ty, n, off, nb, ne0 = t
-    if ty in CBOOK: return _code_cbook(GQ, zc_plain, o, mm, t, rmm, rinfo, threads)
+    if ty in CBOOK:
+        if search and ty in GQ.CBX:                                # ggml's own quantiser, run again: nearly nothing is left to store
+            seg, parts = _code_cbx(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, qwv)
+            if seg is not None: return seg, parts
+        return _code_cbook(GQ, zc_plain, o, mm, t, rmm, rinfo, threads)
     ilv = None; src = None; bty = ty; parts = {}
     if ty in INTERLEAVED:
         bty, nr, bsi = INTERLEAVED[ty]; rawt = np.frombuffer(mm, np.uint8, nb, off)
@@ -895,6 +899,62 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=No
     if cw: seg["cw"] = 1                                               # the codes are predicted as the integers of ggml's matrix search (W32 types)
     if rc: seg["rc"] = 1                                               # the code residuals are an integer-coder stream, not zstd
     if lc: seg["lc"] = 1                                               # the same for the law residuals
+    return seg, parts
+
+
+def _h16(v):
+    """float32 values as a quantiser that read an F16 conversion of the model saw them (float32 -> fp16 -> float32)"""
+    with np.errstate(over="ignore", invalid="ignore"): return v.astype(np.float16).astype(np.float32)
+
+
+CBX_SAMPLE = 2048                                                   # blocks that decide whether a tensor is re-quantised exactly
+CBX_MIN = 0.9                                                       # share of them that must come back whole
+
+
+def _code_cbx(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, qwv):
+    """one tensor of a codebook type as "what ggml's quantiser gives for this float tensor (and importance matrix)"
+    plus the blocks where that is not what the file holds (their index and stored XOR predicted bytes).
+    -> (segment, cost parts), or (None, None) when the quantiser's output does not match (another float, another
+    matrix, an unknown build): the caller then codes the tensor the older way."""
+    name, ty, n, off, nb, ne0 = t
+    bs, wpb = BLOCK[ty][0], BLOCK[ty][1]; nblk = nb // bs
+    if nblk == 0: return None, None
+    mat = qwv is not None and ne0 > 0 and qwv.size == ne0
+    cands = ([(1, fz, gz) for fz, gz in GQ.CBX_TRY] if mat else []) + ([(2, fz, gz) for fz, gz in GQ.CBX_TRY] if ty in GQ.CBX_STATIC else [])
+    if not cands: return None, None
+    qw_of = lambda i0, i1: _qw_tile(qwv, ne0, i0 * wpb, i1 * wpb).reshape(-1, wpb)
+    ns = min(nblk, CBX_SAMPLE)
+    blk = np.frombuffer(mm, np.uint8, ns * bs, off).reshape(-1, bs); ref = _ref_values(rmm, rinfo, 0, ns * wpb).reshape(-1, wpb); best = None
+    changed = lambda a, b: not np.array_equal(a.view(np.uint32), b.view(np.uint32))
+    rh = _h16(ref)
+    for h in ((0, 1) if changed(rh, ref) else (0,)):                 # which search, compiled how, reading which float file? a sample of the first blocks decides
+        for m, fz, gz in cands:
+            hit = int((GQ.requant(ty, rh if h else ref, qw_of(0, ns) if m == 1 else None, threads, fz, gz) == blk).all(1).sum())
+            if best is None or hit > best[0]: best = (hit, m, fz, gz, h)
+            if hit == ns: break
+        if best[0] == ns: break
+    if best[0] < CBX_MIN * ns: return None, None
+    _, m, fz, gz, h16 = best; idx = []; xors = []
+    for i0 in range(0, nblk, CHUNK):
+        i1 = min(nblk, i0 + CHUNK)
+        blk = np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
+        ref = _ref_values(rmm, rinfo, i0 * wpb, i1 * wpb).reshape(-1, wpb); qw = qw_of(i0, i1) if m == 1 else None
+        if i0 == 0:                                                  # the F16 question once more on the whole first chunk (few weights differ, a sample can miss them)
+            rh = _h16(ref); pr = GQ.requant(ty, rh if h16 else ref, qw, threads, fz, gz)
+            if not (pr == blk).all() and changed(rh, ref):
+                po = GQ.requant(ty, ref if h16 else rh, qw, threads, fz, gz)
+                if int((po == blk).all(1).sum()) > int((pr == blk).all(1).sum()): pr = po; h16 = 1 - h16
+        else: pr = GQ.requant(ty, _h16(ref) if h16 else ref, qw, threads, fz, gz)
+        bad = np.flatnonzero((pr != blk).any(1))
+        if bad.size: idx.append((bad + i0).astype("<u4")); xors.append(blk[bad] ^ pr[bad])
+    nbad = int(sum(a.size for a in idx))
+    raw = nbad.to_bytes(4, "little") + b"".join(a.tobytes() for a in idx) + b"".join(a.tobytes() for a in xors)
+    kr = o.put(zc_plain.compress(raw)); nc = NCODE.get(ty, wpb)
+    parts = {"codes " + ty + " (re-quantised)": o.blobs[kr][1], "_hist": np.array([(nblk - nbad) * nc, 0, nblk * nc], np.int64)}
+    seg = {"k": "q", "len": nb, "ty": ty, "name": name, "res": kr, "wide": False, "ilv": None, "ne0": ne0, "lawp": 0, "lwide": False, "cx": m}
+    if fz: seg["fz"] = format(fz, "x")
+    if gz: seg["gz"] = format(gz, "x")
+    if h16: seg["h16"] = 1
     return seg, parts
 
 
@@ -1079,7 +1139,7 @@ def _validate(man, csize):
         names.add(nm)
         if sum(sg["len"] for sg in x["segs"]) != x["size"]: raise ValueError("container: segments of %s do not add up" % nm)
         if x.get("ext") and (man["version"] < 6 or any(sg["k"] != "ext" for sg in x["segs"])): raise ValueError("container: bad external file entry")
-        if man["version"] < 7 and any(sg.get("rc") or sg.get("lc") or sg.get("lawp") in (2, 3, 4, 5) or "pm" in sg or "cq" in sg or "cw" in sg for sg in x["segs"]): raise ValueError("container: a version-7 segment in an older container")
+        if man["version"] < 7 and any(sg.get("rc") or sg.get("lc") or sg.get("lawp") in (2, 3, 4, 5) or "pm" in sg or "cq" in sg or "cw" in sg or "cx" in sg for sg in x["segs"]): raise ValueError("container: a version-7 segment in an older container")
         if not x.get("ext") and any(sg["k"] == "ext" for sg in x["segs"]): raise ValueError("container: an external segment in a stored file")
         for si, sg in enumerate(x["segs"]):
             if sg["len"] < 0: raise ValueError("container: negative length")
@@ -1108,7 +1168,17 @@ def _validate(man, csize):
                             lk = sg.get("lk")
                             if "ld" not in sg or isinstance(lk, bool) or not isinstance(lk, (int, float)) or not 0 < lk < 1e30: raise ValueError("container: bad codebook law")
                         elif "ld" in sg: raise ValueError("container: bad codebook law")
+                    elif "cx" in sg:                                 # re-quantised exactly: only the patch list is stored
+                        hexok = lambda v: isinstance(v, str) and 0 < len(v) <= 16 and all(c in "0123456789abcdef" for c in v)
+                        if (sg["cx"] not in (1, 2) or isinstance(sg["cx"], bool) or sg["ty"] not in _GQ.CBX or man["version"] < 7 or "res" not in sg or sg.get("ilv") or sg.get("lawp")
+                                or any(k in sg for k in ("law", "sg", "ld", "cq", "cw", "rc", "lc", "pm")) or sg.get("wide") or sg.get("lwide")
+                                or ("fz" in sg and not hexok(sg["fz"])) or ("gz" in sg and not hexok(sg["gz"])) or sg.get("h16") not in (None, 1) or isinstance(sg.get("h16"), bool)):
+                            raise ValueError("container: bad re-quantised segment")
+                        if sg["cx"] == 1 and (not isinstance(man.get("imatrix"), dict) or not isinstance(sg.get("ne0"), int) or isinstance(sg.get("ne0"), bool) or sg["ne0"] <= 0): raise ValueError("container: bad re-quantised segment")
+                        if sg["cx"] == 2 and sg["ty"] not in _GQ.CBX_STATIC: raise ValueError("container: bad re-quantised segment")
                     elif (sg["ty"] in CBOOK and sg["ty"] != "IQ3_S") or "sg" in sg or "ld" in sg or sg.get("lawp") == 3: raise ValueError("container: bad quant segment")
+                    if "cx" not in sg and ("gz" in sg or "h16" in sg): raise ValueError("container: bad quant segment")
+                    if "cx" not in sg and ("law" not in sg or "res" not in sg): raise ValueError("container: bad quant segment")
                     n = sg["len"] // BLOCK[sg["ty"]][0] * BLOCK[sg["ty"]][1]
                     if sg.get("lawp") and sg.get("lawp") != 3 and not _GQ.nlaw(sg["ty"]): raise ValueError("container: %s has no predicted law" % sg["ty"])
                     if sg.get("lawp") not in (None, 0, 1, 2, 3, 4, 5, False, True): raise ValueError("container: unknown law coding %r" % sg.get("lawp"))
@@ -1123,7 +1193,7 @@ def _validate(man, csize):
                         if sg["lawp"] == 5 and sg["ty"] not in _GQ.FZ_PLAIN: raise ValueError("container: %s has no fused plain law" % sg["ty"])
                         fz = sg.get("fz", "0")
                         if not isinstance(fz, str) or not 0 < len(fz) <= 16 or any(c not in "0123456789abcdef" for c in fz): raise ValueError("container: bad fused-product mask")
-                    elif "fz" in sg: raise ValueError("container: bad quant segment")
+                    elif "fz" in sg and "cx" not in sg: raise ValueError("container: bad quant segment")
                     if sg.get("ilv"):
                         nr, bsi, xr = sg["ilv"]; ne0 = sg.get("ne0")
                         if nr not in (4, 8) or bsi not in (4, 8) or xr not in (0, 0x88) or not isinstance(ne0, int) or ne0 <= 0 or ne0 % 32 or sg["len"] % (ne0 // 32 * 18 * nr):
@@ -1266,6 +1336,26 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
                         f.write((xr[w0:w1] ^ float_bits(_ref_values(rmm, rinfo, w0, w1), ty)).tobytes())
                     continue
                 ty = s["ty"]; bs, wpb, laws, cs, _ = BLOCK[ty]; nblk = s["len"] // bs; nc = NCODE.get(ty, wpb)
+                if "cx" in s:                                              # ggml's quantiser run again, then the listed blocks patched
+                    raw = zd_plain.decompress(blob(s["res"]), max_output_size=4 + nblk * (4 + bs))
+                    nbad = int.from_bytes(raw[:4], "little") if len(raw) >= 4 else -1
+                    if nbad < 0 or nbad > nblk or len(raw) != 4 + nbad * (4 + bs): raise ValueError("container: bad patch list")
+                    bidx = np.frombuffer(raw, "<u4", nbad, 4).astype(np.int64); bx = np.frombuffer(raw, np.uint8, nbad * bs, 4 + 4 * nbad).reshape(nbad, bs)
+                    if nbad and (int(bidx[-1]) >= nblk or (nbad > 1 and bool((np.diff(bidx) <= 0).any()))): raise ValueError("container: bad patch list")
+                    qwv = None
+                    if s["cx"] == 1:
+                        qwv = imx.get(s.get("name"))
+                        if qwv is None or qwv.size != s["ne0"]: raise ValueError("container: no importance weights for %s" % s.get("name"))
+                    fzv = int(s.get("fz", "0"), 16); gzv = int(s.get("gz", "0"), 16)
+                    for i0 in range(0, nblk, CHUNK):
+                        i1 = min(nblk, i0 + CHUNK)
+                        ref = _ref_values(rmm, rinfo, i0 * wpb, i1 * wpb).reshape(-1, wpb)
+                        if s.get("h16"): ref = _h16(ref)
+                        blk = GQ.requant(ty, ref, _qw_tile(qwv, s["ne0"], i0 * wpb, i1 * wpb).reshape(-1, wpb) if qwv is not None else None, threads, fzv, gzv)
+                        a, b = (int(v) for v in np.searchsorted(bidx, [i0, i1]))
+                        if b > a: blk[bidx[a:b] - i0] ^= bx[a:b]
+                        f.write(blk.tobytes())
+                    continue
                 cbl = s.get("lawp") == 3                                   # a codebook law against its prediction
                 nl = GQ.nlaw(ty) if s.get("lawp") and not cbl else 0
                 nh = GQ.nhead(ty) if nl else 0

@@ -2000,3 +2000,240 @@ EXPORT int gq_unzig(const void *src, int wide, size_t n, int16_t *dst)
     else { const uint8_t *s = (const uint8_t *)src; for (size_t i = 0; i < n; i++) { unsigned z = s[i]; dst[i] = (int16_t)((z >> 1) ^ (0u - (z & 1))); } }
     return 0;
 }
+
+/* ================= exact re-quantisation of the codebook types =========================================================
+ * ggml's quantize_row_iq2_xxs_impl / iq2_xs_impl / iq2_s_impl / iq3_xxs_impl / iq3_s_impl (ggml-quants.c), one routine
+ * with the differences of the five as parameters. Given the float tensor, the importance weights (or none, for the
+ * types ggml quantises without) and the build's fused products, it gives the block bytes the quantiser wrote.
+ * Every block is computed from its own 256 weights alone (no state passes from block to block), so the result does
+ * not depend on how the work is split among threads.
+ *   fz   the shared sites (0: sum x^2, 1: sigma2 + x^2, 19-32: make_qp_quants)
+ *   gz   the sites of these routines: 0 is*step + c, 1-2 rounding in the scale loop, 3-4 neighbour distance,
+ *        5-6 sums in the loop, 7-8 rounding of the last pass, 9-10 its sums, 11-12 rounding of the sub-block scales,
+ *        13-14 the no-matrix weight of IQ2_S (x*x fused / 0.25*sigma2 fused)
+ * make_qp_quants keeps its levels in unsigned bytes while one weight of a group can be negative after the parity
+ * flip: a level of -1 is read back as 255 there. z_qp8 does the same (0.2 % of IQ2_XXS blocks depend on it). */
+typedef struct { int t, gw, ng, sb, kmax, par, s2, mode, isn, nwant; float step, eps, fudge; int bits; int8_t *g; int *map; uint16_t *nb; int8_t *nq; uint32_t *qpos; } cbx;
+static cbx CX[] = {       /* mode 0: last pass over every group when scale > 0; 1: only groups off the grid; 2: every group when any is off */
+    {T_IQ2_XXS, 8, 256, 32, 3, 1, 1, 0, 6, 2, 0.1f, 1e-15f, 1.0f, 2, 0, 0, 0},
+    {T_IQ2_XS, 8, 512, 16, 3, 1, 1, 1, 9, 2, 0.1f, 1e-15f, 1.0f, 2, 0, 0, 0},
+    {T_IQ2_S, 8, 1024, 16, 3, 0, 2, 1, 9, 1, 0.1f, 1e-8f, 0.9875f, 2, 0, 0, 0},
+    {T_IQ3_XXS, 4, 256, 32, 8, 1, 2, 1, 15, 2, 0.2f, 1e-8f, 1.0125f, 3, 0, 0, 0},
+    {T_IQ3_S, 4, 512, 32, 8, 0, 2, 2, 9, 3, 0.2f, 0.0f, 1.033f, 3, 0, 0, 0},
+};
+static cbx *cx_of(int t) {
+    if (t == T_IQ3_S_R) t = T_IQ3_S;
+    for (size_t i = 0; i < sizeof CX / sizeof CX[0]; i++) if (CX[i].t == t) return &CX[i];
+    return 0;
+}
+static int cx_prepare(cbx *c) {                      /* the quantiser's tables: levels of every row, lattice point -> row or neighbour list */
+    cbk *k = cb_of(c->t == T_IQ3_S ? T_IQ3_S_R : c->t); int gw = c->gw, ng = c->ng, bits = c->bits, ms = 1 << (bits * gw), lm = (1 << bits) - 1;
+    int8_t *g; int *map, *dist; uint16_t *nb = 0; size_t cap = 0, cnt = 0;
+    if (c->map) return 0;
+    if (!k) return -1;
+    g = (int8_t *)malloc((size_t)ng * gw); map = (int *)malloc((size_t)ms * sizeof(int)); dist = (int *)malloc((size_t)ng * sizeof(int));
+    if (!g || !map || !dist) { free(g); free(map); free(dist); return -1; }
+    for (int r = 0; r < ng; r++) for (int i = 0; i < gw; i++) {
+        int v = k->grid[r * gw + i], l = 0;
+        for (int j = 0; j < k->nlev; j++) if ((int)k->lev[j] == v) l = j;
+        g[r * gw + i] = (int8_t)(2 * l + 1);
+    }
+    for (int i = 0; i < ms; i++) map[i] = -1;
+    for (int r = 0; r < ng; r++) { int idx = 0; for (int i = 0; i < gw; i++) idx |= ((g[r * gw + i] - 1) / 2) << (bits * i); map[idx] = r; }
+    for (int p = 0; p < ms; p++) {
+        int pos[8], ok = 1, dprev = -1; size_t start;
+        if (map[p] >= 0) continue;
+        for (int i = 0; i < gw; i++) { int l = (p >> (bits * i)) & lm; if (l >= c->kmax) ok = 0; pos[i] = 2 * l + 1; }
+        if (!ok) continue;                           /* a level the quantiser never rounds to: the point is never asked for */
+        for (int r = 0; r < ng; r++) { int d = 0; for (int i = 0; i < gw; i++) { int e = g[r * gw + i] - pos[i]; d += e * e; } dist[r] = d; }
+        if (cnt + (size_t)ng + 1 > cap) { size_t nc = cap ? 2 * cap : ((size_t)1 << 16); uint16_t *q; while (nc < cnt + (size_t)ng + 1) nc *= 2; q = (uint16_t *)realloc(nb, nc * sizeof(uint16_t)); if (!q) { free(nb); free(g); free(map); free(dist); return -1; } nb = q; cap = nc; }
+        start = cnt++;
+        for (int ring = 0; ring < c->nwant; ring++) {    /* rows in order of (distance, index), the first nwant distinct distances */
+            int dmin = -1;
+            for (int r = 0; r < ng; r++) if (dist[r] > dprev && (dmin < 0 || dist[r] < dmin)) dmin = dist[r];
+            if (dmin < 0) break;
+            for (int r = 0; r < ng; r++) if (dist[r] == dmin) nb[cnt++] = (uint16_t)r;
+            dprev = dmin;
+        }
+        nb[start] = (uint16_t)(cnt - start - 1); map[p] = -(int)(start + 1);
+    }
+    {                                                /* the neighbours' levels once more, one weight position after another, for cx_best */
+        size_t tot = 0, a = 0, at = 0; int8_t *nq; uint32_t *qpos;
+        while (a < cnt) { tot += (size_t)nb[a] * gw; a += (size_t)nb[a] + 1; }
+        nq = (int8_t *)malloc(tot + 1); qpos = (uint32_t *)malloc((cnt + 1) * sizeof(uint32_t));
+        if (!nq || !qpos || tot > 0xffffffffu) { free(nq); free(qpos); free(nb); free(g); free(map); free(dist); return -1; }
+        for (a = 0; a < cnt; a += (size_t)nb[a] + 1) {
+            int n = nb[a]; qpos[a] = (uint32_t)at;
+            for (int i = 0; i < gw; i++) for (int j = 0; j < n; j++) nq[at++] = g[(size_t)nb[a + 1 + j] * gw + i];
+        }
+        c->nq = nq; c->qpos = qpos;
+    }
+    free(dist); c->g = g; c->nb = nb; c->map = map;
+    return 0;
+}
+EXPORT int gq_cbx_prepare(int t) { cbx *c = cx_of(t); return c ? cx_prepare(c) : -1; }     /* call once for a type before any threads use it */
+
+static float z_qp8(uint64_t fz, int n, int nmax, const float *x, const float *w) {     /* make_qp_quants with its unsigned-byte levels */
+    float max = 0.0f, iscale, scale, best_mse = 0.0f, sumlx = 0.0f, suml2 = 0.0f; uint8_t L[32];
+    int i, is, itry;
+    for (i = 0; i < n; i++) if (x[i] > max) max = x[i];
+    if (!(max != 0.0f)) return 0.0f;
+    iscale = (float)nmax / max;
+    for (i = 0; i < n; i++) L[i] = (uint8_t)zni(fz, 19, iscale, x[i]);
+    scale = 1.0f / iscale;
+    for (i = 0; i < n; i++) { float diff = FS(20, scale, (float)L[i], x[i]); best_mse = FA(21, w[i] * diff, diff, best_mse); }
+    for (is = -4; is <= 4; is++) {
+        float iscale_is, scale_is, mse = 0.0f;
+        if (is == 0) continue;
+        iscale_is = FA(22, 0.1f, (float)is, (float)nmax) / max; scale_is = 1.0f / iscale_is;
+        for (i = 0; i < n; i++) {
+            int l = zni(fz, 23, iscale_is, x[i]); float diff;
+            if (l > nmax) l = nmax;
+            diff = FS(24, scale_is, (float)l, x[i]); mse = FA(25, w[i] * diff, diff, mse);
+        }
+        if (mse < best_mse) { best_mse = mse; iscale = iscale_is; }
+    }
+    for (i = 0; i < n; i++) {
+        int l = zni(fz, 26, iscale, x[i]);
+        if (l > nmax) l = nmax;
+        L[i] = (uint8_t)l; sumlx = FA(27, w[i] * x[i], (float)l, sumlx); suml2 = FA(28, w[i] * (float)l, (float)l, suml2);
+    }
+    for (itry = 0; itry < 5; itry++) {
+        int n_changed = 0;
+        for (i = 0; i < n; i++) {
+            float slx = FS(29, w[i] * x[i], (float)L[i], sumlx), sl2 = FS(30, w[i] * (float)L[i], (float)L[i], suml2);
+            if (slx > 0.0f && sl2 > 0.0f) {
+                int new_l = near_int(x[i] * sl2 / slx);
+                if (new_l > nmax) new_l = nmax;
+                if (new_l != (int)L[i]) {
+                    slx = FA(31, w[i] * x[i], (float)new_l, slx); sl2 = FA(32, w[i] * (float)new_l, (float)new_l, sl2);
+                    if (slx * slx * suml2 > sumlx * sumlx * sl2) { L[i] = (uint8_t)new_l; sumlx = slx; suml2 = sl2; n_changed++; }
+                }
+            }
+        }
+        if (!n_changed) break;
+    }
+    return sumlx / suml2;
+}
+#define GB(k) ((gz >> (k)) & 1)
+#define GA(k, a, b, c) (GB(k) ? __builtin_fmaf((a), (b), (c)) : (a) * (b) + (c))
+static int cx_ni(uint64_t gz, int k1, float id, float xv) {      /* nearest_int(0.5f * (id * xv - 1)) */
+    float t = GB(k1) ? __builtin_fmaf(id, xv, -1.0f) : id * xv - 1.0f, val = GB(k1 + 1) ? __builtin_fmaf(0.5f, t, 12582912.0f) : 0.5f * t + 12582912.0f; int32_t i;
+    memcpy(&i, &val, 4); return (int)((i & 0x007fffff) - 0x00400000);
+}
+static void cx_best(const cbx *c, uint64_t gz, int start, const float *xval, const float *w, float scale, int8_t *L) {   /* iq2/iq3_find_best_neighbour */
+    const uint16_t *nb = c->nb + start; const int8_t *q8 = c->nq + c->qpos[start]; int n = nb[0], gi = nb[1], gw = c->gw, f3 = (int)GB(3), f4 = (int)GB(4);
+    float d2[1024], best = 3.402823466e38f;          /* a list is never longer than the codebook (1024 rows at most) */
+    for (int j = 0; j < n; j++) d2[j] = 0.0f;
+    for (int i = 0; i < gw; i++) {                   /* for every neighbour: d2 += w[i] * diff * diff, i = 0, 1, ... as ggml adds them */
+        const int8_t *qi = q8 + (size_t)i * n; float xi = xval[i], wi = w[i];
+        if (f3 && f4) for (int j = 0; j < n; j++) { float diff = __builtin_fmaf(scale, (float)qi[j], -xi); d2[j] = __builtin_fmaf(wi * diff, diff, d2[j]); }
+        else if (f3) for (int j = 0; j < n; j++) { float diff = __builtin_fmaf(scale, (float)qi[j], -xi); d2[j] = wi * diff * diff + d2[j]; }
+        else if (f4) for (int j = 0; j < n; j++) { float diff = scale * (float)qi[j] - xi; d2[j] = __builtin_fmaf(wi * diff, diff, d2[j]); }
+        else for (int j = 0; j < n; j++) { float diff = scale * (float)qi[j] - xi; d2[j] = wi * diff * diff + d2[j]; }
+    }
+    for (int j = 0; j < n; j++) if (d2[j] < best) { best = d2[j]; gi = nb[j + 1]; }
+    for (int i = 0; i < gw; i++) L[i] = (int8_t)((c->g[(size_t)gi * gw + i] - 1) / 2);
+}
+static void cx_block(const cbx *c, const float *xbl, const float *qwb, uint64_t fz, uint64_t gz, uint8_t *y) {
+    const int t = c->t, gw = c->gw, sb = c->sb, kmax = c->kmax, bits = c->bits, nsb = 256 / sb, ngr = sb / gw, nsg = sb / 8;
+    float scales[16], weight[32], xval[32], waux[32], max_scale = 0.0f, sumx2 = 0.0f, sigma2; int8_t L[32], Laux[32], Lprev[32]; uint8_t bs[4], on[8], onaux[8], onprev[8], tmp[112];
+    uint8_t *qsp, *sgp;                              /* IQ3_S: where the next sub-block's rows and signs go */
+    memset(tmp, 0, sizeof tmp); memset(L, 0, sizeof L); memset(on, 0, sizeof on);
+    qsp = tmp + 2; sgp = tmp + 74;
+    for (int i = 0; i < 256; i++) sumx2 = FA(0, xbl[i], xbl[i], sumx2);
+    sigma2 = c->s2 == 2 ? 2.0f * sumx2 / 256.0f : sumx2 / 256.0f;
+    for (int ib = 0; ib < nsb; ib++) {
+        const float *xb = xbl + sb * ib; float max, scale, den, best = 0.0f; int noff = 0, c0 = 2 * kmax - 1;
+        if (qwb) { const float *qw = qwb + sb * ib; for (int i = 0; i < sb; i++) weight[i] = qw[i] * sqrtf(FA(1, xb[i], xb[i], sigma2)); }
+        else if (t == T_IQ2_S) { float q4 = 0.25f * sigma2; for (int i = 0; i < sb; i++) weight[i] = GB(13) ? __builtin_fmaf(xb[i], xb[i], q4) : GB(14) ? __builtin_fmaf(0.25f, sigma2, xb[i] * xb[i]) : q4 + xb[i] * xb[i]; }
+        else for (int i = 0; i < sb; i++) weight[i] = xb[i] * xb[i];
+        for (int i = 0; i < sb; i++) waux[i] = sqrtf(weight[i]);
+        for (int k = 0; k < nsg; k++) {
+            int nflip = 0; uint8_t s = 0;
+            for (int i = 0; i < 8; i++) { if (xb[8 * k + i] >= 0) xval[8 * k + i] = xb[8 * k + i]; else { xval[8 * k + i] = -xb[8 * k + i]; nflip++; s |= (uint8_t)(1 << i); } }
+            if (c->par && (nflip & 1)) {
+                int imin = 0; float min = weight[8 * k] * xb[8 * k] * xb[8 * k];
+                for (int i = 1; i < 8; i++) { float ax = weight[8 * k + i] * xb[8 * k + i] * xb[8 * k + i]; if (ax < min) { min = ax; imin = i; } }
+                xval[8 * k + imin] = -xval[8 * k + imin]; s ^= (uint8_t)(1 << imin);
+            }
+            bs[k] = c->par ? (uint8_t)(s & 127) : s;
+        }
+        max = xval[0]; for (int i = 1; i < sb; i++) if (xval[i] > max) max = xval[i];
+        if (c->eps > 0.0f ? max < c->eps : !(max != 0.0f)) { scales[ib] = 0.0f; if (t != T_IQ2_S && t != T_IQ3_S) memset(L, 0, sizeof L); continue; }
+        if (c->mode == 0) {
+            scale = z_qp8(fz, sb, kmax + 1, xval, weight); den = scale * (float)kmax;
+            if (!(den > 0.0f)) { scales[ib] = 0.0f; memset(L, 0, sizeof L); continue; }
+        } else { scale = max / (float)c0; den = max; for (int k = 0; k < ngr; k++) on[k] = (uint8_t)(t != T_IQ3_S); }
+        for (int is = -c->isn; is <= c->isn; is++) {
+            float id = GA(0, (float)is, c->step, (float)c0) / den, this_scale = 1.0f / id, sumqx = 0.0f, sumq2 = 0.0f;
+            for (int k = 0; k < ngr; k++) {
+                int u = 0;
+                for (int i = 0; i < gw; i++) { int l = cx_ni(gz, 1, id, xval[gw * k + i]); l = l < 0 ? 0 : (l > kmax - 1 ? kmax - 1 : l); Laux[gw * k + i] = (int8_t)l; u |= l << (bits * i); }
+                onaux[k] = 1;
+                if (c->map[u] < 0) { onaux[k] = 0; cx_best(c, gz, -c->map[u] - 1, xval + gw * k, waux + gw * k, this_scale, Laux + gw * k); }
+            }
+            if (is > -c->isn && !memcmp(Laux, Lprev, (size_t)sb) && !memcmp(onaux, onprev, (size_t)ngr)) continue;   /* the candidate of the step before, on and off the grid alike: same sums, same answer */
+            memcpy(Lprev, Laux, (size_t)sb); memcpy(onprev, onaux, (size_t)ngr);
+            for (int i = 0; i < sb; i++) { float w = weight[i], q = (float)(2 * Laux[i] + 1); sumqx = GA(5, w * xval[i], q, sumqx); sumq2 = GA(6, w * q, q, sumq2); }
+            if (sumq2 > 0 && sumqx * sumqx > best * sumq2) { scale = sumqx / sumq2; best = scale * sumqx; memcpy(L, Laux, (size_t)sb); memcpy(on, onaux, (size_t)ngr); }
+        }
+        for (int k = 0; k < ngr; k++) if (!on[k]) noff++;
+        if (scale > 0 && (c->mode == 0 || noff > 0)) {
+            float id = 1.0f / scale, sumqx = 0.0f, sumq2 = 0.0f;
+            for (int k = 0; k < ngr; k++) {
+                int u = 0; int8_t l8[8];
+                if (c->mode == 1 && on[k]) continue;
+                for (int i = 0; i < gw; i++) { int l = cx_ni(gz, 7, id, xval[gw * k + i]); l = l < 0 ? 0 : (l > kmax - 1 ? kmax - 1 : l); l8[i] = (int8_t)l; u |= l << (bits * i); }
+                if (c->map[u] < 0) cx_best(c, gz, -c->map[u] - 1, xval + gw * k, waux + gw * k, scale, L + gw * k);
+                else memcpy(L + gw * k, l8, (size_t)gw);
+            }
+            for (int i = 0; i < sb; i++) { float w = weight[i], q = (float)(2 * L[i] + 1); sumqx = GA(9, w * xval[i], q, sumqx); sumq2 = GA(10, w * q, q, sumq2); }
+            if (sumq2 > 0) scale = sumqx / sumq2;
+        }
+        if (scale < 0) { scale = -scale; for (int k = 0; k < nsg; k++) bs[k] = c->par ? (uint8_t)((~bs[k]) & 127) : (uint8_t)~bs[k]; }
+        for (int k = 0; k < ngr; k++) {
+            int u = 0, gi;
+            for (int i = 0; i < gw; i++) u |= L[gw * k + i] << (bits * i);
+            gi = c->map[u]; if (gi < 0) gi = 0;
+            switch (t) {
+            case T_IQ2_XXS: tmp[2 + 8 * ib + k] = (uint8_t)gi; break;                                    /* q2[2 * ib] |= gi << 8 * k */
+            case T_IQ2_XS: { unsigned v = (unsigned)gi | ((unsigned)bs[k] << 9); tmp[2 + 2 * (2 * ib + k)] = (uint8_t)v; tmp[3 + 2 * (2 * ib + k)] = (uint8_t)(v >> 8); } break;
+            case T_IQ2_S: { int i8 = 2 * ib + k; tmp[2 + i8] = (uint8_t)gi; tmp[66 + i8 / 4] |= (uint8_t)((gi >> 8) << (2 * (i8 % 4))); tmp[2 + 32 + i8] = bs[k]; } break;
+            case T_IQ3_XXS: tmp[2 + 8 * ib + k] = (uint8_t)gi; break;
+            default: qsp[k] = (uint8_t)gi; tmp[66 + (ib * 8 + k) / 8] |= (uint8_t)((gi >> 8) << ((ib * 8 + k) % 8)); break;   /* IQ3_S */
+            }
+        }
+        if (t == T_IQ2_XXS) wr32(tmp + 6 + 8 * ib, (uint32_t)bs[0] | ((uint32_t)bs[1] << 7) | ((uint32_t)bs[2] << 14) | ((uint32_t)bs[3] << 21));
+        else if (t == T_IQ3_XXS) wr32(tmp + 66 + 4 * ib, (uint32_t)bs[0] | ((uint32_t)bs[1] << 7) | ((uint32_t)bs[2] << 14) | ((uint32_t)bs[3] << 21));
+        else if (t == T_IQ3_S) { qsp += 8; for (int k = 0; k < 4; k++) sgp[k] = bs[k]; sgp += 4; }
+        scales[ib] = scale; if (scale > max_scale) max_scale = scale;
+    }
+    if (!(max_scale != 0.0f)) {                       /* ggml clears the rows of these three; IQ2_S and IQ3_S keep what was written */
+        if (t == T_IQ2_XXS || t == T_IQ2_XS) memset(tmp + 2, 0, 64);
+        else if (t == T_IQ3_XXS) memset(tmp + 2, 0, 96);
+    } else {
+        float d = max_scale / 31.0f, id = 1.0f / d; uint16_t h = f2h(d * c->fudge);
+        tmp[0] = (uint8_t)h; tmp[1] = (uint8_t)(h >> 8);
+        for (int ib = 0; ib < nsb; ib++) {
+            int l = cx_ni(gz, 11, id, scales[ib]); l = l < 0 ? 0 : (l > 15 ? 15 : l);
+            switch (t) {
+            case T_IQ2_XXS: tmp[2 + 8 * ib + 7] |= (uint8_t)(l << 4); break;
+            case T_IQ2_XS: tmp[66 + ib / 2] |= (uint8_t)(l << (4 * (ib & 1))); break;
+            case T_IQ2_S: tmp[74 + ib / 2] |= (uint8_t)(l << (4 * (ib & 1))); break;
+            case T_IQ3_XXS: tmp[66 + 4 * ib + 3] |= (uint8_t)(l << 4); break;
+            default: tmp[106 + ib / 2] |= (uint8_t)(l << (4 * (ib & 1))); break;
+            }
+        }
+    }
+    memcpy(y, tmp, (size_t)(t == T_IQ2_XXS ? 66 : t == T_IQ2_XS ? 74 : t == T_IQ2_S ? 82 : t == T_IQ3_XXS ? 98 : 110));
+}
+/* -> 0, or -1 for a type this routine does not cover (or one ggml does not quantise without a matrix). qw NULL: no matrix */
+EXPORT int gq_cbx_requant(int t, const float *ref, int64_t nblk, const float *qw, uint64_t fz, uint64_t gz, uint8_t *out) {
+    cbx *c = cx_of(t); int bsz;
+    if (!c || !c->map) return -1;
+    if (!qw && (c->t == T_IQ2_XXS || c->t == T_IQ2_XS)) return -1;
+    bsz = c->t == T_IQ2_XXS ? 66 : c->t == T_IQ2_XS ? 74 : c->t == T_IQ2_S ? 82 : c->t == T_IQ3_XXS ? 98 : 110;
+    for (int64_t b = 0; b < nblk; b++) cx_block(c, ref + b * 256, qw ? qw + b * 256 : 0, fz, gz, out + b * bsz);
+    return 0;
+}

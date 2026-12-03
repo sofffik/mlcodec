@@ -43,6 +43,8 @@ def _load():
                 lib.gq_lawpred_w32.argtypes = [I, P, L, P, P, U, P]; lib.gq_lawpred_w32.restype = I
                 lib.gq_encode_w32.argtypes = [I, P, L, P, P, P, U, P]; lib.gq_encode_w32.restype = L
                 lib.gq_decode_w32.argtypes = [I, P, L, P, P, P, U, P]; lib.gq_decode_w32.restype = I
+                lib.gq_cbx_prepare.argtypes = [I]; lib.gq_cbx_prepare.restype = I
+                lib.gq_cbx_requant.argtypes = [I, P, L, P, U, U, P]; lib.gq_cbx_requant.restype = I
                 lib.gq_lawcond2.argtypes = [I, P, L, P]; lib.gq_lawcond2.restype = I
                 lib.gq_lawcheap2.argtypes = [I, P, L, P, P]; lib.gq_lawcheap2.restype = I
                 lib.gq_nhead.argtypes = [I]; lib.gq_nhead.restype = I
@@ -267,6 +269,33 @@ def decode_w32(ty, blocks, ref, qw, sig, res, threads=None, fz=0):
         return L.gq_decode_w32(t, blocks[a:b].ctypes.data, b - a, ref[a:b].ctypes.data, qw[a:b].ctypes.data if qw is not None else None, sig[a:b].ctypes.data, int(fz), res[a:b].ctypes.data)
     if any(_map(run, _parts(n, threads))): raise ValueError("no importance-matrix codes for %s" % ty)
     return blocks
+
+
+CBX = ("IQ2_XXS", "IQ2_XS", "IQ2_S", "IQ3_XXS", "IQ3_S")   # codebook types whose ggml quantiser is ported whole (gq_cbx_requant)
+CBX_STATIC = ("IQ3_XXS", "IQ3_S")                          # those llama-quantize also makes without an importance matrix
+GZ_ALL = 0x1fff                                            # every product of those routines fused (the builds measured so far)
+CBX_TRY = ((FZ_GCC, GZ_ALL), (FZ_GCC_B, GZ_ALL), (0, 0))   # (shared sites, own sites) the packer tries on a tensor
+_cbx_ready = set()
+
+
+def requant(ty, ref, qw=None, threads=None, fz=0, gz=0):
+    """the block bytes ggml's quantiser writes for a codebook type in CBX: ref float32 (n, 256) = the weights the
+    quantiser read, qw float32 (n, 256) = the importance of each weight's column, or None = quantised without a
+    matrix (CBX_STATIC only). fz / gz: which products the quantiser's build fused (src_c/ggufq.c). -> uint8 (n, block
+    bytes). Each block depends on its own 256 weights only, so the split among threads cannot change the result."""
+    bs = info(ty)[0]; n = ref.shape[0]; t = TID[ty]; L = lib()
+    ref = np.ascontiguousarray(ref, np.float32); assert ref.shape == (n, 256)
+    if qw is not None: qw = np.ascontiguousarray(qw, np.float32); assert qw.shape == (n, 256)
+    if ty not in _cbx_ready:
+        with _PREP:
+            if L.gq_cbx_prepare(t): raise MemoryError("ggufq: no memory for the quantiser tables of %s" % ty)
+            _cbx_ready.add(ty)
+    out = np.empty((n, bs), np.uint8)
+    def run(ab):
+        a, b = ab
+        return L.gq_cbx_requant(t, ref[a:b].ctypes.data, b - a, qw[a:b].ctypes.data if qw is not None else None, int(fz), int(gz), out[a:b].ctypes.data)
+    if any(_map(run, _parts(n, threads))): raise ValueError("no exact re-quantisation for %s" % ty)
+    return out
 
 
 FZ_PLAIN = ("Q4_K", "Q5_K", "Q6_K", "Q2_K", "IQ4_NL", "IQ4_XS")   # types whose plain search has a fused form (gq_lawpred_fz)
