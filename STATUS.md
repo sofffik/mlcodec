@@ -113,6 +113,13 @@ predictions written before each run and their outcomes: `research/codec_free/PRE
 | A third uploader (unsloth) with its matrix | 98.0-99.98 % of codebook blocks exact; the missing 1-2 % are NOT fused products (no mask helps); cause not found - the patch list absorbs it | `unsearch.py`, `undiag.py`; **measured** |
 | **Speed** - the cost of exactness | the codebook quantiser runs again at packing and at rebuilding: 3-10 MB/s of those tensors on 8 laptop threads (older codebook coding: 14-24). Whole i1 repositories on 4 server cores: 8.57 GB pack 62 -> 20 MB/s, rebuild 137 -> 48 MB/s; 19.27 GB pack 12 -> 7, rebuild 31 -> 13; 20.12 GB pack 16 -> 10, rebuild 35 -> 18 (the "before" speeds are tonight's K-type build). `laws="fast"` keeps the fast path. Coefficient cache gave 1.1-1.4x, not the 3x expected | **measured** |
 
+llama.cpp PR 25353 (read 2026-12-03): "make quantization bit-reproducible across compilers and architectures" - compiles
+ggml-quants.c with -ffp-contract=off on GCC and Clang, on by default as proposed; opened 2026-07-06 by the ggufpacker
+author, still OPEN, not merged, no reviews; MSVC not handled; a matrix-made file still needs its matrix. What it
+changes for us: files from builds that take it are the unfused case our search already has (66 of the 70 exact
+files in the census were unfused); every file made before it, and MSVC builds, still need the fused-site search;
+and it would let a rebuild-and-compare tool (ggufpacker attest) work across machines for NEW files. Nothing to build.
+
 Not done: the cause of unsloth's 1-2 %; a matrix file that is itself one of the packed files is stored twice (2.6 MB in a
 26.6 GB repository); builds of
 other compilers (Apple, MSVC) need their mask found once; a quantiser linked to another C library may order ties of
