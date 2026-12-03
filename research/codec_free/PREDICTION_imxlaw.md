@@ -448,3 +448,15 @@ files listed before the run: no IQ1 / IQ2_XXS files; IQ2_M, IQ3_M, IQ3_XS, IQ4_X
 copies, Q8_0, f16; matrix file in the legacy format; upstream model.safetensors.
 Benchmark figures with upstream named and no matrix: 0.70 % and 0.87 %.
 Predictions: 0.03-0.10 % each; every file byte-identical; the packer picks build B for the K types.
+
+## IQ4_NL and IQ4_XS as whole blocks (2026-12-03 05:32, laptop; iq4check.py)
+Reason: in the i1 repository at 0.05 % the IQ4_XS tensors (0.5 % of themselves) were the largest tensor item left.
+Read in the 2024 source: the codes are the table values nearest to x / (d l) with the UNROUNDED d of the search; the
+packer predicted them with the stored fp16 d. Expectation written before the check: "law already exact, so the
+whole block should come back for 99.9 %+".
+Measured, whole blocks byte-identical: matrix-made (mradermacher i1) IQ4_NL 0 of 262 080 missed, IQ4_XS 0 of 32 756;
+static files (no matrix) IQ4_NL 0 of 262 080, IQ4_XS 0 of 32 756 (with either fused build; 28-364 missed without
+fused products); unsloth IQ4_XS with its matrix 43 of 32 768 missed (99.87 %). Through the container: IQ4_XS
+0.49 -> 0.01 % of the tensor (matrix), 0.52 -> 0.01 % (static); IQ4_NL 0.07-0.09 -> 0.00 %. 41-54 MB/s on 8 threads.
+A defect of mine on the way, caught by an existing test: the new call overwrote the dictionary the older path
+writes its costs into (TypeError on any tensor the re-quantiser turned away).

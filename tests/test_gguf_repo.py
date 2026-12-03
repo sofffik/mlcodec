@@ -488,17 +488,18 @@ with tempfile.TemporaryDirectory() as d:
             kb = key(ty).encode(); v = (np.exp(r2.standard_normal(cols) * 2) * 7).astype(np.float32)
             fh.write(struct.pack("<i", len(kb)) + kb + struct.pack("<ii", 7, cols) + v.tobytes())
     imx = IMX.parse(open(mp, "rb").read())
-    tile = lambda ty: G._qw_tile(imx[key(ty)], cols, 0, rows * cols).reshape(-1, 256)
-    made = {ty: GQ.requant(ty, G._h16(W[ty]).reshape(-1, 256), tile(ty), None, GQ.FZ_GCC, GQ.GZ_ALL) for ty in cx}      # a fused build reading an F16 file
+    wpb = lambda ty: G.BLOCK[ty][1]                        # 256 weights a block, 32 for IQ4_NL
+    tile = lambda ty: G._qw_tile(imx[key(ty)], cols, 0, rows * cols).reshape(-1, wpb(ty))
+    made = {ty: GQ.requant(ty, G._h16(W[ty]).reshape(-1, wpb(ty)), tile(ty), None, GQ.FZ_GCC, GQ.GZ_ALL) for ty in cx}      # a fused build reading an F16 file
     made["IQ2_S"] = made["IQ2_S"].copy(); made["IQ2_S"][[3, 17, 40]] = rng.integers(0, 256, (3, made["IQ2_S"].shape[1]), dtype=np.uint8)   # three blocks no quantiser wrote
-    stat = {ty: GQ.requant(ty, W["s" + ty].reshape(-1, 256), None, None, 0, 0) for ty in st}                              # a plain build, no matrix
+    stat = {ty: GQ.requant(ty, W["s" + ty].reshape(-1, wpb(ty)), None, None, 0, 0) for ty in st}                              # a plain build, no matrix
     f32 = os.path.join(d, "x-f32.gguf"); write(f32, [(key(ty), W[ty], None, None) for ty in cx] + [("s" + key(ty), W["s" + ty], None, None) for ty in st])
     xq = os.path.join(d, "x-q.gguf"); write(xq, [(key(ty), made[ty].reshape(-1), ty, (rows, cols)) for ty in cx])
     xs = os.path.join(d, "x-s.gguf"); write(xs, [("s" + key(ty), stat[ty].reshape(-1), ty, (rows, cols)) for ty in st])
     files = [xq, xs, f32]; same = lambda out: all(open(pp, "rb").read() == open(os.path.join(out, os.path.basename(pp)), "rb").read() for pp in files)
     segs_of = lambda box: {sg["name"]: sg for x in G._manifest(open(box, "rb"))["files"] for sg in x["segs"] if sg.get("k") == "q"}
     box = os.path.join(d, "cx.fdlg"); r = G.pack(files, box, log=lambda s: None, imatrix=mp); sg = segs_of(box); by = {x["file"]: x for x in r["files"]}
-    check("all seven matrix-made codebook tensors are re-quantised exactly: the build mask and the F16 reading are found (file %.3f %% of its size)" % by["x-q.gguf"]["pct"],
+    check("all nine matrix-made tensors of the re-quantised types are rebuilt by the quantiser: the build mask and the F16 reading are found (file %.3f %% of its size)" % by["x-q.gguf"]["pct"],
           all(sg[key(ty)].get("cx") == 1 and sg[key(ty)].get("fz") == format(GQ.FZ_GCC, "x") and sg[key(ty)].get("gz") == format(GQ.GZ_ALL, "x") and sg[key(ty)].get("h16") == 1 for ty in cx)
           and by["x-q.gguf"]["pct"] < 2.0)       # the three foreign blocks are most of what is left
     check("codebook tensors quantised without a matrix are re-quantised exactly too (file %.3f %% of its size)" % by["x-s.gguf"]["pct"],
@@ -508,7 +509,7 @@ with tempfile.TemporaryDirectory() as d:
     check("re-quantised container rebuilt byte-identical, with any number of threads, also the three blocks no quantiser wrote", same(rb) and same(rb1))
     box2 = os.path.join(d, "nomx.fdlg"); r2_ = G.pack(files, box2, log=lambda s: None); sg2 = segs_of(box2); rb2 = os.path.join(d, "rb2"); G.unpack(box2, rb2, log=lambda s: None)
     check("without the matrix those tensors are coded the older way (file %.1f %%), the no-matrix ones still exactly; rebuilt byte-identical" % {x["file"]: x for x in r2_["files"]}["x-q.gguf"]["pct"],
-          all("cx" not in sg2[key(ty)] and sg2[key(ty)].get("cb") for ty in cx) and all(sg2["s" + key(ty)].get("cx") == 2 for ty in st) and same(rb2))
+          all("cx" not in sg2[key(ty)] and (bool(sg2[key(ty)].get("cb")) == (ty in G.CBOOK)) for ty in cx) and all(sg2["s" + key(ty)].get("cx") == 2 for ty in st) and same(rb2))
     box3 = os.path.join(d, "fast.fdlg"); G.pack(files, box3, log=lambda s: None, imatrix=mp, laws="fast"); sg3 = segs_of(box3); rb3 = os.path.join(d, "rb3"); G.unpack(box3, rb3, log=lambda s: None)
     check('laws="fast" does not run the quantiser again, rebuilt byte-identical', all("cx" not in v for v in sg3.values()) and same(rb3))
     def refused(change):

@@ -271,8 +271,8 @@ def decode_w32(ty, blocks, ref, qw, sig, res, threads=None, fz=0):
     return blocks
 
 
-CBX = ("IQ2_XXS", "IQ2_XS", "IQ2_S", "IQ3_XXS", "IQ3_S", "IQ1_S", "IQ1_M")   # codebook types whose ggml quantiser is ported whole (gq_cbx_requant)
-CBX_STATIC = ("IQ3_XXS", "IQ3_S")                          # those llama-quantize also makes without an importance matrix
+CBX = ("IQ2_XXS", "IQ2_XS", "IQ2_S", "IQ3_XXS", "IQ3_S", "IQ1_S", "IQ1_M", "IQ4_NL", "IQ4_XS")   # types whose ggml quantiser is ported whole (gq_cbx_requant)
+CBX_STATIC = ("IQ3_XXS", "IQ3_S", "IQ4_NL", "IQ4_XS")      # those llama-quantize also makes without an importance matrix
 GZ_ALL = 0x7ff51fff                                        # the products of those routines as the fused build found on real files has them
                                                            # (sites 0-12 the IQ2 / IQ3 routines, 16-30 the IQ1 ones; src_c/ggufq.c)
 CBX_TRY = ((FZ_GCC, GZ_ALL), (FZ_GCC_B, GZ_ALL), (0, 0))   # (shared sites, own sites) the packer tries on a tensor
@@ -283,10 +283,11 @@ def requant(ty, ref, qw=None, threads=None, fz=0, gz=0):
     """the block bytes ggml's quantiser writes for a codebook type in CBX: ref float32 (n, 256) = the weights the
     quantiser read, qw float32 (n, 256) = the importance of each weight's column, or None = quantised without a
     matrix (CBX_STATIC only). fz / gz: which products the quantiser's build fused (src_c/ggufq.c). -> uint8 (n, block
-    bytes). Each block depends on its own 256 weights only, so the split among threads cannot change the result."""
-    bs = info(ty)[0]; n = ref.shape[0]; t = TID[ty]; L = lib()
-    ref = np.ascontiguousarray(ref, np.float32); assert ref.shape == (n, 256)
-    if qw is not None: qw = np.ascontiguousarray(qw, np.float32); assert qw.shape == (n, 256)
+    bytes). Each block depends on its own weights only (256, or 32 for IQ4_NL), so the split among threads cannot change
+    the result."""
+    bs, wpb = info(ty)[:2]; n = ref.shape[0]; t = TID[ty]; L = lib()
+    ref = np.ascontiguousarray(ref, np.float32); assert ref.shape == (n, wpb)
+    if qw is not None: qw = np.ascontiguousarray(qw, np.float32); assert qw.shape == (n, wpb)
     if ty not in _cbx_ready:
         with _PREP:
             if L.gq_cbx_prepare(t): raise MemoryError("ggufq: no memory for the quantiser tables of %s" % ty)

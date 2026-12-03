@@ -1644,6 +1644,13 @@ alone; equal values are kept in their first order here (what glibc's merge sort 
 reproduces every block. For IQ1_M the sums of a split are accumulated weight by weight in sorted order; the port
 keeps the running sums of the first two runs between splits, which performs the same additions in the same order.
 
+*IQ4_NL and IQ4_XS* take the same road, though they are not codebook types. Their law was already re-computed (13.11);
+the codes were predicted with the stored fp16 scale, while the quantiser rounds each weight to the table value nearest
+to $x / (d\,l)$ with its unrounded $d$ (IQ4_NL: $x / s$). Re-computing the whole block removes the difference:
+**0 of 262 080** (IQ4_NL) and **0 of 32 756** (IQ4_XS) real blocks missed, for matrix-made files and for static files
+(no matrix needed); tensor 0.49 -> **0.01 %** (IQ4_XS, with matrix), 0.52 -> 0.01 % (static), IQ4_NL 0.07-0.09 -> 0.00 %;
+41-54 MB/s on 8 laptop threads.
+
 *What is stored.* The segment names the search (`cx`: 1 with the container's matrix, 2 without), the build
 (`fz`, `gz`, below) and whether the floats pass through fp16 (`h16`). Its only blob is a patch list: the number
 $m$ of blocks where the re-computed bytes differ from the file, their indices, and for each the XOR of stored and

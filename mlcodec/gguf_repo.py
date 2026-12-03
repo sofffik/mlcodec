@@ -833,6 +833,9 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=No
             hit = GQ.encode(bty, sb, rv, threads)[1]
             if best is None or hit > best[0]: best = (hit, xr)
         ilv = [nr, bsi, best[1]]; src = deinterleave(rawt, ne0, nr, bsi, best[1])
+    if search and ilv is None and ty in GQ.CBX:                    # IQ4_NL / IQ4_XS: ggml's quantiser run again gives the whole block
+        xseg, xparts = _code_cbx(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, qwv)
+        if xseg is not None: return xseg, xparts
     bs, wpb, laws, cs, _ = BLOCK[bty]; nblk = nb // bs
     law = io.BytesIO(); rparts = []; hist = np.zeros(3, np.int64); wide = False
     nl = GQ.nlaw(bty); nh = GQ.nhead(bty); lparts = []; lhist = np.zeros(3, np.int64); lmax = 0

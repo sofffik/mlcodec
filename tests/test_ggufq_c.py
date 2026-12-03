@@ -133,14 +133,16 @@ for ty in C.CBX:
     for xr in sets:
         for qr in wts + ([None] if ty in C.CBX_STATIC else []):
             for fz, gz in ((C.FZ_GCC, C.GZ_ALL), (0, 0)):
-                a = C.requant(ty, xr, qr, None, fz, gz); b = C.requant(ty, xr, qr, 1, fz, gz | PL); diff += int((a != b).any(1).sum()); blocks += n5
+                sh = (-1, C.info(ty)[1]); xs_ = xr.reshape(sh); qs_ = qr.reshape(sh) if qr is not None else None            # 256 weights a block, 32 for IQ4_NL
+                a = C.requant(ty, xs_, qs_, None, fz, gz); b = C.requant(ty, xs_, qs_, 1, fz, gz | PL); diff += int((a != b).any(1).sum()); blocks += len(a)
 check("exact re-quantiser: fast and plain neighbour search give the same bytes, with any thread count (%d blocks, gaussian, heavy-tailed, tied, tiny, sparse; three kinds of weights)" % blocks, diff == 0)
 x5 = sets[0][:64]; q5 = wts[0][:64]
 def refuses(ty):
-    try: C.requant(ty, x5, None); return False
+    try: C.requant(ty, x5.reshape(-1, C.info(ty)[1]), None); return False
     except ValueError: return True
 check("exact re-quantiser: every block depends on its own weights only (a block alone = the block in a batch), and a type without a no-matrix path is refused",
-      all(np.array_equal(C.requant(ty, x5, q5, None, C.FZ_GCC, C.GZ_ALL)[17], C.requant(ty, x5[17:18], q5[17:18], 1, C.FZ_GCC, C.GZ_ALL)[0]) for ty in C.CBX)
+      all(np.array_equal(C.requant(ty, x5.reshape(-1, C.info(ty)[1]), q5.reshape(-1, C.info(ty)[1]), None, C.FZ_GCC, C.GZ_ALL)[17],
+                         C.requant(ty, x5.reshape(-1, C.info(ty)[1])[17:18], q5.reshape(-1, C.info(ty)[1])[17:18], 1, C.FZ_GCC, C.GZ_ALL)[0]) for ty in C.CBX)
       and refuses("IQ2_XXS") and refuses("IQ2_XS"))
 print("ggufq C tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
 sys.exit(1 if FAILS else 0)

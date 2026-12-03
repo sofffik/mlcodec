@@ -2073,7 +2073,7 @@ static int cx_prepare(cbx *c) {                      /* the quantiser's tables: 
     free(dist); c->g = g; c->nb = nb; c->map = map;
     return 0;
 }
-EXPORT int gq_cbx_prepare(int t) { cbx *c = cx_of(t); return c ? cx_prepare(c) : -1; }     /* call once for a type before any threads use it */
+EXPORT int gq_cbx_prepare(int t) { cbx *c = cx_of(t); return (t == T_IQ4_NL || t == T_IQ4_XS) ? 0 : c ? cx_prepare(c) : -1; }     /* call once for a type before any threads use it */
 
 static float z_qp8(uint64_t fz, int n, int nmax, const float *x, const float *w) {     /* make_qp_quants with its unsigned-byte levels */
     float max = 0.0f, iscale, scale, best_mse = 0.0f, sumlx = 0.0f, suml2 = 0.0f; uint8_t L[32];
@@ -2411,9 +2411,45 @@ static void cx1_block(const cbx *c, const float *xbl, const float *qwb, uint64_t
     }
     memcpy(y, tmp, (size_t)(isS ? 50 : 56));
 }
+/* ---- IQ4_NL and IQ4_XS whole (quantize_row_iq4_nl_impl): the law of iq4_law, then every code as the quantiser rounds it -
+ * the table value nearest to x / (d * l), with d the search's unrounded scale (the file keeps fp16(d)) and l the
+ * sub-block's 6-bit multiplier (IQ4_NL: x / scale). */
+static int iq4_bi(float x) {                         /* best_index_int8(16, kvalues_iq4nl, x) */
+    int ml = 0, mu = 15;
+    if (x <= KV4[0]) return 0;
+    if (x >= KV4[15]) return 15;
+    while (mu - ml > 1) { int mav = (ml + mu) / 2; if (x < KV4[mav]) mu = mav; else ml = mav; }
+    return x - KV4[mu - 1] < KV4[mu] - x ? mu - 1 : mu;
+}
+static void iq4_block(int t, const float *x, const float *qw, uint64_t fz, uint8_t *y) {
+    int nsb = (t == T_IQ4_NL) ? 1 : 8, ib, j; uint16_t v[9]; float sm[32]; uint8_t L[256], *qs = y + (nsb == 1 ? 2 : 8);
+    iq4_law(t, x, qw, qw != 0, fz, v, sm);           /* sm: the unrounded scale of each 32-weight block */
+    memset(y, 0, (size_t)(nsb == 1 ? 18 : 136));
+    y[0] = (uint8_t)v[0]; y[1] = (uint8_t)(v[0] >> 8);
+    if (nsb == 1) {
+        float id = sm[0] != 0.0f ? 1.0f / sm[0] : 0.0f;
+        for (j = 0; j < 32; j++) L[j] = (uint8_t)iq4_bi(id * x[j]);
+    } else {
+        float max_scale = 0.0f, amax = 0.0f, d, id; unsigned sh = 0;
+        for (ib = 0; ib < 8; ib++) { float a = fabsf(sm[ib]); if (a > amax) { amax = a; max_scale = sm[ib]; } }
+        d = -max_scale / 32.0f; id = d != 0.0f ? 1.0f / d : 0.0f;
+        for (ib = 0; ib < 8; ib++) {
+            int l = zni(fz, 61, id, sm[ib]); float dl, idl;
+            l = l < -32 ? -32 : (l > 31 ? 31 : l);
+            dl = d * (float)l; idl = dl != 0.0f ? 1.0f / dl : 0.0f;
+            for (j = 0; j < 32; j++) L[32 * ib + j] = (uint8_t)iq4_bi(idl * x[32 * ib + j]);
+            l += 32;
+            y[4 + ib / 2] |= (uint8_t)((l & 15) << (4 * (ib & 1))); sh |= (unsigned)(l >> 4) << (2 * ib);
+        }
+        y[2] = (uint8_t)sh; y[3] = (uint8_t)(sh >> 8);
+    }
+    for (ib = 0; ib < nsb; ib++) for (j = 0; j < 16; j++) qs[16 * ib + j] = (uint8_t)(L[32 * ib + j] | (L[32 * ib + 16 + j] << 4));
+}
 /* -> 0, or -1 for a type this routine does not cover (or one ggml does not quantise without a matrix). qw NULL: no matrix */
 EXPORT int gq_cbx_requant(int t, const float *ref, int64_t nblk, const float *qw, uint64_t fz, uint64_t gz, uint8_t *out) {
     cbx *c = cx_of(t); int bsz; cxs sx, *sp = 0; double *buf;
+    if (t == T_IQ4_NL) { for (int64_t b = 0; b < nblk; b++) iq4_block(t, ref + b * 32, qw ? qw + b * 32 : 0, fz, out + b * 18); return 0; }      /* 32 weights a block */
+    if (t == T_IQ4_XS) { for (int64_t b = 0; b < nblk; b++) iq4_block(t, ref + b * 256, qw ? qw + b * 256 : 0, fz, out + b * 136); return 0; }
     if (!c || !c->map) return -1;
     if (!qw && (c->t == T_IQ2_XXS || c->t == T_IQ2_XS || c->t == T_IQ1_S)) return -1;
     if (c->mode == 9) {
