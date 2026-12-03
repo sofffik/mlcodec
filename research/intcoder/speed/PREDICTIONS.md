@@ -239,3 +239,21 @@ Predictions:
    another -0.3 to -0.5 %; at most one of the four at or under xz -9e. Encode 2-4 x slower at 1024.
 4. Copy expansion 29-37 % -> 15-25 % of the token decode.
 5. The new library asked for version 2 still writes the old bytes (the sampling change is version 3 only): 0 differences.
+
+### Outcome of P4 (run 47116178870, results/runP4; sao + ERA5 on Xeon 6975P-C, tensors EPYC 7763, tokens Xeon 8573C)
+
+1. HELD: sao 2,138,166 -> 2,100,021 bytes (-1.8 %), 0.08 % above pcodec given our step (2,098,410), inside the band.
+   OpenZL trained in the same job: 2,212,470 bytes, decode 510-565 MB/s; ours 307 MB/s end to end (fdli part
+   7.13 ms = 1,017 MB/s; the front end is 69 % of the decode).
+2. FAILED on the low side: median predictor's values pass 3.6 -> 2.19 ns (predicted 1.0-1.6); the precipitation
+   stream is 1.99 x faster than the old library in all, and takes 3.27 x pcodec's time (was 3.88).
+3. Partly HELD: default 256 candidates gives -2.0 / -1.1 / -0.5 / -0.8 % (GPT-2 code, GPT-2 docs, Qwen code, Qwen
+   docs; predicted -1.5 to -2.5: two of four in the band); copy=4096 another -0.3 to -0.7 %; NONE at or under
+   xz -9e: +2.0 / +0.9 / +5.0 / +2.0 % at 4096, +2.7 / +1.4 / +5.2 / +2.3 % at the default. Encode FELL more than
+   predicted: 3.4-4.2 MB/s at the default (was 12.8-14.0), 0.4-1.8 MB/s at 4096; xz -9e 1.9-2.2 MB/s.
+4. Not measurable: the profile wrapper times fdli_lz_expand, and copy mode 2 calls fdli_lz_expand2, so the copy
+   expansion is counted in the "front end" of P4 (45-54 % of the token decode outside fdli_decode). Whole token decode
+   at one thread: 1,307 MB/s (GPT-2 code) and 1,032 MB/s (Qwen docs), was 835 and 657 in P1.
+5. HELD: 71 streams, 0 differences; version 2 bytes identical to the old library.
+Regressions seen in the same job: one-byte tensors in direct mode 0.88 x (2.48 -> 2.81 ns: the token-to-value pass
+the stepped decoder added), uint16 ids 0.95 x.

@@ -1,0 +1,18 @@
+mode ints job 0 | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16 | package tree: 0d1e5bb027d07f45193f73efda6e8e470d56945a + integer coder of c6dd7e9
+compiler for the timed library: Ubuntu clang version 21.1.8 (6ubuntu1)
+[PASS] 1008 streams exact, none above raw plus headers
+[PASS] int64 token ids         19.63 % of raw (lzma  22.57 %)
+[PASS] int32 token ids         39.25 % of raw (lzma  44.79 %)
+[PASS] uint16 ids              74.94 % of raw (lzma  81.33 %)
+[PASS] int32 indices 0..255    25.01 % of raw (lzma  26.72 %)
+[PASS] 0/1 mask in int32        3.13 % of raw (lzma   3.70 %)
+[PASS] int64 position ids       0.00 % of raw (lzma   3.09 %)
+[PASS] bool lower triangle      0.08 % of raw (lzma   0.10 %)
+[PASS] grid 55081 bytes, as a plain sequence 71163
+[PASS] 600 damaged streams: 600 refused, 0 returned wrong values
+[PASS] copy mode: chosen on repeating streams (under 30 % of the plain coder), exact; 600 damaged streams, 597 refused, 0 wrong
+[PASS] rank form: 26.13 % of raw (order-0 entropy 25.68 %, plain coder 48.89 %), exact; 600 damaged streams, 600 refused, 0 wrong
+[PASS] versions 2 and 3 both decode exactly (1133630 / 1133675 bytes over 8 streams); 840 damaged copies: 822 refused, 0 wrong
+integer coder tests passed
+JOB DONE
+FILES: ints_results_tests.txt 

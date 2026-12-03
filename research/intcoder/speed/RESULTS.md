@@ -1,0 +1,51 @@
+# Integer coder: decode speed and token ids (branch ints-speed, 2026-12-03)
+
+Everything measured on free GitHub runners (bench-runner workflow codec.yml, branch ints-speed); speeds compared only
+inside one job; every stream decoded and compared; every number has its raw file under `results/run*/`.
+Predictions written before each run, with their outcomes: `PREDICTIONS.md`.
+
+## Ledger: one line per change
+
+| change | measured result | run |
+|---|---|---|
+| phase timers (-DFDLI_PROF only) | context blocks were 68-83 % of decode; sao: the integer coder is only 46 % of `rules.decode_records`, the front end 54 % | P1 |
+| stepped decoder, same bytes (3 passes of 1024 values, next-context byte table) | 1.16-1.39 x on context streams, 0.85-0.98 x (slower) without context | P2 |
+| stream version 3: four lanes over quarters of a context block | context symbol loop 3.4-7.8 -> 1.8-2.9 ns a value; size +0.002 to +0.13 % | P3 |
+| version 3: four-lane checksum fed while values are in cache | 0.77-0.93 -> 0.39-0.48 ns per 4-byte value | P3 |
+| raw-bit pass without the pre-pass | 1.55 -> 1.0-1.4 ns a value (did not reach the predicted 1.0-1.3 at the top) | P3 |
+| predictor chosen over the whole stream (v3) + rank form tried from 0.15 bit | sao 2,138,166 -> 2,100,021 bytes (-1.8 %) | P4 |
+| median predictor without branches | 3.6 -> 2.19 ns a value in its values pass | P4 |
+| copy expansion 16 bytes at a time; one thread pool per process | not separable in P4 (see PREDICTIONS P4.4); token decode 835 -> 1,307 MB/s overall | P1/P4 |
+| copy mode 2 (FDLY): one-token copies at four repeat distances | -0.4 % on the local GPT-2 array; literals ROSE 6 % | laptop |
+| contexts for run / length / distance streams | under 0.1 bit each: nothing to gain, the streams are at their order-0 entropy | laptop |
+| literal after a copy against the predicted token | equal 0 %, same upper byte 17.5 %: no usable signal | laptop |
+| literals by move-to-front position | -0.3 % | laptop |
+| adaptive bit-tree literal coder (LZMA style) | 10.55 -> 10.50 bits a literal: nothing | laptop |
+| deeper match search (12 -> 256 candidates, default; 1024 / 4096 on request) | -0.5 to -2.0 % at 256, -0.8 to -2.6 % at 4096; encode 3-4 x slower | P4 |
+
+## Where we stand (P4, one thread)
+
+Decode, the integer coder's streams against pcodec 1.1.0 (level 8) on the SAME whole numbers, same job:
+| case | ours / pcodec time | before this branch |
+|---|---|---|
+| sao (12-18 streams) | 2.29 x | 4.2 x (P1) |
+| ERA5 2 m temperature / pressure | 2.29 / 2.35 x | 4.8 / 4.7 x |
+| ERA5 precipitation (median predictor) | 3.27 x | 6.2 x |
+| token streams (copy mode parts) | 2.4-2.5 x | 5.3-5.9 x |
+| large tensors (ids, smooth field) | 1.81-2.27 x | 2.1-3.2 x |
+| 0..255 indices / 0/1 mask / position ids | 5.0 / 3.7 / 4.2 x | 6.2 / 4.9 / 7.0 x |
+Target "within 2x of pcodec at equal or smaller size": met on uint16 ids only (1.81 x); 2.2-2.35 x on the main
+cases. Measured reason it stops there: our time a value is symbols 1.7-2.4 ns (about 18 instructions a symbol:
+instruction throughput, not a dependency chain any more) + raw bits 1.0-1.4 ns + values 0.15-0.6 ns + checksum
+0.4 ns; pcodec's whole decode is 1.6-2.1 ns a value. Getting under 2 x needs a vectorised (AVX2, 8-lane) rANS
+symbol loop and a vectorised raw-bit pass - not built here.
+
+sao end to end against OpenZL trained (same job, P4): ours 2,100,021 bytes at 307 MB/s; OpenZL trained 2,212,470
+bytes at 510-565 MB/s. Our integer coder part alone is 7.13 ms (1,017 MB/s), faster than OpenZL's whole decode
+(12.8-14.2 ms); the rest (16.5 ms, 69 %) is the rules front end (`mlcodec.rules`, branch rules-c, not mine).
+
+Token ids (P4, Xeon 8573C), bits a token, ours default / copy=4096 / xz -9e:
+GPT-2 code 2.688 / 2.669 / 2.618; GPT-2 docs 3.652 / 3.635 / 3.601; Qwen code 5.044 / 5.038 / 4.796;
+Qwen docs 3.993 / 3.985 / 3.905. Target "not larger than xz -9e" NOT met: +0.9 to +5.0 % at best.
+Measured reason: our four streams are at their order-0 entropy; xz's lead comes from byte-level adaptive modelling
+inside its copies (a token as two literal bytes plus ragged copies, T1); none of five token-level fixes reached 0.5 %.
