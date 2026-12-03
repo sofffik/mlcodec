@@ -355,3 +355,24 @@ Predictions
 4. speed, 4 server cores, cases 6 and 7: pack 6-15 MB/s, rebuild 10-25 MB/s (10 of 24 files are codebook files, two of
    them IQ1 at about 1-2 MB/s a core).
 If a case is above its range: read its table for the type that holds the bytes.
+
+## A third uploader: unsloth (2026-12-03 05:08, laptop; unsearch.py, undiag.py; no prediction was written before this check)
+unsloth/Qwen3.5-0.8B-GGUF (one of the 13 benchmark repositories) ships its matrix, imatrix_unsloth.gguf_file (GGUF
+format, 186 tensors). Its real codebook tensors (four a type, 32 768 blocks, float from the repository) re-quantised:
+| | missed, no fused product | missed, build A | best mask found by the search |
+|---|---|---|---|
+| IQ2_XXS | 7 (99.979 % exact) | 8 | 7 |
+| IQ3_XXS | 251 | 250 | 243 |
+| IQ3_S | 224 | 222 | 222 |
+| IQ2_S | 656 (98.0 %) | 688 | 656 |
+No mask removes the misses: fused products are NOT the cause here. In a missed block 1-2 bytes differ (median); for
+IQ3_S 99 of 224 misses are the block scale alone, one fp16 step up or down. So an input of the search differs
+slightly for this uploader - the matrix values, the float, or the constant the scale is multiplied by - and which one
+is NOT found yet. The patch list absorbs it: about 2 % of the blocks, a few bytes each.
+(The IQ1 fixtures on disk are another model's; their result with this matrix means nothing.)
+
+## The unsloth benchmark repository with its matrix (written 2026-12-03 05:08, before the run; case 12)
+unsloth/Qwen3.5-0.8B-GGUF, 25 files, 14.08 GB, upstream Qwen/Qwen3.5-0.8B named, its own matrix file.
+Benchmark figure with tonight's code but no matrix: 1.28 % of raw (9.32 % without upstream).
+Predictions: 1. whole repository 0.2-0.5 % of raw. 2. matrix-made tensors 0.1-0.6 % of themselves (not 0.01 %:
+the unexplained 1-2 % of blocks). 3. every file byte-identical. 4. pack 10-25 MB/s, rebuild 20-50 MB/s on 4 cores.
