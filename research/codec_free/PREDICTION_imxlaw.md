@@ -518,3 +518,17 @@ of blocks of this uploader, kept as patches (IQ4_XS 0.7 % of itself in this buil
 | case 7 | 0.5-0.8 % | stopped at the rebuild (the row-order check, fixed in 8ed144b) | - |
 96 of 96 files byte-identical in the four cases that ran. A repository of 24 GGUF files and 25.28 GB is a
 container of about 10 MB when the model's own safetensors file and its matrix are named.
+
+### OUTCOME, case 10: a repository of 2026 as shipped (run 47023217939, code ec21c5d; read 2026-12-03 06:26; imx_results/run_gg10)
+bartowski/fabriciocarraro_LFM3-1.7B-BR-GGUF, 23 files, 26.59 GB, nothing named outside, its GGUF-format matrix:
+before tonight 14.70 % -> without the matrix 10.61 % -> **8.67 %**; 23 of 23 byte-identical; pack 11, rebuild 21 MB/s.
+| prediction | measured |
+|---|---|
+| 1. whole 10.5-12.5 %, the bf16 file 10-11 points, every quant file together under 1.5 % | 8.67 %: below the range - the bf16 file is stored at 66.1 % of itself (I assumed 75-85 %) = 8.62 points; the 21 quant files together about 0.04 points: holds with room |
+| 2. each quant file under 1 % of itself | every tensor group 0.0-0.4 % of itself (IQ4_XS 0.4 in this build): holds; no tensor fell back for a matrix that does not fit |
+| 3. "no fused product" picked; byte-identical | byte-identical; (the picked mask is in the container, not printed by the job) |
+| 4. pack 15-30, rebuild 20-45 MB/s | 11 / 21: pack slower than the range |
+A third model architecture, a build of November 2026 and the GGUF matrix format all work unchanged.
+Seen in the table: the matrix file is stored twice - as one of the repository's files (3.0 MB) and as the container's
+own copy (2.6 MB). 2.6 MB is a fifth of everything outside the bf16 file. Not fixed tonight (the reader would have
+to rebuild that file before the others); written into the open items.

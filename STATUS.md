@@ -113,7 +113,8 @@ predictions written before each run and their outcomes: `research/codec_free/PRE
 | A third uploader (unsloth) with its matrix | 98.0-99.98 % of codebook blocks exact; the missing 1-2 % are NOT fused products (no mask helps); cause not found - the patch list absorbs it | `unsearch.py`, `undiag.py`; **measured** |
 | **Speed** - the cost of exactness | the codebook quantiser runs again at packing and at rebuilding: 3-10 MB/s of those tensors on 8 laptop threads (older codebook coding: 14-24). Whole i1 repository of 8.57 GB on 4 server cores: pack 62 -> 20 MB/s, rebuild 137 -> 48 MB/s. `laws="fast"` keeps the fast path. Coefficient cache gave 1.1-1.4x, not the 3x expected | **measured** |
 
-Not done: the cause of unsloth's 1-2 %; builds of
+Not done: the cause of unsloth's 1-2 %; a matrix file that is itself one of the packed files is stored twice (2.6 MB in a
+26.6 GB repository); builds of
 other compilers (Apple, MSVC) need their mask found once; a quantiser linked to another C library may order ties of
 the IQ1 sort differently. Prior art, two searches: no published bit-exact rebuild of GGUF quants from float + matrix,
 nor the fused-product mask, was found (`research/codec_free/PRIOR_ART_external_refs_2026-12-02.md`) - "not found",
