@@ -968,3 +968,19 @@ ccore's figure compares unequal things: its reference (its own safetensors, 9.08
 counted neither in the raw (the 3 GGUF files, 7.87 GB) nor in the stored bytes - for the other repositories the named
 reference lives in ANOTHER repository. Honest headline: 14.55 % (11) / 12.76 % (13). Counting ccore fairly would need
 its safetensors packed in the same container (raw 16.95 GB) - not measured.
+
+### Rebuild hint, the last two cases (run 47103990366, cases 6 and 7; every file byte-identical)
+| case | IQ2/IQ3 share | container without -> with | rebuild MB/s | pack MB/s |
+|---|---|---|---|---|
+| 6 mradermacher Coder-1.5B i1, 19.27 GB | 19 % | 0.041 -> 0.886 % | 15.9 -> 24.1 (1.52x) | 8.6 -> 7.2 |
+| 7 mradermacher SmolLM2-1.7B i1, 20.12 GB | 22 % | 0.032 -> 1.023 % | 9.5 -> 14.6 (1.54x) | 5.2 -> 4.3 |
+| 12 unsloth Qwen3.5-0.8B, 13.26 GB | 4 % | 0.148 -> 0.344 % | 50.2 -> 65.6 (1.31x) | 19.4 -> 17.0 |
+Prediction "rebuild 2-3x, container 1-3 %": container HELD where IQ2/IQ3 are a fifth of the bytes; speed FAILED (1.5x).
+Decided (Sofi via the main session, 2026-12-03): off by default.
+
+### ccore: what the 706 MB left are (ccpack.py, run 47140059793)
+Every Q8_0 tensor has an upstream tensor of the same element count (concat_probe.py: 0 of 249 without one) - my
+"concatenated q/k/v" explanation was WRONG. Measured instead: 690 of the 706 MB are two tensors of the linear-attention
+layers: blk.N.ssm_out (Q8_0, stored whole, 256.6 MB: pairs with nothing) and blk.N.attn_qkv (paired, codes predicted
+badly: Q8_0 256.3 MB, Q4_K_M 176.4 MB). Hypothesis: the converter reorders the V heads - the rows of qkv's V part and
+the columns of ssm_out. Next: vhead_probe.py.
