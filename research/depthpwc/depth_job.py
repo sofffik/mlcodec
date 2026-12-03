@@ -112,6 +112,11 @@ def row(tag, codec, size, npx, te, td, note=""):
 def bench(tag, fr):
     F, H, W = fr.shape; npx = fr.size
     say("%s: %d frames of %d x %d uint16, %.1f megapixels, %d distinct depth values, %.1f %% holes" % (tag, F, W, H, npx / 1e6, np.unique(fr).size, 100 * float((fr == 0).mean())))
+    v = fr > 0; vt = v[1:] & v[:-1]; vl = v[:, :, 1:] & v[:, :, :-1]; vu = v[:, 1:] & v[:, :-1]
+    say("DIAG | %s | of valid pixel pairs, equal: to the same pixel one frame back %.3f, to the left neighbour %.3f, to the one above %.3f; holes that stay holes %.3f" % (
+        tag, float((fr[1:] == fr[:-1])[vt].mean()), float((fr[:, :, 1:] == fr[:, :, :-1])[vl].mean()), float((fr[:, 1:] == fr[:, :-1])[vu].mean()), float((~v[1:] & ~v[:-1]).sum() / max(1, (~v[:-1]).sum()))))
+    if os.environ.get("DEPTH_DIAG_ONLY") == "1":
+        return
     for name, th, grp in (("ours: groups of %d frames, 1 thread" % GROUP, 1, GROUP), ("ours: groups of %d frames, 4 threads" % GROUP, 4, GROUP), ("ours: one group (statistics kept over the clip), 1 thread", 1, F), ("ours: one frame a group, 4 threads", 4, 1)):
         t0 = time.perf_counter(); blob = ours_encode(fr, th, grp); te = time.perf_counter() - t0
         t0 = time.perf_counter(); back = ours_decode(blob, th); td = time.perf_counter() - t0

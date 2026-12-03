@@ -296,3 +296,12 @@ as ranks in its own list of distinct values (the list is stored); the stream end
 |---|---|---|
 | F2a | spike band 7.1-7.2 / 5.8-5.9 / 4.3-4.4 bits, LFP 3.9-4.1, EEG within 0.05 bit of run F; under the best of FLAC / TTA / WavPack / mtscomp / zstd / xz on all 6 recordings | under on 5 or 6: chg is a result to report against FLAC / WavPack / mtscomp; fewer: say where it loses |
 | F2b | real time on 4 threads: encode 1.0-1.4x, decode 1.6-2.4x on the spike band (ranks make the numbers smaller and the coder faster) | under 1x encode: say it is not live-capable on 4 cores at 384 channels x 30 kHz |
+
+## Run G2: why the depth coder loses on 4 of 5 clips (written 2026-12-03 15:35; job depthdiag, statistics only)
+
+The depth coder already codes ranks of the distinct depth values (its level table), so the Neuropixels cure does not
+apply. Hypothesis: it wins where pixels repeat the previous frame (a fixed camera) and loses where the camera moves.
+
+| # | prediction | decision it changes |
+|---|---|---|
+| G4 | valid pixels equal to the same pixel one frame back: stairs at least 0.5, the two D435i clips (hand-held, moving) at most 0.25; the loss against JPEG-XL e7 grows as that share falls | holds: the coder is for fixed cameras and is reported so; fails: the cause stays open |
