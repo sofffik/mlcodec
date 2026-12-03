@@ -39,7 +39,7 @@ Our base coder follows the construction of ULPack~\cite{ulpack}: ordered-integer
 \item exact recovery of the rule that generated stored values, found from the data and verified bit for bit: low halves fixed by repeated float32 multiplication by the weight-decay factor, and optimizer moments decayed by a known factor (\S\ref{sec:recovery}); detecting 16-bit values carried in float32 is known~\cite{pcodec,zipnn} and is included only for completeness;
 \item references of another float type (a bfloat16 fine-tune coded against a float32 base, and the reverse), converted with one rounding rule so every machine builds the same reference (\S\ref{sec:refcast});
 \item a format for keeping many fine-tunes of one base on one GPU without a decoder, rebuilt bit-exactly with plain tensor arithmetic (\S\ref{sec:gpu});
-\item a coder 9--16$\times$ faster per thread than the figures reported for ULPack (measured on different machines), at smaller sizes on all six of its benchmark rows, and an evaluation against FM-Delta, ZipNN, TensorDex and general-purpose compressors on one machine (\S\ref{sec:eval}).
+\item a coder whose compact profile encodes 6$\times$ and decodes 9$\times$ faster per thread than the figures reported for ULPack (measured on different machines), at smaller sizes on all six of its benchmark rows, and an evaluation against FM-Delta, ZipNN, TensorDex and general-purpose compressors on one machine (\S\ref{sec:eval}).
 \end{itemize}
 
 \section{Related work}

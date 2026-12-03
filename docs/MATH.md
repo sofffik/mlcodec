@@ -933,7 +933,8 @@ on a sample of the largest tensor (`choose_kind`, `replay.py:222-236`).
 Per step: the gradient (about 1.1 bytes per parameter in the raw result files) plus a correction that is near zero
 when the recipe matches. Raw results in `research/ckpt-pub/fork/replay/full_replay_results.txt` (AdamW, matching
 recipe): 1.11-1.13 bytes per parameter against 6.37-6.38 for a plain delta and 8.85-8.86 alone. STATUS.md and
-CHANGELOG.md quote 1.31 and 1.017 respectively; see DISCREPANCIES.md.
+CHANGELOG.md quoted 1.31 and 1.017 until 2026-12-03. Neither had a raw file; the shipped module on the ten stored GPU
+captures measures 1.08-1.16 with corrections below 0.0003 (`research/finish/replay_shipped_results.txt`).
 
 Limits (`replay.py:25-28`, CHANGELOG.md): float32 parameters; AdamW, Adam without weight decay, SGD; no amsgrad or
 maximize; x86-64 builds need a CPU with FMA; each step file needs the state before it, so a chain starts from a

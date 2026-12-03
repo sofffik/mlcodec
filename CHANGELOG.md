@@ -85,6 +85,9 @@ bit for bit, on any CPU. New files only; nothing else changes and every earlier 
   `DecodeError`. Tensors without a gradient are carried over unchanged.
 - **Size**: 1.017 bytes per parameter for a full AdamW step (gradient 1.017 + corrections 0.0001), against 7.10 for the
   state coded as a delta of the previous one and 12 raw (35.8 M-parameter model, fused and foreach AdamW).
+  [Note of 2026-12-03: the laptop capture behind 1.017 was not kept, so that figure has no raw file. The shipped module on
+  the ten stored GPU captures (A100 and T4, torch 2.5.1 and 2.14.1) measures 1.08-1.16 bytes per parameter with
+  corrections below 0.0003, against 6.3-7.2 for a plain delta: `research/finish/replay_shipped_results.txt`.]
 - **Same bits everywhere**: replay bytes and correction bytes identical on Windows x86-64 (zig), Linux x86-64, Linux
   ARM64, macOS ARM64 and Windows x86-64 runners; corrections written on one machine decode bit-exact on the others
   (prototype check, GitHub run 45907035744). `tests/test_replay.py` pins the replay bits of fixed inputs
@@ -390,7 +393,9 @@ version 0 streams and all wrapper files written by earlier versions stay readabl
   unchecked, and repeats.
 - **Block checksum, fdl4 format version 1.** The index entry grows from 12 to 20 bytes and carries a
   64-bit checksum of the block's decoded values (eight lanes of 64x64->128-bit multiply-fold, about
-  18 GB/s on one laptop core). The decoder verifies it in its own threads. It catches damaged payloads
+  18 GB/s on one laptop core; measured again 2026-12-03 through `fdl4_hash64`: 19.2 GB/s on a server core and 14.2 on the
+  laptop for a 256 MB buffer, 24-40 GB/s for one block that fits the cache, `research/finish/claims_server_result.txt`).
+  The decoder verifies it in its own threads. It catches damaged payloads
   and a delta reference with other values. `DecodeError` (a `ValueError`) reports both.
 - **Stored blocks.** A block that would code to more than its raw size is stored as is (first byte 6):
   random bytes now come out at 100.00% instead of expanding.
