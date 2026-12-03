@@ -357,7 +357,7 @@ with tempfile.TemporaryDirectory() as d:
 with tempfile.TemporaryDirectory() as d:
     import struct
     from mlcodec import _ggufq as GQ, imatrix as IMX
-    rows, cols = 32, 1024; names = ["Q4_K", "Q5_K", "Q6_K"]
+    rows, cols = 32, 1024; names = ["Q4_K", "Q5_K", "Q6_K", "Q3_K", "Q2_K"]
     W = {ty: (rng.standard_normal((rows, cols)) * 0.02).astype(np.float32) for ty in names}
     def matrix_file(path, seed):                # llama.cpp's legacy format: one positive number a column, a wide spread
         r2 = np.random.default_rng(seed)
@@ -368,7 +368,7 @@ with tempfile.TemporaryDirectory() as d:
                 fh.write(struct.pack("<i", len(kb)) + kb + struct.pack("<ii", 7, cols) + v.tobytes())
         return IMX.parse(open(path, "rb").read())
     mp = os.path.join(d, "imatrix.dat"); imx = matrix_file(mp, 11)
-    check("importance-matrix file parsed (3 tensors, sum / calls)", imx is not None and sorted(imx) == ["q4_k.weight", "q5_k.weight", "q6_k.weight"] and imx["q4_k.weight"].shape == (cols,))
+    check("importance-matrix file parsed (5 tensors, sum / calls)", imx is not None and sorted(imx) == sorted("%s.weight" % ty.lower() for ty in names) and imx["q4_k.weight"].shape == (cols,))
     check("other bytes are not taken for a matrix file", IMX.parse(b"GGUF" + bytes(64)) is None and IMX.parse(b"") is None)
     def near_w(ref, ty, qw):                    # blocks as ggml's matrix path makes them: its law, then the codes that law gives
         bs, wpb, laws, cs, (lo, hi) = G.BLOCK[ty]; n = ref.size // wpb; R = ref.reshape(n, wpb); blk = np.zeros((n, bs), np.uint8)
@@ -381,7 +381,7 @@ with tempfile.TemporaryDirectory() as d:
     with open(box, "rb") as fh: man = G._manifest(fh)
     qs = [sg for x in man["files"] for sg in x["segs"] if sg.get("k") == "q"]
     by = {x["file"]: x for x in r["files"]}; bp = {x["file"]: x for x in plain["files"]}
-    check("all three tensors take the matrix search (law coding 4), the matrix is in the container", len(qs) == 3 and all(sg.get("lawp") == 4 for sg in qs) and man["imatrix"]["name"] == "imatrix.dat")
+    check("all five tensors take the matrix search (law coding 4), the matrix is in the container", len(qs) == 5 and all(sg.get("lawp") == 4 for sg in qs) and man["imatrix"]["name"] == "imatrix.dat")
     check("with the matrix the quant file is smaller (%.2f %% -> %.2f %%), its law exact for %.1f %% of the fields" % (bp["w-q.gguf"]["pct"], by["w-q.gguf"]["pct"], 100 * by["w-q.gguf"].get("law_zero", 0)),
           by["w-q.gguf"]["pct"] < 0.7 * bp["w-q.gguf"]["pct"] and by["w-q.gguf"].get("law_zero", 0) > 0.99)
     rb = os.path.join(d, "rb"); G.unpack(box, rb, log=lambda s: None)

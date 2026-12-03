@@ -1384,16 +1384,17 @@ static void law_cheap_sm(int t, const float *x, uint16_t *v, float *sm) {
  *   Q6_K         make_qx_quants with the weights qw[column] alone.
  * qw: one importance value for each weight of the block (the matrix row tiled along the tensor), or NULL = all equal.
  * Same outputs as law_pred_sm: the canonical law integers and the sub-block scales / mins for law_cond_sm. */
-static float make_qxw(int n, int nmax, const float *x, const float *qw) {       /* make_qx_quants(rmse_type 1, qw): the scale */
+static float make_qxw(int n, int nmax, const float *x, const float *qw, int *L) { /* make_qx_quants(rmse_type 1, qw): the scale; L: its integers + nmax */
     float max = 0.0f, amax = 0.0f, iscale, sumlx = 0.0f, suml2 = 0.0f, scale, best;
     int i, is;
     for (i = 0; i < n; i++) { float ax = fabsf(x[i]); if (ax > amax) { amax = ax; max = x[i]; } }
-    if (amax < 1e-15f) return 0.0f;
+    if (amax < 1e-15f) { if (L) for (i = 0; i < n; i++) L[i] = 0; return 0.0f; }
     iscale = -(float)nmax / max;
     for (i = 0; i < n; i++) {
         int l = near_int(iscale * x[i]);
         float ww = qw ? qw[i] : 1.0f;
         l = l < -nmax ? -nmax : (l > nmax - 1 ? nmax - 1 : l);
+        if (L) L[i] = l + nmax;
         sumlx += ww * x[i] * (float)l; suml2 += ww * (float)l * (float)l;
     }
     scale = suml2 != 0.0f ? sumlx / suml2 : 0.0f;
@@ -1408,7 +1409,10 @@ static float make_qxw(int n, int nmax, const float *x, const float *qw) {       
             l = l < -nmax ? -nmax : (l > nmax - 1 ? nmax - 1 : l);
             sumlx += ww * x[i] * (float)l; suml2 += ww * (float)l * (float)l;
         }
-        if (suml2 > 0.0f && sumlx * sumlx > best * suml2) { scale = sumlx / suml2; best = scale * sumlx; }
+        if (suml2 > 0.0f && sumlx * sumlx > best * suml2) {
+            if (L) for (i = 0; i < n; i++) { int l = near_int(iscale * x[i]); L[i] = nmax + (l < -nmax ? -nmax : (l > nmax - 1 ? nmax - 1 : l)); }
+            scale = sumlx / suml2; best = scale * sumlx;
+        }
     }
     return scale;
 }
@@ -1480,7 +1484,7 @@ static int law_pred_w(int t, const float *x, const float *qw, uint16_t *v, float
     case T_Q6_K: {
         float max_scale = 0.0f, max_abs = 0.0f, iscale;
         for (j = 0; j < 16; j++) {
-            float s2 = make_qxw(16, 32, x + 16 * j, qw ? qw + 16 * j : 0), a = fabsf(s2);
+            float s2 = make_qxw(16, 32, x + 16 * j, qw ? qw + 16 * j : 0, 0), a = fabsf(s2);
             scales[j] = s2;
             if (a > max_abs) { max_abs = a; max_scale = s2; }
         }
@@ -1493,6 +1497,36 @@ static int law_pred_w(int t, const float *x, const float *qw, uint16_t *v, float
             if (l < -128) l = -128;
             v[1 + j] = (uint16_t)(l + 128);
         }
+    } return 0;
+    case T_Q2_K: {                                   /* sigma2 = sum(x^2) / 256 here (no factor 2); 4-bit scales and mins from make_qp_quants */
+        int Ls[16], Lm[16]; float w[16], sw[16], sum_x2 = 0.0f, sigma2, dm, mm;
+        for (i = 0; i < 256; i++) sum_x2 += x[i] * x[i];
+        sigma2 = sum_x2 / 256.0f;
+        for (j = 0; j < 16; j++) {
+            float sumw = 0.0f;
+            for (i = 0; i < 16; i++) w[i] = (qw ? qw[16 * j + i] : 1.0f) * sqrtf(sigma2 + x[16 * j + i] * x[16 * j + i]);
+            for (i = 0; i < 16; i++) sumw += w[i];
+            sw[j] = sumw;
+            scales[j] = make_qkx2(16, 3, x + 16 * j, w, &mins[j], -0.9f, 0.05f, 36, 0);
+        }
+        dm = make_qp(16, 15, scales, Ls, sw); mm = make_qp(16, 15, mins, Lm, sw);
+        v[0] = f2h(dm); v[1] = f2h(mm);
+        for (j = 0; j < 16; j++) { v[2 + j] = (uint16_t)(Ls[j] < 0 ? 0 : (Ls[j] > 15 ? 15 : Ls[j])); v[18 + j] = (uint16_t)(Lm[j] < 0 ? 0 : (Lm[j] > 15 ? 15 : Lm[j])); }
+    } return 0;
+    case T_Q3_K: {                                   /* sub-block scales and the block scale both from make_qx_quants with weights */
+        int Ls[16]; float w[16], sw[16], sum_x2 = 0.0f, sigma2, d_block;
+        for (i = 0; i < 256; i++) sum_x2 += x[i] * x[i];
+        sigma2 = 2.0f * sum_x2 / 256.0f;
+        for (j = 0; j < 16; j++) {
+            float sumw = 0.0f;
+            for (i = 0; i < 16; i++) w[i] = (qw ? qw[16 * j + i] : 1.0f) * sqrtf(sigma2 + x[16 * j + i] * x[16 * j + i]);
+            for (i = 0; i < 16; i++) sumw += w[i];
+            sw[j] = sumw;
+            scales[j] = make_qxw(16, 4, x + 16 * j, w, 0);
+        }
+        d_block = make_qxw(16, 32, scales, sw, Ls);
+        v[0] = f2h(d_block);
+        for (j = 0; j < 16; j++) v[1 + j] = (uint16_t)(Ls[j] < 0 ? 0 : (Ls[j] > 63 ? 63 : Ls[j]));
     } return 0;
     default: return -1;
     }
