@@ -26,3 +26,17 @@ Not found in these two searches
 
 What follows for the write-up: cite modelDNA for cross-format relatedness and the permutation; cite ZipLLM as the
 storage baseline for same-format families; claim only the exact reconstruction and the measured sizes.
+
+## Added 2026-12-03 03:51: exact re-quantisation with the importance matrix and the uploader's fused arithmetic
+Two standard web searches (not an exhaustive review):
+1. "reproduce GGUF quantization bit-exact from original weights importance matrix ... storage deduplication"
+2. "llama.cpp quantize non-deterministic ... fused multiply-add FMA compiler flags GGUF hash mismatch same imatrix"
+Found: llama.cpp's own quantize documentation (the file records which matrix it was made with:
+quantize.imatrix.file); gguf-clone on PyPI (re-uses the per-tensor quant types of a template GGUF "by heuristics" - it
+makes a NEW quant, it does not rebuild an existing one); general write-ups that floating-point order and hardware
+break bit-reproducibility of inference. Not found: any description of rebuilding a published quant bit for bit from
+the float weights and the matrix, of the importance-matrix search as the reason a plain re-quantisation differs, or
+of fused multiply-adds as the reason the last per cent of blocks differs; no storage system that keeps a quant as
+"float + matrix + a small difference". Nearest published work stays ZipLLM (NSDI'26: same-format deltas) and
+modelDNA (arXiv 2607.10617: lineage scoring across formats), both noted above.
+This is "not found in two searches", not "new": llama.cpp issues and forum threads were not read one by one.
