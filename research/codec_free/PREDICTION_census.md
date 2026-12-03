@@ -49,3 +49,49 @@ weights or by another tool.
   4,992 of 5,083 blocks (98.2 %), its template differs from the upstream one (similarity 0.99); InternScience Sage
   3,072 of 3,072 on the paired tensors; one repository with no safetensors upstream; one audio repository not paired.
 - Full run started 11:47: run 47079501906, 8 jobs.
+
+## Outcome (run 47079501906, 2026-12-03 11:47-11:55; census_results/*.jsonl; census_summary.py)
+8 jobs, 8 minutes of wall clock, 43 machine-minutes, 6.5 GB fetched. 200 repositories, 264 files (199 K-type, 65
+codebook-type), 2 repositories with no GGUF file to choose.
+- Float upstream found: 160 of 200 repositories (80 %). Without: no base model on the card 18, base named but no
+  safetensors or not reachable 15, gated 7. (Predicted 25-40 % without: it is 20 %, better.)
+- Importance-matrix file shipped: 35 of 200 repositories.
+- Files whose tensors paired with the upstream (198):
+  | outcome on the sample | files | share |
+  |---|---|---|
+  | every sampled block exact, one build, every chosen tensor paired | 33 | 17 % |
+  | every block of the paired tensors exact, some chosen tensors not paired | 37 | 19 % |
+  | near (>= 99.9 % of blocks) | 3 | 2 % |
+  | partly (>= 90 %; median 98.4 %) | 36 | 18 % |
+  | not derived (< 90 %; median 26 %, 24 files below 5 %) | 89 | 45 % |
+  Others: no upstream 41 files, no tensor paired 14, no quantised matrix of a known type 7, header not readable 4
+  (image / video models written by other tools).
+- First prediction (exact 30-50 %): FAILED. Second (15-30 %, written after the list was looked at): holds at its
+  lower edge, 15 % of the 221 files whose upstream was found, 17 % of the 198 with paired tensors. "Exact or
+  >= 99.9 %: 25-45 %": 18 % strictly (FAILED), 37 % when the partly-paired exact files are counted. "Partly 20-35 %":
+  18 %. "Not derived or not paired 25-45 %": 47 % of the 221. Template equal 50-75 %: 48 % (85 of the 178 files
+  where both exist; 93 differ).
+- WHY files do not derive (breakdown by the header key quantize.imatrix.file and by what the repository ships):
+  | | files | exact (all / paired tensors) | near | partly | not derived |
+  |---|---|---|---|---|---|
+  | file names a matrix, the repository ships none | 44 | 0 / 5 | 0 | 0 | 39 |
+  | file names a matrix, the repository ships one | 55 | 8 / 3 | 0 | 29 | 15 |
+  | file names no matrix | 94 | 25 / 26 | 3 | 7 | 33 |
+  | (matrix shipped, file names none) | 5 | 0 / 3 | 0 | 0 | 2 |
+  So 39 of the 89 not-derived files were made with a matrix nobody published: no method can re-derive them. With
+  the matrix at hand most files are "partly" (unsloth: 23 partly, 22 not derived, 6 exact of its 60 files - the
+  unexplained blocks of STATUS.md, now seen at scale). Files that name no matrix: 54 of 94 (57 %) exact on what
+  paired; 33 not derived, cause NOT measured (other weights than the card's base, another tool, a quantiser version
+  or build never met).
+- A check on the pairing: Q8_0 tensors (no search, no matrix) are fully exact in 96-97 % where no matrix is in
+  play. So the float weights are the right ones nearly always; what fails is the K-type and codebook search.
+- Builds: 66 of the 70 exact files derive with NO fused arithmetic, 4 with the second gcc mask. This year's files are
+  mostly unfused; the fused-site search matters for the 2024 files.
+- Bytes after the last tensor: 0 of 264 files have more than the alignment. Nothing appended to any popular file.
+- Template: equal 85, differs 93, file has none 60, upstream has none 26. A different template is the usual case
+  among popular repositories, so by itself it is no sign of anything.
+
+What it decides (the rule written in VERIFIER_evaluation.md: above 50 % strong, below 20 % weak): 17 % strict, 37 %
+lenient - between, nearer the weak end. The largest limit is not the method: matrix-made files need the matrix
+file, and only 35 of 200 repositories publish it. The second is ours: unsloth's files (45 of its 60 neither exact
+nor absent). The third is unexplained (33 static files). A sample is not a verdict; no file is called tampered.
