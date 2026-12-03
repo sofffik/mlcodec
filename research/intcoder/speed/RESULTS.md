@@ -58,3 +58,19 @@ stable radix sort on the count (the dictionary is stored ascending, so lexsort((
 descending count), then the look-up with a bound check. Checked against numpy on 300 cases (ties, counts up to 2^32-1,
 widths 1/2/4/8, ranks out of range refused): 0 differences. Laptop, nv 60,000 / n 259,000: 0.75 ms against
 lexsort 2.72 + take 1.80 ms (laptop timing; not yet measured on a runner).
+
+## sao against OpenZL trained, one job, after the merge of rules-c and ints-speed (cc025aa)
+
+Run by the rules-c session (bench-runner run 47125638176, job saoprof, EPYC 9V45, one thread); I decrypted and read its
+raw files (rules_results_saoprof.txt, rules_results_openzl.txt) myself:
+| codec | bytes | decode, 1 thread | encode |
+|---|---|---|---|
+| ours (mlcodec.rules + fdli v3) | 2,085,613 | 11.21 ms = 647 MB/s (C integer coder 5.79 + rank step 0.74 + rules front end 4.51 ms) | not measured in this job |
+| OpenZL 0.3.0 trained on the file | 2,210,422 | 12.22-12.44 ms = 583-593 MB/s (its own report) | 76-81 MB/s |
+| pcodec given our step (earlier run) | 2,098,410 | - | - |
+Ours is 5.6 % smaller and 9-11 % faster to decode than OpenZL trained, and 0.6 % smaller than pcodec given our step.
+The first bar (not slower than OpenZL trained at one thread, at equal or smaller size) is met. No "NOT EXACT" line in
+either file; the saoprof file has no exactness line of its own.
+
+Merged into dev at 9524072; format frozen at dev 9b11aa9, tag format-v1 (FDLI v3, FDLJ, FDLY, FDLR). After the merge:
+tests/test_ints.py, tests/test_format_frozen.py and research/intcoder/fuzz_copy.py pass on 9b11aa9 (laptop).
