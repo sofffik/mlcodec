@@ -58,24 +58,72 @@ if os.environ.get("FDLI_BASE_LIB"):
         L.fdli_bound.restype = ctypes.c_size_t; L.fdli_bound.argtypes = [ctypes.c_size_t, ctypes.c_int]
         L.fdli_encode.restype = ctypes.c_size_t; L.fdli_encode.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t]
     BASE.fdli_decode.restype = ctypes.c_int; BASE.fdli_decode.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
-DIFF = {"streams": 0, "bytes differ": 0, "cross decode differs": 0}
+DIFF = {"streams": 0, "v2 bytes differ": 0, "cross decode differs": 0, "v2": 0, "v3": 0}
+if BASE is not None and hasattr(LIB, "fdli_encode_v"):
+    LIB.fdli_encode_v.restype = ctypes.c_size_t
+    LIB.fdli_encode_v.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
 
 
 def before(blob, n, w, vals):
-    """the old library on the same stream: best decode ns; also that both libraries write the same bytes for these
-    values and that each reads the other's stream"""
-    src = np.frombuffer(blob, np.uint8); dst = np.empty(max(n, 1), vals.dtype); best = 1 << 62
+    """the old library (stream version 2) on the same numbers: best decode ns of its own stream. Also checks that the
+    new library, asked for version 2, writes the old library's bytes, and that each reads the other's version-2 stream."""
+    stride = int.from_bytes(blob[16:24], "little") if blob[7] != 255 else 0; signed = blob[6]
+    cap = BASE.fdli_bound(n, w); o1 = np.empty(cap, np.uint8); o2 = np.empty(cap, np.uint8)
+    k1 = BASE.fdli_encode(vals.ctypes.data, n, w, signed, stride, o1.ctypes.data, cap)
+    k2 = LIB.fdli_encode_v(vals.ctypes.data, n, w, signed, stride, o2.ctypes.data, cap, 2) if hasattr(LIB, "fdli_encode_v") else 0
+    old = o1[:k1].copy(); DIFF["streams"] += 1; DIFF["v2"] += k1; DIFF["v3"] += len(blob)
+    if not k2 or o2[:k2].tobytes() != old.tobytes():
+        DIFF["v2 bytes differ"] += 1
+    dst = np.empty(max(n, 1), vals.dtype); best = 1 << 62
     for _ in range(REPS):
-        t = time.perf_counter_ns(); rc = BASE.fdli_decode(src.ctypes.data, len(blob), dst.ctypes.data, n, w); best = min(best, time.perf_counter_ns() - t)
-    DIFF["streams"] += 1
+        t = time.perf_counter_ns(); rc = BASE.fdli_decode(old.ctypes.data, k1, dst.ctypes.data, n, w); best = min(best, time.perf_counter_ns() - t)
     if rc or dst[:n].tobytes() != vals.tobytes():
         DIFF["cross decode differs"] += 1
-    stride = int.from_bytes(blob[16:24], "little") if blob[7] != 255 else 0
-    for L in (BASE, LIB):
-        cap = L.fdli_bound(n, w); out = np.empty(cap, np.uint8); k = L.fdli_encode(vals.ctypes.data, n, w, blob[6], stride, out.ctypes.data, cap)
-        if blob[7] != 255 and out[:k].tobytes() != blob:
-            DIFF["bytes differ"] += 1
-    return best
+    rc = RAW_DEC(old.ctypes.data, k1, dst.ctypes.data, n, w)
+    if rc or dst[:n].tobytes() != vals.tobytes():
+        DIFF["cross decode differs"] += 1
+    return best, k1
+
+
+def entropy(a):
+    _, c = np.unique(a, return_counts=True); p = c / a.size
+    return float(-(p * np.log2(p)).sum())
+
+
+def size_cause(case, k, blob, n, w, vals, pcodec_bytes):
+    """a stream where pcodec is smaller than we are: is it the predictor or the coding of the residuals?"""
+    from pcodec import ChunkConfig, standalone
+    signed = blob[6]; pred = blob[7]
+    v = vals.view(("i%d" if signed else "u%d") % w).astype(np.int64)
+    if pred == 0: r = v - v.min()
+    elif pred == 1: r = np.diff(v, prepend=0)
+    elif pred == 2: r = np.diff(np.diff(v, prepend=0), prepend=0)
+    else:
+        say("CAUSE | %s | %2d | predictor %d: not analysed" % (case, k, pred)); return
+    z = ((r << 1) ^ (r >> 63)).astype(np.uint64) if pred else r.astype(np.uint64)
+    e = np.frexp(z.astype(np.float64))[1].astype(np.int64)            # bit length (exact below 2^53)
+    big = z >= 16; nn = np.where(big, e - 1, 0)
+    tok = np.where(big, 16 + (nn - 4) * 4 + ((z >> np.maximum(nn - 2, 0).astype(np.uint64)) & 3).astype(np.int64), z.astype(np.int64))
+    raw = float(np.where(big, nn - 2, 0).sum()) / n
+    htok = entropy(tok) + raw; hval = entropy(z)
+    alt = {}
+    try:
+        from pcodec import DeltaSpec
+        for name, ds in (("no delta", "no_op"), ("conv1 order 2", ("try_conv1", 2)), ("delta 1", ("try_consecutive", 1)), ("delta 2", ("try_consecutive", 2)), ("lookback", "try_lookback")):
+            f = getattr(DeltaSpec, ds if isinstance(ds, str) else ds[0], None)
+            if f is None: continue
+            spec = f() if isinstance(ds, str) else f(ds[1])
+            alt[name] = 8.0 * len(standalone.simple_compress(v.astype(vals.view(("i%d" if signed else "u%d") % w).dtype), ChunkConfig(compression_level=8, delta_spec=spec))) / n
+    except Exception as ex:
+        alt["error"] = type(ex).__name__
+    try:
+        from pcodec import DeltaSpec
+        rcfg = ChunkConfig(compression_level=8, delta_spec=DeltaSpec.no_op())
+    except Exception:
+        rcfg = ChunkConfig(compression_level=8)
+    rr = 8.0 * len(standalone.simple_compress(np.ascontiguousarray(r), rcfg)) / n
+    say("CAUSE | %s | %2d | ours %.3f bits, pcodec %.3f | our predictor %d: residual values order-0 %.3f, our tokens order-0 + raw bits %.3f (binning loss %.3f) | pcodec on OUR residuals, no delta %.3f | pcodec on the values, forced: %s"
+        % (case, k, 8.0 * len(blob) / n, 8.0 * pcodec_bytes / n, pred, hval, htok, htok - hval, rr, " ".join("%s %.3f" % (a, b) if isinstance(b, float) else "%s %s" % (a, b) for a, b in alt.items())))
 
 
 def prof(reset=True):
@@ -131,15 +179,17 @@ def stream_rows(case, streams):
         typed = vals.view(("i%d" if signed else "u%d") % w)
         pl, pt = pco_pair(typed) if n >= 16 else (None, None)
         tot_o += best
-        bb = before(blob, n, w, vals) if BASE is not None else None
+        bb, b2 = before(blob, n, w, vals) if BASE is not None else (None, None)
         if bb: tot_b += bb
         if pt is None: miss += best
         else: tot_p += pt * 1e9; pb += pl
         nn = max(n, 1); sym = sum(ph[2:6])
         say("STREAM | %-22s | %2d | %s%d n=%d stride=%d | pred %s | blocks %s | ours %d B %.3f bits | %.2f ns/value: memory %.2f tables %.2f symbols %.2f raw bits %.2f values %.2f checksum %.2f%s | pcodec %s"
             % (case, k, "i" if signed else "u", 8 * w, n, stride, "raw" if pred == 255 else pred, " ".join("%s:%d" % kv for kv in sorted(mix.items())) or "-", len(blob), 8.0 * len(blob) / nn,
-               best / nn, ph[0] / nn, ph[1] / nn, sym / nn, ph[12] / nn, ph[6] / nn, ph[7] / nn, " | before the change %.2f ns/value (%.2f x faster now)" % (bb / nn, bb / best) if bb else "",
+               best / nn, ph[0] / nn, ph[1] / nn, sym / nn, ph[12] / nn, ph[6] / nn, ph[7] / nn, " | before the change %.2f ns/value (%.2f x faster now), version 2 %d B" % (bb / nn, bb / best, b2) if bb else "",
                "%d B %.3f bits, %.2f ns/value, ours takes %.1f x its time" % (pl, 8.0 * pl / nn, pt * 1e9 / nn, best / (pt * 1e9)) if pt else "does not apply"))
+        if pt and pl < 0.99 * len(blob) and len(blob) - pl > 2000:
+            size_cause(case, k, blob, n, w, vals, pl)
     return tot_o, tot_p, pb, miss, tot_b
 
 
@@ -190,6 +240,7 @@ def job_sao():
         data = bz2.decompress(open(fetch("https://sun.aei.polsl.pl/~sdeor/corpus/sao.bz2", WORK + "/sao.bz2"), "rb").read())
         if len(data) != 7251944:
             raise SystemExit("sao: %d bytes, expected 7251944" % len(data))
+        open(WORK + "/sao", "wb").write(data)          # for ozl_sao.sh in the same job
     rec = np.frombuffer(data[28:], SAO_DT)
     cols = [np.ascontiguousarray(rec[f]) for f in ("ra", "dec", "mag", "pra", "pdec")] + [np.ascontiguousarray(rec["sp"]).view("<u2")]
     if not hasattr(rules, "encode_records"):
@@ -272,8 +323,8 @@ if __name__ == "__main__":
     for w in which:
         {"sao": job_sao, "era5": job_era5, "ckpt": job_ckpt, "tok": job_tok}[w]()
     if BASE is not None:
-        say("OLD AND NEW LIBRARY | %d streams: the two encoders wrote different bytes for %d, a stream of one was not read back exactly by the other for %d"
-            % (DIFF["streams"], DIFF["bytes differ"], DIFF["cross decode differs"]))
+        say("OLD AND NEW LIBRARY | %d streams: the new library asked for version 2 wrote other bytes than the old one for %d; a version-2 stream not read back exactly: %d | size: version 2 %d bytes, version 3 %d bytes (%+.3f %%)"
+            % (DIFF["streams"], DIFF["v2 bytes differ"], DIFF["cross decode differs"], DIFF["v2"], DIFF["v3"], 100.0 * (DIFF["v3"] - DIFF["v2"]) / max(DIFF["v2"], 1)))
     with open("ints_results_prof_%s.txt" % "_".join(which), "w") as f:
         f.write("\n".join(OUT) + "\n")
     print("JOB DONE", flush=True)

@@ -7,7 +7,7 @@ set -e
 ROOT=$1; OUT=$2; REF=${PKG_REF:-0d1e5bb027d07f45193f73efda6e8e470d56945a}
 rm -rf "$OUT"; mkdir -p "$OUT/src"
 S=$ROOT/research/intcoder/speed
-cp "$S"/runner/run_codec.sh "$S"/*.py "$S"/fdli_base.c "$OUT"/
+cp "$S"/runner/run_codec.sh "$S"/*.py "$S"/*.sh "$S"/fdli_base.c "$OUT"/
 git -C "$ROOT" archive "$REF" pyproject.toml setup.py build_lib.py README.md mlcodec src_c tests | tar -x -C "$OUT/src"
 cp "$ROOT"/src_c/fdli.c "$OUT/src/src_c/"; cp "$ROOT"/mlcodec/ints.py "$OUT/src/mlcodec/"; cp "$ROOT"/tests/test_ints.py "$OUT/src/tests/"
 for f in $EXTRA_TESTS; do cp "$ROOT/$f" "$OUT/src/tests/"; done

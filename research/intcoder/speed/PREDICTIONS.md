@@ -99,3 +99,31 @@ Ratios are against the old library built and timed in the same job.
 
 Decision: the same-bytes route is used up at about 1.2-1.4 x. The context chain and the checksum are in the
 format, so the rest needs stream version 3 (P3).
+
+## P3. Stream version 3 (run P3)
+
+Change (new FDLI stream version 3, written from now on; version 2 streams still decode):
+- blocks with a context: lane j of the four rANS states codes the values j*q .. j*q+len-1 (q = a quarter of the
+  block) and the context comes from the same lane, so the four lanes decode as four independent chains. Size cost:
+  the first value of each lane has no context, and in the first row of each lane the upper value is missing.
+- checksum in four independent lanes, fed step by step while the values are in the first-level cache.
+- raw-bit pass without the pre-pass that summed the bit counts (one bound check per step of 1024 values).
+Local check before the run: 8 streams 1,133,630 bytes in version 2, 1,133,675 in version 3 (+0.004 %).
+
+Predictions (same job, against the old library on its own version-2 stream):
+1. Context = previous value: symbol loop 3.9-5.3 -> 1.6-2.4 ns a value (the four chains run side by side; the class
+   table still misses the first-level cache, but four misses overlap).
+2. Context = previous + upper: 3.4-3.5 (EPYC 9V45) -> 1.6-2.4 ns.
+3. Checksum 0.93 -> 0.25-0.4 ns per 4-byte value, 1.87 -> 0.5-0.8 per 8-byte value.
+4. Raw-bit pass 1.55 -> 1.0-1.3 ns a value.
+5. Whole fdli streams against pcodec on the same whole numbers: 1.4-2.2 x its time on context streams (sao, ERA5,
+   token streams), 1.6-2.2 x on the large no-context tensors. The 2x target is met on at least half of the cases.
+6. sao end to end through `rules.decode_records`: fdli part 8.5 -> 4-5 ms on the EPYC 9V45 class; the whole decode
+   still 2-4 x slower than OpenZL trained, because the front end (11 ms there) is not mine. OpenZL trained in the same
+   job: 450-600 MB/s decode (its own report), so our end-to-end sao will NOT reach the first bar; the integer-coder
+   part alone will be faster than OpenZL's whole decode.
+7. Size: version 3 within +0.1 % of version 2 on every case (ERA5 with rows of 1440: +0.02-0.1 %).
+8. 0 differences: the new library asked for version 2 writes the old bytes, and both read version 2 exactly.
+9. sao size: on the streams where pcodec is smaller (4.4-6.5 % on three streams of 259,000 values), the cause is the
+   coding of the residuals, not the predictor: pcodec on our own residuals without its delta is within 1 % of its
+   best; our token binning loses 0.1-0.3 bit against the value-level entropy there.

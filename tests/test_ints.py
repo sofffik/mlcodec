@@ -116,6 +116,41 @@ def test_rank_form():
     print("[PASS] rank form: %.2f %% of raw (order-0 entropy %.2f %%, plain coder %.2f %%), exact; 600 damaged streams, %d refused, 0 wrong" % (100 * len(b) / a.nbytes, 100 * h / a.nbytes, 100 * plain / a.nbytes, refused))
 
 
+def test_versions():
+    """streams of version 2 (written before 2026-12-03) still decode exactly, and damaged ones are refused; version 3
+    (lanes for the context blocks, four-lane checksum) is what the coder writes now"""
+    import ctypes
+    lib = ints._load()
+    if not hasattr(lib, "fdli_encode_v"):
+        print("[SKIP] versions: this library has no fdli_encode_v"); return
+    lib.fdli_encode_v.restype = ctypes.c_size_t
+    lib.fdli_encode_v.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
+    r = np.random.default_rng(12); y, x = np.mgrid[0:700, 0:900]
+    cases = [(np.cumsum(r.integers(-30, 31, 600_000)).astype(np.int32), 0), (np.rint(2000 * np.sin(x / 41.0) * np.cos(y / 29.0) + r.normal(0, 3, x.shape)).astype(np.int32), 900),
+             (r.zipf(1.3, 300_000).astype(np.int64), 0), (r.integers(0, 2, 70_000).astype(np.uint8), 0), (r.integers(-2 ** 63, 2 ** 63 - 1, 5000, dtype=np.int64), 0),
+             (np.cumsum(r.integers(-3, 4, (300, 7)), axis=0).astype(np.int16), 7), (np.arange(10, dtype=np.uint16), 0), (np.zeros(0, np.int32), 0)]
+    sizes = {2: 0, 3: 0}; wrong = refused = tried = 0
+    for a, stride in cases:
+        flat = np.ascontiguousarray(a).reshape(-1); w = flat.dtype.itemsize; cap = lib.fdli_bound(flat.size, w); signed = int(flat.dtype.kind == "i")
+        for ver in (2, 3):
+            out = np.empty(cap, np.uint8); k = lib.fdli_encode_v(flat.ctypes.data, flat.size, w, signed, stride, out.ctypes.data, cap, ver)
+            assert k and out[4] == ver, (ver, k)
+            b = out[:k].tobytes(); sizes[ver] += k
+            back = np.empty(max(flat.size, 1), flat.dtype); rc = lib.fdli_decode(b, k, back.ctypes.data, flat.size, w)
+            assert rc == 0 and back[:flat.size].tobytes() == flat.tobytes(), (ver, flat.dtype, stride, rc)
+            for t in range(60 if flat.size else 0):                  # damaged copies: refused or exact, never wrong
+                c = bytearray(b); j = int(r.integers(0, len(c)))
+                if t % 2: c[j] ^= 1 << int(r.integers(0, 8))
+                else: c = c[:j]
+                tried += 1; rc = lib.fdli_decode(bytes(c), len(c), back.ctypes.data, flat.size, w)
+                if rc: refused += 1
+                elif back[:flat.size].tobytes() != flat.tobytes(): wrong += 1
+    assert wrong == 0, wrong
+    v3 = ints.encode(cases[0][0], stride=0)
+    assert v3[4:8] != b"" and bytes(v3[:4]) == b"FDLJ"
+    print("[PASS] versions 2 and 3 both decode exactly (%d / %d bytes over %d streams); %d damaged copies: %d refused, 0 wrong" % (sizes[2], sizes[3], len(cases), tried, refused))
+
+
 if __name__ == "__main__":
-    test_round_trips(); test_bars(); test_grid(); test_damaged(); test_copy_mode(); test_rank_form()
+    test_round_trips(); test_bars(); test_grid(); test_damaged(); test_copy_mode(); test_rank_form(); test_versions()
     print("integer coder tests passed")

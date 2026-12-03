@@ -44,7 +44,7 @@
 #define HDR 48                   /* magic, version, width, signed, predictor, n, row length, minimum, blocks, 0, checksum of the values */
 #define NPRED 7
 #define PRED_RAW 255
-#define VERSION 2
+#define VERSION 3                /* written; version 2 streams are still read */
 
 static const uint8_t KH[NPRED] = {0, 1, 2, 1, 2, 0, 0}, KV[NPRED] = {0, 0, 0, 1, 1, 0, 1};
 static const uint8_t NEEDS_ROWS[NPRED] = {0, 0, 0, 1, 1, 1, 1};
@@ -183,15 +183,17 @@ static uint64_t tables_cost(const uint32_t h[NCTX][NSYM])
 
 /* Tokens, bit lengths and the counts of every configuration of one block, in one pass; picks the cheapest.
    cfg = context mode | direct << 2. Leaves W->tok, W->dir, W->nbl and W->h for encode_block. */
-static uint64_t choose_block(Wk *W, const uint64_t *u, size_t m, size_t stride, int *cfg)
+static uint64_t choose_block(Wk *W, const uint64_t *u, size_t m, size_t stride, int *cfg, int v3)
 {
     uint64_t any, raw = tokenise(u, m, W->tok, W->nbl, &any), best = ~(uint64_t)0;
     int direct = any < 256, nm = (stride && stride < m) ? 3 : 2;
     const uint8_t *tok = W->tok, *nbl = W->nbl;
     memset(W->h, 0, direct ? sizeof W->h : sizeof W->h / 2);
     if (direct) for (size_t i = 0; i < m; i++) W->dir[i] = (uint8_t)u[i];
-    for (size_t i = 0; i < m; i++) {
-        unsigned c1 = i ? nbl[i - 1] : 0, c2 = (i && nm == 3) ? (c1 + (i >= stride ? nbl[i - stride] : 0u) + 1) >> 1 : 0, t = tok[i];
+    size_t q = v3 ? (m + 3) / 4 : m + 1, s = 0;        /* s: the step of value i inside its lane (version 2: one lane) */
+    for (size_t i = 0; i < m; i++, s++) {
+        if (s == q) s = 0;
+        unsigned c1 = s ? nbl[i - 1] : 0, c2 = (s && nm == 3) ? (c1 + (s >= stride ? nbl[i - stride] : 0u) + 1) >> 1 : 0, t = tok[i];
         W->h[0][0][t]++; W->h[1][c1][t]++;
         if (nm == 3) W->h[2][c2][t]++;
         if (direct) {
@@ -235,9 +237,59 @@ static uint64_t hash64(const uint8_t *p, size_t len)          /* checksum of the
     h = (h ^ v) * 0xBF58476D1CE4E5B9ull; h ^= h >> 32; h *= 0x94D049BB133111EBull; return h ^ (h >> 29);
 }
 
+/* stream version 3: the same kind of checksum in four independent lanes of 8 bytes (32 bytes a round), so the four
+   multiply chains run side by side; it can be fed in pieces of any multiple of 32 bytes, then the tail */
+#define HK 0x9E3779B97F4A7C15ull
+typedef struct { uint64_t h[4]; } H4;
+static void h4_init(H4 *H, uint64_t len)
+{
+    H->h[0] = HK ^ len; H->h[1] = 0xC2B2AE3D27D4EB4Full ^ len; H->h[2] = 0x165667B19E3779F9ull ^ len; H->h[3] = 0x27D4EB2F165667C5ull ^ len;
+}
+static void h4_run(H4 *H, const uint8_t *p, size_t len)     /* len: a multiple of 32 */
+{
+    uint64_t a = H->h[0], b = H->h[1], c = H->h[2], d = H->h[3], v0, v1, v2, v3;
+    for (; len >= 32; p += 32, len -= 32) {
+        memcpy(&v0, p, 8); memcpy(&v1, p + 8, 8); memcpy(&v2, p + 16, 8); memcpy(&v3, p + 24, 8);
+        a = (a ^ v0) * HK; b = (b ^ v1) * HK; c = (c ^ v2) * HK; d = (d ^ v3) * HK;
+        a ^= a >> 29; b ^= b >> 29; c ^= c >> 29; d ^= d >> 29;
+    }
+    H->h[0] = a; H->h[1] = b; H->h[2] = c; H->h[3] = d;
+}
+static uint64_t h4_end(H4 *H, const uint8_t *p, size_t len)  /* the last len < 32 bytes */
+{
+    uint64_t v; int j = 0;
+    for (; len >= 8; p += 8, len -= 8, j++) { memcpy(&v, p, 8); H->h[j] = (H->h[j] ^ v) * HK; H->h[j] ^= H->h[j] >> 29; }
+    v = 0; memcpy(&v, p, len);
+    uint64_t h = H->h[0];
+    for (j = 1; j < 4; j++) { h = (h ^ H->h[j]) * HK; h ^= h >> 29; }
+    h = (h ^ v) * 0xBF58476D1CE4E5B9ull; h ^= h >> 32; h *= 0x94D049BB133111EBull; return h ^ (h >> 29);
+}
+static uint64_t hash4(const uint8_t *p, size_t len)
+{
+    H4 H; h4_init(&H, len); size_t a = len & ~(size_t)31;
+    h4_run(&H, p, a); return h4_end(&H, p + a, len - a);
+}
+static uint64_t hash_v(int ver, const uint8_t *p, size_t len) { return ver >= 3 ? hash4(p, len) : hash64(p, len); }
+
+/* stream version 3, blocks with a context: lane j of the four rANS states holds the values j*q .. j*q+len_j-1 of the
+   block (q = ceil(m / 4)); the context of a value is taken from its own lane only, so the four lanes decode as four
+   independent chains. ctx3: the context of value i at step s of its lane. */
+static inline void lanes(size_t m, size_t *q, size_t L[4])
+{
+    *q = (m + 3) / 4;
+    for (int j = 0; j < 4; j++) L[j] = m > (size_t)j * *q ? (m - (size_t)j * *q < *q ? m - (size_t)j * *q : *q) : 0;
+}
+static inline unsigned ctx3(const uint8_t *nbl, size_t i, size_t s, size_t stride, int mode)
+{
+    if (!s) return 0;
+    unsigned k = nbl[i - 1];
+    if (mode == 2) k = (k + (s >= stride ? nbl[i - stride] : 0u) + 1) >> 1;
+    return k;
+}
+
 /* block: flags u8, context mask u16, bit-stream bytes u32, rANS bytes u32 | bit stream (tables, raw bits) | rANS.
    Call right after choose_block() on the same block. */
-static size_t encode_block(Wk *W, const uint64_t *u, size_t m, size_t stride, int cfg, uint8_t *out, size_t cap)
+static size_t encode_block(Wk *W, const uint64_t *u, size_t m, size_t stride, int cfg, uint8_t *out, size_t cap, int v3)
 {
     int mode = cfg & 3, direct = cfg >> 2;
     const uint8_t *sym = direct ? W->dir : W->tok, *nbl = W->nbl;
@@ -281,14 +333,23 @@ static size_t encode_block(Wk *W, const uint64_t *u, size_t m, size_t stride, in
     size_t rcap = 2 * m + 64;
     uint8_t *wend = W->rans + rcap, *wp = wend;
     uint32_t x[4] = {RLOW, RLOW, RLOW, RLOW};
-    for (size_t i = m; i-- > 0;) {
-        unsigned k = (mode && i) ? ctx_of(nbl, i, stride, mode) : 0;
-        const Enc *e = &W->enc[k][sym[i]];
-        uint32_t xi = x[i & 3];
-        if (xi >= e->xmax) { uint16_t t = (uint16_t)xi; wp -= 2; memcpy(wp, &t, 2); xi >>= 16; }
-        uint32_t q = (uint32_t)(((uint64_t)xi * e->rcp) >> 32) >> e->shift;
-        x[i & 3] = xi + e->bias + q * e->cmpl;
-    }
+#define RENC(J, K, SY) { const Enc *e = &W->enc[K][SY]; uint32_t xi = x[J];                                    \
+        if (xi >= e->xmax) { uint16_t t = (uint16_t)xi; wp -= 2; memcpy(wp, &t, 2); xi >>= 16; }                    \
+        uint32_t q_ = (uint32_t)(((uint64_t)xi * e->rcp) >> 32) >> e->shift; x[J] = xi + e->bias + q_ * e->cmpl; }
+    if (mode && v3) {                                    /* the exact reverse of the decoder's order: steps, lanes in turn */
+        size_t q, L[4]; lanes(m, &q, L);
+        for (size_t s = q; s-- > 0;)
+            for (int j = 4; j-- > 0;) {
+                if (s >= L[j]) continue;
+                size_t i = (size_t)j * q + s;
+                RENC(j, ctx3(nbl, i, s, stride, mode), sym[i])
+            }
+    } else
+        for (size_t i = m; i-- > 0;) {
+            unsigned k = (mode && i) ? ctx_of(nbl, i, stride, mode) : 0;
+            RENC(i & 3, k, sym[i])
+        }
+#undef RENC
     size_t rlen = 16 + (size_t)(wend - wp), need = 11 + blen + rlen;
     if (need > cap) return 0;
     out[0] = (uint8_t)cfg; out[1] = (uint8_t)mask; out[2] = (uint8_t)(mask >> 8);
@@ -312,17 +373,18 @@ typedef struct {
     uint8_t CN[NCTX * PT];               /* bit-length class of that symbol: the context it hands to the next value */
     unsigned dirty;                      /* contexts whose tables are not known to be zero */
     uint8_t *clsbuf, *cls, *up;          /* context from the row above: the classes of the block; up[i] = the class one row up */
+    uint8_t *tb;                         /* version 3, blocks with a context: the symbols of the whole block (lanes) */
     const uint8_t *bs, *rp, *rend;       /* the block: bit stream, rANS words */
     const uint8_t *RB;
     uint64_t bitpos, bitlim;
     uint32_t x[4];
     size_t done, m;
     unsigned k;
-    int mode, rmax, konst, lowent;
+    int mode, rmax, konst, lowent, quart;
 } Dk;
 
 /* reads the tables of a block and sets the states; 0, -1 = damaged, -9 = no memory */
-static int blk_begin(Dk *S, const uint8_t *in, size_t len, size_t m, size_t stride)
+static int blk_begin(Dk *S, const uint8_t *in, size_t len, size_t m, size_t stride, int ver)
 {
     if (len < 11 + 16) return -1;
     int cfg = in[0], mode = cfg & 3, direct = cfg >> 2;
@@ -366,6 +428,8 @@ static int blk_begin(Dk *S, const uint8_t *in, size_t len, size_t m, size_t stri
         if (!S->clsbuf) return -9;
         S->cls = S->clsbuf + pre; S->up = S->clsbuf;
     }
+    S->quart = ver >= 3 && mode;
+    if (S->quart && !S->tb && !(S->tb = (uint8_t *)malloc(BLKV))) return -9;
     S->bs = bs; S->bitpos = pos; S->bitlim = lim; S->RB = RB;
     S->rp = bs + blen; S->rend = S->rp + rlen;
     for (int j = 0; j < 4; j++) { S->x[j] = rd32(S->rp); S->rp += 4; }
@@ -384,57 +448,104 @@ static int blk_begin(Dk *S, const uint8_t *in, size_t len, size_t m, size_t stri
 #define SYM1(X, J) { size_t q_ = k << PB | (X & (PT - 1)); k = CN[q_]; RDEC(X, q_) RFILL(X) tok[i + J] = (uint8_t)t; }
 #define SYM2(X, J) { size_t q_ = k << PB | (X & (PT - 1)), c_ = CN[q_]; cls[i + J] = (uint8_t)c_; k = (c_ + up[i + J + 1] + 1) >> 1; RDEC(X, q_) RFILL(X) tok[i + J] = (uint8_t)t; }
 
+/* version 3, a block with a context: all its symbols, lane by lane in steps (see lanes()); 0 or -1 = damaged */
+#define LQ1(X, K, TP) { size_t q_ = K << PB | (X & (PT - 1)); K = CN[q_]; RDEC(X, q_) RFILL(X) TP[s] = (uint8_t)t; }
+#define LQ2(X, K, TP, CP, UP) { size_t q_ = K << PB | (X & (PT - 1)); unsigned c_ = CN[q_]; CP[s] = (uint8_t)c_;      \
+        K = (c_ + (UP) + 1) >> 1; RDEC(X, q_) RFILL(X) TP[s] = (uint8_t)t; }
+static int sym_lanes(Dk *S, size_t stride)
+{
+    const uint32_t *D = S->D; const uint8_t *CN = S->CN, *rp = S->rp, *rend = S->rend;
+    size_t m = S->m, q, L[4]; lanes(m, &q, L);
+    uint8_t *tk = S->tb, *t0 = tk, *t1 = tk + q, *t2 = tk + 2 * q, *t3 = tk + 3 * q;
+    uint32_t x0 = S->x[0], x1 = S->x[1], x2 = S->x[2], x3 = S->x[3], t;
+    size_t k0 = 0, k1 = 0, k2 = 0, k3 = 0, s = 0, end = L[3];
+    PROF_T(p0);
+    if (S->mode == 1)
+        for (; s < end && rend - rp >= 8; s++) { LQ1(x0, k0, t0) LQ1(x1, k1, t1) LQ1(x2, k2, t2) LQ1(x3, k3, t3) }
+    else {
+        uint8_t *c = S->cls, *c0 = c, *c1 = c + q, *c2 = c + 2 * q, *c3 = c + 3 * q;
+        size_t e1 = stride - 1 < end ? stride - 1 : end;            /* steps whose next value has no value one row up */
+        for (; s < e1 && rend - rp >= 8; s++) { LQ2(x0, k0, t0, c0, 0u) LQ2(x1, k1, t1, c1, 0u) LQ2(x2, k2, t2, c2, 0u) LQ2(x3, k3, t3, c3, 0u) }
+        if (s == e1)
+            for (; s < end && rend - rp >= 8; s++) {
+                size_t r = s + 1 - stride;
+                LQ2(x0, k0, t0, c0, c0[r]) LQ2(x1, k1, t1, c1, c1[r]) LQ2(x2, k2, t2, c2, c2[r]) LQ2(x3, k3, t3, c3, c3[r])
+            }
+    }
+    uint32_t X[4] = {x0, x1, x2, x3}; size_t K[4] = {k0, k1, k2, k3};
+    for (; s < q; s++)                                               /* the end of the lanes: every read checked */
+        for (int j = 0; j < 4; j++) {
+            if (s >= L[j]) continue;
+            size_t i = (size_t)j * q + s, qq = K[j] << PB | (X[j] & (PT - 1));
+            uint32_t xi = X[j]; t = D[qq]; xi = (((t >> 8) & (PT - 1)) + 1) * (xi >> PB) + (t >> 20);
+            if (xi < RLOW) { if (rend - rp < 2) return -1; uint16_t w16; memcpy(&w16, rp, 2); rp += 2; xi = (xi << 16) | w16; }
+            X[j] = xi; tk[i] = (uint8_t)t;
+            unsigned cc = CN[qq];
+            if (S->mode == 1) K[j] = cc;
+            else { S->cls[i] = (uint8_t)cc; K[j] = (cc + (s + 1 >= stride ? S->cls[i + 1 - stride] : 0u) + 1) >> 1; }
+        }
+    for (int j = 0; j < 4; j++) S->x[j] = X[j];
+    S->rp = rp;
+    PROF_ADD(3 + S->mode, p0); PROF_CNT(9 + S->mode, m);
+    return 0;
+}
+
 /* the next cnt values of the block as folded residuals in u (tok: scratch of cnt bytes); 0 or -1 = damaged */
 static int blk_run(Dk *S, uint8_t *tok, uint64_t *u, size_t cnt)
 {
-    const uint32_t *D = S->D; const uint8_t *CN = S->CN, *rp = S->rp, *rend = S->rend;
-    uint32_t x0 = S->x[0], x1 = S->x[1], x2 = S->x[2], x3 = S->x[3], t;
-    size_t i = 0, k = S->k;
-    PROF_T(p0);
-    if (S->konst) { memset(tok, (int)(D[0] & 255), cnt); i = cnt; }
-    else if (S->mode == 0) {                         /* no context: the four states are independent */
-        if (S->lowent) for (; i + 4 <= cnt && rend - rp >= 8; i += 4) { SYM0B(x0, 0) SYM0B(x1, 1) SYM0B(x2, 2) SYM0B(x3, 3) }
-        else for (; i + 4 <= cnt && rend - rp >= 8; i += 4) { SYM0(x0, 0) SYM0(x1, 1) SYM0(x2, 2) SYM0(x3, 3) }
-    } else if (S->mode == 1) {
-        for (; i + 4 <= cnt && rend - rp >= 8; i += 4) { SYM1(x0, 0) SYM1(x1, 1) SYM1(x2, 2) SYM1(x3, 3) }
-    } else {
-        uint8_t *cls = S->cls + S->done; const uint8_t *up = S->up + S->done;
-        for (; i + 4 <= cnt && rend - rp >= 8; i += 4) { SYM2(x0, 0) SYM2(x1, 1) SYM2(x2, 2) SYM2(x3, 3) }
-    }
-    S->x[0] = x0; S->x[1] = x1; S->x[2] = x2; S->x[3] = x3;
-    for (; i < cnt; i++) {                           /* the end of the block: every read checked */
-        uint32_t xi = S->x[i & 3]; size_t q = k << PB | (xi & (PT - 1));
-        t = D[q]; xi = (((t >> 8) & (PT - 1)) + 1) * (xi >> PB) + (t >> 20);
-        if (xi < RLOW) {
-            if (rend - rp < 2) return -1;
-            uint16_t w16; memcpy(&w16, rp, 2); rp += 2; xi = (xi << 16) | w16;
+    size_t i = 0;
+    if (S->quart) tok = S->tb + S->done;                 /* the symbols are decoded already (sym_lanes) */
+    else {
+        const uint32_t *D = S->D; const uint8_t *CN = S->CN, *rp = S->rp, *rend = S->rend;
+        uint32_t x0 = S->x[0], x1 = S->x[1], x2 = S->x[2], x3 = S->x[3], t;
+        size_t k = S->k;
+        PROF_T(p0);
+        if (S->konst) { memset(tok, (int)(D[0] & 255), cnt); i = cnt; }
+        else if (S->mode == 0) {                         /* no context: the four states are independent */
+            if (S->lowent) for (; i + 4 <= cnt && rend - rp >= 8; i += 4) { SYM0B(x0, 0) SYM0B(x1, 1) SYM0B(x2, 2) SYM0B(x3, 3) }
+            else for (; i + 4 <= cnt && rend - rp >= 8; i += 4) { SYM0(x0, 0) SYM0(x1, 1) SYM0(x2, 2) SYM0(x3, 3) }
+        } else if (S->mode == 1) {
+            for (; i + 4 <= cnt && rend - rp >= 8; i += 4) { SYM1(x0, 0) SYM1(x1, 1) SYM1(x2, 2) SYM1(x3, 3) }
+        } else {
+            uint8_t *cls = S->cls + S->done; const uint8_t *up = S->up + S->done;
+            for (; i + 4 <= cnt && rend - rp >= 8; i += 4) { SYM2(x0, 0) SYM2(x1, 1) SYM2(x2, 2) SYM2(x3, 3) }
         }
-        S->x[i & 3] = xi; tok[i] = (uint8_t)t;
-        if (S->mode == 1) k = CN[q];
-        else if (S->mode == 2) { size_t b = S->done + i, c = CN[q]; S->cls[b] = (uint8_t)c; k = (c + S->up[b + 1] + 1) >> 1; }
+        S->x[0] = x0; S->x[1] = x1; S->x[2] = x2; S->x[3] = x3;
+        for (; i < cnt; i++) {                           /* the end of the block: every read checked */
+            uint32_t xi = S->x[i & 3]; size_t q = k << PB | (xi & (PT - 1));
+            t = D[q]; xi = (((t >> 8) & (PT - 1)) + 1) * (xi >> PB) + (t >> 20);
+            if (xi < RLOW) {
+                if (rend - rp < 2) return -1;
+                uint16_t w16; memcpy(&w16, rp, 2); rp += 2; xi = (xi << 16) | w16;
+            }
+            S->x[i & 3] = xi; tok[i] = (uint8_t)t;
+            if (S->mode == 1) k = CN[q];
+            else if (S->mode == 2) { size_t b = S->done + i, c = CN[q]; S->cls[b] = (uint8_t)c; k = (c + S->up[b + 1] + 1) >> 1; }
+        }
+        S->rp = rp; S->k = (unsigned)k;
+        PROF_ADD(S->mode ? 3 + S->mode : S->rmax ? 3 : 2, p0); PROF_CNT(S->mode ? 9 + S->mode : S->rmax ? 9 : 8, cnt);
     }
-    S->rp = rp; S->k = (unsigned)k; S->done += cnt;
-    PROF_ADD(S->mode ? 3 + S->mode : S->rmax ? 3 : 2, p0); PROF_CNT(S->mode ? 9 + S->mode : S->rmax ? 9 : 8, cnt);
+    S->done += cnt;
     PROF_T(p1);
     if (S->rmax == 0) for (i = 0; i < cnt; i++) u[i] = tok[i];          /* without raw bits a token is the value */
     else {
         const uint8_t *RB = S->RB, *bs = S->bs;
-        uint64_t pos = S->bitpos, end = pos;
-        for (i = 0; i < cnt; i++) end += RB[tok[i]];
-        if (end > S->bitlim) return -1;
-        if (S->rmax <= 56)
+        uint64_t pos = S->bitpos, lim = S->bitlim;
+        if (S->rmax <= 56 && pos + (uint64_t)cnt * (uint64_t)S->rmax <= lim)   /* cannot run past the bit stream: no checks */
             for (i = 0; i < cnt; i++) {
                 unsigned s = tok[i], nb = RB[s]; uint64_t w; memcpy(&w, bs + (pos >> 3), 8);
                 u[i] = TBASE[s] | ((w >> (pos & 7)) & (((uint64_t)1 << nb) - 1)); pos += nb;
             }
         else
             for (i = 0; i < cnt; i++) {
-                unsigned s = tok[i], nb = RB[s]; uint64_t w, v; memcpy(&w, bs + (pos >> 3), 8);
+                unsigned s = tok[i], nb = RB[s]; uint64_t w, v;
+                if (pos + nb > lim) return -1;
+                memcpy(&w, bs + (pos >> 3), 8);
                 v = (w >> (pos & 7)) & (((uint64_t)1 << (nb > 32 ? 32 : nb)) - 1);
                 if (nb > 32) { memcpy(&w, bs + ((pos + 32) >> 3), 8); v |= ((w >> (pos & 7)) & (((uint64_t)1 << (nb - 32)) - 1)) << 32; }
                 u[i] = TBASE[s] | v; pos += nb;
             }
-        S->bitpos = end;
+        S->bitpos = pos;
     }
     PROF_ADD(12, p1);
     return 0;
@@ -525,18 +636,18 @@ static void wk_free(Wk *W) { if (W) { free(W->tok); free(W->bits); free(W->rans)
 
 FDLI_API size_t fdli_bound(size_t n, int w) { return HDR + n * (size_t)w + 64; }
 
-static size_t store_raw(const void *src, size_t n, int w, int sgn, uint8_t *o, size_t cap)
+static size_t store_raw(const void *src, size_t n, int w, int sgn, uint8_t *o, size_t cap, int ver)
 {
     if (cap < HDR + n * (size_t)w) return 0;
     memset(o, 0, HDR); memcpy(o, "FDLI", 4);
-    o[4] = VERSION; o[5] = (uint8_t)w; o[6] = (uint8_t)sgn; o[7] = PRED_RAW; wr64(o + 8, n); wr64(o + 40, hash64((const uint8_t *)src, n * (size_t)w));
+    o[4] = (uint8_t)ver; o[5] = (uint8_t)w; o[6] = (uint8_t)sgn; o[7] = PRED_RAW; wr64(o + 8, n); wr64(o + 40, hash_v(ver, (const uint8_t *)src, n * (size_t)w));
     memcpy(o + HDR, src, n * (size_t)w);
     return HDR + n * (size_t)w;
 }
 
 /* cost of predictor p on a few windows of the stream, in 1/65536 bit. A window is preceded by as many values as the
    predictor looks back, so its residuals are the ones the whole stream would have. */
-static uint64_t sample_cost(Wk *W, const uint64_t *x, size_t n, size_t stride, int p, uint64_t mn, uint64_t *tmp)
+static uint64_t sample_cost(Wk *W, const uint64_t *x, size_t n, size_t stride, int p, uint64_t mn, uint64_t *tmp, int v3)
 {
     size_t nblk = (n + BLKV - 1) / BLKV, ns = nblk < NSAMP ? nblk : NSAMP;
     size_t pad = p == 0 ? 0 : p == 5 ? stride + 1 : (size_t)KH[p] + (size_t)KV[p] * stride;
@@ -547,15 +658,17 @@ static uint64_t sample_cost(Wk *W, const uint64_t *x, size_t n, size_t stride, i
         int cfg;
         if (p == 0) for (size_t i = 0; i < len; i++) tmp[i] = x[start + i] - mn;
         else { memcpy(tmp, x + start, len * 8); residuals(tmp, len, stride, p); }
-        c += choose_block(W, tmp + (a - start), m, stride, &cfg);
+        c += choose_block(W, tmp + (a - start), m, stride, &cfg, v3);
     }
     return c;
 }
 
-/* -> bytes written, 0 on failure (bad arguments, no memory, cap below fdli_bound) */
-FDLI_API size_t fdli_encode(const void *src, size_t n, int w, int is_signed, size_t stride, void *out, size_t cap)
+/* -> bytes written, 0 on failure (bad arguments, no memory, cap below fdli_bound). ver: the stream version to write,
+   2 or 3 (2 only to test that old streams still decode) */
+FDLI_API size_t fdli_encode_v(const void *src, size_t n, int w, int is_signed, size_t stride, void *out, size_t cap, int ver)
 {
-    if ((w != 1 && w != 2 && w != 4 && w != 8) || cap < fdli_bound(n, w)) return 0;
+    if ((w != 1 && w != 2 && w != 4 && w != 8) || cap < fdli_bound(n, w) || (ver != 2 && ver != 3)) return 0;
+    int v3 = ver >= 3;
     tabs_init();
     uint8_t *o = (uint8_t *)out;
     if (stride >= n) stride = 0;
@@ -574,27 +687,31 @@ FDLI_API size_t fdli_encode(const void *src, size_t n, int w, int is_signed, siz
     uint64_t bestc = ~(uint64_t)0; int bp = 0;
     for (int p = 0; p < NPRED && n; p++) {
         if (NEEDS_ROWS[p] && !stride) continue;
-        uint64_t c = sample_cost(W, x, n, stride, p, (uint64_t)mn, tmp);
+        uint64_t c = sample_cost(W, x, n, stride, p, (uint64_t)mn, tmp, v3);
         if (c < bestc) { bestc = c; bp = p; }
     }
     if (bp == 0) for (size_t i = 0; i < n; i++) x[i] -= (uint64_t)mn;
     else residuals(x, n, stride, bp);
     memset(o, 0, HDR); memcpy(o, "FDLI", 4);
-    o[4] = VERSION; o[5] = (uint8_t)w; o[6] = (uint8_t)is_signed; o[7] = (uint8_t)bp;
-    wr64(o + 8, n); wr64(o + 16, stride); wr64(o + 24, (uint64_t)mn); wr32(o + 32, (uint32_t)nblk); wr64(o + 40, hash64(sp, n * (size_t)w));
+    o[4] = (uint8_t)ver; o[5] = (uint8_t)w; o[6] = (uint8_t)is_signed; o[7] = (uint8_t)bp;
+    wr64(o + 8, n); wr64(o + 16, stride); wr64(o + 24, (uint64_t)mn); wr32(o + 32, (uint32_t)nblk); wr64(o + 40, hash_v(ver, sp, n * (size_t)w));
     size_t pos = HDR + 4 * nblk, lim = HDR + n * (size_t)w;      /* at or above the raw size: stored raw instead */
     int ok = 1;
     for (size_t b = 0; b < nblk && ok; b++) {
         size_t a = b * BLKV, m = n - a < BLKV ? n - a : BLKV; int cfg;
-        choose_block(W, x + a, m, stride, &cfg);
-        size_t l = pos < lim ? encode_block(W, x + a, m, stride, cfg, o + pos, lim - pos) : 0;
+        choose_block(W, x + a, m, stride, &cfg, v3);
+        size_t l = pos < lim ? encode_block(W, x + a, m, stride, cfg, o + pos, lim - pos, v3) : 0;
         if (!l) { ok = 0; break; }
         wr32(o + HDR + 4 * b, (uint32_t)l); pos += l;
     }
-    res = ok ? pos : store_raw(src, n, w, is_signed, o, cap);
+    res = ok ? pos : store_raw(src, n, w, is_signed, o, cap, ver);
 done:
     free(x); free(tmp); wk_free(W);
     return res;
+}
+FDLI_API size_t fdli_encode(const void *src, size_t n, int w, int is_signed, size_t stride, void *out, size_t cap)
+{
+    return fdli_encode_v(src, n, w, is_signed, stride, out, cap, VERSION);
 }
 
 /* fills the static tables; called once when the library is loaded, so that no two threads fill them at once */
@@ -604,13 +721,14 @@ FDLI_API void fdli_init(void) { tabs_init(); }
 FDLI_API int fdli_decode(const void *in, size_t inlen, void *dst, size_t n, int w)
 {
     const uint8_t *p = (const uint8_t *)in;
-    if (inlen < HDR || memcmp(p, "FDLI", 4) || p[4] != VERSION || p[5] != w || rd64(p + 8) != n) return -1;
+    if (inlen < HDR || memcmp(p, "FDLI", 4) || (p[4] != 2 && p[4] != 3) || p[5] != w || rd64(p + 8) != n) return -1;
+    int ver = p[4];
     if (w != 1 && w != 2 && w != 4 && w != 8) return -1;
     tabs_init();
     int pred = p[7];
     if (pred == PRED_RAW) {
         if (inlen != HDR + n * (size_t)w) return -2;
-        memcpy(dst, p + HDR, n * (size_t)w); return hash64((const uint8_t *)dst, n * (size_t)w) == rd64(p + 40) ? 0 : -7;
+        memcpy(dst, p + HDR, n * (size_t)w); return hash_v(ver, (const uint8_t *)dst, n * (size_t)w) == rd64(p + 40) ? 0 : -7;
     }
     uint64_t stride64 = rd64(p + 16), mn = rd64(p + 24);
     size_t nblk = rd32(p + 32), stride = (size_t)stride64;
@@ -621,15 +739,17 @@ FDLI_API int fdli_decode(const void *in, size_t inlen, void *dst, size_t n, int 
     PROF_ADD(0, pa);
     int rc = -4;
     if (!S) return rc;
-    S->dirty = 0xFFFF; S->clsbuf = NULL;
+    S->dirty = 0xFFFF; S->clsbuf = NULL; S->tb = NULL;
     uint64_t sb = (p[6] && w < 8) ? (uint64_t)1 << (8 * w - 1) : 0, u[CH];
-    uint8_t tok[CH];
-    size_t pos = HDR + 4 * nblk;
+    uint8_t tok[CH], *db = (uint8_t *)dst;
+    size_t pos = HDR + 4 * nblk, hashed = 0;            /* version 3: bytes of the output already in the checksum */
+    H4 H; h4_init(&H, (uint64_t)n * (uint64_t)w);
     for (size_t b = 0; b < nblk; b++) {
         size_t a = b * BLKV, m = n - a < BLKV ? n - a : BLKV, l = rd32(p + HDR + 4 * b);
         PROF_T(pt);
-        int e = l > inlen - pos ? -1 : blk_begin(S, p + pos, l, m, stride);
+        int e = l > inlen - pos ? -1 : blk_begin(S, p + pos, l, m, stride, ver);
         PROF_ADD(1, pt);
+        if (!e && S->quart) e = sym_lanes(S, stride);
         if (e) { rc = e == -9 ? -4 : -5; goto done; }
         for (size_t off = 0; off < m; off += CH) {
             size_t cnt = m - off < CH ? m - off : CH;
@@ -640,17 +760,23 @@ FDLI_API int fdli_decode(const void *in, size_t inlen, void *dst, size_t n, int 
             else if (w == 4) recon32(dst, u, a + off, cnt, stride, pred, sb, mn);
             else recon64(dst, u, a + off, cnt, stride, pred, sb, mn);
             PROF_ADD(6, pr);
+            if (ver >= 3) {                              /* the checksum of what was just written, while it is in the cache */
+                PROF_T(ph);
+                size_t av = ((a + off + cnt) * (size_t)w) & ~(size_t)31;
+                h4_run(&H, db + hashed, av - hashed); hashed = av;
+                PROF_ADD(7, ph);
+            }
         }
         if (blk_end(S)) { rc = -5; goto done; }
         pos += l;
     }
     if (pos != inlen) { rc = -6; goto done; }
     { PROF_T(ph);
-      rc = hash64((const uint8_t *)dst, n * (size_t)w) == rd64(p + 40) ? 0 : -7;
+      rc = (ver >= 3 ? h4_end(&H, db + hashed, n * (size_t)w - hashed) : hash64(db, n * (size_t)w)) == rd64(p + 40) ? 0 : -7;
       PROF_ADD(7, ph); }
 done:
     { PROF_T(pf);
-      free(S->clsbuf); free(S);
+      free(S->clsbuf); free(S->tb); free(S);
       PROF_ADD(0, pf); }
     return rc;
 }

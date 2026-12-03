@@ -29,5 +29,6 @@ elif [ "$1" = "prof" ]; then
   mkdir -p proflib baselib && cp "$LIBS"/* proflib/ && $CCX -O3 -shared $PIC -fvisibility=hidden -DFDLI_PROF -o proflib/$SO pkg/src_c/fdli.c 2>&1 | tail -5
   [ -f fdli_base.c ] && $CCX -O3 -shared $PIC -fvisibility=hidden -DFDLI_PROF -o baselib/$SO fdli_base.c 2>&1 | tail -5 && export FDLI_BASE_LIB="$W/baselib/$SO"
   FDL4_LIB_DIR="$W/proflib" $PY prof_job.py "$@" 2>&1 | grep -v Warn | cut -c1-900 | tail -400
+  case " $* " in *" sao "*) OZL_STUB=$INTS_SMOKE bash ozl_sao.sh 2>&1 | cut -c1-500 | tee ints_results_openzl.txt;; esac
 fi
 echo "FILES: $(ls *results*.txt 2>/dev/null | tr '\n' ' ')"
