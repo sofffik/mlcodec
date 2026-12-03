@@ -128,3 +128,13 @@ Every project term in one or two plain sentences. Section numbers refer to [MATH
 - **Whole law of a block exact**: every law integer of the block (d, dmin, scales, mins) predicted right; the
   measure used for exact re-quantisation.
 - **Coder name `IQ3_S+`**: the C library's name for IQ3_S coded the codebook way (not a GGUF type id).
+- **Exact re-quantisation of a codebook tensor (`cx`)**: ggml's quantiser for the type is run again on the float
+  tensor (and the importance matrix); the container keeps only the patch list. MATH 13.12.
+- **Patch list**: the blocks where the re-computed bytes are not the file's: their indices and stored XOR re-computed.
+- **Lattice point**: the levels a group of weights rounds to at one scale; it is either a row of the codebook ("on the
+  grid") or has a list of neighbour rows.
+- **Neighbour search**: the choice, among a lattice point's neighbour rows, of the one with the smallest weighted
+  squared distance to the group at the current scale.
+- **Own sites (`gz`)**: the 13 products inside the codebook quantiser routines that a build may fuse.
+- **Reading through fp16 (`h16`)**: the reference float is converted to fp16 and back before the quantiser runs,
+  because the uploader quantised an F16 file of the model.
