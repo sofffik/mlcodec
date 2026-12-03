@@ -66,6 +66,12 @@ NCODE = {"IQ3_S": 320, "IQ2_XXS": 256, "IQ2_XS": 256, "IQ2_S": 288, "IQ3_XXS": 2
 # IQ3_S is coded this way in every new container (segment flag "cb"); without the flag it is the older residual coding.
 CBOOK = {"IQ2_XXS": 224, "IQ2_XS": 224, "IQ2_S": 256, "IQ3_XXS": 224, "IQ3_S": 256}
 LAWMASK = {"IQ2_XXS", "IQ3_XXS"}                                    # one-byte law fields: only the high 4 bits are law
+# The law of a codebook block: step of a sub-block = d * (a0 + m * multiplier) * f, d an fp16, multiplier 0..15.
+# ty -> (sub-blocks, f, a0, m, c). ggml starts its scale search of a sub-block at max|x| / (levels), so the step is
+# close to c * max|x| of the sub-block: measured c the same within 0.3 % over the tensors of a model
+# (research/codec_free/PREDICTION_iqlaw.md). The c here is only the fallback; the packer fits it per tensor ("lk").
+CBLAW = {"IQ2_XXS": (8, 0.25, 0.5, 1.0, 0.0207), "IQ2_XS": (16, 0.25, 0.5, 1.0, 0.0226), "IQ2_S": (16, 0.25, 0.5, 1.0, 0.0226),
+         "IQ3_XXS": (8, 0.5, 0.5, 1.0, 0.0164), "IQ3_S": (8, 1.0, 1.0, 2.0, 0.0679)}
 KV4 = np.array([-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113], np.float32)
 MID4 = (KV4[1:] + KV4[:-1]) / np.float32(2)
 # legacy repacked types (ggml ids 31-33, 36-38): base blocks of nr rows interleaved in chunks of bsi bytes
@@ -822,16 +828,67 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True):
     return seg, parts
 
 
+def _cb_mult(ty, blk):
+    """the 4-bit multipliers of the sub-blocks, uint8 (blocks, sub-blocks)"""
+    if ty == "IQ2_XXS": return blk[:, 9:66:8] >> 4
+    if ty == "IQ3_XXS": return blk[:, 69:98:4] >> 4
+    sc = blk[:, BLOCK[ty][2][1]]
+    return np.stack([sc & 15, sc >> 4], axis=2).reshape(blk.shape[0], -1)
+
+
+def _cb_mult_put(ty, blk, mu):
+    """inverse of _cb_mult on blocks whose other bits of those bytes are zero; mu uint8 (blocks, sub-blocks), 0..15"""
+    if ty == "IQ2_XXS": blk[:, 9:66:8] = mu << 4
+    elif ty == "IQ3_XXS": blk[:, 69:98:4] = mu << 4
+    else: blk[:, BLOCK[ty][2][1]] = mu[:, 0::2] | (mu[:, 1::2] << 4)
+
+
+def _cb_lawpred(ty, ref, c, dbits=None):
+    """the predicted law of codebook blocks from the reference (float32 (blocks, 256)) and the constant c:
+    dbits None -> the fp16 bit pattern of the predicted d, uint16 (blocks,): the largest sub-block maximum gets the
+    multiplier 15; dbits given (the stored d) -> the predicted multipliers, int32 (blocks, sub-blocks).
+    Single float32 operations one at a time (no BLAS, no fused multiply-add): the same on every machine."""
+    ns, f, a0, m, _ = CBLAW[ty]; n = ref.shape[0]; c = np.float32(c); f = np.float32(f); a0 = np.float32(a0); m = np.float32(m)
+    with np.errstate(all="ignore"):
+        M = np.nan_to_num(np.abs(ref).reshape(n, ns, 256 // ns).max(axis=2), nan=0.0, posinf=0.0)
+        if dbits is None:
+            t = (c * M.max(axis=1)) / ((a0 + np.float32(15) * m) * f)
+            return np.nan_to_num(t, nan=0.0, posinf=0.0).astype(np.float16).view(np.uint16)
+        d = np.ascontiguousarray(dbits, np.uint16).view(np.float16).astype(np.float32)[:, None]
+        t = (((c * M) / (d * f)) - a0) / m
+        return np.clip(np.rint(np.nan_to_num(t, nan=0.0, posinf=15.0, neginf=0.0)), 0, 15).astype(np.int32)
+
+
+def _cb_fit(ty, blk, ref):
+    """the constant c of a tensor: median of step / max|x| over the sub-blocks of a sample (float32, kept in the segment)"""
+    ns, f, a0, m, c0 = CBLAW[ty]; n = blk.shape[0]
+    with np.errstate(all="ignore"):
+        d = np.ascontiguousarray(blk[:, 0:2]).view(np.float16).astype(np.float32)
+        db = d * (np.float32(a0) + np.float32(m) * _cb_mult(ty, blk).astype(np.float32)) * np.float32(f)
+        M = np.abs(ref).reshape(n, ns, 256 // ns).max(axis=2); r = db / M
+        r = r[np.isfinite(r) & (r > 0)]
+    c = float(np.float32(np.median(r))) if r.size else c0
+    return c if np.isfinite(c) and 0 < c < 1e30 else c0
+
+
 def _code_cbook(GQ, zc_plain, o, mm, t, rmm, rinfo, threads):
     """one tensor of a codebook type (CBOOK) against its seat: sign codes and rank codes as two streams, the law bytes
     (scale and sub-block multipliers) as they are. -> (segment, cost parts) or (None, None) when plain zstd is smaller"""
     name, ty, n, off, nb, ne0 = t
     cty = _cty(ty); bs, wpb, laws, cs, _ = BLOCK[ty]; nblk = nb // bs; nsg = CBOOK[ty]
-    law = io.BytesIO(); sparts = []; iparts = []; hist = np.zeros(3, np.int64)
+    law = io.BytesIO(); sparts = []; iparts = []; hist = np.zeros(3, np.int64); dparts = []; mparts = []; lhist = np.zeros(3, np.int64); lk = None
     for i0 in range(0, nblk, CHUNK):
         i1 = min(nblk, i0 + CHUNK)
         blk = np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
-        res = GQ.encode(cty, blk, _ref_values(rmm, rinfo, i0 * wpb, i1 * wpb).reshape(-1, wpb), threads)[0]
+        ref = _ref_values(rmm, rinfo, i0 * wpb, i1 * wpb).reshape(-1, wpb)
+        res = GQ.encode(cty, blk, ref, threads)[0]
+        if lk is None: lk = _cb_fit(ty, blk, ref)                      # fitted on the first chunk, used for the whole tensor
+        db = np.ascontiguousarray(blk[:, 0:2]).view(np.uint16).reshape(-1)
+        dd = ((db.astype(np.int32) - _cb_lawpred(ty, ref, lk).astype(np.int32) + 32768) & 0xFFFF) - 32768     # modulo 2^16: any d comes back
+        dm = _cb_mult(ty, blk).astype(np.int32) - _cb_lawpred(ty, ref, lk, db)
+        dparts.append(((dd << 1) ^ (dd >> 31)).astype(np.uint16)); mparts.append(((dm << 1) ^ (dm >> 31)).astype(np.uint8))
+        lhist += [int((dm == 0).sum()) + int((dd == 0).sum()), int((np.abs(dm) == 1).sum()) + int((np.abs(dd) == 1).sum()), dm.size + dd.size]
+        ref = None
         sparts.append(res[:, :nsg].astype(np.uint8)); iparts.append(res[:, nsg:].astype(np.uint16))
         for s in laws:
             lb = np.ascontiguousarray(blk[:, s])
@@ -843,12 +900,23 @@ def _code_cbook(GQ, zc_plain, o, mm, t, rmm, rinfo, threads):
     wide = bool(ix.size and int(ix.max()) > 255)
     if not wide: ix = ix.astype(np.uint8)
     szz, sc = _res_pack(zc_plain, sg, threads); rzz, rc = _res_pack(zc_plain, ix, threads); lz = zc_plain.compress(law.getvalue())
+    lawp = 0; lc = ldc = 0; dz = None
+    if dparts:                                                          # the law against its prediction, when that is smaller
+        dzz, dcc = _res_pack(zc_plain, np.concatenate(dparts), threads, both=True)
+        mzz, mcc = _res_pack(zc_plain, np.concatenate(mparts).reshape(-1), threads, both=True)
+        if len(dzz) + len(mzz) < len(lz): lz = mzz; dz = dzz; lawp = 3; lc = mcc; ldc = dcc
+    dparts = mparts = None
     if hist[0] < 0.5 * hist[2]:
-        if len(zc_plain.compress(bytes(mm[off:off + nb]))) < len(lz) + len(rzz) + len(szz):
+        if len(zc_plain.compress(bytes(mm[off:off + nb]))) < len(lz) + len(rzz) + len(szz) + (len(dz) if dz else 0):
             return None, None
     kl = o.put(lz); kr = o.put(rzz); ks = o.put(szz)
-    parts = {"law " + ty: o.blobs[kl][1], "codes " + ty: o.blobs[kr][1] + o.blobs[ks][1], "_hist": hist}
-    seg = {"k": "q", "len": nb, "ty": ty, "name": name, "law": kl, "res": kr, "sg": ks, "wide": wide, "ilv": None, "ne0": ne0, "lawp": 0, "lwide": False, "cb": 1}
+    parts = {("law vs seat " if lawp else "law ") + ty: o.blobs[kl][1], "codes " + ty: o.blobs[kr][1] + o.blobs[ks][1], "_hist": hist}
+    seg = {"k": "q", "len": nb, "ty": ty, "name": name, "law": kl, "res": kr, "sg": ks, "wide": wide, "ilv": None, "ne0": ne0, "lawp": lawp, "lwide": False, "cb": 1}
+    if lawp:                                                            # law coding 3: d and the multipliers against _cb_lawpred with the constant "lk"
+        kd = o.put(dz); parts["law vs seat " + ty] += o.blobs[kd][1]; parts["_lhist"] = lhist
+        seg["ld"] = kd; seg["lk"] = lk
+        if lc: seg["lc"] = 1
+        if ldc: seg["ldc"] = 1
     if rc: seg["rc"] = 1
     if sc: seg["sc"] = 1                                               # the sign codes are an integer-coder stream, not zstd
     return seg, parts
@@ -910,7 +978,7 @@ def _validate(man, csize):
         if not x.get("ext") and any(sg["k"] == "ext" for sg in x["segs"]): raise ValueError("container: an external segment in a stored file")
         for si, sg in enumerate(x["segs"]):
             if sg["len"] < 0: raise ValueError("container: negative length")
-            for key in ("b", "law", "res", "sg"):
+            for key in ("b", "law", "res", "sg", "ld"):
                 if key in sg and not 0 <= sg[key] < len(bl): raise ValueError("container: blob index out of range")
             if sg["k"] == "link":
                 if not (isinstance(sg["f"], int) and 0 <= sg["f"] < len(fs)) or not (sg["f"] <= fi or fs[sg["f"]].get("ext")) or not 0 <= sg["s"] < len(fs[sg["f"]]["segs"]) or (sg["f"] == fi and sg["s"] >= si):
@@ -930,11 +998,15 @@ def _validate(man, csize):
                     from . import _ggufq as _GQ
                     if sg["ty"] not in BLOCK or sg["len"] % BLOCK[sg["ty"]][0]: raise ValueError("container: bad quant segment")
                     if sg.get("cb"):
-                        if sg["ty"] not in CBOOK or "sg" not in sg or sg.get("lawp") or sg.get("ilv") or man["version"] < 7: raise ValueError("container: bad codebook segment")
-                    elif sg["ty"] in CBOOK and sg["ty"] != "IQ3_S" or "sg" in sg: raise ValueError("container: bad quant segment")
+                        if sg["ty"] not in CBOOK or "sg" not in sg or sg.get("lawp") not in (None, 0, 3) or sg.get("ilv") or man["version"] < 7: raise ValueError("container: bad codebook segment")
+                        if sg.get("lawp") == 3:
+                            lk = sg.get("lk")
+                            if "ld" not in sg or isinstance(lk, bool) or not isinstance(lk, (int, float)) or not 0 < lk < 1e30: raise ValueError("container: bad codebook law")
+                        elif "ld" in sg: raise ValueError("container: bad codebook law")
+                    elif (sg["ty"] in CBOOK and sg["ty"] != "IQ3_S") or "sg" in sg or "ld" in sg or sg.get("lawp") == 3: raise ValueError("container: bad quant segment")
                     n = sg["len"] // BLOCK[sg["ty"]][0] * BLOCK[sg["ty"]][1]
-                    if sg.get("lawp") and not _GQ.nlaw(sg["ty"]): raise ValueError("container: %s has no predicted law" % sg["ty"])
-                    if sg.get("lawp") not in (None, 0, 1, 2, False, True): raise ValueError("container: unknown law coding %r" % sg.get("lawp"))
+                    if sg.get("lawp") and sg.get("lawp") != 3 and not _GQ.nlaw(sg["ty"]): raise ValueError("container: %s has no predicted law" % sg["ty"])
+                    if sg.get("lawp") not in (None, 0, 1, 2, 3, False, True): raise ValueError("container: unknown law coding %r" % sg.get("lawp"))
                     if sg.get("ilv"):
                         nr, bsi, xr = sg["ilv"]; ne0 = sg.get("ne0")
                         if nr not in (4, 8) or bsi not in (4, 8) or xr not in (0, 0x88) or not isinstance(ne0, int) or ne0 <= 0 or ne0 % 32 or sg["len"] % (ne0 // 32 * 18 * nr):
@@ -961,7 +1033,22 @@ def unpack(container, out_dir, names=None, threads=None, log=print, external=(),
         for q in made:
             try: os.remove(q)
             except OSError: pass
+        if isinstance(e, Exception) and external and check_external != "first":
+            bad = _external_mismatch(container, external)           # a wrong outside file can stop the decoding before its
+            if bad: raise ValueError("external file %s is not the one this container was packed against" % bad) from e   # own check runs
         raise
+
+
+def _external_mismatch(container, external):
+    """name of the first outside file whose bytes are not the ones the container was packed against, or None"""
+    try:
+        with open(container, "rb") as f: man = _manifest(f)
+        given = {os.path.basename(p): p for p in external}
+        for x in man["files"]:
+            if x.get("ext") and x["name"] in given and (os.path.getsize(given[x["name"]]) != x["size"] or _sha_file(given[x["name"]]) != x["sha256"]): return x["name"]
+    except Exception:
+        pass
+    return None
 
 
 def _unpack(container, out_dir, names, threads, log, external, check_external, made, opened):
@@ -1055,9 +1142,14 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
                         f.write((xr[w0:w1] ^ float_bits(_ref_values(rmm, rinfo, w0, w1), ty)).tobytes())
                     continue
                 ty = s["ty"]; bs, wpb, laws, cs, _ = BLOCK[ty]; nblk = s["len"] // bs; nc = NCODE.get(ty, wpb)
-                nl = GQ.nlaw(ty) if s.get("lawp") else 0
+                cbl = s.get("lawp") == 3                                   # a codebook law against its prediction
+                nl = GQ.nlaw(ty) if s.get("lawp") and not cbl else 0
                 nh = GQ.nhead(ty) if nl else 0
-                if nl:
+                if cbl:
+                    nsb = CBLAW[ty][0]
+                    lmr = _res_unpack(zd_plain, blob(s["law"]), s.get("lc"), np.uint8, nblk * nsb, threads).reshape(nblk, nsb)
+                    ldr = _res_unpack(zd_plain, blob(s["ld"]), s.get("ldc"), np.uint16, nblk, threads)
+                elif nl:
                     lw = _res_unpack(zd_plain, blob(s["law"]), s.get("lc"), np.uint16 if s.get("lwide") else np.uint8, nblk * nl, threads)
                     lawb = lw.reshape(nl, nblk)
                 else:
@@ -1072,7 +1164,13 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
                     i1 = min(nblk, i0 + CHUNK); m = i1 - i0
                     blk = np.zeros((m, bs), np.uint8)
                     ref = _ref_values(rmm, rinfo, i0 * wpb, i1 * wpb).reshape(-1, wpb)
-                    if nl:
+                    if cbl:
+                        zd_ = ldr[i0:i1].astype(np.int32); db = ((_cb_lawpred(ty, ref, s["lk"]).astype(np.int32) + ((zd_ >> 1) ^ -(zd_ & 1))) & 0xFFFF).astype(np.uint16)
+                        zm = lmr[i0:i1].astype(np.int32); mu = _cb_lawpred(ty, ref, s["lk"], db) + ((zm >> 1) ^ -(zm & 1))
+                        if mu.size and (int(mu.min()) < 0 or int(mu.max()) > 15): raise ValueError("container: a codebook multiplier out of range")
+                        blk[:, 0:2] = db.view(np.uint8).reshape(m, 2); mu = mu.astype(np.uint8)
+                        _cb_mult_put(ty, blk, mu)
+                    elif nl:
                         zl = lawb[:, i0:i1].astype(np.int32).T
                         dl = (zl >> 1) ^ -(zl & 1)
                         pr, sm = GQ.lawpred(ty, ref, threads, keep=True, cheap=s.get("lawp") == 2)

@@ -317,9 +317,10 @@ def near_cb(ref, ty, flip):
     """blocks of a codebook type that a quantiser could have made from ref: the coder's own choice for a random scale,
     a share `flip` of the rank codes moved to the second-nearest row"""
     from mlcodec import _ggufq as GQ
-    cty = G._cty(ty); bs, wpb, nc = GQ.info(cty); n = ref.size // wpb; nsg = G.CBOOK[ty]
-    blk = rng.integers(0, 256, (n, bs), dtype=np.uint8); blk[:, 0:2] = np.frombuffer(np.float16([0.0006 if ty.startswith("IQ3_X") else 0.0012] * n).tobytes(), np.uint8).reshape(n, 2)
-    for s in G.BLOCK[ty][2][1:]: blk[:, s] = rng.integers(96, 160, (n, s.stop - s.start), dtype=np.uint8)
+    cty = G._cty(ty); bs, wpb, nc = GQ.info(cty); n = ref.size // wpb; nsg = G.CBOOK[ty]; ns, f, a0, m, c = G.CBLAW[ty]; R = ref.reshape(n, wpb)
+    blk = np.zeros((n, bs), np.uint8); db = G._cb_lawpred(ty, R, c); blk[:, 0:2] = db.view(np.uint8).reshape(n, 2)      # the law a quantiser would give,
+    mu = G._cb_lawpred(ty, R, c, db) + (rng.random((n, ns)) < 0.3) * rng.choice([-1, 1], (n, ns))                      # a third of the multipliers one off
+    G._cb_mult_put(ty, blk, np.clip(mu, 0, 15).astype(np.uint8))
     res = np.zeros((n, nc), np.int16); res[:, nsg:] = rng.random((n, nc - nsg)) < flip
     return GQ.decode(cty, blk, ref.reshape(n, wpb), res).reshape(-1)
 
@@ -331,6 +332,8 @@ with tempfile.TemporaryDirectory() as d:
     jk = os.path.join(d, "c-junk.gguf"); write(jk, [("%s.weight" % ty.lower(), rng.integers(0, 256, rows * cols // 256 * G.BLOCK[ty][0], dtype=np.uint8), ty, (rows, cols)) for ty in names])
     box = os.path.join(d, "cb.fdlg"); r = G.pack([iq, jk, f32], box, log=lambda s: print(s)); by = {x["file"]: x for x in r["files"]}
     check("codebook-type file predicted from the float file (%.1f %% of its size)" % by["c-iq.gguf"]["pct"], by["c-iq.gguf"]["pct"] < 25)
+    with open(box, "rb") as fh: cbs = [sg for x in G._manifest(fh)["files"] for sg in x["segs"] if sg.get("cb")]
+    check("the law of all five codebook tensors is coded against its prediction (law coding 3)", len(cbs) == 5 and all(sg.get("lawp") == 3 for sg in cbs))
     rb = os.path.join(d, "rb"); G.unpack(box, rb, log=lambda s: None)
     check("codebook-type repository rebuilt byte-identical (also random blocks)", all(open(p, "rb").read() == open(os.path.join(rb, os.path.basename(p)), "rb").read() for p in (f32, iq, jk)))
     # the codebook file alone, the float file named as an outside reference
