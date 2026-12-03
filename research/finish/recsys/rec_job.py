@@ -734,7 +734,7 @@ def main():
             traceback.print_exc(file=sys.stderr)
             out("REC", "FAILED data (no synthetic fallback, Part 1 not run): %s" % repr(e)[:260]); FAILS.append("data")
         if data is not None:
-            seed_time = rec_seed(0, data, work, stash); seeds = 1
+            seed_time = rec_seed(0, data, work, stash); seeds = int(any(t.startswith("rec seed 0 ") for t in RAN))
             aff_rec(stash, 0)
         if over():
             SKIPPED.append("aff language model")
@@ -752,7 +752,7 @@ def main():
                 SKIPPED.append("rec seed %d (smoke runs one seed)" % seed); continue
             if elapsed() + 1.1 * seed_time > BUDGET:
                 SKIPPED.append("rec seed %d (one seed takes %.1f min)" % (seed, seed_time / 60)); continue
-            rec_seed(seed, data, work, stash); seeds += 1
+            rec_seed(seed, data, work, stash); seeds += int(any(t.startswith("rec seed %d " % seed) for t in RAN))
             aff_rec(stash, seed)
     finally:
         shutil.rmtree(work, ignore_errors=True)

@@ -10,6 +10,7 @@ git -C "$BR" show origin/main:payload_codec.enc | openssl enc -d -aes-256-cbc -p
 P=$(mktemp -d); trap 'rm -rf "$P"' EXIT
 ( cd "$ROOT" && git ls-files -z -- pyproject.toml setup.py build_lib.py README.md mlcodec src_c tests | tar --null -T - -czf "$P/mlcodec_src.tar.gz" )
 cp "$HERE"/run_codec.sh "$HERE"/run.sh "$HERE"/xplat_digest.py "$HERE"/*_job.py "$P"/
+for f in "$HERE"/recsys/rec_job.py "$HERE"/ulpack/ulp.c "$HERE"/ulpack/ulp.py; do [ -e "$f" ] && cp "$f" "$P"/; done
 for f in "$P"/*.sh "$P"/*.py; do tr -d '\015' < "$f" > "$f.lf" && mv "$f.lf" "$f"; done     # no CR may reach the runners
 for f in "$HERE"/payload_extra/*; do [ -e "$f" ] && cp -r "$f" "$P"/; done
 bash -n "$P/run_codec.sh"; for f in "$P"/*.py; do python -m py_compile "$f"; done; rm -rf "$P/__pycache__"
