@@ -814,26 +814,54 @@ static int dec_small(Scratch *S, int W, const uint8_t *in, size_t blen, const ui
     if (W == 16) small_vals16(S->ix, in + o, R, n, T); else small_vals32(S->ix, in + o, R, n, T);
     return 0;
 }
+/* fast profile: the two byte forms, which do not go through the coder's contexts. Returns 0 when neither applies.
+   (a) at least half of the values equal the reference: the changed ones are marked (mode 11) and coded as small steps or
+       by the delta coder; (b) most values moved by a step or two (a light fine-tune): one byte code each (mode 12). */
+static size_t enc_bytes(const Ctx *C, Scratch *S, const uint8_t *T, const uint8_t *R, size_t n, uint8_t *out)
+{
+    size_t wb = (size_t)C->W / 8, sm;
+    if (scan_same(T, R, n, wb)) {                                                       /* do not send unchanged values through the coder */
+        size_t n1 = take_changed(T, R, n, wb, S->bmA, S->mixA, S->mixB), o = 0; uint32_t n32 = (uint32_t)n1;
+        if (n1 * 2 <= n) {                                                              /* the whole block agrees with the sample */
+            out[o++] = 11; memcpy(out + o, &n32, 4); o += 4;
+            if (n1 * 64 <= n) { uint32_t gl = (uint32_t)put_gaps(S->bmA, n, out + o + 5); out[o] = 2; memcpy(out + o + 1, &gl, 4); o += 5 + gl; }   /* few changes: their positions */
+            else o += put_bytes(S, S->bmA, (n + 7) / 8, out + o);
+            { size_t s2 = enc_small(S, C->W, S->mixA, S->mixB, n1, out + o, 2); o += s2 ? s2 : enc_delta(S, C->W, S->mixA, S->mixB, n1, out + o); }
+            memset(out + o, 0, 8); return o;
+        }
+    }
+    sm = enc_small(S, C->W, T, R, n, out, 2);                                           /* most values moved, but only by a step or two: one byte code each */
+    if (sm) memset(out + sm, 0, 8);
+    return sm;
+}
 static size_t enc_coded(const Ctx *C, Scratch *S, size_t off, size_t n, uint8_t *out)
 {
     size_t wb = (size_t)C->W / 8; const uint8_t *T = C->tg + off * wb, *R;
     if (!C->rf) return C->W == 16 ? enc_vals16(S, T, n, out, 0) : enc_vals32(S, T, n, out, 0);
     R = C->rf + off * wb;
     if (!memcmp(T, R, n * wb)) { out[0] = 11; memset(out + 1, 0, 12); return 5; }      /* the block equals its reference */
-    if (S->level == 0 && n >= MIX_MIN && scan_same(T, R, n, wb)) {                      /* fast profile: do not send unchanged values through the coder */
-        size_t n1 = take_changed(T, R, n, wb, S->bmA, S->mixA, S->mixB), o = 0; uint32_t n32 = (uint32_t)n1;
-        if (n1 * 2 <= n) {                                                              /* the whole block agrees with the sample */
-            out[o++] = 11; memcpy(out + o, &n32, 4); o += 4;
-            if (n1 * 64 <= n) { uint32_t gl = (uint32_t)put_gaps(S->bmA, n, out + o + 5); out[o] = 2; memcpy(out + o + 1, &gl, 4); o += 5 + gl; }   /* few changes: their positions */
-            else o += put_bytes(S, S->bmA, (n + 7) / 8, out + o);
-            { size_t sm = enc_small(S, C->W, S->mixA, S->mixB, n1, out + o, 2); o += sm ? sm : enc_delta(S, C->W, S->mixA, S->mixB, n1, out + o); }
-            memset(out + o, 0, 8); return o;
+#if !defined(FDL4_FAST_NOBYTES)                                                        /* the switches are for measurement builds only (research/finish) */
+    if (S->level == 0 && n >= MIX_MIN) {
+        size_t bf = enc_bytes(C, S, T, R, n, out);
+#if defined(FDL4_FAST_TOL) || defined(FDL4_FAST_PICK)
+        if (bf) {                                                                       /* compare with what the delta coder writes for the same block */
+            uint8_t *keep = (uint8_t *)malloc(bf + 16); size_t L; unsigned f; int take;
+            if (!keep) return bf;
+            memcpy(keep, out, bf + 8); L = enc_delta(S, C->W, T, R, n, out); f = out[0]; if (f & 0x80u) f = out[1];
+#if defined(FDL4_FAST_PICK)
+            take = f == 0 || f == 1 || f == 13 || bf < L;                               /* the delta coder fell back to rANS (slow to decode), or the byte form is smaller */
+#else
+            take = bf * 100 <= L * (100 + (size_t)(FDL4_FAST_TOL));                     /* at most this many percent larger */
+            (void)f;
+#endif
+            if (take) { memcpy(out, keep, bf + 8); L = bf; }
+            free(keep); return L;
         }
+#else
+        if (bf) return bf;
+#endif
     }
-    if (S->level == 0 && n >= MIX_MIN) {                                                 /* most values moved, but only by a step or two (a light fine-tune): one byte code each */
-        size_t sm = enc_small(S, C->W, T, R, n, out, 2);
-        if (sm) { memset(out + sm, 0, 8); return sm; }
-    }
+#endif
     {
         size_t L = enc_delta(S, C->W, T, R, n, out);
         if (S->level == 1 && n >= MIX_MIN) {                                            /* compact profile: the two small-step forms are tried too and the smallest result is kept */

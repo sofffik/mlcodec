@@ -1,0 +1,11 @@
+mode claims job 0 | 2026-12-03T10:48:36Z | 4 cpus |  Intel(R) Xeon(R) 6975P-C | Python 3.12.16 | free GB: /   91G /mnt   91G
+mlcodec 0.2.11 integer coder True
+=== claims | mlcodec 0.2.11 | Linux x86_64 | Intel(R) Xeon(R) 6975P-C | 4 cpus
+CLAIM checksum fdl4_hash64, one thread,   1 MB buffer: 38.3 GB/s (best of 5; digest 3b4b017fa96fc8d1)
+CLAIM checksum fdl4_hash64, one thread,   4 MB buffer: 24.4 GB/s (best of 5; digest 8bf74b04cd2b83e1)
+CLAIM checksum fdl4_hash64, one thread, 256 MB buffer: 19.2 GB/s (best of 5; digest 1820aa6769fe3e57)
+CLAIM tied pair bfloat16 2048x256 (raw 1.05 MB a copy): one tensor under two names 0.695 MB | the same values in separate memory 1.390 MB | read back exactly: True
+CLAIM tied pair float32 2048x256 (raw 2.10 MB a copy): one tensor under two names 1.744 MB | the same values in separate memory 3.488 MB | read back exactly: True
+CLAIM tied pair bfloat16 8192x256 (raw 4.19 MB a copy): one tensor under two names 2.779 MB | the same values in separate memory 5.557 MB | read back exactly: True
+CLAIM tied pair float32 4096x256 (raw 4.19 MB a copy): one tensor under two names 3.487 MB | the same values in separate memory 6.973 MB | read back exactly: True
+FILES: result.txt 
