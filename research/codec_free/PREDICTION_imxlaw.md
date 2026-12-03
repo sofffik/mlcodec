@@ -64,3 +64,30 @@ Predictions
 3. K-type tensors whose law takes the matrix search: 0.05-0.4 % of themselves.
 4. speed: pack and rebuild 15-45 % slower with the matrix. Every file byte-identical.
 Decision: 2, 3 and byte-identity -> push; then port the remaining matrix searches in the order of the bytes left.
+
+## Why 5 % of the Q4_K / Q5_K blocks still missed d - found (2026-12-03 03:08, laptop, the same fixtures)
+Hypothesis: the uploader's build of ggml fuses multiply-adds (the default of GCC at -O3 on x86), ours forbids it.
+Test 1: the same C compiled with -ffp-contract=fast -mfma: whole law of a block exact 95.10 -> 99.77 % (Q4_K),
+94.81 -> 99.77 % (Q5_K); Q3_K and Q6_K slightly WORSE (99.16 -> 98.59, 99.74 -> 99.10): the compiler here does not
+fuse the same products as theirs. A compiler's own choice cannot be shipped anyway: two builds of this library
+would then predict differently and a container would not rebuild.
+Test 2: every product that a contracting build could fuse made switchable by a bit of a mask (46 sites), each fused
+operation written out as fmaf; greedy search for the mask that reproduces the real laws, on two tensors a type, checked
+on the two others.
+  Q4_K  no fusion 93.47 % (held-out 96.72 %) -> mask: 100.000 % of 16 384 blocks, held-out 99.988 %
+  Q5_K  93.51 % (96.11 %)                     -> 99.994 %, held-out 99.988 %
+  Q6_K  99.744 % (99.744 %)                   -> 100.000 %, held-out 100.000 %
+  Q3_K  99.402 % (98.926 %)                   -> 100.000 %, held-out 100.000 %
+One mask serves the four types (FZ_GCC = 0x49f0001fffeceff). Against my first guess of "everything fusable, left
+product of a difference" (97.6 %) three sites differ: sum_l is not fused, and of the scale numerator
+sum_w*sum_xl - sum_x*sum_l it is the RIGHT product that is fused.
+In the container the mask is a field of the segment ("fz", hex): another build of the quantiser is another number,
+not another format. The packer tries the known masks on a tensor's first chunk.
+Through the whole container, the same real tensors, byte-identical: Q4_K 4.74 -> 0.04 %, Q5_K 2.97 -> 0.03 %,
+Q6_K 7.99 -> 0.03 %, Q3_K 12.43 -> 0.06 % of the tensor (law exact 100.0 %, codes exact 100.00 %).
+Speed of the law search alone, Q4_K, 4 laptop threads: plain search 30 MB/s of quant bytes; matrix search with the
+mask 15 MB/s, 22 MB/s after skipping steps whose rounding did not change (bit-identical results, checked on real,
+random and zero blocks).
+Limits: ONE uploader's build (mradermacher), one model; other uploaders (bartowski, unsloth, Apple or MSVC builds)
+may fuse other products - the search finds a mask from two tensors in seconds, but each new build must be found once.
+Q2_K uses the same routines and the same mask; it has no real fixture yet.

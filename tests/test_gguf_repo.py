@@ -370,9 +370,9 @@ with tempfile.TemporaryDirectory() as d:
     mp = os.path.join(d, "imatrix.dat"); imx = matrix_file(mp, 11)
     check("importance-matrix file parsed (5 tensors, sum / calls)", imx is not None and sorted(imx) == sorted("%s.weight" % ty.lower() for ty in names) and imx["q4_k.weight"].shape == (cols,))
     check("other bytes are not taken for a matrix file", IMX.parse(b"GGUF" + bytes(64)) is None and IMX.parse(b"") is None)
-    def near_w(ref, ty, qw):                    # blocks as ggml's matrix path makes them: its law, then the codes that law gives
+    def near_w(ref, ty, qw, fz=0):              # blocks as ggml's matrix path makes them: its law, then the codes that law gives
         bs, wpb, laws, cs, (lo, hi) = G.BLOCK[ty]; n = ref.size // wpb; R = ref.reshape(n, wpb); blk = np.zeros((n, bs), np.uint8)
-        GQ.lawput(ty, blk, GQ.lawpred_w(ty, R, G._qw_tile(qw, cols, 0, ref.size).reshape(n, wpb))[0])
+        GQ.lawput(ty, blk, GQ.lawpred_w(ty, R, G._qw_tile(qw, cols, 0, ref.size).reshape(n, wpb), fz=fz)[0])
         blk[:, cs] = G.code_bytes(G.predict(blk, R, ty), ty); return blk.reshape(-1)
     f32 = os.path.join(d, "w-f32.gguf"); write(f32, [("%s.weight" % ty.lower(), W[ty], None, None) for ty in names])
     wq = os.path.join(d, "w-q.gguf"); write(wq, [("%s.weight" % ty.lower(), near_w(W[ty].reshape(-1), ty, imx["%s.weight" % ty.lower()]), ty, (rows, cols)) for ty in names])
@@ -386,6 +386,16 @@ with tempfile.TemporaryDirectory() as d:
           by["w-q.gguf"]["pct"] < 0.7 * bp["w-q.gguf"]["pct"] and by["w-q.gguf"].get("law_zero", 0) > 0.99)
     rb = os.path.join(d, "rb"); G.unpack(box, rb, log=lambda s: None)
     check("importance-matrix container rebuilt byte-identical", all(open(p, "rb").read() == open(os.path.join(rb, os.path.basename(p)), "rb").read() for p in (wq, f32)))
+    # the same tensors as a build with fused multiply-adds makes them: the packer must find that build (its mask is kept)
+    wz = os.path.join(d, "z-q.gguf"); write(wz, [("%s.weight" % ty.lower(), near_w(W[ty].reshape(-1), ty, imx["%s.weight" % ty.lower()], GQ.FZ_GCC), ty, (rows, cols)) for ty in names])
+    boxz = os.path.join(d, "imxz.fdlg"); rz = G.pack([wz, f32], boxz, log=lambda s: None, imatrix=mp)
+    with open(boxz, "rb") as fh: qz = [sg for x in G._manifest(fh)["files"] for sg in x["segs"] if sg.get("k") == "q"]
+    differ = sum(open(wz, "rb").read()[i] != open(wq, "rb").read()[i] for i in range(0, os.path.getsize(wq), 7))
+    rbz = os.path.join(d, "rbz"); G.unpack(boxz, rbz, log=lambda s: None)
+    print("   fused-build masks kept per tensor: %s" % ", ".join("%s %s" % (sg["ty"], sg.get("fz", "none (both builds agree on it)")) for sg in qz))
+    check("a fused-multiply-add build gives other laws (%d sampled bytes differ) and is recognised (mask kept), law exact %.1f %%, rebuilt byte-identical" % (differ, 100 * {x["file"]: x for x in rz["files"]}["z-q.gguf"].get("law_zero", 0)),
+          differ > 0 and all(sg.get("lawp") == 4 for sg in qz) and sum(sg.get("fz") == format(GQ.FZ_GCC, "x") for sg in qz) >= 2 and {x["file"]: x for x in rz["files"]}["z-q.gguf"].get("law_zero", 0) > 0.99
+          and open(wz, "rb").read() == open(os.path.join(rbz, "z-q.gguf"), "rb").read())
     mp2 = os.path.join(d, "other.dat"); matrix_file(mp2, 12)                  # the matrix of another model: must not be used, must not hurt
     box2 = os.path.join(d, "imx2.fdlg"); r2 = G.pack([wq, f32], box2, log=lambda s: None, imatrix=mp2)
     with open(box2, "rb") as fh: q2 = [sg for x in G._manifest(fh)["files"] for sg in x["segs"] if sg.get("k") == "q"]

@@ -34,7 +34,7 @@ def _load():
                 lib.gq_lawpred.argtypes = [I, P, L, P]; lib.gq_lawpred.restype = I
                 lib.gq_lawcond.argtypes = [I, P, L, P]; lib.gq_lawcond.restype = I
                 lib.gq_lawpred2.argtypes = [I, P, L, P, P]; lib.gq_lawpred2.restype = I
-                lib.gq_lawpred_w.argtypes = [I, P, L, P, P, P]; lib.gq_lawpred_w.restype = I
+                lib.gq_lawpred_w.argtypes = [I, P, L, P, ctypes.c_uint64, P, P]; lib.gq_lawpred_w.restype = I
                 lib.gq_lawcond2.argtypes = [I, P, L, P]; lib.gq_lawcond2.restype = I
                 lib.gq_lawcheap2.argtypes = [I, P, L, P, P]; lib.gq_lawcheap2.restype = I
                 lib.gq_nhead.argtypes = [I]; lib.gq_nhead.restype = I
@@ -193,17 +193,26 @@ def lawpred(ty, ref, threads=None, keep=False, cheap=False):
     return (out, sm) if keep else out
 
 
-def lawpred_w(ty, ref, qw=None, threads=None):
+# the fused products of the build that made mradermacher's i1 files (found by search on real tensors, research/codec_free/
+# PREDICTION_imxlaw.md): with it the whole law of a block is reproduced for 99.99 % (Q4_K, Q5_K) and 100.000 % (Q6_K, Q3_K)
+# of 32 768 blocks a type. Sites 0-7, 9-11, 14, 15, 17-32, 48-52, 55, 58 of src_c/ggufq.c.
+FZ_GCC = 0x49f0001fffeceff
+FZ_TRY = (0, FZ_GCC)                      # the builds the packer tries on a tensor's first chunk
+
+
+def lawpred_w(ty, ref, qw=None, threads=None, fz=0):
     """the law the IMPORTANCE-MATRIX path of ggml's quantiser would write (Q4_K, Q5_K, Q6_K): ref float32 (n, 256),
     qw float32 (n, 256) = the importance of each weight's column, or None = all equal. -> (law uint16 (n, nlaw),
-    sm float32 (n, 32)) as lawpred(keep=True)."""
+    sm float32 (n, 32)) as lawpred(keep=True). fz: which products the quantiser's build fused, a bit mask of the sites
+    listed in src_c/ggufq.c (0 = none; FZ_GCC = the set found on real files). Every fused operation is written out in the
+    C source, so the result does not depend on the compiler of this library."""
     bs, wpb, nc = info(ty); nl = nlaw(ty); n = ref.shape[0]
     ref = np.ascontiguousarray(ref, np.float32); assert ref.shape == (n, wpb)
     if qw is not None: qw = np.ascontiguousarray(qw, np.float32); assert qw.shape == (n, wpb)
     out = np.empty((n, nl), np.uint16); sm = np.empty((n, 32), np.float32); t = TID[ty]; L = lib()
     def run(ab):
         a, b = ab
-        return L.gq_lawpred_w(t, ref[a:b].ctypes.data, b - a, qw[a:b].ctypes.data if qw is not None else None, out[a:b].ctypes.data, sm[a:b].ctypes.data)
+        return L.gq_lawpred_w(t, ref[a:b].ctypes.data, b - a, qw[a:b].ctypes.data if qw is not None else None, int(fz), out[a:b].ctypes.data, sm[a:b].ctypes.data)
     if any(_map(run, _parts(n, threads))): raise ValueError("no importance-matrix law for %s" % ty)
     return out, sm
 

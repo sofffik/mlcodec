@@ -814,7 +814,7 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=No
     law = io.BytesIO(); rparts = []; hist = np.zeros(3, np.int64); wide = False
     nl = GQ.nlaw(bty); nh = GQ.nhead(bty); lparts = []; lhist = np.zeros(3, np.int64); lmax = 0
     cheap = not search and nh < nl                                 # a law that needs the scale search: predicted from its starting point
-    wcand = qwv is not None and ilv is None and bty in IMXLAW and qwv.size == ne0 and ne0 > 0; usew = False
+    wcand = qwv is not None and ilv is None and bty in IMXLAW and qwv.size == ne0 and ne0 > 0; usew = False; wfz = 0
     for i0 in range(0, nblk, CHUNK):
         i1 = min(nblk, i0 + CHUNK)
         blk = src[i0:i1] if src is not None else np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
@@ -826,11 +826,13 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=No
         if nl:
             act = GQ.lawget(bty, blk)
             if wcand and i0 == 0:                                  # which of ggml's two searches made this tensor? the first chunk decides
-                p0, s0 = GQ.lawpred(bty, ref, threads, keep=True, cheap=cheap)
-                p1, s1 = GQ.lawpred_w(bty, ref, _qw_tile(qwv, ne0, 0, ref.size).reshape(-1, wpb), threads)
-                usew = int((p1 == act).sum()) > int((p0 == act).sum())
-                pr, sm = (p1, s1) if usew else (p0, s0)
-            elif usew: pr, sm = GQ.lawpred_w(bty, ref, _qw_tile(qwv, ne0, i0 * wpb, i1 * wpb).reshape(-1, wpb), threads)
+                pr, sm = GQ.lawpred(bty, ref, threads, keep=True, cheap=cheap); hit = int((pr == act).sum())
+                qw0 = _qw_tile(qwv, ne0, 0, ref.size).reshape(-1, wpb)
+                for fz in GQ.FZ_TRY:                               # and which build of the quantiser: its fused products are a mask
+                    p1, s1 = GQ.lawpred_w(bty, ref, qw0, threads, fz=fz); h1 = int((p1 == act).sum())
+                    if h1 > hit: pr, sm, hit, usew, wfz = p1, s1, h1, True, fz
+                qw0 = None
+            elif usew: pr, sm = GQ.lawpred_w(bty, ref, _qw_tile(qwv, ne0, i0 * wpb, i1 * wpb).reshape(-1, wpb), threads, fz=wfz)
             else: pr, sm = GQ.lawpred(bty, ref, threads, keep=True, cheap=cheap)
             pr = _lawfull(GQ, bty, ref, pr, act[:, :nh], nh, nl, threads, sm)
             dl = act.astype(np.int32) - pr.astype(np.int32)
@@ -858,6 +860,7 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=No
     parts["_hist"] = hist
     if nl and lawp: parts["_lhist"] = lhist
     seg = {"k": "q", "len": nb, "ty": bty, "name": name, "law": kl, "res": kr, "wide": wide, "ilv": ilv, "ne0": ne0, "lawp": lawp, "lwide": lwide}
+    if lawp == 4 and wfz: seg["fz"] = format(wfz, "x")                 # the fused products of the quantiser's build (hex mask, src_c/ggufq.c)
     if rc: seg["rc"] = 1                                               # the code residuals are an integer-coder stream, not zstd
     if lc: seg["lc"] = 1                                               # the same for the law residuals
     return seg, parts
@@ -1080,6 +1083,9 @@ def _validate(man, csize):
                     if sg.get("lawp") == 4 and sg.get("lawp") is not True:
                         im = man.get("imatrix")
                         if sg["ty"] not in IMXLAW or sg.get("ilv") or not isinstance(im, dict) or not isinstance(sg.get("ne0"), int) or sg["ne0"] <= 0: raise ValueError("container: bad importance-matrix law")
+                        fz = sg.get("fz", "0")
+                        if not isinstance(fz, str) or not 0 < len(fz) <= 16 or any(c not in "0123456789abcdef" for c in fz): raise ValueError("container: bad fused-product mask")
+                    elif "fz" in sg: raise ValueError("container: bad quant segment")
                     if sg.get("ilv"):
                         nr, bsi, xr = sg["ilv"]; ne0 = sg.get("ne0")
                         if nr not in (4, 8) or bsi not in (4, 8) or xr not in (0, 0x88) or not isinstance(ne0, int) or ne0 <= 0 or ne0 % 32 or sg["len"] % (ne0 // 32 * 18 * nr):
@@ -1256,7 +1262,7 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
                         if s.get("lawp") == 4 and s.get("lawp") is not True:
                             qwv = imx.get(s.get("name"))
                             if qwv is None or qwv.size != s["ne0"]: raise ValueError("container: no importance weights for %s" % s.get("name"))
-                            pr, sm = GQ.lawpred_w(ty, ref, _qw_tile(qwv, s["ne0"], i0 * wpb, i1 * wpb).reshape(-1, wpb), threads)
+                            pr, sm = GQ.lawpred_w(ty, ref, _qw_tile(qwv, s["ne0"], i0 * wpb, i1 * wpb).reshape(-1, wpb), threads, fz=int(s.get("fz", "0"), 16))
                         else: pr, sm = GQ.lawpred(ty, ref, threads, keep=True, cheap=s.get("lawp") == 2)
                         head = ((pr[:, :nh].astype(np.int32) + dl[:, :nh]) & 0xFFFF).astype(np.uint16)
                         pr = _lawfull(GQ, ty, ref, pr, head, nh, nl, threads, sm)

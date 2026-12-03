@@ -66,7 +66,7 @@ def build(src, base, opt):
 keep = {build('fdl4.c', 'fdl4', ['-O3', '-ffp-contract=off']),
         build('fdli.c', 'fdli', ['-O3']),
         build('replay.c', 'mlreplay', ['-O2', '-ffp-contract=off', '-fno-fast-math'] + fma_flags()),
-        build('ggufq.c', 'ggufq', ['-O2', '-ffp-contract=off', '-fno-fast-math'])}
+        build('ggufq.c', 'ggufq', ['-O2', '-ffp-contract=off', '-fno-fast-math'] + fma_flags())}   # fma only where the source writes it
 for extra in os.listdir(outdir):                    # zig on Windows also writes .lib / .pdb
     if extra not in keep:
         os.remove(os.path.join(outdir, extra))
