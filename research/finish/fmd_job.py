@@ -26,6 +26,13 @@ except Exception as e:
     # looks next to the script. The launcher's own import check ran with `python -c` from that directory, so it passed.
     # The job now gets PYTHONPATH and stops here when the module is required and missing.
     if os.environ.get("REQUIRE_FMD"): sys.exit("stopped: FM-Delta is required for this run and cannot be imported")
+ULP = None
+if os.environ.get("WITH_ULP"):                                # our reimplementation of ULPack (research/finish/ulpack), one thread, same machine
+    try:
+        import ulp as ULP; ULP.build(); ULP.load(); print("ULPack reimplementation built: %s" % ULP.libpath())
+    except Exception as e:
+        print("ULPack reimplementation not available: %r" % (e,)); sys.exit("stopped: the ULPack reimplementation is required for this run")
+if os.environ.get("NO_FMD"): fmd = None; print("FM-Delta switched off for this run (its column is in results/fmdelta_job*.txt)")
 if os.environ.get("NO_ZIPNN"): ZipNN = None; print("ZipNN switched off for this run (its columns are in the run before; memory on the BLOOM pairs peaked at 15.6 of 16 GB with it)")
 FMD_CHUNK = 1 << 25                                           # FM-Delta gets large tensors in pieces of 2^25 values
 # The first run of this job (all rows in one job, pieces of 2^27, ZipNN's buffers still alive) lost its runner after
@@ -35,11 +42,12 @@ JOB = int(sys.argv[1]) if len(sys.argv) > 1 else 0
 SMALL = JOB == 0                                              # job 0: Pythia, MultiBERTs, Amber, the three BLOOM 1k pairs
 TGTS = {1: [90000, 80000], 2: [70000, 60000], 3: [50000, 40000], 4: [30000, 20000]}.get(JOB, [])   # jobs 1-4: two targets each, a 5k and a 10k pair per target
 def mem():
-    import resource
+    try: import resource; peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6
+    except ImportError: peak = float("nan")                       # not on Windows (local smoke tests)
     try:
         import psutil; av = psutil.virtual_memory().available / 1e9
     except Exception: av = float("nan")
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6, av
+    return peak, av
 H = "https://huggingface.co"
 def left(): return BUDGET - (time.time() - T0)
 def get_json(url):
@@ -75,7 +83,7 @@ def zn(a, r, w, th):
 
 def pair(label, tgt, ref, cast16=False, time_one_thread=False):
     """tgt, ref: state dicts. Returns dict of ratios; prints one line."""
-    raw = 0; size = {0: 0, 1: 0}; zsize = 0; nt = 0; kinds = set(); te = {0: 0.0, 1: 0.0}; td = {0: 0.0, 1: 0.0}; zte = ztd = 0.0; zok = ZipNN is not None; fsize = 0; fte = ftd = 0.0; fraw = 0; fok = fmd is not None; fbad = 0; fskip = 0
+    raw = 0; size = {0: 0, 1: 0}; zsize = 0; nt = 0; kinds = set(); te = {0: 0.0, 1: 0.0}; td = {0: 0.0, 1: 0.0}; zte = ztd = 0.0; zok = ZipNN is not None; usize = 0; ute = utd = 0.0; uraw = 0; utail = 0; fsize = 0; fte = ftd = 0.0; fraw = 0; fok = fmd is not None; fbad = 0; fskip = 0
     for k, v in tgt.items():
         if not torch.is_tensor(v) or k not in ref or not torch.is_tensor(ref[k]) or ref[k].shape != v.shape: continue
         a = bits(v); b = bits(ref[k])
@@ -98,6 +106,15 @@ def pair(label, tgt, ref, cast16=False, time_one_thread=False):
             except Exception as e:
                 zok = False; print("    ZipNN failed on %s: %r" % (k, repr(e)[:90]))
         xb = yb = yb2 = c = d = z = None                          # ZipNN's copies must be gone before FM-Delta starts
+        if ULP is not None:
+            uk = "float32" if w == 32 else ("float16" if kind.startswith("float16") else "bfloat16")
+            t = time.perf_counter(); ub = ULP.encode(x, y, uk); ute += time.perf_counter() - t
+            t = time.perf_counter(); ud = ULP.decode(ub, y); utd += time.perf_counter() - t
+            assert np.asarray(ud).tobytes() == x.tobytes(), "ULPack reimplementation round trip failed"
+            usize += len(ub); uraw += x.nbytes
+            try: utail += int(ULP.stats(ub)["raw_tail"])
+            except Exception: pass
+            del ub, ud
         if fok:
             try:
                 xf = x.view(np.float32 if w == 32 else np.float16); yf = y.view(np.float32 if w == 32 else np.float16)
@@ -113,8 +130,10 @@ def pair(label, tgt, ref, cast16=False, time_one_thread=False):
                 if fbad >= 3: fok = False
     if not raw: print("  %s: no comparable float tensors" % label); return None
     r = {"fast": size[0] / raw, "compact": size[1] / raw, "zipnn": zsize / raw if zok else None, "raw": raw,
-         "fmd": fsize / fraw if fraw else None, "fraw": fraw, "fte": fte, "ftd": ftd}
+         "fmd": fsize / fraw if fraw else None, "fraw": fraw, "fte": fte, "ftd": ftd,
+         "ulp": usize / uraw if uraw else None, "uraw": uraw, "ute": ute, "utd": utd, "utail": utail, "usize": usize}
     line = "  %-22s %d tensors, %s, %.1f MB: fast %.4f  compact %.4f" % (label, nt, "+".join(sorted(kinds)), raw / 1e6, r["fast"], r["compact"]) + ("  ZipNN %.4f" % r["zipnn"] if zok else "")
+    if uraw: line += "  ULPack (our reimplementation) %.4f (raw tail %.1f %% of its output; one thread %.0f / %.0f MB/s)" % (r["ulp"], 100.0 * utail / max(usize, 1), uraw / 1e6 / ute, uraw / 1e6 / utd)
     if fraw: line += "  FM-Delta %.4f (%.0f %% of the bytes; one thread %.0f / %.0f MB/s)" % (r["fmd"], 100.0 * fraw / raw, fraw / 1e6 / fte, fraw / 1e6 / ftd)
     line += "  [peak memory %.1f GB, free now %.1f GB%s]" % (mem()[0], mem()[1], "; FM-Delta skipped %.0f MB for lack of memory" % (fskip / 1e6) if fskip else "")
     if time_one_thread:
@@ -126,6 +145,11 @@ def mean(rs, key):
 def row(name, rs, paper):
     rs = [r for r in rs if r]
     if not rs: print("== %s: nothing measured" % name); return
+    ur = [r for r in rs if r.get("ulp") is not None]
+    if ur:
+        um = sum(r["uraw"] for r in ur) / 1e6
+        print("== %s (%d pair%s): ULPack, our reimplementation, %.4f (paper's own figure %.4f; difference %+.4f) | one thread %.0f / %.0f MB/s encode / decode | mlcodec compact %.4f, fast %.4f" % (
+            name, len(ur), "" if len(ur) == 1 else "s", mean(ur, "ulp"), paper[0], mean(ur, "ulp") - paper[0], um / sum(r["ute"] for r in ur), um / sum(r["utd"] for r in ur), mean(rs, "compact"), mean(rs, "fast")), flush=True)
     fr = [r for r in rs if r.get("fmd") is not None]; fm = sum(r["fraw"] for r in fr) / 1e6
     print("== %s (%d pair%s): mlcodec fast %.4f, compact %.4f, ZipNN here %.4f, FM-Delta here %s   | paper: ULPack %.4f, FM-Delta %.4f, ZipNN %.4f" % (
         name, len(rs), "" if len(rs) == 1 else "s", mean(rs, "fast"), mean(rs, "compact"), mean(rs, "zipnn"),
