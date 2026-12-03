@@ -526,7 +526,7 @@ def _float_arr(mlcodec, mm, ty, off, nb):
 DT = {"F16": "float16", "BF16": "bfloat16", "F32": "float32"}
 
 
-def pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="predict"):
+def pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="predict", imatrix=None):
     """Every tensor (name, element count) gets ONE reference seat: its finest occurrence anywhere in the repo (FINE:
     a float before Q8_0 before Q6_K ..., so a finer tensor is never predicted from a coarser one; round 60b). The
     seat is stored on its own (floats with mlcodec, a quantised seat with zstd), never predicted, so references never
@@ -534,9 +534,14 @@ def pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="p
     its law against llama.cpp's own search on the seat's values. Byte-identical tensors are linked.
     One seat per TENSOR, not one reference FILE per repo: a repo with a vision projector, a second model (a voice
     tokenizer) or no float file at all still gets a reference for every model in it (run 3, 2026-12-01: ccore 94.1 %,
-    HauhauCS 95.3 %, gemma-4-E2B 59.1 %, OmniVoice 50.4 %, Sharp-Spark 81.9 % under one reference file)."""
+    HauhauCS 95.3 %, gemma-4-E2B 59.1 %, OmniVoice 50.4 %, Sharp-Spark 81.9 % under one reference file).
+    imatrix: the importance-matrix file the quants were made with (llama.cpp's legacy format; many repositories ship
+    it as imatrix.dat). It is kept inside the container. With it the law of a Q4_K / Q5_K / Q6_K tensor is predicted by
+    the search ggml runs WHEN it has a matrix, which is another search than the plain one; measured on real files the
+    law is then 95-99.7 % exact (research/codec_free/PREDICTION_imxlaw.md). Each tensor's first chunk decides which of
+    the two searches predicts it."""
     try:
-        return _pack(paths, out_path, threads, level, log, external, laws)
+        return _pack(paths, out_path, threads, level, log, external, laws, imatrix)
     except BaseException as e:                                       # no half-written container is left behind
         import traceback
         traceback.clear_frames(e.__traceback__)                      # the failed frames hold the open maps and files
@@ -546,7 +551,7 @@ def pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="p
         raise
 
 
-def _pack(paths, out_path, threads, level, log, external, laws):
+def _pack(paths, out_path, threads, level, log, external, laws, imatrix=None):
     import mmap
     import mlcodec
     from . import _ggufq as GQ
@@ -610,6 +615,14 @@ def _pack(paths, out_path, threads, level, log, external, laws):
     stats = []
     with open(out_path, "wb") as f:
         f.write(MAGIC); o = _Out(f); o.pos = len(MAGIC)
+        imx = {}
+        if imatrix:                                                  # kept whole in the container: 1 MB against gigabytes
+            from . import imatrix as _imx
+            with open(imatrix, "rb") as fi_: ib = fi_.read()
+            imx = _imx.parse(ib)
+            if imx is None: raise ValueError("%s is not an importance-matrix file this build reads (llama.cpp's legacy format)" % imatrix)
+            man["imatrix"] = {"name": os.path.basename(imatrix), "size": len(ib), "sha256": hashlib.sha256(ib).hexdigest(), "b": o.put(zc_plain.compress(ib))}
+            log("  importance matrix %s: %d tensors, kept in the container (%.2f MB)" % (os.path.basename(imatrix), len(imx), o.blobs[man["imatrix"]["b"]][1] / 1e6))
         for fi, p in enumerate(order):
             t0 = time.time(); mm = mms[p]; size = sizes[p]
             segs = []; cost = {}; linked = [0]
@@ -659,7 +672,7 @@ def _pack(paths, out_path, threads, level, log, external, laws):
                         k = o.put(xz); segs.append(dict({"k": "fx", "len": nb, "b": k, "ty": ty, "name": name}, **rref)); add("float %s vs %s" % (ty, tag), k)
                         return True
                     if usable and ((ty in BLOCK and GQ.supported(ty)) or (ty in INTERLEAVED and ne0 % 32 == 0 and (n // ne0) % INTERLEAVED[ty][1] == 0)):
-                        seg, parts = _code_quant(GQ, zc_plain, o, mm, t, rmm, rtens, threads, laws == "predict")
+                        seg, parts = _code_quant(GQ, zc_plain, o, mm, t, rmm, rtens, threads, laws == "predict", imx.get(t[0]))
                         if seg is not None:
                             segs.append(dict(seg, **rref))
                             for key, v in parts.items():
@@ -774,7 +787,15 @@ def _res_unpack(zd, b, coded, dtype, n, threads):
     return a
 
 
-def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True):
+IMXLAW = ("Q4_K", "Q5_K", "Q6_K")                                    # types whose importance-matrix search is built (gq_lawpred_w)
+
+
+def _qw_tile(qwv, ne0, w0, w1):
+    """the importance of weights w0..w1 of a tensor whose rows have ne0 columns: the matrix row, tiled"""
+    return qwv[np.arange(w0, w1, dtype=np.int64) % ne0]
+
+
+def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=None):
     """one quantised tensor against its seat: codes as residuals, the law against llama.cpp's own search.
     -> (segment without the seat pointer, cost parts) or (None, None) when plain zstd is smaller"""
     name, ty, n, off, nb, ne0 = t
@@ -793,6 +814,7 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True):
     law = io.BytesIO(); rparts = []; hist = np.zeros(3, np.int64); wide = False
     nl = GQ.nlaw(bty); nh = GQ.nhead(bty); lparts = []; lhist = np.zeros(3, np.int64); lmax = 0
     cheap = not search and nh < nl                                 # a law that needs the scale search: predicted from its starting point
+    wcand = qwv is not None and ilv is None and bty in IMXLAW and qwv.size == ne0 and ne0 > 0; usew = False
     for i0 in range(0, nblk, CHUNK):
         i1 = min(nblk, i0 + CHUNK)
         blk = src[i0:i1] if src is not None else np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
@@ -803,7 +825,13 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True):
         hist += [z0, z1, zz.size]
         if nl:
             act = GQ.lawget(bty, blk)
-            pr, sm = GQ.lawpred(bty, ref, threads, keep=True, cheap=cheap)
+            if wcand and i0 == 0:                                  # which of ggml's two searches made this tensor? the first chunk decides
+                p0, s0 = GQ.lawpred(bty, ref, threads, keep=True, cheap=cheap)
+                p1, s1 = GQ.lawpred_w(bty, ref, _qw_tile(qwv, ne0, 0, ref.size).reshape(-1, wpb), threads)
+                usew = int((p1 == act).sum()) > int((p0 == act).sum())
+                pr, sm = (p1, s1) if usew else (p0, s0)
+            elif usew: pr, sm = GQ.lawpred_w(bty, ref, _qw_tile(qwv, ne0, i0 * wpb, i1 * wpb).reshape(-1, wpb), threads)
+            else: pr, sm = GQ.lawpred(bty, ref, threads, keep=True, cheap=cheap)
             pr = _lawfull(GQ, bty, ref, pr, act[:, :nh], nh, nl, threads, sm)
             dl = act.astype(np.int32) - pr.astype(np.int32)
             zl = ((dl << 1) ^ (dl >> 31)).astype(np.uint32)
@@ -820,7 +848,7 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True):
         lr = np.concatenate(lparts, axis=1) if lparts else np.zeros((nl, 0), np.uint16)
         lwide = lmax > 255
         lrz, lcc = _res_pack(zc_plain, np.ascontiguousarray(lr if lwide else lr.astype(np.uint8)).reshape(-1), threads, both=True)
-        if len(lrz) < len(lz): lz = lrz; lawp = 2 if cheap else 1; lc = lcc
+        if len(lrz) < len(lz): lz = lrz; lawp = 4 if usew else (2 if cheap else 1); lc = lcc    # 4: the importance-matrix search with the container's matrix
     if hist[0] < 0.5 * hist[2]:
         if len(zc_plain.compress(bytes(mm[off:off + nb]))) < len(lz) + len(rzz):
             return None, None
@@ -1004,6 +1032,9 @@ def _validate(man, csize):
     if man.get("version") not in (5, 6, 7): raise ValueError("container: format version %r, this build reads 5, 6 and 7" % man.get("version"))
     bl = man.get("blobs"); fs = man.get("files")
     if not isinstance(bl, list) or not isinstance(fs, list) or not fs: raise ValueError("container: bad manifest")
+    im = man.get("imatrix")
+    if im is not None and not (isinstance(im, dict) and man["version"] >= 7 and isinstance(im.get("b"), int) and not isinstance(im.get("b"), bool) and 0 <= im["b"] < len(bl)
+                               and isinstance(im.get("size"), int) and 0 < im["size"] <= 1 << 31 and isinstance(im.get("sha256"), str)): raise ValueError("container: bad importance-matrix entry")
     for a, n in bl:
         if not (isinstance(a, int) and isinstance(n, int) and 0 <= a and 0 <= n and a + n <= csize): raise ValueError("container: blob out of range")
     names = set()
@@ -1013,7 +1044,7 @@ def _validate(man, csize):
         names.add(nm)
         if sum(sg["len"] for sg in x["segs"]) != x["size"]: raise ValueError("container: segments of %s do not add up" % nm)
         if x.get("ext") and (man["version"] < 6 or any(sg["k"] != "ext" for sg in x["segs"])): raise ValueError("container: bad external file entry")
-        if man["version"] < 7 and any(sg.get("rc") or sg.get("lc") or sg.get("lawp") == 2 or "pm" in sg for sg in x["segs"]): raise ValueError("container: a version-7 segment in an older container")
+        if man["version"] < 7 and any(sg.get("rc") or sg.get("lc") or sg.get("lawp") in (2, 3, 4) or "pm" in sg for sg in x["segs"]): raise ValueError("container: a version-7 segment in an older container")
         if not x.get("ext") and any(sg["k"] == "ext" for sg in x["segs"]): raise ValueError("container: an external segment in a stored file")
         for si, sg in enumerate(x["segs"]):
             if sg["len"] < 0: raise ValueError("container: negative length")
@@ -1045,7 +1076,10 @@ def _validate(man, csize):
                     elif (sg["ty"] in CBOOK and sg["ty"] != "IQ3_S") or "sg" in sg or "ld" in sg or sg.get("lawp") == 3: raise ValueError("container: bad quant segment")
                     n = sg["len"] // BLOCK[sg["ty"]][0] * BLOCK[sg["ty"]][1]
                     if sg.get("lawp") and sg.get("lawp") != 3 and not _GQ.nlaw(sg["ty"]): raise ValueError("container: %s has no predicted law" % sg["ty"])
-                    if sg.get("lawp") not in (None, 0, 1, 2, 3, False, True): raise ValueError("container: unknown law coding %r" % sg.get("lawp"))
+                    if sg.get("lawp") not in (None, 0, 1, 2, 3, 4, False, True): raise ValueError("container: unknown law coding %r" % sg.get("lawp"))
+                    if sg.get("lawp") == 4 and sg.get("lawp") is not True:
+                        im = man.get("imatrix")
+                        if sg["ty"] not in IMXLAW or sg.get("ilv") or not isinstance(im, dict) or not isinstance(sg.get("ne0"), int) or sg["ne0"] <= 0: raise ValueError("container: bad importance-matrix law")
                     if sg.get("ilv"):
                         nr, bsi, xr = sg["ilv"]; ne0 = sg.get("ne0")
                         if nr not in (4, 8) or bsi not in (4, 8) or xr not in (0, 0x88) or not isinstance(ne0, int) or ne0 <= 0 or ne0 % 32 or sg["len"] % (ne0 // 32 * 18 * nr):
@@ -1102,6 +1136,13 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
     def blob(k):
         a, n = blobs[k]; cf.seek(a); return cf.read(n)
     _validate(man, os.path.getsize(container))
+    imx = {}
+    if man.get("imatrix"):                                           # the importance matrix the quants were made with, kept in the container
+        from . import imatrix as _imx
+        ib = zs.ZstdDecompressor().decompress(blob(man["imatrix"]["b"]), max_output_size=man["imatrix"]["size"])
+        if len(ib) != man["imatrix"]["size"] or hashlib.sha256(ib).hexdigest() != man["imatrix"]["sha256"]: raise ValueError("container: the importance matrix is damaged")
+        imx = _imx.parse(ib)
+        if imx is None: raise ValueError("container: the importance matrix cannot be read")
     files = man["files"]; want = set(names) if names else {x["name"] for x in files if not x.get("ext")}
     if any(x.get("ext") and x["name"] in want for x in files): raise ValueError("an external file is not stored in the container and cannot be asked for")
     given = {os.path.basename(e): e for e in (external or ())}
@@ -1212,7 +1253,11 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
                     elif nl:
                         zl = lawb[:, i0:i1].astype(np.int32).T
                         dl = (zl >> 1) ^ -(zl & 1)
-                        pr, sm = GQ.lawpred(ty, ref, threads, keep=True, cheap=s.get("lawp") == 2)
+                        if s.get("lawp") == 4 and s.get("lawp") is not True:
+                            qwv = imx.get(s.get("name"))
+                            if qwv is None or qwv.size != s["ne0"]: raise ValueError("container: no importance weights for %s" % s.get("name"))
+                            pr, sm = GQ.lawpred_w(ty, ref, _qw_tile(qwv, s["ne0"], i0 * wpb, i1 * wpb).reshape(-1, wpb), threads)
+                        else: pr, sm = GQ.lawpred(ty, ref, threads, keep=True, cheap=s.get("lawp") == 2)
                         head = ((pr[:, :nh].astype(np.int32) + dl[:, :nh]) & 0xFFFF).astype(np.uint16)
                         pr = _lawfull(GQ, ty, ref, pr, head, nh, nl, threads, sm)
                         GQ.lawput(ty, blk, ((pr.astype(np.int32) + dl) & 0xFFFF).astype(np.uint16))

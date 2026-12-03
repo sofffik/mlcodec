@@ -353,5 +353,51 @@ with tempfile.TemporaryDirectory() as d:
     box4 = os.path.join(d, "new.fdlg"); r4 = G.pack([only, f3], box4, log=lambda s: None)
     check("IQ3_S coded the older way is still rebuilt byte-identical; the new coding is smaller (%.1f %% -> %.1f %%)" % (r3["files"][-1]["pct"], r4["files"][-1]["pct"]),
           open(only, "rb").read() == open(os.path.join(rb3, "c-iq3s.gguf"), "rb").read() and r4["files"][-1]["pct"] < r3["files"][-1]["pct"])
+# ---- importance-matrix quants: the law predicted by ggml's matrix search, the matrix kept in the container
+with tempfile.TemporaryDirectory() as d:
+    import struct
+    from mlcodec import _ggufq as GQ, imatrix as IMX
+    rows, cols = 32, 1024; names = ["Q4_K", "Q5_K", "Q6_K"]
+    W = {ty: (rng.standard_normal((rows, cols)) * 0.02).astype(np.float32) for ty in names}
+    def matrix_file(path, seed):                # llama.cpp's legacy format: one positive number a column, a wide spread
+        r2 = np.random.default_rng(seed)
+        with open(path, "wb") as fh:
+            fh.write(struct.pack("<i", len(names)))
+            for ty in names:
+                kb = ("%s.weight" % ty.lower()).encode(); v = (np.exp(r2.standard_normal(cols) * 2) * 7).astype(np.float32)
+                fh.write(struct.pack("<i", len(kb)) + kb + struct.pack("<ii", 7, cols) + v.tobytes())
+        return IMX.parse(open(path, "rb").read())
+    mp = os.path.join(d, "imatrix.dat"); imx = matrix_file(mp, 11)
+    check("importance-matrix file parsed (3 tensors, sum / calls)", imx is not None and sorted(imx) == ["q4_k.weight", "q5_k.weight", "q6_k.weight"] and imx["q4_k.weight"].shape == (cols,))
+    check("other bytes are not taken for a matrix file", IMX.parse(b"GGUF" + bytes(64)) is None and IMX.parse(b"") is None)
+    def near_w(ref, ty, qw):                    # blocks as ggml's matrix path makes them: its law, then the codes that law gives
+        bs, wpb, laws, cs, (lo, hi) = G.BLOCK[ty]; n = ref.size // wpb; R = ref.reshape(n, wpb); blk = np.zeros((n, bs), np.uint8)
+        GQ.lawput(ty, blk, GQ.lawpred_w(ty, R, G._qw_tile(qw, cols, 0, ref.size).reshape(n, wpb))[0])
+        blk[:, cs] = G.code_bytes(G.predict(blk, R, ty), ty); return blk.reshape(-1)
+    f32 = os.path.join(d, "w-f32.gguf"); write(f32, [("%s.weight" % ty.lower(), W[ty], None, None) for ty in names])
+    wq = os.path.join(d, "w-q.gguf"); write(wq, [("%s.weight" % ty.lower(), near_w(W[ty].reshape(-1), ty, imx["%s.weight" % ty.lower()]), ty, (rows, cols)) for ty in names])
+    plain = G.pack([wq, f32], os.path.join(d, "plain.fdlg"), log=lambda s: None)
+    box = os.path.join(d, "imx.fdlg"); r = G.pack([wq, f32], box, log=lambda s: print(s), imatrix=mp)
+    with open(box, "rb") as fh: man = G._manifest(fh)
+    qs = [sg for x in man["files"] for sg in x["segs"] if sg.get("k") == "q"]
+    by = {x["file"]: x for x in r["files"]}; bp = {x["file"]: x for x in plain["files"]}
+    check("all three tensors take the matrix search (law coding 4), the matrix is in the container", len(qs) == 3 and all(sg.get("lawp") == 4 for sg in qs) and man["imatrix"]["name"] == "imatrix.dat")
+    check("with the matrix the quant file is smaller (%.2f %% -> %.2f %%), its law exact for %.1f %% of the fields" % (bp["w-q.gguf"]["pct"], by["w-q.gguf"]["pct"], 100 * by["w-q.gguf"].get("law_zero", 0)),
+          by["w-q.gguf"]["pct"] < 0.7 * bp["w-q.gguf"]["pct"] and by["w-q.gguf"].get("law_zero", 0) > 0.99)
+    rb = os.path.join(d, "rb"); G.unpack(box, rb, log=lambda s: None)
+    check("importance-matrix container rebuilt byte-identical", all(open(p, "rb").read() == open(os.path.join(rb, os.path.basename(p)), "rb").read() for p in (wq, f32)))
+    mp2 = os.path.join(d, "other.dat"); matrix_file(mp2, 12)                  # the matrix of another model: must not be used, must not hurt
+    box2 = os.path.join(d, "imx2.fdlg"); r2 = G.pack([wq, f32], box2, log=lambda s: None, imatrix=mp2)
+    with open(box2, "rb") as fh: q2 = [sg for x in G._manifest(fh)["files"] for sg in x["segs"] if sg.get("k") == "q"]
+    rb2 = os.path.join(d, "rb2"); G.unpack(box2, rb2, log=lambda s: None)
+    check("a wrong matrix is not used and nothing breaks", all(sg.get("lawp") != 4 for sg in q2) and open(wq, "rb").read() == open(os.path.join(rb2, "w-q.gguf"), "rb").read())
+    try: G.pack([wq, f32], os.path.join(d, "bad.fdlg"), log=lambda s: None, imatrix=f32); ok = False
+    except ValueError: ok = not os.path.exists(os.path.join(d, "bad.fdlg"))
+    check("a file that is not a matrix is refused, no container left", ok)
+    raw = bytearray(open(box, "rb").read()); a0, n0 = man["blobs"][man["imatrix"]["b"]]; raw[a0 + n0 // 2] ^= 0x10
+    open(os.path.join(d, "dmg.fdlg"), "wb").write(raw); od = os.path.join(d, "od")
+    try: G.unpack(os.path.join(d, "dmg.fdlg"), od, log=lambda s: None); ok = False
+    except Exception: ok = not [x for x in (os.listdir(od) if os.path.isdir(od) else []) if x.endswith(".gguf")]
+    check("a damaged matrix inside the container: refused, no file left", ok)
 print("gguf repo tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
 sys.exit(1 if FAILS else 0)
