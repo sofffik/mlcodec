@@ -540,5 +540,7 @@ to rebuild that file before the others); written into the open items.
 | case 6 (i1, 19.27 GB) | 0.03-0.10 % | **0.06 %**: holds (15.66 % before tonight) | 7 / 13 (predicted 6-15 / 10-25: holds) |
 | case 11 (bartowski, upstream named, 25.28 GB) | 0.05-0.3 % | 0.04 %: a little better | 21 / 41 |
 | case 7 | 0.03-0.12 % | stopped at the rebuild (row-order check; fixed, rerun in flight) | - |
-72 of 72 files byte-identical. In case 6 the IQ1_S tensors cost 0.3 % of themselves (0.0 % in case 5): some of
-their blocks are not reproduced on the larger model. Cause not looked at yet.
+72 of 72 files byte-identical. In case 6 the IQ1_S tensors cost 0.3 % of themselves (0.0 % in case 5). Read from the table, not a missed block:
+136 of the 137 IQ1_S tensors use the outside float and cost 0.0 %; one tensor of 2.7 MB has no upstream pair, is
+coded against a Q6_K tensor inside the repository the older way and costs 24 % of itself. (My first note here said
+"some blocks are not reproduced" - written before reading the table, and wrong.)
