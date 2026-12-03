@@ -1637,7 +1637,7 @@ Without a matrix (llama-quantize allows it for IQ3_XXS and IQ3_S) the weights ar
 
 *IQ1_S and IQ1_M* (`quantize_row_iq1_s_impl`, `quantize_row_iq1_m_impl`) search differently. The 32 (16) weights of a
 sub-block are sorted; every split of the sorted list into three runs gets the levels $-1, 0, +1$, shifted by
-$\pm	frac18$ (IQ1_M: one shift for each half, four combinations), and is scored by
+$\pm\tfrac18$ (IQ1_M: one shift for each half, four combinations), and is scored by
 $(\sum w x g)^2 / \sum w g^2$; the best split gives the levels and the scale. Groups that are not codebook rows take
 the neighbour row of smallest $\sum w (s g - x)^2$, and the scale is refitted. ggml sorts with `qsort` on the values
 alone; equal values are kept in their first order here (what glibc's merge sort does) - on the real tensors that
