@@ -843,14 +843,20 @@ def _cb_mult_put(ty, blk, mu):
     else: blk[:, BLOCK[ty][2][1]] = mu[:, 0::2] | (mu[:, 1::2] << 4)
 
 
-def _cb_lawpred(ty, ref, c, dbits=None):
-    """the predicted law of codebook blocks from the reference (float32 (blocks, 256)) and the constant c:
+def _cb_max(ty, ref):
+    """max |x| of each sub-block of the reference, float32 (blocks, sub-blocks); not-a-number and infinity count as 0"""
+    ns = CBLAW[ty][0]; r = ref.reshape(ref.shape[0], ns, 256 // ns)
+    with np.errstate(all="ignore"):
+        return np.nan_to_num(np.maximum(r.max(axis=2), -r.min(axis=2)), nan=0.0, posinf=0.0)
+
+
+def _cb_lawpred(ty, M, c, dbits=None):
+    """the predicted law of codebook blocks from the sub-block maxima M of the reference (_cb_max) and the constant c:
     dbits None -> the fp16 bit pattern of the predicted d, uint16 (blocks,): the largest sub-block maximum gets the
     multiplier 15; dbits given (the stored d) -> the predicted multipliers, int32 (blocks, sub-blocks).
     Single float32 operations one at a time (no BLAS, no fused multiply-add): the same on every machine."""
-    ns, f, a0, m, _ = CBLAW[ty]; n = ref.shape[0]; c = np.float32(c); f = np.float32(f); a0 = np.float32(a0); m = np.float32(m)
+    ns, f, a0, m, _ = CBLAW[ty]; c = np.float32(c); f = np.float32(f); a0 = np.float32(a0); m = np.float32(m)
     with np.errstate(all="ignore"):
-        M = np.nan_to_num(np.abs(ref).reshape(n, ns, 256 // ns).max(axis=2), nan=0.0, posinf=0.0)
         if dbits is None:
             t = (c * M.max(axis=1)) / ((a0 + np.float32(15) * m) * f)
             return np.nan_to_num(t, nan=0.0, posinf=0.0).astype(np.float16).view(np.uint16)
@@ -865,7 +871,7 @@ def _cb_fit(ty, blk, ref):
     with np.errstate(all="ignore"):
         d = np.ascontiguousarray(blk[:, 0:2]).view(np.float16).astype(np.float32)
         db = d * (np.float32(a0) + np.float32(m) * _cb_mult(ty, blk).astype(np.float32)) * np.float32(f)
-        M = np.abs(ref).reshape(n, ns, 256 // ns).max(axis=2); r = db / M
+        r = db / _cb_max(ty, ref)
         r = r[np.isfinite(r) & (r > 0)]
     c = float(np.float32(np.median(r))) if r.size else c0
     return c if np.isfinite(c) and 0 < c < 1e30 else c0
@@ -884,8 +890,9 @@ def _code_cbook(GQ, zc_plain, o, mm, t, rmm, rinfo, threads):
         res = GQ.encode(cty, blk, ref, threads)[0]
         if lk is None: lk = _cb_fit(ty, blk, ref)                      # fitted on the first chunk, used for the whole tensor
         db = np.ascontiguousarray(blk[:, 0:2]).view(np.uint16).reshape(-1)
-        dd = ((db.astype(np.int32) - _cb_lawpred(ty, ref, lk).astype(np.int32) + 32768) & 0xFFFF) - 32768     # modulo 2^16: any d comes back
-        dm = _cb_mult(ty, blk).astype(np.int32) - _cb_lawpred(ty, ref, lk, db)
+        M = _cb_max(ty, ref)
+        dd = ((db.astype(np.int32) - _cb_lawpred(ty, M, lk).astype(np.int32) + 32768) & 0xFFFF) - 32768     # modulo 2^16: any d comes back
+        dm = _cb_mult(ty, blk).astype(np.int32) - _cb_lawpred(ty, M, lk, db)
         dparts.append(((dd << 1) ^ (dd >> 31)).astype(np.uint16)); mparts.append(((dm << 1) ^ (dm >> 31)).astype(np.uint8))
         lhist += [int((dm == 0).sum()) + int((dd == 0).sum()), int((np.abs(dm) == 1).sum()) + int((np.abs(dd) == 1).sum()), dm.size + dd.size]
         ref = None
@@ -1165,8 +1172,9 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
                     blk = np.zeros((m, bs), np.uint8)
                     ref = _ref_values(rmm, rinfo, i0 * wpb, i1 * wpb).reshape(-1, wpb)
                     if cbl:
-                        zd_ = ldr[i0:i1].astype(np.int32); db = ((_cb_lawpred(ty, ref, s["lk"]).astype(np.int32) + ((zd_ >> 1) ^ -(zd_ & 1))) & 0xFFFF).astype(np.uint16)
-                        zm = lmr[i0:i1].astype(np.int32); mu = _cb_lawpred(ty, ref, s["lk"], db) + ((zm >> 1) ^ -(zm & 1))
+                        M = _cb_max(ty, ref)
+                        zd_ = ldr[i0:i1].astype(np.int32); db = ((_cb_lawpred(ty, M, s["lk"]).astype(np.int32) + ((zd_ >> 1) ^ -(zd_ & 1))) & 0xFFFF).astype(np.uint16)
+                        zm = lmr[i0:i1].astype(np.int32); mu = _cb_lawpred(ty, M, s["lk"], db) + ((zm >> 1) ^ -(zm & 1))
                         if mu.size and (int(mu.min()) < 0 or int(mu.max()) > 15): raise ValueError("container: a codebook multiplier out of range")
                         blk[:, 0:2] = db.view(np.uint8).reshape(m, 2); mu = mu.astype(np.uint8)
                         _cb_mult_put(ty, blk, mu)

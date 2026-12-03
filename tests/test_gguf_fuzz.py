@@ -120,8 +120,8 @@ with tempfile.TemporaryDirectory() as d:
     def near_cb(ref, ty):                                    # a codebook-type tensor: the coder's own choice, a tenth of the rows second-nearest
         from mlcodec import _ggufq as GQ
         cty = G._cty(ty); bs, wpb, nc = GQ.info(cty); n = ref.size // wpb; nsg = G.CBOOK[ty]; ns, f, a0, m, c = G.CBLAW[ty]; R = ref.reshape(n, wpb)
-        blk = np.zeros((n, bs), np.uint8); db = G._cb_lawpred(ty, R, c); blk[:, 0:2] = db.view(np.uint8).reshape(n, 2)      # the law a quantiser would give,
-        mu = G._cb_lawpred(ty, R, c, db) + (r.random((n, ns)) < 0.3) * r.choice([-1, 1], (n, ns))                      # a third of the multipliers one off
+        blk = np.zeros((n, bs), np.uint8); M = G._cb_max(ty, R); db = G._cb_lawpred(ty, M, c); blk[:, 0:2] = db.view(np.uint8).reshape(n, 2)      # the law a quantiser would give,
+        mu = G._cb_lawpred(ty, M, c, db) + (r.random((n, ns)) < 0.3) * r.choice([-1, 1], (n, ns))                      # a third of the multipliers one off
         G._cb_mult_put(ty, blk, np.clip(mu, 0, 15).astype(np.uint8))
         res = np.zeros((n, nc), np.int16); res[:, nsg:] = r.random((n, nc - nsg)) < 0.1
         return GQ.decode(cty, blk, ref.reshape(n, wpb), res).reshape(-1)
