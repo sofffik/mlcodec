@@ -1,0 +1,24 @@
+mode f14 job 0 | 2026-12-03T11:42:27Z | 4 cpus |  AMD EPYC 9V45 96-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+Ubuntu clang version 21.1.8 (6ubuntu1)
+built both | AMD EPYC 9V45 96-Core Processor | 4 cpus
+  F14 half-precision file of bfloat16 weights (Llama-3.2-1B f16.gguf): the sparse sample writes the same bytes as the dense one in 226 of 226 encodings
+
+== half-precision file of bfloat16 weights (Llama-3.2-1B f16.gguf): 113 tensors, 2471.5 MB
+  fast     without form 14  0.8478 of raw ( 2095.42 MB) | one thread: encode  2265, decode  3511 MB/s | 4 threads: encode  4459, decode  7374 MB/s
+  fast     with form 14     0.6731 of raw ( 1663.44 MB) | one thread: encode  1188, decode  2142 MB/s | 4 threads: encode  2325, decode  4892 MB/s
+  F14 half-precision file of bfloat16 weights (Llama-3.2-1B f16.gguf), fast: size 0.8478 -> 0.6731 of raw (-20.6 %) | decode 0.61x on one thread, 0.66x on four | encode 0.52x / 0.52x | same bytes in 0 of 113 tensors
+  compact  without form 14  0.8459 of raw ( 2090.59 MB) | one thread: encode   901, decode  1835 MB/s | 4 threads: encode  1640, decode  3407 MB/s
+  compact  with form 14     0.6731 of raw ( 1663.44 MB) | one thread: encode  1200, decode  2174 MB/s | 4 threads: encode  2306, decode  4408 MB/s
+  F14 half-precision file of bfloat16 weights (Llama-3.2-1B f16.gguf), compact: size 0.8459 -> 0.6731 of raw (-20.4 %) | decode 1.18x on one thread, 1.29x on four | encode 1.33x / 1.41x | same bytes in 0 of 113 tensors
+  F14 control: the bfloat16 weights themselves (model.safetensors): the sparse sample writes the same bytes as the dense one in 292 of 292 encodings
+
+== control: the bfloat16 weights themselves (model.safetensors): 146 tensors, 2471.6 MB
+  fast     without form 14  0.6653 of raw ( 1644.47 MB) | one thread: encode  2045, decode  6011 MB/s | 4 threads: encode  4015, decode 11359 MB/s
+  fast     with form 14     0.6653 of raw ( 1644.46 MB) | one thread: encode  2069, decode  5946 MB/s | 4 threads: encode  4083, decode 11155 MB/s
+  F14 control: the bfloat16 weights themselves (model.safetensors), fast: size 0.6653 -> 0.6653 of raw (-0.0 %) | decode 0.99x on one thread, 0.98x on four | encode 1.01x / 1.02x | same bytes in 113 of 146 tensors
+  compact  without form 14  0.6629 of raw ( 1638.49 MB) | one thread: encode   893, decode  1869 MB/s | 4 threads: encode  1644, decode  3414 MB/s
+  compact  with form 14     0.6629 of raw ( 1638.49 MB) | one thread: encode   910, decode  1890 MB/s | 4 threads: encode  1712, decode  3382 MB/s
+  F14 control: the bfloat16 weights themselves (model.safetensors), compact: size 0.6629 -> 0.6629 of raw (-0.0 %) | decode 1.01x on one thread, 0.99x on four | encode 1.02x / 1.04x | same bytes in 113 of 146 tensors
+ALL DONE
+FILES: result.txt 
