@@ -91,3 +91,14 @@ random and zero blocks).
 Limits: ONE uploader's build (mradermacher), one model; other uploaders (bartowski, unsloth, Apple or MSVC builds)
 may fuse other products - the search finds a mask from two tensors in seconds, but each new build must be found once.
 Q2_K uses the same routines and the same mask; it has no real fixture yet.
+
+## Whole repositories again, with the mask and Q3_K / Q2_K (written 2026-12-03 03:08, before the run; code 592a41d)
+The first whole-repository run (47006235738, matrix search without fusion, Q4_K / Q5_K / Q6_K only) is still running.
+Same three cases with this build.
+Predictions
+1. K-type tensors whose law takes the matrix search: under 0.1 % of themselves (first run: 0.05-0.4 %).
+2. cases 6-7: the Q6_K, Q5_K_M, Q5_K_S, Q4_K_M, Q4_K_S, Q3_K_L / M / S and Q2_K files each under 0.5 % of themselves,
+   unless a file holds a large share of types without a matrix search yet (Q8_0 is unaffected: its law needs none).
+3. whole repository: 5-25 % smaller than the first run's "with the matrix" figure (Q3_K and Q2_K join, the last 5 % of
+   Q4_K / Q5_K laws become exact).
+4. every file byte-identical; pack and rebuild no slower than the first run by more than 15 %.
