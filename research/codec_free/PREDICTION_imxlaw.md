@@ -806,3 +806,15 @@ Plumbing run (47101567730, case 14, bartowski SmolLM2-360M, 23 files, 6.48 GB, 4
 only 1 % of this repository. Without hints 0.039 % of raw, pack 29.2 MB/s, rebuild 72.3 MB/s; with hints 0.066 %,
 pack 28.3, rebuild 78.7 MB/s (+9 %); hints 2.8 % of those tensors; 23 of 23 byte-identical both ways.
 Five cases started 14:16: 5, 6, 7 (mradermacher i1), 12 (unsloth), 13 (bartowski 0.5B).
+Partial OUTCOME (14:41, run 47103990366, cases 5 and 13 of 5; 4 server cores; every file byte-identical both ways):
+| case | IQ2/IQ3 share of the bytes | container without -> with hints | rebuild MB/s without -> with | pack MB/s |
+|---|---|---|---|---|
+| 5 mradermacher Coder-0.5B i1, 8.57 GB | 3 % | 0.043 -> 0.194 % | 47.4 -> 52.8 | 22.5 -> 18.7 |
+| 13 bartowski Qwen2.5-0.5B, 9.85 GB | 1 % | 0.036 -> 0.103 % | 62.7 -> 51.7 | 29.8 -> 26.3 |
+| 14 bartowski SmolLM2-360M, 6.48 GB | 1 % | 0.039 -> 0.066 % | 72.3 -> 78.7 | 29.2 -> 28.3 |
+Prediction "rebuild 2-3x faster, container 1-3 %": FAILED both ways. Cause, measured in these lines: the IQ2/IQ3 tensors
+are 1-3 % of these repositories' bytes, not the 20-25 % I assumed without listing the types (the listing lesson again).
+At 3-10 MB/s those tensors were a minority of the rebuild time; the hint removes part of it (case 5: -19 s of 181).
+Case 13 rebuilt SLOWER with hints (157 -> 190 s): not explained by the hint (its tensors are 0.12 GB); runner noise
+suspected, not measured (one rebuild a setting). Recommendation: the option stays off by default; it pays only for
+repositories made mostly of IQ2/IQ3 files.
