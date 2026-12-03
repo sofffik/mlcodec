@@ -437,13 +437,16 @@ def _decode_records(b, threads):
                 if col.shape != (nrec,) or col.dtype.itemsize != fd.itemsize:
                     raise ValueError("record stream: a float field of another shape")
                 col = col.astype(fd, copy=False)
-            elif k == 1:
-                col = part().astype(fd, copy=False)
+            elif k == 1:                                   # whole numbers and dictionary numbers go straight into the records
+                v = part()
+                if nrec:
+                    _fdlr.ints_into(v, fd, rec, rs, off)
+                return
             elif k == 2:
                 ids = part()
-                if ids.size and (ids.min() < 0 or ids.max() >= extra.shape[0]):
-                    raise ValueError("record stream: a dictionary number outside the dictionary")
-                col = np.ascontiguousarray(extra[ids]).view("V%d" % fd.itemsize).ravel()
+                if nrec:
+                    _fdlr.lookup_into(ids, extra, rec, rs, off)
+                return
             else:
                 raw = ints.decode(part, np.uint8, (nrec, fd.itemsize), 1) if nrec else np.zeros((0, fd.itemsize), np.uint8)
                 col = np.ascontiguousarray(raw).view("V%d" % fd.itemsize).ravel()

@@ -506,7 +506,42 @@ def job_calib():
         pcodec("HST ACS flt (no calibration at hand)", [a.ravel()], raw, a.size, "pcodec on the floats (auto, level 8)", threads_list=(1,))
 
 
-JOBS = {"tests": job_tests, "tables": job_tables, "rates2": job_rates2, "calib": job_calib, "sao": job_sao, "era5lab": job_era5lab, "westermo": job_westermo,
+
+def job_saoprof():
+    """where the sao decode time goes, one thread: the C integer coder, the integer coder's Python rank step, the rest"""
+    import cProfile, pstats, io
+    data = sao_bytes(); b = rules.encode_records(data, SAO_DT, 28, threads=1)
+    lib = ints._load(); od = lib.fdli_decode; ou = ints._unrank; st = {"in": False, "fin": 0.0, "fall": 0.0, "un": 0.0}
+
+    def wd(*a):
+        t = time.perf_counter(); r = od(*a); d = time.perf_counter() - t; st["fall"] += d
+        if st["in"]: st["fin"] += d
+        return r
+
+    def wu(*a):
+        st["in"] = True; t = time.perf_counter(); r = ou(*a); st["un"] += time.perf_counter() - t; st["in"] = False; return r
+    plain = []
+    for _ in range(30):
+        t = time.perf_counter(); o = rules.decode_records(b, threads=1); plain.append(time.perf_counter() - t)
+    if o != data:
+        say("FAIL | sao decode is not exact"); return
+    lib.fdli_decode = wd; ints._unrank = wu; res = []
+    for _ in range(30):
+        for k in ("fin", "fall", "un"): st[k] = 0.0
+        t = time.perf_counter(); rules.decode_records(b, threads=1); T = time.perf_counter() - t; res.append((T, st["fall"], st["un"] - st["fin"]))
+    lib.fdli_decode = od; ints._unrank = ou
+    res.sort(); m = res[len(res) // 2]; tp = float(np.median(plain))
+    say("SPLIT | sao %d bytes | decode %.2f ms without timers (%.0f MB/s) | with timers %.2f ms = C integer coder %.2f + integer coder's Python rank step %.2f + rules front end %.2f" % (
+        len(b), tp * 1e3, len(data) / 1e6 / tp, m[0] * 1e3, m[1] * 1e3, m[2] * 1e3, (m[0] - m[1] - m[2]) * 1e3))
+    pr = cProfile.Profile(); pr.enable()
+    for _ in range(20): rules.decode_records(b, threads=1)
+    pr.disable(); out = io.StringIO(); pstats.Stats(pr, stream=out).sort_stats("tottime").print_stats(18)
+    for ln in out.getvalue().splitlines():
+        if ln.strip() and ("{" in ln or ".py" in ln):
+            say("PROF | " + " ".join(ln.split())[:200])
+
+
+JOBS = {"saoprof": job_saoprof, "tests": job_tests, "tables": job_tables, "rates2": job_rates2, "calib": job_calib, "sao": job_sao, "era5lab": job_era5lab, "westermo": job_westermo,
         "era5new": lambda: era5_survey("ERA5 surface, other years", ERA5_VARS[:4] if SMOKE else ERA5_VARS, [1000000] if SMOKE else ERA5_HOURS, False),
         "era5lev": lambda: era5_survey("ERA5 pressure levels, other years", ["temperature"] if SMOKE else ERA5_LEV_VARS, [1000000] if SMOKE else ERA5_LEV_HOURS, True)}
 

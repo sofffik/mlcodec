@@ -54,6 +54,8 @@ def _load():
                 L.fdlr_ordi.restype = None; L.fdlr_ordi.argtypes = [P, Z, ctypes.c_int, P]
                 L.fdlr_unordi.restype = None; L.fdlr_unordi.argtypes = [P, Z, ctypes.c_int, P]
                 L.fdlr_addblk.restype = None; L.fdlr_addblk.argtypes = [P, Z, P, Z]
+                L.fdlr_lookup_into.restype = ctypes.c_int; L.fdlr_lookup_into.argtypes = [P, Z, P, Z, Z, P, Z, Z]
+                L.fdlr_ints_into.restype = None; L.fdlr_ints_into.argtypes = [P, Z, Z, ctypes.c_int, P, Z, Z]
                 _lib = L
                 return L
     raise OSError("mlcodec: the fdlr library was not found next to the package; reinstall, or build it with build_lib.py")
@@ -253,3 +255,20 @@ def addblk(r, lo, blk):
     if r.dtype != np.int64 or not r.flags.c_contiguous or not r.flags.writeable or lo.size * blk < r.size:
         raise ValueError("addblk: bad arrays")
     L.fdlr_addblk(r.ctypes.data, r.size, lo.ctypes.data, blk); return r
+
+
+def lookup_into(rk, dic, rec, recsize, offset):
+    """rec[i * recsize + offset : + w] = dic[rk[i]] for byte rows dic (nd, w); ValueError on a rank outside the dictionary"""
+    L = _load(); rk = _i64(rk); dic = np.ascontiguousarray(dic, np.uint8)
+    if rk.size and (offset + dic.shape[1] > recsize or rec.size < (rk.size - 1) * recsize + offset + dic.shape[1]):
+        raise ValueError("lookup_into: record buffer too small")
+    if L.fdlr_lookup_into(rk.ctypes.data, rk.size, dic.ctypes.data, dic.shape[0], dic.shape[1], rec.ctypes.data, recsize, offset):
+        raise ValueError("record stream: a dictionary number outside the dictionary")
+
+
+def ints_into(v, dtype, rec, recsize, offset):
+    """whole numbers written as the integer field `dtype` (either byte order) straight into the records"""
+    L = _load(); v = _i64(v); dt = np.dtype(dtype)
+    if v.size and (offset + dt.itemsize > recsize or rec.size < (v.size - 1) * recsize + offset + dt.itemsize):
+        raise ValueError("ints_into: record buffer too small")
+    L.fdlr_ints_into(v.ctypes.data, v.size, dt.itemsize, int(dt.byteorder == ">" or (dt.byteorder == "=" and np.little_endian is False)), rec.ctypes.data, recsize, offset)

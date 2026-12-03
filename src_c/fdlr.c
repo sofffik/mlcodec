@@ -413,6 +413,28 @@ FDLR_API int64_t fdlr_rank(const void *src, size_t n, int w, uint32_t *rk, void 
 }
 
 /* the floats back: out[i] = dict[rk[i]]. -1 when a rank points outside the dictionary (damaged) */
+/* record fields written straight into the record buffer (no column copy, no join pass) */
+FDLR_API int fdlr_lookup_into(const int64_t *rk, size_t n, const uint8_t *dict, size_t nd, size_t w, uint8_t *rec, size_t recsize, size_t offset)
+{
+    uint8_t *d = rec + offset;
+    for (size_t i = 0; i < n; i++, d += recsize) {
+        uint64_t k = (uint64_t)rk[i];
+        if (k >= nd) return -1;
+        if (w == 2) memcpy(d, dict + 2 * k, 2); else if (w == 4) memcpy(d, dict + 4 * k, 4); else if (w == 8) memcpy(d, dict + 8 * k, 8); else memcpy(d, dict + w * k, w);
+    }
+    return 0;
+}
+
+FDLR_API void fdlr_ints_into(const int64_t *v, size_t n, size_t w, int big, uint8_t *rec, size_t recsize, size_t offset)
+{
+    uint8_t *d = rec + offset;                    /* the low w bytes of each value, in the field's byte order (as numpy astype) */
+    for (size_t i = 0; i < n; i++, d += recsize) {
+        uint64_t u = (uint64_t)v[i];
+        if (!big) { if (w == 2) { uint16_t x = (uint16_t)u; memcpy(d, &x, 2); } else if (w == 4) { uint32_t x = (uint32_t)u; memcpy(d, &x, 4); } else if (w == 8) memcpy(d, &u, 8); else for (size_t b = 0; b < w; b++) d[b] = (uint8_t)(u >> (8 * b)); }
+        else for (size_t b = 0; b < w; b++) d[w - 1 - b] = (uint8_t)(u >> (8 * b));
+    }
+}
+
 FDLR_API int fdlr_unrank(const int64_t *rk, size_t n, const void *dict, size_t nd, int w, void *out)
 {
     if (w != 4 && w != 8) return -1;

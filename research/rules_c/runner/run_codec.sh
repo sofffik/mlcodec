@@ -6,7 +6,7 @@ MODE=$1; ID=$2; cd "$(dirname "$0")"; W=$PWD
 PY=${PY:-python}
 if [ -z "$RULES_SMOKE" ]; then sudo mkdir -p /mnt/work && sudo chown "$USER" /mnt/work; export WORK=/mnt/work; else export WORK=${WORK:-$W/work}; fi
 echo "mode $MODE job $ID | $(nproc) cpus | $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2) | $($PY -V 2>&1)"
-case "$ID" in 0) J=tests;; 1) J=sao;; 2) J=era5lab;; 3) J=westermo;; 4) J=era5new;; 5) J=era5lev;; 6) J=openzl;; 7) J=tables;; 8) J=rates2;; 9) J=chgraph;; 10) J=calib;; 11) J=depth;; 12) J=catxf;; 13) J=chgdiag;; 14) J=depthdiag;; *) J=unknown;; esac
+case "$ID" in 0) J=tests;; 1) J=sao;; 2) J=era5lab;; 3) J=westermo;; 4) J=era5new;; 5) J=era5lev;; 6) J=openzl;; 7) J=tables;; 8) J=rates2;; 9) J=chgraph;; 10) J=calib;; 11) J=depth;; 12) J=catxf;; 13) J=chgdiag;; 14) J=depthdiag;; 15) J=saoprof;; *) J=unknown;; esac
 if [ "$MODE" != "rules" ] || [ "$J" = "unknown" ]; then echo "UNKNOWN mode/job: $MODE $ID"; exit 0; fi
 if [ "$J" = "openzl" ]; then
   bash openzl_job.sh 2>&1 | cut -c1-400 | tail -260

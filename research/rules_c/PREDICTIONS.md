@@ -318,3 +318,29 @@ chosen by itself) is under the best of FLAC / TTA / WavPack / mtscomp / zstd -19
 5.727 / 4.813 (-11.9 %% / -23.6 %% WavPack). Sub-claim "EEG within 0.05 bit of run F" failed on Motor Movement (+0.08 bit:
 ranks chosen on channels where they do not help). F2b **held, encode better than predicted**: 4 threads 1.45-1.74x real
 time encode, 1.79-2.17x decode on the spike band; one thread 0.59-0.69x / 0.72-0.85x (not live on one core).
+
+## Run P: where the sao decode time goes now (written 2026-12-03 16:07; job saoprof; tree b0e8c5d + this job, not pushed while ml-finish merges)
+
+ints-speed measured 14.6 of 23.1 ms outside `fdli_decode` on my OLD stream (2,138,166 bytes, before 94121cb). Laptop
+(too noisy to quote): the integer coder's own Python rank step (`ints._unrank`: lexsort and take on every decode) is
+10-20 % of the time, and it is counted as "front end" in that split.
+
+| # | prediction | decision it changes |
+|---|---|---|
+| P1 | one thread, current tree, old coder: 26-30 ms a decode = C coder 12-14 + ints rank step in Python 2-4 + rules front end 9-12 ms; the largest front-end items are the int32 -> int64 copies, the record join and the whole-stream CRC | front end at most 6 ms: nothing more to do on my side; more: a C decode path per float field (whole numbers -> rule -> record bytes in one pass) |
+
+Outcome of P1 (AMD EPYC 7763, `results/runP/result-15/`): **held.** 28.28 ms a decode (256 MB/s) = C integer coder 14.95 +
+the integer coder's Python rank step 1.61 + rules front end 11.34 ms (coder a little above, rank step below the bands).
+Largest front-end items (cProfile, per decode): the per-field Python closure 3.3 ms (mostly numpy fancy indexing of
+the dictionary field), the CRC of the whole stream 1.9, rank lookups in C 1.5, the record join 1.35, the rule 1.05.
+
+| # | prediction | decision it changes |
+|---|---|---|
+| P2 | integer and dictionary fields written straight into the record buffer in C (no column, no join, no fancy indexing): front end 11.3 -> 8-9.5 ms on the same machine type, same bytes | under 8: then the float fields get the same treatment; still over 9.5: the per-call Python overhead is the cost, and only a C path for the whole record stream helps |
+
+Outcome of P2 (`results/runP2/`): the job landed on another machine type (AMD EPYC 9V45), so the band cannot be judged
+directly. Measured there: **15.79 ms a decode = 459 MB/s on one thread** (old integer coder) = C coder 9.81 + its rank
+step 1.06 + rules front end 4.79 ms. Scaled by the coder's own ratio between the two machines (9.81 / 14.95), the front
+end is about 7.3 ms in EPYC 7763 terms (computed, not measured): better than the 8-9.5 predicted. Tests pass on the
+runner, the 8 stream hashes did not move (no format change). Whether we beat OpenZL trained on one thread needs both in
+ONE job with the ints-speed coder: next run, after the merge into dev.
