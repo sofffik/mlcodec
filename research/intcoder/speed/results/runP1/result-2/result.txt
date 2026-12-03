@@ -1,0 +1,89 @@
+mode ints job 2 | 4 cpus |  AMD EPYC 9V45 96-Core Processor | Python 3.12.16 | package tree: 0d1e5bb027d07f45193f73efda6e8e470d56945a + integer coder of d3c5a69
+compiler for the timed library: Ubuntu clang version 21.1.8 (6ubuntu1)
+RUN P1 | AMD EPYC 9V45 96-Core Processor | 4 logical CPUs | every time is the best of 7 runs on one thread | library with phase timers
+CASE | tensor: int64 token ids | 32000000 bytes, 4000000 values | ours 6278712 bytes (12.557 bits a value) | encode 134.0 MB/s (one run) | decode, ONE thread: 14.77 ms = 2167 MB/s = 3.69 ns a value
+SPLIT | tensor: int64 token ids | inside fdli_decode 98.0 % (4 streams) | copy expansion 0.0 % | front end (everything else) 2.0 %
+PHASE | tensor: int64 token ids | of the time inside fdli_decode: work memory 0.1 % | tables 0.3 % | symbols, no context, raw bits 56.5 % | values from residuals 6.0 % | checksum 37.1 %
+CLASS | tensor: int64 token ids | symbol loop, ns a value of that class: symbols, no context, raw bits: 2.04 ns over 4000000 values
+STREAM | tensor: int64 token ids |  0 | i64 n=1048576 stride=0 | pred 0 | blocks m0:4 | ours 1645942 B 12.558 bits | 3.61 ns/value: memory 0.01 tables 0.01 symbols 2.03 values 0.21 checksum 1.34 | pcodec 1646729 B 12.564 bits, 1.11 ns/value, ours takes 3.2 x its time
+STREAM | tensor: int64 token ids |  1 | i64 n=1048576 stride=0 | pred 0 | blocks m0:4 | ours 1646833 B 12.564 bits | 3.60 ns/value: memory 0.01 tables 0.01 symbols 2.03 values 0.21 checksum 1.33 | pcodec 1647324 B 12.568 bits, 1.14 ns/value, ours takes 3.2 x its time
+STREAM | tensor: int64 token ids |  2 | i64 n=1048576 stride=0 | pred 0 | blocks m0:4 | ours 1645845 B 12.557 bits | 3.60 ns/value: memory 0.01 tables 0.01 symbols 2.03 values 0.20 checksum 1.34 | pcodec 1646381 B 12.561 bits, 1.13 ns/value, ours takes 3.2 x its time
+STREAM | tensor: int64 token ids |  3 | i64 n=854272 stride=0 | pred 0 | blocks m0:4 | ours 1340036 B 12.549 bits | 3.58 ns/value: memory 0.01 tables 0.01 symbols 2.02 values 0.18 checksum 1.35 | pcodec 1340680 B 12.555 bits, 1.14 ns/value, ours takes 3.1 x its time
+SAME NUMBERS | tensor: int64 token ids | the fdli streams alone 14.41 ms; pcodec (level 8) on the same whole numbers 4.53 ms, 6281114 bytes against ours 6278656 (streams pcodec does not take: 0.00 ms of ours left out of its side)
+SOURCE DATA | tensor: int64 token ids | pcodec (auto, level 8) on the original arrays: 6280515 bytes, decode 4.55 ms = 7028 MB/s; ours takes 3.2 x its time
+
+CASE | tensor: int32 token ids | 16000000 bytes, 4000000 values | ours 6278712 bytes (12.557 bits a value) | encode 64.9 MB/s (one run) | decode, ONE thread: 11.60 ms = 1380 MB/s = 2.90 ns a value
+SPLIT | tensor: int32 token ids | inside fdli_decode 98.1 % (4 streams) | copy expansion 0.0 % | front end (everything else) 1.9 %
+PHASE | tensor: int32 token ids | of the time inside fdli_decode: work memory 0.1 % | tables 0.4 % | symbols, no context, raw bits 71.3 % | values from residuals 4.4 % | checksum 23.8 %
+CLASS | tensor: int32 token ids | symbol loop, ns a value of that class: symbols, no context, raw bits: 2.03 ns over 4000000 values
+STREAM | tensor: int32 token ids |  0 | i32 n=1048576 stride=0 | pred 0 | blocks m0:4 | ours 1645942 B 12.558 bits | 2.81 ns/value: memory 0.00 tables 0.01 symbols 2.02 values 0.11 checksum 0.67 | pcodec 1646204 B 12.560 bits, 1.06 ns/value, ours takes 2.6 x its time
+STREAM | tensor: int32 token ids |  1 | i32 n=1048576 stride=0 | pred 0 | blocks m0:4 | ours 1646833 B 12.564 bits | 2.81 ns/value: memory 0.00 tables 0.02 symbols 2.01 values 0.11 checksum 0.67 | pcodec 1646797 B 12.564 bits, 1.05 ns/value, ours takes 2.7 x its time
+STREAM | tensor: int32 token ids |  2 | i32 n=1048576 stride=0 | pred 0 | blocks m0:4 | ours 1645845 B 12.557 bits | 2.82 ns/value: memory 0.00 tables 0.01 symbols 2.02 values 0.10 checksum 0.67 | pcodec 1645840 B 12.557 bits, 1.06 ns/value, ours takes 2.7 x its time
+STREAM | tensor: int32 token ids |  3 | i32 n=854272 stride=0 | pred 0 | blocks m0:4 | ours 1340036 B 12.549 bits | 2.84 ns/value: memory 0.00 tables 0.01 symbols 2.04 values 0.11 checksum 0.68 | pcodec 1340171 B 12.550 bits, 1.05 ns/value, ours takes 2.7 x its time
+SAME NUMBERS | tensor: int32 token ids | the fdli streams alone 11.28 ms; pcodec (level 8) on the same whole numbers 4.22 ms, 6279012 bytes against ours 6278656 (streams pcodec does not take: 0.00 ms of ours left out of its side)
+SOURCE DATA | tensor: int32 token ids | pcodec (auto, level 8) on the original arrays: 6278470 bytes, decode 4.22 ms = 3795 MB/s; ours takes 2.8 x its time
+
+CASE | tensor: uint16 ids | 8000000 bytes, 4000000 values | ours 5993396 bytes (11.987 bits a value) | encode 127.6 MB/s (one run) | decode, ONE thread: 8.56 ms = 934 MB/s = 2.14 ns a value
+SPLIT | tensor: uint16 ids | inside fdli_decode 98.3 % (4 streams) | copy expansion 0.0 % | front end (everything else) 1.7 %
+PHASE | tensor: uint16 ids | of the time inside fdli_decode: work memory 0.2 % | tables 0.5 % | symbols, no context, raw bits 77.7 % | values from residuals 5.4 % | checksum 16.2 %
+CLASS | tensor: uint16 ids | symbol loop, ns a value of that class: symbols, no context, raw bits: 1.63 ns over 4000000 values
+STREAM | tensor: uint16 ids     |  0 | u16 n=1048576 stride=0 | pred 0 | blocks m0:4 | ours 1571206 B 11.987 bits | 2.08 ns/value: memory 0.00 tables 0.01 symbols 1.62 values 0.11 checksum 0.33 | pcodec 1574087 B 12.009 bits, 1.04 ns/value, ours takes 2.0 x its time
+STREAM | tensor: uint16 ids     |  1 | u16 n=1048576 stride=0 | pred 0 | blocks m0:4 | ours 1571891 B 11.993 bits | 2.08 ns/value: memory 0.00 tables 0.01 symbols 1.61 values 0.11 checksum 0.34 | pcodec 1574661 B 12.014 bits, 1.04 ns/value, ours takes 2.0 x its time
+STREAM | tensor: uint16 ids     |  2 | u16 n=1048576 stride=0 | pred 0 | blocks m0:4 | ours 1570984 B 11.986 bits | 2.08 ns/value: memory 0.00 tables 0.01 symbols 1.62 values 0.11 checksum 0.33 | pcodec 1573910 B 12.008 bits, 1.04 ns/value, ours takes 2.0 x its time
+STREAM | tensor: uint16 ids     |  3 | u16 n=854272 stride=0 | pred 0 | blocks m0:4 | ours 1279259 B 11.980 bits | 2.08 ns/value: memory 0.00 tables 0.01 symbols 1.62 values 0.11 checksum 0.33 | pcodec 1281599 B 12.002 bits, 1.04 ns/value, ours takes 2.0 x its time
+SAME NUMBERS | tensor: uint16 ids | the fdli streams alone 8.33 ms; pcodec (level 8) on the same whole numbers 4.15 ms, 6004257 bytes against ours 5993340 (streams pcodec does not take: 0.00 ms of ours left out of its side)
+SOURCE DATA | tensor: uint16 ids | pcodec (auto, level 8) on the original arrays: 6003960 bytes, decode 4.15 ms = 1926 MB/s; ours takes 2.1 x its time
+
+CASE | tensor: int32 indices 0..255 | 16000000 bytes, 4000000 values | ours 4001401 bytes (8.003 bits a value) | encode 305.7 MB/s (one run) | decode, ONE thread: 9.85 ms = 1625 MB/s = 2.46 ns a value
+SPLIT | tensor: int32 indices 0..255 | inside fdli_decode 98.4 % (4 streams) | copy expansion 0.0 % | front end (everything else) 1.6 %
+PHASE | tensor: int32 indices 0..255 | of the time inside fdli_decode: work memory 0.2 % | tables 0.4 % | symbols, no context, raw bits 67.3 % | values from residuals 4.5 % | checksum 27.6 %
+CLASS | tensor: int32 indices 0..255 | symbol loop, ns a value of that class: symbols, no context, raw bits: 1.63 ns over 4000000 values
+STREAM | tensor: int32 indices 0..255 |  0 | i32 n=1048576 stride=0 | pred 0 | blocks m0:4 | ours 1048914 B 8.003 bits | 2.43 ns/value: memory 0.00 tables 0.01 symbols 1.63 values 0.11 checksum 0.67 | pcodec 1048641 B 8.000 bits, 0.39 ns/value, ours takes 6.2 x its time
+STREAM | tensor: int32 indices 0..255 |  1 | i32 n=1048576 stride=0 | pred 0 | blocks m0:4 | ours 1048910 B 8.003 bits | 2.43 ns/value: memory 0.01 tables 0.01 symbols 1.61 values 0.12 checksum 0.67 | pcodec 1048641 B 8.000 bits, 0.40 ns/value, ours takes 6.1 x its time
+STREAM | tensor: int32 indices 0..255 |  2 | i32 n=1048576 stride=0 | pred 0 | blocks m0:4 | ours 1048915 B 8.003 bits | 2.42 ns/value: memory 0.00 tables 0.01 symbols 1.61 values 0.11 checksum 0.68 | pcodec 1048641 B 8.000 bits, 0.39 ns/value, ours takes 6.2 x its time
+STREAM | tensor: int32 indices 0..255 |  3 | i32 n=854272 stride=0 | pred 0 | blocks m0:4 | ours 854606 B 8.003 bits | 2.41 ns/value: memory 0.00 tables 0.01 symbols 1.61 values 0.11 checksum 0.67 | pcodec 854337 B 8.001 bits, 0.38 ns/value, ours takes 6.3 x its time
+SAME NUMBERS | tensor: int32 indices 0..255 | the fdli streams alone 9.69 ms; pcodec (level 8) on the same whole numbers 1.56 ms, 4000260 bytes against ours 4001345 (streams pcodec does not take: 0.00 ms of ours left out of its side)
+SOURCE DATA | tensor: int32 indices 0..255 | pcodec (auto, level 8) on the original arrays: 4000221 bytes, decode 1.59 ms = 10037 MB/s; ours takes 6.2 x its time
+
+CASE | tensor: 0/1 mask in int32 | 16000000 bytes, 4000000 values | ours 500612 bytes (1.001 bits a value) | encode 452.3 MB/s (one run) | decode, ONE thread: 7.79 ms = 2054 MB/s = 1.95 ns a value
+SPLIT | tensor: 0/1 mask in int32 | inside fdli_decode 99.1 % (1 streams) | copy expansion 0.0 % | front end (everything else) 0.9 %
+PHASE | tensor: 0/1 mask in int32 | of the time inside fdli_decode: work memory 0.1 % | tables 0.5 % | symbols, no context, no raw bits 59.2 % | values from residuals 5.6 % | checksum 34.7 %
+CLASS | tensor: 0/1 mask in int32 | symbol loop, ns a value of that class: symbols, no context, no raw bits: 1.14 ns over 4000000 values
+STREAM | tensor: 0/1 mask in int32 |  0 | i32 n=4000000 stride=0 | pred 0 | blocks m0:16 | ours 500580 B 1.001 bits | 1.94 ns/value: memory 0.00 tables 0.01 symbols 1.15 values 0.11 checksum 0.67 | pcodec 500221 B 1.000 bits, 0.40 ns/value, ours takes 4.9 x its time
+SAME NUMBERS | tensor: 0/1 mask in int32 | the fdli streams alone 7.75 ms; pcodec (level 8) on the same whole numbers 1.58 ms, 500221 bytes against ours 500580 (streams pcodec does not take: 0.00 ms of ours left out of its side)
+SOURCE DATA | tensor: 0/1 mask in int32 | pcodec (auto, level 8) on the original arrays: 500221 bytes, decode 1.59 ms = 10054 MB/s; ours takes 4.9 x its time
+
+CASE | tensor: int64 position ids | 32000000 bytes, 4000000 values | ours 877 bytes (0.002 bits a value) | encode 909.1 MB/s (one run) | decode, ONE thread: 11.67 ms = 2742 MB/s = 2.92 ns a value
+SPLIT | tensor: int64 position ids | inside fdli_decode 97.3 % (4 streams) | copy expansion 0.0 % | front end (everything else) 2.7 %
+PHASE | tensor: int64 position ids | of the time inside fdli_decode: work memory 0.2 % | tables 0.3 % | symbols, no context, no raw bits 5.7 % | symbols, context = previous 30.8 % | values from residuals 15.0 % | checksum 48.1 %
+CLASS | tensor: int64 position ids | symbol loop, ns a value of that class: symbols, no context, no raw bits: 0.20 ns over 3213568 values | symbols, context = previous: 4.43 ns over 786432 values
+STREAM | tensor: int64 position ids |  0 | i64 n=1048576 stride=0 | pred 2 | blocks m0:4 | ours 198 B 0.002 bits | 2.35 ns/value: memory 0.01 tables 0.01 symbols 0.48 values 0.47 checksum 1.36 | pcodec 113 B 0.001 bits, 0.41 ns/value, ours takes 5.7 x its time
+STREAM | tensor: int64 position ids |  1 | i64 n=1048576 stride=0 | pred 1 | blocks m0:3 m1:1 | ours 207 B 0.002 bits | 2.89 ns/value: memory 0.01 tables 0.01 symbols 1.13 values 0.39 checksum 1.33 | pcodec 113 B 0.001 bits, 0.42 ns/value, ours takes 6.9 x its time
+STREAM | tensor: int64 position ids |  2 | i64 n=1048576 stride=0 | pred 1 | blocks m0:3 m1:1 | ours 208 B 0.002 bits | 2.88 ns/value: memory 0.01 tables 0.01 symbols 1.12 values 0.38 checksum 1.34 | pcodec 113 B 0.001 bits, 0.40 ns/value, ours takes 7.1 x its time
+STREAM | tensor: int64 position ids |  3 | i64 n=854272 stride=0 | pred 1 | blocks m0:3 m1:1 | ours 208 B 0.002 bits | 3.12 ns/value: memory 0.01 tables 0.01 symbols 1.37 values 0.39 checksum 1.33 | pcodec 113 B 0.001 bits, 0.42 ns/value, ours takes 7.4 x its time
+SAME NUMBERS | tensor: int64 position ids | the fdli streams alone 11.18 ms; pcodec (level 8) on the same whole numbers 1.65 ms, 452 bytes against ours 821 (streams pcodec does not take: 0.00 ms of ours left out of its side)
+SOURCE DATA | tensor: int64 position ids | pcodec (auto, level 8) on the original arrays: 413 bytes, decode 1.67 ms = 19184 MB/s; ours takes 7.0 x its time
+
+CASE | tensor: int32 smooth field + noise | 14400000 bytes, 3600000 values | ours 2538898 bytes (5.642 bits a value) | encode 172.9 MB/s (one run) | decode, ONE thread: 22.09 ms = 652 MB/s = 6.14 ns a value
+SPLIT | tensor: int32 smooth field + noise | inside fdli_decode 99.1 % (4 streams) | copy expansion 0.0 % | front end (everything else) 0.9 %
+PHASE | tensor: int32 smooth field + noise | of the time inside fdli_decode: work memory 0.1 % | tables 0.4 % | symbols, context = previous 20.3 % | symbols, context = previous + upper 57.1 % | values from residuals 11.1 % | checksum 11.1 %
+CLASS | tensor: int32 smooth field + noise | symbol loop, ns a value of that class: symbols, context = previous: 4.23 ns over 1048576 values | symbols, context = previous + upper: 4.90 ns over 2551424 values
+STREAM | tensor: int32 smooth field + noise |  0 | i32 n=1046400 stride=2400 | pred 3 | blocks m1:1 m2:3 | ours 737934 B 5.642 bits | 6.08 ns/value: memory 0.01 tables 0.02 symbols 4.71 values 0.67 checksum 0.67 | pcodec 788794 B 6.031 bits, 1.49 ns/value, ours takes 4.1 x its time
+STREAM | tensor: int32 smooth field + noise |  1 | i32 n=1046400 stride=2400 | pred 3 | blocks m1:1 m2:3 | ours 737636 B 5.639 bits | 6.16 ns/value: memory 0.01 tables 0.02 symbols 4.77 values 0.69 checksum 0.67 | pcodec 788609 B 6.029 bits, 1.48 ns/value, ours takes 4.2 x its time
+STREAM | tensor: int32 smooth field + noise |  2 | i32 n=1046400 stride=2400 | pred 3 | blocks m1:1 m2:3 | ours 737860 B 5.641 bits | 6.12 ns/value: memory 0.00 tables 0.02 symbols 4.74 values 0.67 checksum 0.67 | pcodec 789008 B 6.032 bits, 1.49 ns/value, ours takes 4.1 x its time
+STREAM | tensor: int32 smooth field + noise |  3 | i32 n=460800 stride=2400 | pred 3 | blocks m1:1 m2:1 | ours 325412 B 5.650 bits | 5.86 ns/value: memory 0.01 tables 0.02 symbols 4.48 values 0.68 checksum 0.66 | pcodec 347320 B 6.030 bits, 1.48 ns/value, ours takes 4.0 x its time
+SAME NUMBERS | tensor: int32 smooth field + noise | the fdli streams alone 21.91 ms; pcodec (level 8) on the same whole numbers 5.35 ms, 2713731 bytes against ours 2538842 (streams pcodec does not take: 0.00 ms of ours left out of its side)
+SOURCE DATA | tensor: int32 smooth field + noise | pcodec (auto, level 8) on the original arrays: 2713596 bytes, decode 5.47 ms = 2631 MB/s; ours takes 4.0 x its time
+
+CASE | tensor: int8 weights, normal sd 20 | 4000000 bytes, 4000000 values | ours 3193639 bytes (6.387 bits a value) | encode 86.7 MB/s (one run) | decode, ONE thread: 6.17 ms = 648 MB/s = 1.54 ns a value
+SPLIT | tensor: int8 weights, normal sd 20 | inside fdli_decode 97.7 % (4 streams) | copy expansion 0.0 % | front end (everything else) 2.3 %
+PHASE | tensor: int8 weights, normal sd 20 | of the time inside fdli_decode: work memory 0.2 % | tables 0.8 % | symbols, no context, no raw bits 76.6 % | values from residuals 11.2 % | checksum 11.1 %
+CLASS | tensor: int8 weights, normal sd 20 | symbol loop, ns a value of that class: symbols, no context, no raw bits: 1.15 ns over 4000000 values
+STREAM | tensor: int8 weights, normal sd 20 |  0 | i8 n=1048576 stride=0 | pred 0 | blocks m0d:4 | ours 837101 B 6.387 bits | 1.51 ns/value: memory 0.00 tables 0.01 symbols 1.15 values 0.17 checksum 0.17 | pcodec does not apply
+STREAM | tensor: int8 weights, normal sd 20 |  1 | i8 n=1048576 stride=0 | pred 0 | blocks m0d:4 | ours 837198 B 6.387 bits | 1.50 ns/value: memory 0.00 tables 0.01 symbols 1.15 values 0.17 checksum 0.17 | pcodec does not apply
+STREAM | tensor: int8 weights, normal sd 20 |  2 | i8 n=1048576 stride=0 | pred 0 | blocks m0d:4 | ours 837094 B 6.387 bits | 1.49 ns/value: memory 0.00 tables 0.01 symbols 1.14 values 0.17 checksum 0.17 | pcodec does not apply
+STREAM | tensor: int8 weights, normal sd 20 |  3 | i8 n=854272 stride=0 | pred 0 | blocks m0d:4 | ours 682190 B 6.389 bits | 1.50 ns/value: memory 0.00 tables 0.01 symbols 1.14 values 0.18 checksum 0.17 | pcodec does not apply
+SAME NUMBERS | tensor: int8 weights, normal sd 20 | the fdli streams alone 6.00 ms; pcodec (level 8) on the same whole numbers 0.00 ms, 0 bytes against ours 3193583 (streams pcodec does not take: 6.00 ms of ours left out of its side)
+
+JOB DONE
+FILES: ints_results_prof_ckpt.txt 

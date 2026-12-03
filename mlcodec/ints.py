@@ -54,6 +54,13 @@ def _load():
                 lib.fdli_lz_parse_opt.argtypes = lib.fdli_lz_parse.argtypes
                 lib.fdli_lz_expand.restype = ctypes.c_int
                 lib.fdli_lz_expand.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
+                if hasattr(lib, "fdli_unrank"):
+                    lib.fdli_unrank.restype = ctypes.c_int
+                    lib.fdli_unrank.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_int]
+                if hasattr(lib, "fdli_lz_parse_opt2"):
+                    lib.fdli_lz_parse_opt2.restype = ctypes.c_size_t; lib.fdli_lz_parse_opt2.argtypes = lib.fdli_lz_parse.argtypes
+                    lib.fdli_lz_parse_opt2d.restype = ctypes.c_size_t; lib.fdli_lz_parse_opt2d.argtypes = lib.fdli_lz_parse.argtypes + [ctypes.c_int, ctypes.c_int]
+                    lib.fdli_lz_expand2.restype = ctypes.c_int; lib.fdli_lz_expand2.argtypes = lib.fdli_lz_expand.argtypes
                 _lib = lib
                 return lib
     raise OSError("mlcodec: the fdli library was not found next to the package; reinstall, or build it with build_lib.py")
@@ -70,6 +77,23 @@ def _threads(threads):
     return max(1, int(threads or os.cpu_count() or 1))
 
 
+_POOLS = {}
+_POOL_LOCK = __import__("threading").Lock()
+
+
+def _map(f, items, threads):
+    """f over items on at most `threads` threads of a pool kept for the process (no pool is built per call);
+    one thread, or one item: in the caller. A call from inside a pool thread also runs in the caller (no deadlock)."""
+    items = list(items); t = min(_threads(threads), len(items))
+    if t <= 1 or __import__("threading").current_thread().name.startswith("mlcodec-ints"):
+        return [f(x) for x in items]
+    with _POOL_LOCK:
+        ex = _POOLS.get(t)
+        if ex is None:
+            ex = _POOLS[t] = ThreadPoolExecutor(t, thread_name_prefix="mlcodec-ints")
+    return list(ex.map(f, items))
+
+
 def _one(a, signed, stride):
     lib = _load(); w = a.dtype.itemsize; cap = lib.fdli_bound(a.size, w); out = np.empty(cap, np.uint8)
     n = lib.fdli_encode(a.ctypes.data, a.size, w, signed, stride, out.ctypes.data, cap)
@@ -79,6 +103,7 @@ def _one(a, signed, stride):
 
 
 LZ = b"FDLZ"                                     # a piece in copy mode: literals + three streams describing the matches
+LZ2 = b"FDLY"                                    # copy mode 2 (written since 2026-12-03): short copies at the four last distances
 RK = b"FDLR"                                     # a piece as frequency ranks + its dictionary
 PIECE_COPY = 1 << 22                             # pieces of an array with repeats: a longer window
 
@@ -89,7 +114,7 @@ def _rank(a, signed, plain_len):
     if n < 4096:
         return None
     s = a[::max(1, n // 65536)][:65536]; _, c = np.unique(s, return_counts=True)
-    if c.size > 0.7 * s.size or 8.0 * plain_len / n - float(-(c * np.log2(c / s.size)).sum()) / s.size < 1.0:
+    if c.size > 0.7 * s.size or 8.0 * plain_len / n - float(-(c * np.log2(c / s.size)).sum()) / s.size < 0.15:   # 1.0 until 2026-12-03 (sao: 0.23 bit left)
         return None
     vals, inv, cnt = np.unique(a, return_inverse=True, return_counts=True)
     order = np.lexsort((vals, -cnt.astype(np.int64))); rank_of = np.empty(vals.size, np.uint32); rank_of[order] = np.arange(vals.size, dtype=np.uint32)
@@ -115,6 +140,8 @@ def _unrank(src, off, ln, out):
         rc = lib.fdli_decode(src.ctypes.data + p, l, arr.ctypes.data, arr.size, arr.dtype.itemsize); p += l
         if rc:
             return rc
+    if hasattr(lib, "fdli_unrank"):                  # table by a radix sort and the look-up in C: no sort and no take in Python
+        return lib.fdli_unrank(vals.ctypes.data, cnt.ctypes.data, nv, rk.ctypes.data, rk.size, out.ctypes.data, out.dtype.itemsize)
     if rk.max(initial=0) >= nv:
         return -1
     np.take(vals[np.lexsort((vals, -cnt.astype(np.int64)))], rk, out=out)
@@ -125,21 +152,26 @@ def _part_decode(src, off, ln, out, par=False):
     """one stored stream of any kind -> out (in place); 0 or a decoder code. par: this is the only piece being decoded,
     so a copy piece may put its four streams on threads of its own"""
     kind = bytes(src[off:off + 4]) if ln >= 4 else b""
-    if kind == LZ:
+    if kind in (LZ, LZ2):
         return _uncopy(src, off, ln, out, par)
     if kind == RK:
         return _unrank(src, off, ln, out)
     return _load().fdli_decode(src.ctypes.data + off, ln, out.ctypes.data, out.size, out.dtype.itemsize)
 
 
-def _copy(a, signed):
+DEPTHS = {True: (256, 128), 256: (256, 128), 1024: (1024, 256), 4096: (4096, 512)}   # copy= -> candidates a position, whole-copy length
+
+
+def _copy(a, signed, copy=True):
     """the piece as a LITERAL / COPY parse, or None when it has no repeats worth it"""
     lib = _load(); n = a.size; lit = np.empty(n, a.dtype); run = np.empty(n, np.uint32); ln = np.empty(n, np.uint32); ds = np.empty(n, np.uint32); nl = ctypes.c_size_t(0)
-    nm = lib.fdli_lz_parse_opt(a.ctypes.data, n, a.dtype.itemsize, lit.ctypes.data, run.ctypes.data, ln.ctypes.data, ds.ctypes.data, ctypes.byref(nl))
+    v2 = hasattr(lib, "fdli_lz_parse_opt2") and os.environ.get("MLCODEC_COPY_MODE") != "1"
+    args = (a.ctypes.data, n, a.dtype.itemsize, lit.ctypes.data, run.ctypes.data, ln.ctypes.data, ds.ctypes.data, ctypes.byref(nl))
+    nm = lib.fdli_lz_parse_opt2d(*args, *DEPTHS.get(copy, DEPTHS[True])) if v2 else lib.fdli_lz_parse_opt(*args)
     if nm == ctypes.c_size_t(-1).value or nm == 0 or nl.value > 0.9 * n:
         return None
     parts = [_plain(np.ascontiguousarray(lit[:nl.value]), signed, 0), _one(run[:nm], 0, 0), _one(ln[:nm], 0, 0), _one(ds[:nm], 0, 0)]
-    return LZ + struct.pack("<IIIIIII", nl.value, nm, zlib.crc32(a.data) & 0xFFFFFFFF, *map(len, parts)) + b"".join(parts)
+    return (LZ2 if v2 else LZ) + struct.pack("<IIIIIII", nl.value, nm, zlib.crc32(a.data) & 0xFFFFFFFF, *map(len, parts)) + b"".join(parts)
 
 
 PROBE = 1 << 15
@@ -164,7 +196,7 @@ def _piece(a, signed, stride, copy=True):
         return plain
     if not _worth_copy(a, 8.0 * len(plain) / a.size):
         return plain
-    c = _copy(a, signed)
+    c = _copy(a, signed, copy)
     return c if c is not None and len(c) < len(plain) else plain
 
 
@@ -186,14 +218,11 @@ def _uncopy(src, off, ln, out, par=False):
     def one(x):
         arr, q, l = x
         return _part_decode(src, q, l, arr) if arr is lit else lib.fdli_decode(src.ctypes.data + q, l, arr.ctypes.data, arr.size, arr.dtype.itemsize)
-    if par and nl + 3 * nm > 1 << 17:
-        with ThreadPoolExecutor(4) as ex:
-            rcs = list(ex.map(one, parts))
-    else:
-        rcs = [one(x) for x in parts]
+    rcs = _map(one, parts, 4 if par and nl + 3 * nm > 1 << 17 else 1)
     if any(rcs):
         return next(r for r in rcs if r)
-    if lib.fdli_lz_expand(lit.ctypes.data, nl, run.ctypes.data, le.ctypes.data, ds.ctypes.data, nm, out.ctypes.data, out.size, out.dtype.itemsize):
+    expand = lib.fdli_lz_expand2 if bytes(src[off:off + 4]) == LZ2 else lib.fdli_lz_expand
+    if expand(lit.ctypes.data, nl, run.ctypes.data, le.ctypes.data, ds.ctypes.data, nm, out.ctypes.data, out.size, out.dtype.itemsize):
         return -1
     return 0
 
@@ -201,7 +230,8 @@ def _uncopy(src, off, ln, out, par=False):
 def encode(a, stride=None, threads=None, copy=True):
     """integer / bool array -> bytes. stride: the row length of a grid (default: the last dimension of a 2-D+ array;
     0 for a plain sequence). copy=False: do not look for repeated runs (for streams known to have none, such as
-    prediction residuals: the search costs time and finds nothing)."""
+    prediction residuals: the search costs time and finds nothing). copy=1024 or 4096: a deeper search for repeats
+    (more candidates a position): smaller on token ids, slower to encode; decoding is not affected."""
     v = np.ascontiguousarray(a)
     if v.dtype.kind not in "iub" or v.dtype.itemsize not in (1, 2, 4, 8):
         raise TypeError("mlcodec.ints handles 8/16/32/64-bit integers and bools; got %s" % v.dtype)
@@ -216,11 +246,7 @@ def encode(a, stride=None, threads=None, copy=True):
         piece = PIECE_COPY
     cuts = list(range(0, n, piece)) or [0]
     signed = int(v.dtype.kind == "i")
-    if len(cuts) == 1:
-        parts = [_piece(flat, signed, stride, copy)]
-    else:
-        with ThreadPoolExecutor(min(_threads(threads), len(cuts))) as ex:
-            parts = list(ex.map(lambda c: _piece(flat[c:c + piece], signed, stride, copy), cuts))
+    parts = _map(lambda c: _piece(flat[c:c + piece], signed, stride, copy), cuts, threads)
     return MAGIC + struct.pack("<QQI", n, piece, len(parts)) + b"".join(struct.pack("<Q", len(p)) for p in parts) + b"".join(parts)
 
 
@@ -250,8 +276,7 @@ def decode(blob, dtype, shape, threads=None):
     if k == 1:
         rcs = [_part_decode(src, offs[0], lens[0], out[:piece], _threads(threads) > 1)]
     else:
-        with ThreadPoolExecutor(min(_threads(threads), k)) as ex:
-            rcs = list(ex.map(one, range(k)))
+        rcs = _map(one, range(k), threads)
     if any(rcs):
         rc = next(r for r in rcs if r)
         raise ValueError("integer stream: %s (decoder code %d)" % ("checksum mismatch of the decoded values" if rc == -7 else "damaged data", rc))

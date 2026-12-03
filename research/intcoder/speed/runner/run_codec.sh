@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Free public 4-core runner, integer-coder jobs (workflow codec.yml of the bench-runner repository calls this file as:
+# bash w/run_codec.sh <mode> <id>; stdout goes into the encrypted result). Nothing sensitive may be printed.
+# INTS_SMOKE=1: local plumbing check (no sudo, no pip, synthetic data); see smoke.sh.
+MODE=$1; ID=$2; cd "$(dirname "$0")"; W=$PWD
+PY=${PY:-python}
+if [ -z "$INTS_SMOKE" ]; then sudo mkdir -p /mnt/work && sudo chown "$USER" /mnt/work; export WORK=/mnt/work; else export WORK=${WORK:-$W/work}; fi
+echo "mode $MODE job $ID | $(nproc) cpus | $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2) | $($PY -V 2>&1) | $(cat payload_note.txt 2>/dev/null)"
+case "$ID" in 0) J="tests";; 1) J="prof sao era5";; 2) J="prof ckpt";; 3) J="prof tok";; 4) J="tokxz";; *) J=unknown;; esac
+if [ "$MODE" != "ints" ] || [ "$J" = "unknown" ]; then echo "UNKNOWN mode/job: $MODE $ID"; exit 0; fi
+mkdir -p pkg && tar -xzf mlcodec_src.tar.gz -C pkg
+if [ -z "$INTS_SMOKE" ]; then
+  $PY -m pip install -q numpy zstandard pcodec numcodecs tokenizers > pip.log 2>&1 || tail -3 pip.log
+  $PY -m pip install -q ./pkg > pip2.log 2>&1 || tail -5 pip2.log
+  CCX="$(command -v clang || command -v cc)"; SO=libfdli.so; PIC=-fPIC
+else
+  if [ -n "$SMOKE_LIBS" ]; then mkdir -p pkg/mlcodec/_lib && cp "$SMOKE_LIBS"/* pkg/mlcodec/_lib/; else (cd pkg && $PY build_lib.py > ../build.log 2>&1) || tail -5 build.log; fi
+  export PYTHONPATH="$W/pkg"; CCX="$PY -m ziglang cc"; SO=fdli.dll; PIC=
+  case "$(uname -s)" in Linux*) SO=libfdli.so; PIC=-fPIC; CCX="$(command -v clang || command -v cc)";; esac
+fi
+LIBS=$($PY -c "import mlcodec, os; print(os.path.join(os.path.dirname(mlcodec.__file__), '_lib'))")
+echo "compiler for the timed library: $($CCX --version 2>&1 | head -1 | cut -c1-80)"
+set -- $J
+if [ "$1" = "tests" ]; then
+  $PY pkg/tests/test_ints.py 2>&1 | cut -c1-200 | tail -14 | tee ints_results_tests.txt
+  echo "JOB DONE"
+elif [ "$1" = "tokxz" ]; then
+  XE=lzma_cost; [ -n "$INTS_SMOKE" ] && [ "$SO" = "fdli.dll" ] && XE=lzma_cost.exe
+  $CCX -O2 -o $XE lzma_cost.c -lm 2>&1 | tail -3; $PY test_lzma_cost.py ./$XE 2>&1 | tail -1
+  $PY tok_xz_job.py ./$XE 2>&1 | grep -v Warn | cut -c1-900 | tail -200
+elif [ "$1" = "prof" ]; then
+  shift
+  mkdir -p proflib baselib && cp "$LIBS"/* proflib/ && $CCX -O3 -shared $PIC -fvisibility=hidden -DFDLI_PROF -o proflib/$SO pkg/src_c/fdli.c 2>&1 | tail -5
+  [ -f fdli_base.c ] && $CCX -O3 -shared $PIC -fvisibility=hidden -DFDLI_PROF -o baselib/$SO fdli_base.c 2>&1 | tail -5 && export FDLI_BASE_LIB="$W/baselib/$SO"
+  FDL4_LIB_DIR="$W/proflib" $PY prof_job.py "$@" 2>&1 | grep -v Warn | cut -c1-900 | tail -400
+  case " $* " in *" sao "*) OZL_STUB=$INTS_SMOKE bash ozl_sao.sh 2>&1 | cut -c1-500 | tee ints_results_openzl.txt;; esac
+fi
+echo "FILES: $(ls *results*.txt 2>/dev/null | tr '\n' ' ')"
