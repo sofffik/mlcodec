@@ -7,7 +7,7 @@ from .gguf_parse import TYPES
 
 TID = {v[0]: k for k, v in TYPES.items()}
 TID["IQ3_S+"] = 121                       # IQ3_S coded the codebook way (rank codes); a coder id, not a GGUF type
-CBOOK = ("IQ2_XXS", "IQ2_XS", "IQ2_S", "IQ3_XXS", "IQ3_S+")
+CBOOK = ("IQ2_XXS", "IQ2_XS", "IQ2_S", "IQ3_XXS", "IQ3_S+", "IQ1_S", "IQ1_M")
 _PREP = threading.Lock()
 _here = os.path.dirname(os.path.abspath(__file__))
 _lib = None

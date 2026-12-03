@@ -119,10 +119,10 @@ with tempfile.TemporaryDirectory() as d:
     gq8 = os.path.join(d, "v-q8.gguf"); writeg(gq8, [("a.weight", gguf.quants.quantize(f.astype(np.float16).astype(np.float32), T.Q8_0), "Q8_0")])
     def near_cb(ref, ty):                                    # a codebook-type tensor: the coder's own choice, a tenth of the rows second-nearest
         from mlcodec import _ggufq as GQ
-        cty = G._cty(ty); bs, wpb, nc = GQ.info(cty); n = ref.size // wpb; nsg = G.CBOOK[ty]; ns, f, a0, m, c = G.CBLAW[ty]; R = ref.reshape(n, wpb)
-        blk = np.zeros((n, bs), np.uint8); M = G._cb_max(ty, R); db = G._cb_lawpred(ty, M, c); blk[:, 0:2] = db.view(np.uint8).reshape(n, 2)      # the law a quantiser would give,
+        cty = G._cty(ty); bs, wpb, nc = GQ.info(cty); n = ref.size // wpb; nsg = G.CBOOK[ty]; ns, f, a0, m, c, top = G.CBLAW[ty]; R = ref.reshape(n, wpb)
+        blk = np.zeros((n, bs), np.uint8); M = G._cb_max(ty, R); db = G._cb_lawpred(ty, M, c)      # the law a quantiser would give,
         mu = G._cb_lawpred(ty, M, c, db) + (r.random((n, ns)) < 0.3) * r.choice([-1, 1], (n, ns))                      # a third of the multipliers one off
-        G._cb_mult_put(ty, blk, np.clip(mu, 0, 15).astype(np.uint8))
+        G._cb_law_put(ty, blk, db, np.clip(mu, 0, top).astype(np.uint8))
         res = np.zeros((n, nc), np.int16); res[:, nsg:] = r.random((n, nc - nsg)) < 0.1
         return GQ.decode(cty, blk, ref.reshape(n, wpb), res).reshape(-1)
     giq = os.path.join(d, "v-iq2.gguf"); writeg(giq, [("a.weight", near_cb(f.astype(np.float16).astype(np.float32).reshape(-1), "IQ2_XXS"), "IQ2_XXS")])

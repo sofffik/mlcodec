@@ -61,17 +61,22 @@ for ty in TYPES:
 # ---- codebook types (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, and IQ3_S coded the same way under the coder name "IQ3_S+"):
 # sign codes + one rank code a group. Any block bytes must come back; the law (scale, sub-block multipliers) is given.
 CB = {"IQ2_XXS": [0, 1] + [9 + 8 * i for i in range(8)], "IQ2_XS": [0, 1] + list(range(66, 74)), "IQ2_S": [0, 1] + list(range(74, 82)),
-      "IQ3_XXS": [0, 1] + [69 + 4 * i for i in range(8)], "IQ3_S+": [0, 1] + list(range(106, 110))}
+      "IQ3_XXS": [0, 1] + [69 + 4 * i for i in range(8)], "IQ3_S+": [0, 1] + list(range(106, 110)),
+      "IQ1_S": [0, 1] + [35 + 2 * i for i in range(8)], "IQ1_M": list(range(48, 56))}      # the 1-bit types: shift codes instead of sign codes
 for cty, lawpos in CB.items():
     ty = cty.rstrip("+"); bs, wpb, nc = C.info(cty); n = 512; nsg = G.CBOOK[ty]
     b = rng.integers(0, 256, (n, bs), dtype=np.uint8); b[:, 0:2] = F16(0.01, n)
+    if ty == "IQ1_M":                                    # its fp16 scale is the top nibbles of the four scale words
+        sw = np.ascontiguousarray(b[:, 48:56]).view(np.uint16); bits = int(np.float16(0.01).view(np.uint16))
+        for i in range(4): sw[:, i] = (sw[:, i] & 0x0FFF) | (((bits >> (4 * i)) & 15) << 12)
+        b[:, 48:56] = sw.view(np.uint8).reshape(n, 8)
     v = C.dequant(cty, b)
     if have_gguf: check("C dequant == gguf dequant %s (codebook coder)" % cty, np.array_equal(v, G._dequant(b, ty)))
     res, zeros = C.encode(cty, b, v)
     check("own values give code 0 everywhere %s" % cty, res.shape == (n, nc) and not res.any() and zeros == res.size)
     def back(blocks, ref, res):
         out = np.zeros_like(blocks); law = blocks[:, lawpos].copy()
-        if ty in G.LAWMASK: law[:, 2:] &= 0xF0          # what the container keeps: the 4 law bits of the shared byte
+        if ty in G.LAWMASK: law[:, 2:] &= G.LAWMASK[ty]  # what the container keeps: only the law bits of the shared byte
         out[:, lawpos] = law; C.decode(cty, out, ref, res); return out
     wild = rng.standard_normal((n, wpb)).astype(np.float32); wild[::7, ::5] = np.nan; wild[1::7, ::3] = np.inf; wild[2::7] = 0.0; wild[3::7] *= 1e30
     gl = rng.integers(0, 256, (n, bs), dtype=np.uint8)
@@ -80,7 +85,7 @@ for cty, lawpos in CB.items():
         res, _ = C.encode(cty, blocks, ref)
         check("encode -> decode byte-identical %s, %s" % (cty, label), np.array_equal(back(blocks, ref, res), blocks) and res.min() >= 0)
         if label == "noisy ref":
-            rk = res[:, nsg:]; check("a near reference gives small ranks %s (rank 0: %.1f %%, sign codes 0: %.1f %%)" % (cty, 100 * (rk == 0).mean(), 100 * (res[:, :nsg] == 0).mean()), (rk == 0).mean() > 0.4 and (res[:, :nsg] == 0).mean() > 0.95)
+            rk = res[:, nsg:]; check("a near reference gives small ranks %s (rank 0: %.1f %%, sign codes 0: %.1f %%)" % (cty, 100 * (rk == 0).mean(), 100 * (res[:, :nsg] == 0).mean()), (rk == 0).mean() > 0.4 and (res[:, :nsg] == 0).mean() > (0.55 if ty.startswith("IQ1") else 0.95))
     res, _ = C.encode(cty, b, v)
     for label, col, val in (("sign code 2", 0, 2), ("rank code past the codebook", nc - 1, 30000), ("negative code", nc - 1, -1)):
         bad = res.copy(); bad[5, col] = val

@@ -1,0 +1,23 @@
+mlcodec 0.2.11 integer coder True
+ggufq C tests passed
+case 4: mradermacher/Qwen2.5-Coder-0.5B-Instruct-i1-GGUF | 6 files, 2.23 GB, downloaded in 33 s | build 0.2.11
+  upstream weights: 290 of 290 tensors paired with a tensor of model.safetensors
+  reference of IQ2_XS   tensors: outside float      21 tensors,    26.5 MB ->  18.7 % of themselves
+  reference of IQ2_XXS  tensors: outside float      21 tensors,    23.6 MB ->  19.5 % of themselves
+  reference of IQ3_S    tensors: outside float      24 tensors,    44.9 MB ->  10.2 % of themselves
+  reference of IQ3_XXS  tensors: outside float      24 tensors,    40.0 MB ->  14.0 % of themselves
+  reference of IQ4_NL   tensors: outside float     120 tensors,   140.9 MB ->   9.4 % of themselves
+  reference of Q2_K     tensors: outside float       3 tensors,     4.3 MB ->  14.2 % of themselves
+  reference of Q4_K     tensors: outside float      15 tensors,    36.8 MB ->   4.9 % of themselves
+  reference of Q5_0     tensors: outside float     144 tensors,   174.1 MB ->   5.6 % of themselves
+  reference of Q6_K     tensors: outside float      24 tensors,    85.8 MB ->   8.0 % of themselves
+  reference of Q8_0     tensors: outside float     145 tensors,   413.7 MB ->   0.9 % of themselves
+baseline build knows the codebook coder: False (must be False)
+  Qwen2.5-Coder-0.5B-Instruct.i1-Q6_K.gguf                     505.7 MB | before   2.40 % -> now   2.40 % | no codebook tensors
+  Qwen2.5-Coder-0.5B-Instruct.i1-IQ2_XXS.gguf                  321.6 MB | before  11.70 % -> now   5.79 % | IQ2_XXS 7 % of the file -> 19.5 % of itself
+  Qwen2.5-Coder-0.5B-Instruct.i1-IQ2_S.gguf                    325.7 MB | before   8.87 % -> now   1.69 % | IQ2_XS 8 % of the file -> 18.7 % of itself; IQ3_S 2 % of the file -> 10.0 % of itself
+  Qwen2.5-Coder-0.5B-Instruct.i1-IQ3_XXS.gguf                  333.7 MB | before  12.00 % -> now   1.68 % | IQ3_XXS 12 % of the file -> 14.0 % of itself
+  Qwen2.5-Coder-0.5B-Instruct.i1-IQ3_M.gguf                    342.8 MB | before   5.28 % -> now   1.49 % | IQ3_S 12 % of the file -> 10.3 % of itself
+  Qwen2.5-Coder-0.5B-Instruct.i1-Q4_K_M.gguf                   397.8 MB | before   2.58 % -> now   2.58 % | no codebook tensors
+  by type over the case: IQ2_XS 0.03 GB -> 18.7 % of itself (8.6 % of the container); IQ2_XXS 0.02 GB -> 19.5 % of itself (8.0 % of the container); IQ3_S 0.04 GB -> 10.2 % of itself (8.0 % of the container); IQ3_XXS 0.04 GB -> 14.0 % of itself (9.8 % of the container)
+IQREPO case 4: 2.23 GB | before 6.61 % (pack 106 MB/s) -> now 2.58 % | pack 72 MB/s, rebuild 169 MB/s | byte-identical 6 of 6 | 4 cpus

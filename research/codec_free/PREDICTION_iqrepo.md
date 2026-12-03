@@ -96,3 +96,27 @@ Decision: pushed to `dev`. IQ1_M + IQ1_S are 17.6 % and 17.0 % of what remains i
 so by the rule they are not "next"; a probe on real blocks (PREDICTION_iqprobe.md, third probe) estimates them at
 21-24 % of their size.
 Limits: three small models (0.5-0.8 B); importance-matrix quants only; speeds are whole-case figures including seats.
+
+## Why do the i1 quants cost almost the same against the float as against Q6_K? (run 47003051437, case 4, code a3a7412+)
+Checked first: did the packer still use the Q6_K seat? NO. "upstream weights: 290 of 290 tensors paired", and every
+predicted quant tensor of the six files has the outside float as its reference. Against that float:
+  IQ2_XXS 19.5 %, IQ2_XS 18.7 %, IQ3_XXS 14.0 %, IQ3_S 10.2 % of themselves (unsloth files against their BF16:
+  14.7 / - / 7.6-9.7 / 5.9-9.0 %), and the K-types of the same files: Q6_K 8.0 %, Q5_0 5.6 %, Q4_K 4.9 %,
+  IQ4_NL 9.4 %, Q2_K 14.2 %, Q8_0 0.9 %.
+So the reference is right and the cost is in the files: these quants were made with an importance matrix, and both
+the codebook choices and the K-type scales follow weights the prediction does not have (PREDICTION_imatrix.md: the
+weights are per column and can be fitted from the file for the sign choice). 6 of 6 files byte-identical.
+
+## Third run: the 1-bit types IQ1_S and IQ1_M (written 2026-12-03 07:05, before it)
+Built on the same machinery (signed rows, a shift code a sub-block or a group, rank codes with 64 candidates, the law
+against its prediction). Gate: I set "a fifth of what remains" and they are 17.0-17.6 %, under it. Built anyway, my
+call: of the well-defined items left it removes the most bytes (1.37 % of the surveyed GGUF bytes are IQ1_S / IQ1_M,
+stored whole until now), and the probe was clear (21-24 %).
+Laptop, real fixtures through the whole container (reference: the Q6_K values): IQ1_S 20.58 %, IQ1_M 23.59 % of their
+size, byte-identical.
+Cases 2 and 3 of the second run again, same files, same older build as "before".
+Predictions
+1. Falcon-H1 (case 3): IQ1_M file 70.2 -> 17-23 %, IQ1_S file 63.6 -> 14-20 %; whole repository 16.91 -> 14.3-15.2 %.
+2. Qwen2.5-Coder with the upstream float (case 2): 2.50 -> 2.10-2.25 %; IQ1 tensors 18-25 % of themselves.
+3. Every file byte-identical; pack and rebuild speed within 15 % of the second run.
+Decision: all three -> push.

@@ -312,20 +312,20 @@ if os.path.isdir(LEG):
         check("a version-6 container of the earlier format (outside file) is rebuilt byte-identical", same(o6, names[1:]) and sorted(os.listdir(o6)) == sorted(names[1:]))
 else:
     print("[SKIP] legacy containers: tests/data/legacy is not in this copy")
-# ---- codebook types in a repository: IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS and IQ3_S next to the float file they came from
+# ---- codebook types in a repository: IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ1_S and IQ1_M next to the float file they came from
 def near_cb(ref, ty, flip):
     """blocks of a codebook type that a quantiser could have made from ref: the coder's own choice for a random scale,
     a share `flip` of the rank codes moved to the second-nearest row"""
     from mlcodec import _ggufq as GQ
-    cty = G._cty(ty); bs, wpb, nc = GQ.info(cty); n = ref.size // wpb; nsg = G.CBOOK[ty]; ns, f, a0, m, c = G.CBLAW[ty]; R = ref.reshape(n, wpb)
-    blk = np.zeros((n, bs), np.uint8); M = G._cb_max(ty, R); db = G._cb_lawpred(ty, M, c); blk[:, 0:2] = db.view(np.uint8).reshape(n, 2)      # the law a quantiser would give,
+    cty = G._cty(ty); bs, wpb, nc = GQ.info(cty); n = ref.size // wpb; nsg = G.CBOOK[ty]; ns, f, a0, m, c, top = G.CBLAW[ty]; R = ref.reshape(n, wpb)
+    blk = np.zeros((n, bs), np.uint8); M = G._cb_max(ty, R); db = G._cb_lawpred(ty, M, c)      # the law a quantiser would give,
     mu = G._cb_lawpred(ty, M, c, db) + (rng.random((n, ns)) < 0.3) * rng.choice([-1, 1], (n, ns))                      # a third of the multipliers one off
-    G._cb_mult_put(ty, blk, np.clip(mu, 0, 15).astype(np.uint8))
+    G._cb_law_put(ty, blk, db, np.clip(mu, 0, top).astype(np.uint8))
     res = np.zeros((n, nc), np.int16); res[:, nsg:] = rng.random((n, nc - nsg)) < flip
     return GQ.decode(cty, blk, ref.reshape(n, wpb), res).reshape(-1)
 
 with tempfile.TemporaryDirectory() as d:
-    rows, cols = 32, 1024; names = ["IQ2_XXS", "IQ2_XS", "IQ2_S", "IQ3_XXS", "IQ3_S"]
+    rows, cols = 32, 1024; names = ["IQ2_XXS", "IQ2_XS", "IQ2_S", "IQ3_XXS", "IQ3_S", "IQ1_S", "IQ1_M"]
     W = {ty: (rng.standard_normal((rows, cols)) * 0.02).astype(np.float32) for ty in names}
     f32 = os.path.join(d, "c-f32.gguf"); write(f32, [("%s.weight" % ty.lower(), W[ty], None, None) for ty in names])
     iq = os.path.join(d, "c-iq.gguf"); write(iq, [("%s.weight" % ty.lower(), near_cb(W[ty].reshape(-1), ty, 0.1), ty, (rows, cols)) for ty in names])
@@ -333,7 +333,7 @@ with tempfile.TemporaryDirectory() as d:
     box = os.path.join(d, "cb.fdlg"); r = G.pack([iq, jk, f32], box, log=lambda s: print(s)); by = {x["file"]: x for x in r["files"]}
     check("codebook-type file predicted from the float file (%.1f %% of its size)" % by["c-iq.gguf"]["pct"], by["c-iq.gguf"]["pct"] < 25)
     with open(box, "rb") as fh: cbs = [sg for x in G._manifest(fh)["files"] for sg in x["segs"] if sg.get("cb")]
-    check("the law of all five codebook tensors is coded against its prediction (law coding 3)", len(cbs) == 5 and all(sg.get("lawp") == 3 for sg in cbs))
+    check("the law of all seven codebook tensors is coded against its prediction (law coding 3)", len(cbs) == 7 and all(sg.get("lawp") == 3 for sg in cbs))
     rb = os.path.join(d, "rb"); G.unpack(box, rb, log=lambda s: None)
     check("codebook-type repository rebuilt byte-identical (also random blocks)", all(open(p, "rb").read() == open(os.path.join(rb, os.path.basename(p)), "rb").read() for p in (f32, iq, jk)))
     # the codebook file alone, the float file named as an outside reference

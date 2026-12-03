@@ -7,7 +7,7 @@ are links. Per stored file:
   - its non-tensor bytes (header, metadata, tokenizer, padding): zstd with the reference's header as a raw dictionary,
   - tensors byte-identical to one already stored (any file): a link,
   - Q8_0 / Q4_0 / Q4_1 / Q5_0 / Q5_1 / IQ4_NL / Q2_K / Q3_K / Q4_K / Q5_K / Q6_K / IQ4_XS / IQ3_S / IQ3_XXS / IQ2_S /
-    IQ2_XS / IQ2_XXS tensors (and the
+    IQ2_XS / IQ2_XXS / IQ1_M / IQ1_S tensors (and the
     repacked Q4_0_4_4 / _4_8 / _8_8 / IQ4_NL_4_4 / _4_8 / _8_8): the block law predicted from the seat's values with
     llama.cpp's own search and kept as a difference (`laws="predict"`; `laws="fast"` predicts the K-type law from the
     search's starting point), plus the integer codes as residuals against the prediction (`clip(rint((ref - b) / a))`
@@ -52,26 +52,33 @@ BLOCK = {
     "IQ2_XS": (74, 256, [slice(0, 2), slice(66, 74)], slice(2, 66), (0, 543)),
     "IQ2_S": (82, 256, [slice(0, 2), slice(74, 82)], slice(2, 74), (0, 1055)),
     "IQ3_XXS": (98, 256, [slice(0, 2)] + [slice(69 + 4 * i, 70 + 4 * i) for i in range(8)], slice(2, 98), (0, 271)),
+    # 1-bit codebook types: IQ1_S keeps a 3-bit multiplier in bits 4-6 of the high byte of each of its 8 words; IQ1_M keeps
+    # 16 of them and the fp16 scale (its four nibbles on top of the four words) in its last 8 bytes
+    "IQ1_S": (50, 256, [slice(0, 2)] + [slice(35 + 2 * i, 36 + 2 * i) for i in range(8)], slice(2, 50), (0, 2111)),
+    "IQ1_M": (56, 256, [slice(48, 56)], slice(0, 48), (0, 2111)),
 }
 # how fine a type's values are, used only to choose the reference: a file may be predicted from one of its own
 # fineness or finer, never from a coarser one (bits per weight, with the float types above every quant)
 FINE = {"F32": 6.0, "BF16": 5.2, "F16": 5.0, "Q8_0": 4.0, "Q6_K": 3.0, "Q5_K": 2.6, "Q5_0": 2.5, "Q5_1": 2.5,
         "Q4_K": 2.2, "IQ4_XS": 2.1, "Q4_0": 2.0, "Q4_1": 2.0, "IQ4_NL": 2.0, "Q3_K": 1.5, "IQ3_S": 1.4, "IQ3_XXS": 1.3,
-        "Q2_K": 1.0, "IQ2_S": 0.9, "IQ2_XS": 0.8, "IQ2_XXS": 0.7}
+        "Q2_K": 1.0, "IQ2_S": 0.9, "IQ2_XS": 0.8, "IQ2_XXS": 0.7, "IQ1_M": 0.5, "IQ1_S": 0.4}
 TABLE = {"IQ4_NL", "IQ4_XS"}                                       # non-linear codebook: predict the nearest code value
-NCODE = {"IQ3_S": 320, "IQ2_XXS": 256, "IQ2_XS": 256, "IQ2_S": 288, "IQ3_XXS": 288}   # integer codes per block when not one per weight
+NCODE = {"IQ3_S": 320, "IQ2_XXS": 256, "IQ2_XS": 256, "IQ2_S": 288, "IQ3_XXS": 288, "IQ1_S": 40, "IQ1_M": 64}   # integer codes per block when not one per weight
 # codebook types -> sign codes per block (the rest of the block's codes are one rank code per group of 4 or 8 weights).
 # Coded by src_c/ggufq.c "codebook types": stored sign XOR predicted sign; rank of the stored codebook row among the
 # rows nearest to the reference. Sign codes and rank codes are two separate streams of the segment ("sg", "res").
 # IQ3_S is coded this way in every new container (segment flag "cb"); without the flag it is the older residual coding.
-CBOOK = {"IQ2_XXS": 224, "IQ2_XS": 224, "IQ2_S": 256, "IQ3_XXS": 224, "IQ3_S": 256}
-LAWMASK = {"IQ2_XXS", "IQ3_XXS"}                                    # one-byte law fields: only the high 4 bits are law
+# IQ1_S / IQ1_M: the rows are signed, so there are no sign codes; their first codes are the shift codes (+-1/8 a
+# sub-block / a group), kept in the same stream.
+CBOOK = {"IQ2_XXS": 224, "IQ2_XS": 224, "IQ2_S": 256, "IQ3_XXS": 224, "IQ3_S": 256, "IQ1_S": 8, "IQ1_M": 32}
+LAWMASK = {"IQ2_XXS": 0xF0, "IQ3_XXS": 0xF0, "IQ1_S": 0x70}         # one-byte law fields: only these bits are law
 # The law of a codebook block: step of a sub-block = d * (a0 + m * multiplier) * f, d an fp16, multiplier 0..15.
-# ty -> (sub-blocks, f, a0, m, c). ggml starts its scale search of a sub-block at max|x| / (levels), so the step is
+# ty -> (sub-blocks, f, a0, m, c, largest multiplier). ggml starts its scale search of a sub-block at max|x| / (levels), so the step is
 # close to c * max|x| of the sub-block: measured c the same within 0.3 % over the tensors of a model
 # (research/codec_free/PREDICTION_iqlaw.md). The c here is only the fallback; the packer fits it per tensor ("lk").
-CBLAW = {"IQ2_XXS": (8, 0.25, 0.5, 1.0, 0.0207), "IQ2_XS": (16, 0.25, 0.5, 1.0, 0.0226), "IQ2_S": (16, 0.25, 0.5, 1.0, 0.0226),
-         "IQ3_XXS": (8, 0.5, 0.5, 1.0, 0.0164), "IQ3_S": (8, 1.0, 1.0, 2.0, 0.0679)}
+CBLAW = {"IQ2_XXS": (8, 0.25, 0.5, 1.0, 0.0207, 15), "IQ2_XS": (16, 0.25, 0.5, 1.0, 0.0226, 15), "IQ2_S": (16, 0.25, 0.5, 1.0, 0.0226, 15),
+         "IQ3_XXS": (8, 0.5, 0.5, 1.0, 0.0164, 15), "IQ3_S": (8, 1.0, 1.0, 2.0, 0.0679, 15),
+         "IQ1_S": (8, 1.0, 1.0, 2.0, 0.65, 7), "IQ1_M": (16, 1.0, 1.0, 2.0, 0.73, 7)}
 KV4 = np.array([-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113], np.float32)
 MID4 = (KV4[1:] + KV4[:-1]) / np.float32(2)
 # legacy repacked types (ggml ids 31-33, 36-38): base blocks of nr rows interleaved in chunks of bsi bytes
@@ -828,10 +835,34 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True):
     return seg, parts
 
 
+def _cb_d(ty, blk):
+    """the fp16 scale of each block as its bit pattern, uint16 (blocks,)"""
+    if ty == "IQ1_M":                                                # four nibbles, on top of the four 16-bit scale words
+        s = np.ascontiguousarray(blk[:, 48:56]).view(np.uint16)
+        return ((s[:, 0] >> 12) | ((s[:, 1] >> 12) << 4) | ((s[:, 2] >> 12) << 8) | ((s[:, 3] >> 12) << 12)).astype(np.uint16)
+    return np.ascontiguousarray(blk[:, 0:2]).view(np.uint16).reshape(-1)
+
+
+def _cb_law_put(ty, blk, dbits, mu):
+    """write the law (scale bit pattern, multipliers) into blocks whose law bits are zero"""
+    if ty == "IQ1_M":
+        m = mu.astype(np.uint16).reshape(blk.shape[0], 4, 4); d = dbits.astype(np.uint16)
+        w = m[:, :, 0] | (m[:, :, 1] << 3) | (m[:, :, 2] << 6) | (m[:, :, 3] << 9)
+        for i in range(4): w[:, i] |= ((d >> (4 * i)) & 15) << 12
+        blk[:, 48:56] = np.ascontiguousarray(w).view(np.uint8).reshape(blk.shape[0], 8)
+        return
+    blk[:, 0:2] = np.ascontiguousarray(dbits, np.uint16).view(np.uint8).reshape(blk.shape[0], 2)
+    _cb_mult_put(ty, blk, mu)
+
+
 def _cb_mult(ty, blk):
-    """the 4-bit multipliers of the sub-blocks, uint8 (blocks, sub-blocks)"""
+    """the multipliers of the sub-blocks (4 bits; 3 bits for the IQ1 types), uint8 (blocks, sub-blocks)"""
     if ty == "IQ2_XXS": return blk[:, 9:66:8] >> 4
     if ty == "IQ3_XXS": return blk[:, 69:98:4] >> 4
+    if ty == "IQ1_S": return (blk[:, 35:50:2] >> 4) & 7
+    if ty == "IQ1_M":
+        s = np.ascontiguousarray(blk[:, 48:56]).view(np.uint16)
+        return ((s[:, :, None] >> np.array([0, 3, 6, 9], np.uint16)) & 7).reshape(blk.shape[0], 16).astype(np.uint8)
     sc = blk[:, BLOCK[ty][2][1]]
     return np.stack([sc & 15, sc >> 4], axis=2).reshape(blk.shape[0], -1)
 
@@ -840,6 +871,7 @@ def _cb_mult_put(ty, blk, mu):
     """inverse of _cb_mult on blocks whose other bits of those bytes are zero; mu uint8 (blocks, sub-blocks), 0..15"""
     if ty == "IQ2_XXS": blk[:, 9:66:8] = mu << 4
     elif ty == "IQ3_XXS": blk[:, 69:98:4] = mu << 4
+    elif ty == "IQ1_S": blk[:, 35:50:2] = mu << 4
     else: blk[:, BLOCK[ty][2][1]] = mu[:, 0::2] | (mu[:, 1::2] << 4)
 
 
@@ -853,23 +885,23 @@ def _cb_max(ty, ref):
 def _cb_lawpred(ty, M, c, dbits=None):
     """the predicted law of codebook blocks from the sub-block maxima M of the reference (_cb_max) and the constant c:
     dbits None -> the fp16 bit pattern of the predicted d, uint16 (blocks,): the largest sub-block maximum gets the
-    multiplier 15; dbits given (the stored d) -> the predicted multipliers, int32 (blocks, sub-blocks).
+    largest multiplier; dbits given (the stored d) -> the predicted multipliers, int32 (blocks, sub-blocks).
     Single float32 operations one at a time (no BLAS, no fused multiply-add): the same on every machine."""
-    ns, f, a0, m, _ = CBLAW[ty]; c = np.float32(c); f = np.float32(f); a0 = np.float32(a0); m = np.float32(m)
+    ns, f, a0, m, _, top = CBLAW[ty]; c = np.float32(c); f = np.float32(f); a0 = np.float32(a0); m = np.float32(m)
     with np.errstate(all="ignore"):
         if dbits is None:
-            t = (c * M.max(axis=1)) / ((a0 + np.float32(15) * m) * f)
+            t = (c * M.max(axis=1)) / ((a0 + np.float32(top) * m) * f)
             return np.nan_to_num(t, nan=0.0, posinf=0.0).astype(np.float16).view(np.uint16)
         d = np.ascontiguousarray(dbits, np.uint16).view(np.float16).astype(np.float32)[:, None]
         t = (((c * M) / (d * f)) - a0) / m
-        return np.clip(np.rint(np.nan_to_num(t, nan=0.0, posinf=15.0, neginf=0.0)), 0, 15).astype(np.int32)
+        return np.clip(np.rint(np.nan_to_num(t, nan=0.0, posinf=float(top), neginf=0.0)), 0, top).astype(np.int32)
 
 
 def _cb_fit(ty, blk, ref):
     """the constant c of a tensor: median of step / max|x| over the sub-blocks of a sample (float32, kept in the segment)"""
-    ns, f, a0, m, c0 = CBLAW[ty]; n = blk.shape[0]
+    ns, f, a0, m, c0, _ = CBLAW[ty]; n = blk.shape[0]
     with np.errstate(all="ignore"):
-        d = np.ascontiguousarray(blk[:, 0:2]).view(np.float16).astype(np.float32)
+        d = _cb_d(ty, blk).view(np.float16).astype(np.float32)[:, None]
         db = d * (np.float32(a0) + np.float32(m) * _cb_mult(ty, blk).astype(np.float32)) * np.float32(f)
         r = db / _cb_max(ty, ref)
         r = r[np.isfinite(r) & (r > 0)]
@@ -889,7 +921,7 @@ def _code_cbook(GQ, zc_plain, o, mm, t, rmm, rinfo, threads):
         ref = _ref_values(rmm, rinfo, i0 * wpb, i1 * wpb).reshape(-1, wpb)
         res = GQ.encode(cty, blk, ref, threads)[0]
         if lk is None: lk = _cb_fit(ty, blk, ref)                      # fitted on the first chunk, used for the whole tensor
-        db = np.ascontiguousarray(blk[:, 0:2]).view(np.uint16).reshape(-1)
+        db = _cb_d(ty, blk)
         M = _cb_max(ty, ref)
         dd = ((db.astype(np.int32) - _cb_lawpred(ty, M, lk).astype(np.int32) + 32768) & 0xFFFF) - 32768     # modulo 2^16: any d comes back
         dm = _cb_mult(ty, blk).astype(np.int32) - _cb_lawpred(ty, M, lk, db)
@@ -899,7 +931,7 @@ def _code_cbook(GQ, zc_plain, o, mm, t, rmm, rinfo, threads):
         sparts.append(res[:, :nsg].astype(np.uint8)); iparts.append(res[:, nsg:].astype(np.uint16))
         for s in laws:
             lb = np.ascontiguousarray(blk[:, s])
-            law.write((lb & 0xF0 if ty in LAWMASK and s.stop - s.start == 1 else lb).tobytes())
+            law.write((lb & LAWMASK[ty] if ty in LAWMASK and s.stop - s.start == 1 else lb).tobytes())
         hist += [int((res == 0).sum()), int((res == 1).sum()), res.size]
     blk = res = None
     sg = np.concatenate(sparts).reshape(-1) if sparts else np.zeros(0, np.uint8); sparts = None
@@ -1175,9 +1207,8 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
                         M = _cb_max(ty, ref)
                         zd_ = ldr[i0:i1].astype(np.int32); db = ((_cb_lawpred(ty, M, s["lk"]).astype(np.int32) + ((zd_ >> 1) ^ -(zd_ & 1))) & 0xFFFF).astype(np.uint16)
                         zm = lmr[i0:i1].astype(np.int32); mu = _cb_lawpred(ty, M, s["lk"], db) + ((zm >> 1) ^ -(zm & 1))
-                        if mu.size and (int(mu.min()) < 0 or int(mu.max()) > 15): raise ValueError("container: a codebook multiplier out of range")
-                        blk[:, 0:2] = db.view(np.uint8).reshape(m, 2); mu = mu.astype(np.uint8)
-                        _cb_mult_put(ty, blk, mu)
+                        if mu.size and (int(mu.min()) < 0 or int(mu.max()) > CBLAW[ty][5]): raise ValueError("container: a codebook multiplier out of range")
+                        _cb_law_put(ty, blk, db, mu.astype(np.uint8))
                     elif nl:
                         zl = lawb[:, i0:i1].astype(np.int32).T
                         dl = (zl >> 1) ^ -(zl & 1)
