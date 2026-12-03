@@ -1,0 +1,134 @@
+mode rules job 9 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16
+tools: ffmpeg version 8.0.1-3ubuntu2 Copyright  | wavpack 5.9.0 | cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+JOB chgraph | AMD EPYC 9V74 80-Core Processor, 4 logical CPUs
+DIAG | Allen Neuropixels spike band 715093703/810755803 | gcd of each channel's differences over 300000 samples: 1: 384 ch
+DIAG | Allen Neuropixels spike band 715093703/810755803 | gcd per block of 1000 samples: share of (block, channel) with gcd 12: 0.000, with 6: 0.000, 3: 0.000, 4: 0.000, 2: 0.000, 1: 1.000
+DIAG | Allen Neuropixels spike band 715093703/810755803 | repeats: sample equal to the previous one 0.039; constant channels 0; time steps that repeat an earlier one exactly 0.0000; channels identical to another 0
+DIAG | Allen Neuropixels spike band 715093703/810755803 | per channel (32 sampled): distinct values 505, order-0 entropy of samples 6.60 bits, of first differences 7.04 bits
+DIAG | Allen Neuropixels spike band 715093703/810755803 | mod 12 against channel 144 at the same time: per-channel constant on median 0.1494 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 715093703/810755803 | mod  6 against channel 144 at the same time: per-channel constant on median 0.2565 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 715093703/810755803 | mod  4 against channel 144 at the same time: per-channel constant on median 0.2850 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 715093703/810755803 | mod  3 against channel 144 at the same time: per-channel constant on median 0.4341 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 715093703/810755803 | mod  2 against channel 144 at the same time: per-channel constant on median 0.5155 of the samples; channels at 99.9 %: 1 of 384
+Allen Neuropixels spike band 715093703/810755803: 300000 samples x 384 channels, int16, 30000 Hz, 10.0 s, 230.4 MB
+ROW | Allen Neuropixels spike band 715093703/810755803 | chg: 8 own taps, 4 neighbours, 4 groups, 1 thread |   103232037 |  7.1689 bits | enc    16.85 s | dec    13.96 s | real time x   0.59 /   0.72
+ROW | Allen Neuropixels spike band 715093703/810755803 | chg: the same on 4 threads               |   103232037 |  7.1689 bits | enc     6.91 s | dec     5.58 s | real time x   1.45 /   1.79
+ROW | Allen Neuropixels spike band 715093703/810755803 | chg: no neighbours (graph off), 4 threads |   104041205 |  7.2251 bits | enc     5.41 s | dec     4.13 s | real time x   1.85 /   2.42
+ROW | Allen Neuropixels spike band 715093703/810755803 | chg: 1 group (the lab's form), 1 thread  |   103249677 |  7.1701 bits | enc    19.02 s | dec    16.30 s | real time x   0.53 /   0.61
+ROW | Allen Neuropixels spike band 715093703/810755803 | chg: sums updated every 2nd sample, 4 threads |   103295602 |  7.1733 bits | enc     6.00 s | dec     4.74 s | real time x   1.67 /   2.11
+ROW | Allen Neuropixels spike band 715093703/810755803 | FLAC (ffmpeg, level 12), one mono stream |   122477469 |  8.5054 bits | enc    33.01 s | dec     1.17 s | real time x   0.30 /   8.57
+ROW | Allen Neuropixels spike band 715093703/810755803 | TTA (ffmpeg), one mono stream            |   122194102 |  8.4857 bits | enc     2.36 s | dec     2.41 s | real time x   4.23 /   4.15
+ROW | Allen Neuropixels spike band 715093703/810755803 | WavPack -hh, one mono stream             |   121758238 |  8.4554 bits | enc     4.59 s | dec     3.09 s | real time x   2.18 /   3.24
+Compressing:   0%|          | 0/10 [00:00<?, ?it/s]Compressing:  10%|█         | 1/10 [00:01<00:17,  1.96s/it]Compressing:  20%|██        | 2/10 [00:03<00:15,  1.95s/it]Compressing:  30%|███       | 3/10 [00:05<00:13,  1.95s/it]Compressing:  40%|████      | 4/10 [00:07<00:11,  1.94s/it]Compressing:  50%|█████     | 5/10 [00:09<00:09,  1.95s/it]Compressing:  60%|██████    | 6/10 [00:11<00:07
+ROW | Allen Neuropixels spike band 715093703/810755803 | mtscomp (its defaults: 1 s chunks, zlib) |   133262983 |  9.2544 bits | enc    19.63 s | dec     1.24 s | real time x   0.51 /   8.08
+ROW | Allen Neuropixels spike band 715093703/810755803 | zstd -19 on the samples as they are      |   134999366 |  9.3750 bits | enc   157.20 s | dec     0.45 s | real time x   0.06 /  22.45
+DIAG | Allen Neuropixels spike band 768515987/773549850 | gcd of each channel's differences over 300000 samples: 1: 384 ch
+DIAG | Allen Neuropixels spike band 768515987/773549850 | gcd per block of 1000 samples: share of (block, channel) with gcd 12: 0.000, with 6: 0.000, 3: 0.000, 4: 0.000, 2: 0.000, 1: 1.000
+DIAG | Allen Neuropixels spike band 768515987/773549850 | repeats: sample equal to the previous one 0.063; constant channels 0; time steps that repeat an earlier one exactly 0.0000; channels identical to another 0
+DIAG | Allen Neuropixels spike band 768515987/773549850 | per channel (32 sampled): distinct values 229, order-0 entropy of samples 5.75 bits, of first differences 5.80 bits
+DIAG | Allen Neuropixels spike band 768515987/773549850 | mod 12 against channel 144 at the same time: per-channel constant on median 0.2646 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 768515987/773549850 | mod  6 against channel 144 at the same time: per-channel constant on median 0.2657 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 768515987/773549850 | mod  4 against channel 144 at the same time: per-channel constant on median 0.4369 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 768515987/773549850 | mod  3 against channel 144 at the same time: per-channel constant on median 0.4827 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 768515987/773549850 | mod  2 against channel 144 at the same time: per-channel constant on median 0.5381 of the samples; channels at 99.9 %: 1 of 384
+Allen Neuropixels spike band 768515987/773549850: 300000 samples x 384 channels, int16, 30000 Hz, 10.0 s, 230.4 MB
+ROW | Allen Neuropixels spike band 768515987/773549850 | chg: 8 own taps, 4 neighbours, 4 groups, 1 thread |    84214780 |  5.8482 bits | enc    15.43 s | dec    12.81 s | real time x   0.65 /   0.78
+ROW | Allen Neuropixels spike band 768515987/773549850 | chg: the same on 4 threads               |    84214780 |  5.8482 bits | enc     6.21 s | dec     5.09 s | real time x   1.61 /   1.96
+ROW | Allen Neuropixels spike band 768515987/773549850 | chg: no neighbours (graph off), 4 threads |    85051238 |  5.9063 bits | enc     4.80 s | dec     3.66 s | real time x   2.08 /   2.73
+ROW | Allen Neuropixels spike band 768515987/773549850 | chg: 1 group (the lab's form), 1 thread  |    84278932 |  5.8527 bits | enc    16.83 s | dec    15.13 s | real time x   0.59 /   0.66
+ROW | Allen Neuropixels spike band 768515987/773549850 | chg: sums updated every 2nd sample, 4 threads |    84285473 |  5.8532 bits | enc     5.41 s | dec     4.16 s | real time x   1.85 /   2.41
+ROW | Allen Neuropixels spike band 768515987/773549850 | FLAC (ffmpeg, level 12), one mono stream |   117136335 |  8.1345 bits | enc    33.69 s | dec     2.19 s | real time x   0.30 /   4.56
+ROW | Allen Neuropixels spike band 768515987/773549850 | TTA (ffmpeg), one mono stream            |   117214825 |  8.1399 bits | enc     2.76 s | dec     2.11 s | real time x   3.62 /   4.73
+ROW | Allen Neuropixels spike band 768515987/773549850 | WavPack -hh, one mono stream             |   116385192 |  8.0823 bits | enc     5.42 s | dec     3.06 s | real time x   1.85 /   3.27
+Compressing:   0%|          | 0/10 [00:00<?, ?it/s]Compressing:  10%|█         | 1/10 [00:02<00:20,  2.28s/it]Compressing:  20%|██        | 2/10 [00:04<00:18,  2.27s/it]Compressing:  30%|███       | 3/10 [00:06<00:15,  2.27s/it]Compressing:  40%|████      | 4/10 [00:09<00:13,  2.27s/it]Compressing:  50%|█████     | 5/10 [00:11<00:11,  2.27s/it]Compressing:  60%|██████    | 6/10 [00:13<00:09
+ROW | Allen Neuropixels spike band 768515987/773549850 | mtscomp (its defaults: 1 s chunks, zlib) |   110628240 |  7.6825 bits | enc    23.23 s | dec     1.09 s | real time x   0.43 /   9.18
+ROW | Allen Neuropixels spike band 768515987/773549850 | zstd -19 on the samples as they are      |   105316988 |  7.3137 bits | enc   200.53 s | dec     0.45 s | real time x   0.05 /  22.18
+DIAG | Allen Neuropixels spike band 847657808/848037574 | gcd of each channel's differences over 300000 samples: 1: 360 ch, 12: 24 ch
+DIAG | Allen Neuropixels spike band 847657808/848037574 | gcd per block of 1000 samples: share of (block, channel) with gcd 12: 0.798, with 6: 0.000, 3: 0.000, 4: 0.000, 2: 0.000, 1: 0.202
+DIAG | Allen Neuropixels spike band 847657808/848037574 | repeats: sample equal to the previous one 0.116; constant channels 0; time steps that repeat an earlier one exactly 0.0000; channels identical to another 0
+DIAG | Allen Neuropixels spike band 847657808/848037574 | per channel (32 sampled): distinct values 136, order-0 entropy of samples 4.57 bits, of first differences 4.03 bits
+DIAG | Allen Neuropixels spike band 847657808/848037574 | mod 12 against channel 91 at the same time: per-channel constant on median 0.9848 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 847657808/848037574 | mod  6 against channel 91 at the same time: per-channel constant on median 0.9848 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 847657808/848037574 | mod  4 against channel 91 at the same time: per-channel constant on median 0.9856 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 847657808/848037574 | mod  3 against channel 91 at the same time: per-channel constant on median 0.9857 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 847657808/848037574 | mod  2 against channel 91 at the same time: per-channel constant on median 0.9871 of the samples; channels at 99.9 %: 1 of 384
+Allen Neuropixels spike band 847657808/848037574: 300000 samples x 384 channels, int16, 30000 Hz, 10.0 s, 230.4 MB
+ROW | Allen Neuropixels spike band 847657808/848037574 | chg: 8 own taps, 4 neighbours, 4 groups, 1 thread |    62927327 |  4.3700 bits | enc    14.41 s | dec    11.80 s | real time x   0.69 /   0.85
+ROW | Allen Neuropixels spike band 847657808/848037574 | chg: the same on 4 threads               |    62927327 |  4.3700 bits | enc     5.73 s | dec     4.61 s | real time x   1.74 /   2.17
+ROW | Allen Neuropixels spike band 847657808/848037574 | chg: no neighbours (graph off), 4 threads |    63630881 |  4.4188 bits | enc     4.30 s | dec     3.19 s | real time x   2.33 /   3.14
+ROW | Allen Neuropixels spike band 847657808/848037574 | chg: 1 group (the lab's form), 1 thread  |    63031035 |  4.3772 bits | enc    16.26 s | dec    12.66 s | real time x   0.62 /   0.79
+ROW | Allen Neuropixels spike band 847657808/848037574 | chg: sums updated every 2nd sample, 4 threads |    62987563 |  4.3741 bits | enc     4.83 s | dec     3.70 s | real time x   2.07 /   2.70
+ROW | Allen Neuropixels spike band 847657808/848037574 | FLAC (ffmpeg, level 12), one mono stream |    89392472 |  6.2078 bits | enc    28.91 s | dec     2.30 s | real time x   0.35 /   4.35
+ROW | Allen Neuropixels spike band 847657808/848037574 | TTA (ffmpeg), one mono stream            |   109470825 |  7.6021 bits | enc     2.74 s | dec     2.14 s | real time x   3.66 /   4.67
+ROW | Allen Neuropixels spike band 847657808/848037574 | WavPack -hh, one mono stream             |    95433310 |  6.6273 bits | enc     5.25 s | dec     3.12 s | real time x   1.91 /   3.20
+Compressing:   0%|          | 0/10 [00:00<?, ?it/s]Compressing:  10%|█         | 1/10 [00:02<00:22,  2.54s/it]Compressing:  20%|██        | 2/10 [00:05<00:20,  2.53s/it]Compressing:  30%|███       | 3/10 [00:07<00:17,  2.54s/it]Compressing:  40%|████      | 4/10 [00:10<00:15,  2.53s/it]Compressing:  50%|█████     | 5/10 [00:12<00:12,  2.53s/it]Compressing:  60%|██████    | 6/10 [00:15<00:10
+ROW | Allen Neuropixels spike band 847657808/848037574 | mtscomp (its defaults: 1 s chunks, zlib) |    78153847 |  5.4274 bits | enc    25.75 s | dec     0.90 s | real time x   0.39 /  11.11
+ROW | Allen Neuropixels spike band 847657808/848037574 | zstd -19 on the samples as they are      |    75598226 |  5.2499 bits | enc   218.60 s | dec     0.44 s | real time x   0.05 /  22.97
+DIAG | Allen Neuropixels LFP band 715093703/810755803 | gcd of each channel's differences over 150000 samples: 0: 1 ch, 1: 382 ch, 24: 1 ch
+DIAG | Allen Neuropixels LFP band 715093703/810755803 | gcd per block of 1000 samples: share of (block, channel) with gcd 12: 0.000, with 6: 0.000, 3: 0.000, 4: 0.000, 2: 0.000, 1: 0.989
+DIAG | Allen Neuropixels LFP band 715093703/810755803 | repeats: sample equal to the previous one 0.105; constant channels 1; time steps that repeat an earlier one exactly 0.0000; channels identical to another 0
+DIAG | Allen Neuropixels LFP band 715093703/810755803 | per channel (32 sampled): distinct values 185, order-0 entropy of samples 6.07 bits, of first differences 5.47 bits
+DIAG | Allen Neuropixels LFP band 715093703/810755803 | mod 12 against channel 180 at the same time: per-channel constant on median 0.1063 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels LFP band 715093703/810755803 | mod  6 against channel 180 at the same time: per-channel constant on median 0.1798 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels LFP band 715093703/810755803 | mod  4 against channel 180 at the same time: per-channel constant on median 0.2554 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels LFP band 715093703/810755803 | mod  3 against channel 180 at the same time: per-channel constant on median 0.3363 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels LFP band 715093703/810755803 | mod  2 against channel 180 at the same time: per-channel constant on median 0.5019 of the samples; channels at 99.9 %: 1 of 384
+Allen Neuropixels LFP band 715093703/810755803: 150000 samples x 384 channels, int16, 2500 Hz, 60.0 s, 115.2 MB
+ROW | Allen Neuropixels LFP band 715093703/810755803 | chg: 8 own taps, 4 neighbours, 4 groups, 1 thread |    28775650 |  3.9966 bits | enc     7.02 s | dec     5.75 s | real time x   8.55 /  10.43
+ROW | Allen Neuropixels LFP band 715093703/810755803 | chg: the same on 4 threads               |    28775650 |  3.9966 bits | enc     2.87 s | dec     2.29 s | real time x  20.88 /  26.17
+ROW | Allen Neuropixels LFP band 715093703/810755803 | chg: no neighbours (graph off), 4 threads |    31208760 |  4.3346 bits | enc     2.11 s | dec     1.57 s | real time x  28.38 /  38.31
+ROW | Allen Neuropixels LFP band 715093703/810755803 | chg: 1 group (the lab's form), 1 thread  |    28781808 |  3.9975 bits | enc     7.46 s | dec     6.07 s | real time x   8.04 /   9.89
+ROW | Allen Neuropixels LFP band 715093703/810755803 | chg: sums updated every 2nd sample, 4 threads |    28805400 |  4.0008 bits | enc     2.35 s | dec     1.80 s | real time x  25.59 /  33.41
+ROW | Allen Neuropixels LFP band 715093703/810755803 | FLAC (ffmpeg, level 12), one mono stream |    70994295 |  9.8603 bits | enc    21.77 s | dec     4.13 s | real time x   2.76 /  14.54
+ROW | Allen Neuropixels LFP band 715093703/810755803 | TTA (ffmpeg), one mono stream            |    68060694 |  9.4529 bits | enc     2.27 s | dec     1.28 s | real time x  26.40 /  46.71
+ROW | Allen Neuropixels LFP band 715093703/810755803 | WavPack -hh, one mono stream             |    66621772 |  9.2530 bits | enc     2.64 s | dec     1.48 s | real time x  22.73 /  40.59
+Compressing:   0%|          | 0/60 [00:00<?, ?it/s]Compressing:   2%|▏         | 1/60 [00:00<00:13,  4.52it/s]Compressing:   3%|▎         | 2/60 [00:00<00:12,  4.63it/s]Compressing:   5%|▌         | 3/60 [00:00<00:12,  4.70it/s]Compressing:   7%|▋         | 4/60 [00:00<00:11,  4.71it/s]Compressing:   8%|▊         | 5/60 [00:01<00:11,  4.74it/s]Compressing:  10%|█         | 6/60 [00:01<00:11
+ROW | Allen Neuropixels LFP band 715093703/810755803 | mtscomp (its defaults: 1 s chunks, zlib) |    51403889 |  7.1394 bits | enc    12.93 s | dec     0.53 s | real time x   4.64 / 112.64
+ROW | Allen Neuropixels LFP band 715093703/810755803 | zstd -19 on the samples as they are      |    56608081 |  7.8622 bits | enc   102.04 s | dec     0.23 s | real time x   0.59 / 261.99
+ROW | Allen Neuropixels LFP band 715093703/810755803 | xz -9e on the samples as they are        |    50471836 |  7.0100 bits | enc   155.37 s | dec     1.72 s | real time x   0.39 /  34.88
+DIAG | EEG CHB-MIT chb01_01 (23 channels) | gcd of each channel's differences over 921600 samples: 1: 23 ch
+DIAG | EEG CHB-MIT chb01_01 (23 channels) | gcd per block of 1000 samples: share of (block, channel) with gcd 12: 0.000, with 6: 0.000, 3: 0.000, 4: 0.000, 2: 0.000, 1: 1.000
+DIAG | EEG CHB-MIT chb01_01 (23 channels) | repeats: sample equal to the previous one 0.020; constant channels 0; time steps that repeat an earlier one exactly 0.0000; channels identical to another 1
+DIAG | EEG CHB-MIT chb01_01 (23 channels) | per channel (32 sampled): distinct values 1547, order-0 entropy of samples 8.17 bits, of first differences 6.86 bits
+DIAG | EEG CHB-MIT chb01_01 (23 channels) | mod 12 against channel 0 at the same time: per-channel constant on median 0.0838 of the samples; channels at 99.9 %: 1 of 23
+DIAG | EEG CHB-MIT chb01_01 (23 channels) | mod  6 against channel 0 at the same time: per-channel constant on median 0.1671 of the samples; channels at 99.9 %: 1 of 23
+DIAG | EEG CHB-MIT chb01_01 (23 channels) | mod  4 against channel 0 at the same time: per-channel constant on median 0.2504 of the samples; channels at 99.9 %: 1 of 23
+DIAG | EEG CHB-MIT chb01_01 (23 channels) | mod  3 against channel 0 at the same time: per-channel constant on median 0.3338 of the samples; channels at 99.9 %: 1 of 23
+DIAG | EEG CHB-MIT chb01_01 (23 channels) | mod  2 against channel 0 at the same time: per-channel constant on median 0.5003 of the samples; channels at 99.9 %: 1 of 23
+EEG CHB-MIT chb01_01 (23 channels): 921600 samples x 23 channels, int16, 256 Hz, 3600.0 s, 42.4 MB
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | chg: 8 own taps, 4 neighbours, 4 groups, 1 thread |    17022001 |  6.4244 bits | enc     2.52 s | dec     2.38 s | real time x 1426.31 / 1510.70
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | chg: the same on 4 threads               |    17022001 |  6.4244 bits | enc     1.09 s | dec     0.96 s | real time x 3296.70 / 3753.91
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | chg: no neighbours (graph off), 4 threads |    17371736 |  6.5564 bits | enc     0.82 s | dec     0.69 s | real time x 4374.24 / 5255.47
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | chg: 1 group (the lab's form), 1 thread  |    15175135 |  5.7273 bits | enc     2.40 s | dec     2.38 s | real time x 1501.88 / 1515.15
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | chg: sums updated every 2nd sample, 4 threads |    17105991 |  6.4561 bits | enc     0.95 s | dec     0.81 s | real time x 3797.47 / 4455.45
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | FLAC (ffmpeg, level 12), one mono stream |    18250479 |  6.8880 bits | enc     6.74 s | dec     0.92 s | real time x 534.02 / 3921.08
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | TTA (ffmpeg), one mono stream            |    17354375 |  6.5498 bits | enc     0.51 s | dec     0.36 s | real time x 7003.22 / 10097.24
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | WavPack -hh, one mono stream             |    17230532 |  6.5031 bits | enc     0.91 s | dec     0.57 s | real time x 3976.31 / 6311.48
+Compressing:   0%|          | 0/3600 [00:00<?, ?it/s]Compressing:   8%|▊         | 286/3600 [00:00<00:01, 2852.49it/s]Compressing:  16%|█▌        | 575/3600 [00:00<00:01, 2870.22it/s]Compressing:  24%|██▍       | 865/3600 [00:00<00:00, 2880.71it/s]Compressing:  32%|███▏      | 1160/3600 [00:00<00:00, 2906.03it/s]Compressing:  40%|████      | 1451/3600 [00:00<00:00, 2889.64it/s]Compressing: 
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | mtscomp (its defaults: 1 s chunks, zlib) |    25008612 |  9.4386 bits | enc     1.30 s | dec     0.27 s | real time x 2759.57 / 13552.12
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | zstd -19 on the samples as they are      |    26624041 | 10.0483 bits | enc    26.93 s | dec     0.09 s | real time x 133.69 / 40587.57
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | xz -9e on the samples as they are        |    23046840 |  8.6982 bits | enc    36.57 s | dec     0.75 s | real time x  98.44 / 4790.11
+DIAG | EEG Motor Movement S001R03 (64 channels) | gcd of each channel's differences over 20000 samples: 1: 64 ch
+DIAG | EEG Motor Movement S001R03 (64 channels) | gcd per block of 1000 samples: share of (block, channel) with gcd 12: 0.000, with 6: 0.000, 3: 0.000, 4: 0.000, 2: 0.000, 1: 1.000
+DIAG | EEG Motor Movement S001R03 (64 channels) | repeats: sample equal to the previous one 0.027; constant channels 0; time steps that repeat an earlier one exactly 0.0040; channels identical to another 0
+DIAG | EEG Motor Movement S001R03 (64 channels) | per channel (32 sampled): distinct values 453, order-0 entropy of samples 7.79 bits, of first differences 6.28 bits
+DIAG | EEG Motor Movement S001R03 (64 channels) | mod 12 against channel 21 at the same time: per-channel constant on median 0.0874 of the samples; channels at 99.9 %: 1 of 64
+DIAG | EEG Motor Movement S001R03 (64 channels) | mod  6 against channel 21 at the same time: per-channel constant on median 0.1710 of the samples; channels at 99.9 %: 1 of 64
+DIAG | EEG Motor Movement S001R03 (64 channels) | mod  4 against channel 21 at the same time: per-channel constant on median 0.2538 of the samples; channels at 99.9 %: 1 of 64
+DIAG | EEG Motor Movement S001R03 (64 channels) | mod  3 against channel 21 at the same time: per-channel constant on median 0.3369 of the samples; channels at 99.9 %: 1 of 64
+DIAG | EEG Motor Movement S001R03 (64 channels) | mod  2 against channel 21 at the same time: per-channel constant on median 0.5031 of the samples; channels at 99.9 %: 1 of 64
+EEG Motor Movement S001R03 (64 channels): 20000 samples x 64 channels, int16, 160 Hz, 125.0 s, 2.6 MB
+ROW | EEG Motor Movement S001R03 (64 channels)     | chg: 8 own taps, 4 neighbours, 4 groups, 1 thread |      796206 |  4.9763 bits | enc     0.14 s | dec     0.14 s | real time x 905.80 / 919.12
+ROW | EEG Motor Movement S001R03 (64 channels)     | chg: the same on 4 threads               |      796206 |  4.9763 bits | enc     0.06 s | dec     0.05 s | real time x 2118.64 / 2403.85
+ROW | EEG Motor Movement S001R03 (64 channels)     | chg: no neighbours (graph off), 4 threads |      936745 |  5.8547 bits | enc     0.04 s | dec     0.04 s | real time x 2777.78 / 3205.13
+ROW | EEG Motor Movement S001R03 (64 channels)     | chg: 1 group (the lab's form), 1 thread  |      770027 |  4.8127 bits | enc     0.13 s | dec     0.12 s | real time x 932.84 / 1033.06
+ROW | EEG Motor Movement S001R03 (64 channels)     | chg: sums updated every 2nd sample, 4 threads |      797060 |  4.9816 bits | enc     0.05 s | dec     0.04 s | real time x 2604.17 / 2976.19
+ROW | EEG Motor Movement S001R03 (64 channels)     | FLAC (ffmpeg, level 12), one mono stream |     1056512 |  6.6032 bits | enc     0.43 s | dec     0.08 s | real time x 290.00 / 1619.78
+ROW | EEG Motor Movement S001R03 (64 channels)     | TTA (ffmpeg), one mono stream            |     1012948 |  6.3309 bits | enc     0.06 s | dec     0.05 s | real time x 2005.86 / 2588.48
+ROW | EEG Motor Movement S001R03 (64 channels)     | WavPack -hh, one mono stream             |     1008360 |  6.3022 bits | enc     0.06 s | dec     0.03 s | real time x 2039.06 / 4230.21
+Compressing:   0%|          | 0/125 [00:00<?, ?it/s]Compressing:  92%|█████████▏| 115/125 [00:00<00:00, 1144.40it/s]Compressing: 100%|██████████| 125/125 [00:00<00:00, 1147.48it/s]
+ROW | EEG Motor Movement S001R03 (64 channels)     | mtscomp (its defaults: 1 s chunks, zlib) |     1438785 |  8.9924 bits | enc     0.12 s | dec     0.01 s | real time x 1084.54 / 8473.95
+ROW | EEG Motor Movement S001R03 (64 channels)     | zstd -19 on the samples as they are      |     1362299 |  8.5144 bits | enc     0.53 s | dec     0.00 s | real time x 234.20 / 30639.16
+ROW | EEG Motor Movement S001R03 (64 channels)     | xz -9e on the samples as they are        |     1219536 |  7.6221 bits | enc     0.72 s | dec     0.04 s | real time x 174.50 / 3183.01
+JOB DONE chgraph in 1606 s
+FILES: chg_results.txt 

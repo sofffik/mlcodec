@@ -1,0 +1,21 @@
+JOB saoprof | AMD EPYC 9V45 96-Core Processor, 4 logical CPUs | mlcodec 0.2.11, fdlr library True, integer coder True | numpy 2.5.5
+SPLIT | sao 2085613 bytes | decode 11.21 ms without timers (647 MB/s) | with timers 11.03 ms = C integer coder 5.79 + integer coder's Python rank step 0.74 + rules front end 4.51
+PROF | 80 0.083 0.001 0.083 0.001 /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/mlcodec/ints.py:131(_unrank)
+PROF | 220 0.048 0.000 0.131 0.001 /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/mlcodec/ints.py:151(_part_decode)
+PROF | 20 0.021 0.001 0.021 0.001 {built-in method zlib.crc32}
+PROF | 40 0.017 0.000 0.017 0.000 /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/mlcodec/_fdlr.py:116(unrank)
+PROF | 40 0.013 0.000 0.013 0.000 /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/mlcodec/_fdlr.py:90(apply)
+PROF | 80 0.010 0.000 0.011 0.000 /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/mlcodec/_fdlr.py:209(join)
+PROF | 20 0.007 0.000 0.208 0.010 /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/mlcodec/_tables.py:419(_decode_records)
+PROF | 300 0.006 0.000 0.006 0.000 {method 'astype' of 'numpy.ndarray' objects}
+PROF | 20 0.004 0.000 0.004 0.000 /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/mlcodec/_fdlr.py:269(ints_into)
+PROF | 20 0.004 0.000 0.004 0.000 /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/mlcodec/_fdlr.py:260(lookup_into)
+PROF | 220 0.002 0.000 0.137 0.001 /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/mlcodec/ints.py:253(decode)
+PROF | 80 0.002 0.000 0.145 0.002 /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/mlcodec/rules.py:742(_decode_body)
+PROF | 300 0.002 0.000 0.002 0.000 {method 'cumsum' of 'numpy.ndarray' objects}
+PROF | 220 0.001 0.000 0.144 0.001 /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/mlcodec/rules.py:515(_uncode)
+PROF | 40 0.001 0.000 0.036 0.001 /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/mlcodec/_tables.py:90(job)
+PROF | 20 0.001 0.000 0.001 0.000 /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/mlcodec/_fdlr.py:252(addblk)
+PROF | 80 0.001 0.000 0.087 0.001 /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/mlcodec/rules.py:533(_whole_dec)
+PROF | 1700 0.001 0.000 0.001 0.000 /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/numpy/_core/_internal.py:262(__init__)
+JOB DONE saoprof in 4 s

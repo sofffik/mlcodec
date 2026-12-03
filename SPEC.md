@@ -256,17 +256,86 @@ scalars are computed by the writer and stored, so the reader never calls `pow()`
 base on ordered-integer 16-bit patterns, packed into a ladder of 1/2/4/8-bit streams then 16, one int32 per block of
 1024; 32-bit values are kept as full copies when they differ.
 
-### `FDLRULE1` — whole-number rule stream (`mlcodec.rules`, `src_c/` none)
+### `FDLRULE1` — whole-number rule stream (`mlcodec.rules`, `src_c/fdlr.c`)
 
 ```text
 "FDLRULE1" | version u8 | dtype u8 | ndim u8 | shape uint64 LE... | body | CRC-32 u32 LE of the original bytes
+body       = code u8 | stream code u8 | kind u8 | ...
 ```
 
-`version` = 3 (1 and 2 still decode; 3 adds the trailing CRC-32 of the original array bytes, checked on decode).
-`dtype` 1 float32, 2 float64. Body: a plain stream (code for `_ordi` values) or a rule (`ref`, `step`, sizes,
-correction...). Whole numbers are coded with stream code 201 through `mlcodec.ints` or bit packing; the rule stream
-is exact, or a plain fallback. CRC-32 mismatch raises `ValueError`. The stream for a 0-d array has `ndim` 0; empty
-arrays are supported.
+`version` = 4 (1, 2 and 3 still decode; 3 added the trailing CRC-32 of the original array bytes, checked on
+decode). `dtype` 1 float32, 2 float64. `kind` 0: the whole numbers as they are; 1: differences to the previous one;
+2 (version 4): block minima, `blk u32 | mw u8 | mlen u64 | stream of the differences of the block minima (code mw,
+ceil(size / blk) values) | stream of the whole numbers minus the minimum of their block` (blk is 1024 when written).
+Whole numbers are coded with stream code 201 through `mlcodec.ints` (streams of up to 4096 values may instead use
+the codec's 16/32-bit path or bit packing, codes 16 / 32 / 64 / 129..192 / 200). Body `code`:
+
+| code | body after the three bytes | value rebuilt as |
+|---|---|---|
+| 0 | `len u64`, stream of the floats' ordered bit patterns | the bits themselves (no rule) |
+| 1 | `ref f64`, `step f64`, `len u64`, `cw u8`, `clen u64`, `csize u64`, `flags u8`, (version 4:) `nmin i64`, stream of n, stream of corrections | `T(ref + n * step)` (flag 4 clear) or `T(n * step)` (flag 4 set, n of either sign), moved by `corr` float steps; `corr` is one per value, or with flag 1 a table indexed by `n - nmin`; flag 2: the table is stored as differences |
+| 2 (version 4) | `M i64`, `g i64`, `base i64`, `len u64`, stream of m | `T((base + m * g) / M)`, a decimal grid; no correction |
+| 3 (version 4) | `nd u64`, `dw u8`, `dlen u64`, `len u64`, stream of the dictionary, stream of ranks | `dict[rank]`; the dictionary is the `nd` distinct values in the order of their bit patterns, stored as differences of the ordered patterns |
+| 4 (version 4) | `k u64`, `plen u64`, `rlen u64`, stream of the k position differences (stream code = the body's stream code), stream of the k ordered bit patterns (stream code = the body's `kind` byte), then an inner body (code 1 or 2) for the whole array | the inner body's array with the k listed positions overwritten by their own bit patterns (non-finite values and strays that sit off the rule) |
+
+"Float steps" are differences of the sign-magnitude ordered bit pattern (`-0.0` is one step below `+0.0`).
+`T(...)` is one IEEE-754 double operation after another in the order written, then one conversion to the type; no
+fused multiply-add (`fdlr` is built with `-ffp-contract=off`). CRC-32 mismatch raises `ValueError`. The stream for a
+0-d array has `ndim` 0; empty arrays are supported.
+
+### `FDLRSET1` — one rule stream per slice (`rules.encode_each`)
+
+```text
+"FDLRSET1" | version u8(=1) | dtype u8 | ndim u8 | shape uint64 LE... | length uint64 LE per slice (shape[0] of them) | FDLRULE1 streams
+```
+
+Slice `i` is `a[i]`, coded as an `FDLRULE1` stream of its own (own rule, own CRC-32). `rules.decode` reads both.
+
+### `FDLRTAB1` — monitoring table (`rules.encode_table`)
+
+```text
+"FDLRTAB1" | version u8(=1) | rows u64 | columns u32 | block u32 | window | column... | CRC-32 u32 LE
+window     = 0 u8   or   1 u8 | base i64 | S(T - base)          T: the scrape window in milliseconds, one per row
+S(a)       = divisor i64 | stream code u8 | len u64 | bytes     the int64 stream a / divisor (codes as in FDLRULE1)
+E          = count u32 | S(row number differences) | count x float64     rows kept as they are
+```
+
+Columns are float64; the CRC-32 is of all columns one after another. Column `kind u8`:
+
+| kind | after the kind byte | value rebuilt as |
+|---|---|---|
+| 0 | 8 bytes | that one value in every row |
+| 1 | `M i64`, `g i64`, `base i64`, `S(m)` | `(base + m * g) / M` |
+| 2 | `S(n)`, `S(d)`, `E` | `n * 1000 / T`, moved by `d` float steps |
+| 3 | `D i64`, `S(K)` (one per `block` rows), `S(n)`, `S(J)`, `S(dq)`, `E` | `m = rint(n * 2^K / D) + J`; `g = m * 2^-K * 1000 / T`; the value is `floor(g * 10^16) + dq` units of `10^-16` as the nearest double |
+| 4 | `len u64`, an `FDLRULE1` stream | that stream |
+| 5 | `src u32` | a copy of the earlier column `src` (repeated columns) |
+
+### `FDLRREC1` — fixed-size records (`rules.encode_records`)
+
+```text
+"FDLRREC1" | version u8(=1) | total u64 | offset u64 | records u64 | record size u32 | fields u16 |
+header bytes (offset of them) | tail length u32 | tail bytes | field... | CRC-32 u32 LE of the original bytes
+field      = offset in the record u32 | type length u8 | numpy type string | kind u8 | ...
+```
+
+Field `kind` 0: `len u64` + an `FDLRULE1` stream (float32 / float64 of either byte order); 1: `S(values)` (whole
+numbers); 2: `count u32`, the distinct byte strings in order, `S(dictionary numbers)`; 3: `len u64` + the bytes
+through `mlcodec.ints` (also the bytes of a record that no field covers). Fields must not overlap.
+
+### `FDLRCAL1` — calibrated image as whole counts (`rules.encode_calibrated`)
+
+```text
+"FDLRCAL1" | version u8(=1) | form u8 | drop u8 | flags u8 | rows u64 | columns u64 | S(counts) | k u64 |
+(k > 0:) S(position differences) | S(ordered bit patterns) | CRC-32 u32 LE of the float32 image
+```
+
+The calibration is NOT in the stream: the decoder is given the same `gain` (one float32 a column, or one a pixel:
+flags bit 1) and, for form 0, the same `back` image (flags bit 2). Pixel value from its count `n` (float32 arithmetic,
+in this order): form 0 (`sdss`) `(float(n) - back) * gain`; form 1 (`ratio`, GALEX intensity = counts / exposure)
+`float(n) / gain`, 0 where gain is not positive. Then the low `drop` mantissa bits are rounded away on the bit pattern
+(`((u + 2^(drop-1)) >> drop) << drop`). The k listed pixels are stored as their own bit patterns. A wrong calibration
+fails the CRC-32 and raises `ValueError`. `S(...)` as in `FDLRTAB1`.
 
 ### `FDLI` version 2 — integer coder (`src_c/fdli.c`, `mlcodec.ints`)
 
