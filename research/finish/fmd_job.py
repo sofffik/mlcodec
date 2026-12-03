@@ -22,6 +22,11 @@ try:
     import fmd
 except Exception as e:
     fmd = None; print("FM-Delta not available:", repr(e)[:120])
+    # Run 47101057971 went through all six rows without FM-Delta: the module sat in the working directory and Python
+    # looks next to the script. The launcher's own import check ran with `python -c` from that directory, so it passed.
+    # The job now gets PYTHONPATH and stops here when the module is required and missing.
+    if os.environ.get("REQUIRE_FMD"): sys.exit("stopped: FM-Delta is required for this run and cannot be imported")
+if os.environ.get("NO_ZIPNN"): ZipNN = None; print("ZipNN switched off for this run (its columns are in the run before; memory on the BLOOM pairs peaked at 15.6 of 16 GB with it)")
 FMD_CHUNK = 1 << 25                                           # FM-Delta gets large tensors in pieces of 2^25 values
 # The first run of this job (all rows in one job, pieces of 2^27, ZipNN's buffers still alive) lost its runner after
 # 67 minutes inside the BLOOM rows and with it every line. Now: five jobs, each a part of the table; buffers freed

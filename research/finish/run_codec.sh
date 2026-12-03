@@ -34,7 +34,7 @@ elif [ "$MODE" = "fmd" ]; then
   echo "FM-Delta commit: $(cd fmdelta && git rev-parse --short HEAD)"
   mkdir -p /mnt/work/fmd && cp fmdelta/fmd*.so /mnt/work/fmd/ 2>/dev/null
   ( cd /mnt/work/fmd && python -c "import fmd, numpy as np; b=np.arange(8,dtype=np.float16); c=fmd.compress_param(b, b+np.float16(0.5)); print('FM-Delta import ok', len(c), bool((fmd.decompress_param(c, b)==b+np.float16(0.5)).all()))" 2>&1 | tail -1
-    BUDGET_MIN=320 python "$W/fmd_job.py" "$ID" 2>&1 | grep -av "Warning\|warn(" | cut -c1-520 )
+    PYTHONPATH=/mnt/work/fmd REQUIRE_FMD=1 NO_ZIPNN=1 BUDGET_MIN=320 python "$W/fmd_job.py" "$ID" 2>&1 | grep -av "Warning\|warn(" | cut -c1-520 )
 elif [ "$MODE" = "td" ]; then
   sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc > /dev/null 2>&1
   rustc --version 2>/dev/null || { curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y > /dev/null 2>&1; source "$HOME/.cargo/env"; rustc --version; }
