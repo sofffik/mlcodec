@@ -13,7 +13,8 @@ from huggingface_hub import hf_hub_download, hf_hub_url
 import xscore_job as X
 import xscore2_job as X2
 from mlcodec import gguf_repo as G, _ggufq as C, imatrix as IMX
-from derive_exact import exact_blocks
+from derive_exact import exact_blocks, tie_pass
+TIE = float(os.environ.get("CENSUS_TIE", "0.8"))          # run the tie pass on tensors at least this exact (1.1 = never)
 
 NET = [0]; T0 = time.time(); LIMIT = float(os.environ.get("CENSUS_HOURS", "4.6")) * 3600
 CAP = 300 << 20                                                      # no single request above 300 MB
@@ -228,7 +229,7 @@ def check_file(repo, fn, size, st, imx):
         rec["types"] = {ty: round(100.0 * b / tot, 1) for ty, b in sorted(share.items(), key=lambda kv: -kv[1])}
         if not pickd: rec["status"] = "no quantised matrix of a known type"; return rec
         if st is None: rec["status"] = "no upstream"; return rec
-        build = collections.Counter(); nblocks = 0; free = 0
+        build = collections.Counter(); nblocks = 0; free = 0; ties_f = 0; tam_f = [0, 0]
         for t in pickd:
             name, ty, n, off, nb, ne0 = t[:6]; bsz, wpb = G.BLOCK[ty][0], G.BLOCK[ty][1]; one = {"name": name, "type": ty}
             with open(F.path, "rb") as f:
@@ -254,8 +255,11 @@ def check_file(repo, fn, size, st, imx):
                     hh = h2 if h2 in hs else 0
                     build[(fz2, h2)] += max([int(o2.sum()) for l2, k2, o2 in res if k2[1] == hh and k2[0] in (None, fz2)] or [0])
             nblocks += m; free += int(ok.sum())
+            if TIE <= ok.mean() < 1.0:
+                tie, tacc, tn = tie_pass(ty, x, act, q, [(ne0, xx, m)], key, ok); one.update(tie=int(tie.sum()), tamper_accepted=tacc, tamper_tried=tn)
+                ties_f += int(tie.sum()); tam_f[0] += tacc; tam_f[1] += tn
             one.update(status="checked", upstream=ct[0], upstream_type=ct[1], blocks=m, exact=int(ok.sum()), cls=lab, matrix=q is not None); rec["tensors"].append(one)
-        rec["blocks"] = nblocks; rec["exact_free"] = free
+        rec["blocks"] = nblocks; rec["exact_free"] = free; rec["tie"] = ties_f; rec["tamper_accepted"] = tam_f[0]; rec["tamper_tried"] = tam_f[1]
         if nblocks:
             k, v = build.most_common(1)[0]; rec["exact_one_build"] = v; rec["build"] = "%x%s" % (k[0], " via fp16" if k[1] else "")
             allp = all(t.get("status") == "checked" for t in rec["tensors"])

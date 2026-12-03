@@ -95,3 +95,15 @@ What it decides (the rule written in VERIFIER_evaluation.md: above 50 % strong, 
 lenient - between, nearer the weak end. The largest limit is not the method: matrix-made files need the matrix
 file, and only 35 of 200 repositories publish it. The second is ours: unsloth's files (45 of its 60 neither exact
 nor absent). The third is unexplained (33 static files). A sample is not a verdict; no file is called tampered.
+
+## Second pass with the tie rule (written 13:31, before the run)
+Change: for each sampled tensor that is at least 80 % exact, the missed blocks are tried again with the float changed by
+1e-6 relative (8 fixed seeds) under the build found for that tensor; 5 exact blocks with one bit flipped go through
+the same test as a control. derive_exact.tie_pass.
+Predictions: (1) the "partly (90-99.9 %)" group (36 files, unsloth 23 of them) moves to >= 99.9 % with ties in 25-33
+of its files; (2) "exact on the sample" rises from 33 to 50-65 files (17 % -> 25-33 % of 198); (3) the "not derived"
+group (89) hardly moves (< 5 files), since the pass only runs on tensors at >= 80 %; (4) tampered blocks accepted:
+0 of all tried (some hundreds). If (4) fails even once, the rule is not safe and the verdict stays strict.
+Laptop check before the run (unsloth/gemma-4-E2B-it-GGUF, 13:42): Q4_K_M 4,992 exact + 77 ties of 5,083 sampled
+blocks (98.2 -> 99.72 %), UD-IQ3_XXS 4,983 + 58 (98.0 -> 99.17 %); tampered blocks accepted 0 of 15 in each file.
+Ties explain most of the misses, not all (14 and 42 blocks left).
