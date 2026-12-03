@@ -70,3 +70,12 @@ the old form had one and a copy.
   84.5 %. In a GGUF container that is the F16 seat: the container of a repository whose float file stays inside
   gets about 2 points of raw smaller (`PREDICTION_ggufpacker.md`, outcome).
 - Blocks coded against a reference are untouched (same bytes on 20 of 20 test blocks).
+
+## Kind 1, added later the same day
+
+The same block form got a second kind for the compact profile: the top three mantissa bits coded together with the
+exponent (the measured 0.065-0.078 bit a value of `research/codec_free/wctx_result.txt`). On the eight bfloat16 files
+of round 58b: 0.61-0.80 % smaller, 0.62-0.92 points below ZipNN, compact decode 0.64-0.67x of what it was. Kind 0
+now carries its kind byte. Details and outcome: `PREDICTION_joint.md`. Four platforms again: digest 6d5ff9fc0688b7e1
+everywhere. Repository effect (`PREDICTION_ggufpacker.md`): with the float file inside the container, the Llama and
+Qwen repositories go from 12.21 / 10.36 % to 9.72 / 8.25 % of raw, below ggufpacker's 11.26 / 9.51 %.
