@@ -353,3 +353,12 @@ Tree: rules-c 0ba953b merged locally with ints-speed cc025aa (faster `fdli`, ran
 | # | prediction | decision it changes |
 |---|---|---|
 | V1 | same job, one thread: our sao decode 10.5-13.5 ms, OpenZL trained 13-16 ms, so ours 5-25 % faster; our size 2.09-2.12 MB, OpenZL 2.21 MB | faster: the speed target is met, reported with the machine; slower: the remaining gap is named by the split |
+
+Outcome of V1 (AMD EPYC 9V45, ONE job, `results/runV/result-16/`): **the speed target is met.** One thread:
+ours 2,085,613 bytes, decode 11.21 ms = **647 MB/s** (C coder 5.79 + its rank step 0.74 + rules front end 4.51 ms);
+OpenZL trained on the file (9.2 min training) 2,210,422 bytes, decode 12.22-12.44 ms = 583-593 MB/s (its own three
+timed runs). Ours is 5.6 %% smaller and about 9 %% faster to decode. Band check: ours 10.5-13.5 ms held; OpenZL 13-16 ms
+failed (it ran faster, 12.2-12.4, on this machine); size 2.09-2.12 MB failed in our favour (2.086: the ints-speed
+predictor fix also beats pcodec given our step, 2,098,410). Encode speed of this tree NOT measured in this job
+(earlier, old coder: 27 MB/s one thread); OpenZL trained compresses at 61-89 MB/s. Tree = rules-c + ints-speed merged
+locally, not pushed; the number holds for dev once ml-finish has merged both.
