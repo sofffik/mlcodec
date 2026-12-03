@@ -402,7 +402,7 @@ store.use("instruct"); out = model.generate(...); store.use(None)
 
 Module `mlcodec.gguf_repo`. Needs `zstandard` and the `ggufq` library. Not re-exported.
 
-### `pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="predict") -> dict`
+### `pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="predict", imatrix=None) -> dict`
 `mlcodec/gguf_repo.py:390`. Packs the GGUF files of one repository into one `FDLGGUF1` container. `log` receives
 one line per file. Returns `{"files": [per-file stats], "total_in", "total_out"}`. A file the strict parser
 rejects is stored whole.
@@ -429,6 +429,16 @@ last, both are tried on a middle sample (`m = min(nblk, max(64, (1 << 18) // wpb
 2`; `wpb` weights per block; `nc` codes per block) and **the one that predicts more codes exactly wins** (strict
 `hx > hs`; `gq_encode`; tie keeps the local seat). The **segment kind `"ext"`** marks those bytes. External files
 are read while packing; nothing of them is written into the container.
+
+`imatrix`: path of the importance-matrix file the quants were made with (llama.cpp's legacy binary format; many
+repositories ship it as `imatrix.dat` or `<model>.imatrix`). It is kept inside the container. With it, tensors made
+by ggml's importance-matrix search (Q4_K, Q5_K, Q6_K, Q3_K, Q2_K, IQ4_NL, IQ4_XS, Q4_0, Q5_0, Q4_1, Q5_1 and the
+repacked Q4_0 types) have their law, and for the 32-weight types their codes, predicted by that search
+(docs/MATH.md 13.11). A file that is not such a matrix raises `ValueError`; a matrix that does not fit a tensor is
+simply not used for it. `unpack` needs no argument for it.
+
+Quant types predicted: Q8_0, Q4_0, Q4_1, Q5_0, Q5_1, Q2_K, Q3_K, Q4_K, Q5_K, Q6_K, IQ4_NL, IQ4_XS, IQ3_S, IQ3_XXS,
+IQ2_S, IQ2_XS, IQ2_XXS, IQ1_M, IQ1_S, and the repacked Q4_0 / IQ4_NL types. Other types are stored with zstd.
 
 ### `unpack(container, out_dir, names=None, threads=None, log=print, external=()) -> list[str]`
 `mlcodec/gguf_repo.py:702`. Rebuilds all files, or those in `names` (plus, temporarily, the files they depend

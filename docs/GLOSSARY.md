@@ -100,3 +100,31 @@ Every project term in one or two plain sentences. Section numbers refer to [MATH
 | **wrapper** | A block form that splits a block and codes the parts as inner blocks: zero wrapper, mixed-width wrapper, dictionary. (5) |
 | **zero wrapper** | Block form 9: a bitmap of the non-zero values, then only those values. (5.1) |
 | **zigzag** | The map of signed integers to unsigned ones that puts small magnitudes first: 0, -1, 1, -2, 2 become 0, 1, 2, 3, 4. |
+
+## Added 2026-12-03: codebook types and exact re-quantisation
+
+- **Codebook type**: a quant type whose block stores, for each group of 4 or 8 weights, the index of a row of a fixed
+  table of magnitudes (IQ1_S, IQ1_M, IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S). MATH 13.10.
+- **Group**: the 4 or 8 consecutive weights that share one codebook row.
+- **Sign code**: stored sign XOR the sign predicted from the reference.
+- **Parity rule**: in IQ2_XXS, IQ2_XS, IQ3_XXS seven signs are stored for eight weights; the eighth makes the number of
+  negatives even. The quantiser flips the weight of least weighted square when the count is odd.
+- **Rank code**: the rank of the stored codebook row among the K rows nearest to the reference group, by squared
+  distance; 0 = the nearest.
+- **Candidate table**: for every lattice point of the codebook's levels, the K nearest rows (built once per type).
+- **Escape**: the code K + row, used when the stored row is not among the candidates.
+- **Shift code** (IQ1 types): stored shift (+1/8 or -1/8) XOR the predicted shift.
+- **Multiplier**: the 4-bit (IQ1: 3-bit) integer that scales the block's d for one sub-block.
+- **Law coding 3 / 4 / 5**: how a segment's law is predicted - codebook law from the sub-block maxima; ggml's
+  importance-matrix search; the plain search of a build with fused products.
+- **Importance matrix**: one number per input column of a tensor (mean squared activation), used by ggml as a weight
+  in its scale search. File `imatrix.dat` / `*.imatrix`; kept inside the container when given to `pack`.
+- **Matrix search**: the search ggml runs when it has an importance matrix (`quantize_row_*_impl`); another
+  algorithm than the plain one.
+- **Fused product / build mask (`fz`)**: a * b + c computed with one rounding. Which products a build of the
+  quantiser fused is a 64-bit mask, found by search on real tensors and stored per segment.
+- **The quantiser's own rounding (`cq`)**: codes computed with the unrounded float scale, as ggml does, instead of
+  the stored fp16 scale.
+- **Whole law of a block exact**: every law integer of the block (d, dmin, scales, mins) predicted right; the
+  measure used for exact re-quantisation.
+- **Coder name `IQ3_S+`**: the C library's name for IQ3_S coded the codebook way (not a GGUF type id).

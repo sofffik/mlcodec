@@ -1446,6 +1446,167 @@ specified):
   matrices **correlate 0.90-0.99** but **differ by 33-74 % in size: another checkpoint**); **such tensors keep
   the old coding**.
 
+### 13.10 Codebook quant types (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ1_S, IQ1_M)
+
+*Problem.* These types do not store one integer per weight. A block of 256 weights holds an fp16 scale $d$, a
+small multiplier for each sub-block, signs, and for each *group* of $g$ weights (4 or 8) the index of a row of a
+fixed codebook of magnitudes. Until 2026-12-03 only IQ3_S was predicted, and by a difference of indices; the
+others were stored as they are. The survey of 299 repositories (57 TB) puts them at **12.7 % of the GGUF bytes**
+(`research/codec_free/typeshare_results/SUMMARY.txt`).
+
+*Layouts* (`src_c/ggufq.c`, table `CB`, `cb_get` / `cb_put`, `iq1_get` / `iq1_put`; `mlcodec/gguf_repo.py`, `BLOCK`,
+`CBLAW`):
+
+| type | block bytes | group $g$ | codebook rows | levels | signs | sub-blocks | step of a sub-block |
+|---|---|---|---|---|---|---|---|
+| IQ2_XXS | 66 | 8 | 256 | 8, 25, 43 | 7 stored for 8 | 8 of 32 | $d\,(0.5+m)\cdot 0.25$ |
+| IQ2_XS | 74 | 8 | 512 | 8, 25, 43 | 7 stored for 8 | 16 of 16 | $d\,(0.5+m)\cdot 0.25$ |
+| IQ2_S | 82 | 8 | 1024 | 8, 25, 43 | 8 | 16 of 16 | $d\,(0.5+m)\cdot 0.25$ |
+| IQ3_XXS | 98 | 4 | 256 | 4, 12, ..., 52, 62 | 7 stored for 8 | 8 of 32 | $d\,(0.5+m)\cdot 0.5$ |
+| IQ3_S | 110 | 4 | 512 | 1, 3, ..., 15 | 8 | 8 of 32 | $d\,(1+2m)$ |
+| IQ1_S | 50 | 8 | 2048 (signed: $-1,0,1$) | - | in the row | 8 of 32 | $d\,(2m+1)$, shift $\pm 1/8$ a sub-block |
+| IQ1_M | 56 | 8 | 2048 (signed) | - | in the row | 16 of 16 | $d\,(2m+1)$, shift $\pm 1/8$ a group |
+
+$m$ is the 4-bit multiplier (3 bits for the IQ1 types). A weight is $s\cdot\text{step}\cdot G[r][j]$ with sign $s$ and
+codebook row $r$; for the IQ1 types $\text{step}\cdot(G[r][j]+\delta)$, $\delta=\pm\tfrac18$.
+
+*Sign codes.* The predicted sign of a weight is the sign of the reference $x$. Where 7 signs are stored for 8
+weights the quantiser keeps the number of negatives even: if it is odd, it flips the weight of least weighted
+$x^2$ (ggml-quants.c, `quantize_row_iq2_xxs_impl`). The prediction does the same with equal weights (`cb_psign`).
+The code is stored sign XOR predicted sign; the 8th sign is not coded, it is the parity of the other seven.
+
+*Rank codes.* For a group, with the block's own step $\Delta$ and the **stored** signs $s_j$:
+
+$$y_j = \operatorname{clamp}\!\Big(\operatorname{rint}\big(f\cdot \tfrac{s_j x_j}{\Delta}\big)\Big),\qquad f\in\{16,64\},\ |y_j|<8192 .$$
+
+$y$ is rounded to the lattice of the codebook's levels; a table (`cb_prepare`) gives, for each lattice point, the
+$K$ rows nearest to it ($K=16$ for $g=4$, $32$ for $g=8$, $64$ for the IQ1 types), nearest first, ties by row
+number. The code of the stored row $r$ is
+
+$$c = \#\{\,i : D_i < D_r \ \text{or}\ (D_i = D_r,\ i \text{ before } r)\,\},\qquad D_i=\sum_j (y_j - f\,G[i][j])^2 ,$$
+
+its rank among the $K$ candidates, or $K + r$ when $r$ is not among them. $D$ is an integer: per group, four
+tables of squared differences are built and a row costs four lookups (`cb_point`, macro `CBD`).
+
+*Why any block comes back.* Given the reference and the law, the map (signs, rows) $\to$ codes is a bijection: the
+sign code is an XOR with a function of the reference only; $(D_i, i)$ is a strict total order of the candidates,
+so ranks are a permutation of $0..K-1$; rows outside the candidates have their own codes. The decoder computes the
+same order from the same integers. Nothing depends on the order of float operations beyond one division and one
+rounding per weight, which IEEE fixes.
+
+*IQ1 types.* No sign codes; instead one *shift code* per sub-block (IQ1_S) or group (IQ1_M): stored shift XOR
+predicted shift, the predicted one being the $\delta$ that leaves the smaller squared rounding error of the unit on
+the lattice $-1,0,1$ (`iq1_pshift`). The rank uses the stored shift.
+
+*The law* (`_cb_lawpred`, `_cb_fit`, law coding 3). ggml starts the scale search of a sub-block at
+$\max|x|/\text{levels}$, so $\text{step}\approx c\cdot\max|x|$ over the sub-block:
+
+$$\hat m = \operatorname{clip}\!\Big(\operatorname{rint}\Big(\frac{c\,\max|x|/(d f) - a_0}{\mu}\Big),0,m_{\max}\Big),\qquad \hat d = \operatorname{fp16}\Big(\frac{c\,\max_{\text{block}}|x|}{(a_0+m_{\max}\mu)\,f}\Big),$$
+
+with the constants $(f, a_0, \mu)$ of the step formula. $c$ is fitted per tensor (median of step$/\max|x|$ on the
+first chunk) and kept in the segment. Stored: $d-\hat d$ modulo $2^{16}$, and $m-\hat m\in[-15,15]$.
+
+*Measured.* Real fixtures (8192 blocks of four tensors a type; laptop), share of the type's own size:
+
+| type | reference | cost |
+|---|---|---|
+| IQ3_XXS | float (unsloth) | **9.93 %** (before: stored, ~98 %) |
+| IQ2_XXS | float | **14.82 %** |
+| IQ2_S | float | **9.41 %** |
+| IQ3_S | float | **8.64 %** (the older coding: **43.0 %**) |
+| IQ2_XS | Q6_K values | **18.95 %** |
+| IQ1_S / IQ1_M | Q6_K values | **20.58 % / 23.59 %** |
+
+Whole files, free 4-core runners, every file byte-identical (**140 files**): UD-IQ2_XXS file **36.30 -> 5.66 %**;
+Falcon-H1 i1 repository (24 files, seat Q6_K) **25.49 -> 14.66 %**; Qwen2.5-Coder-0.5B i1 with the upstream float
+**3.85 -> 2.16 %** (`research/codec_free/PREDICTION_iqrepo.md`). Speed of whole cases: pack **24-82 MB/s**, rebuild
+**44-180 MB/s**.
+
+*Limits.* The row choice of the quantiser is made with importance weights and at its search scale; the nearest
+row under equal weights is the stored one for **82-92 %** of groups only. These types are not rebuilt exactly
+(compare 13.11); their matrix searches are not ported.
+
+### 13.11 Exact re-quantisation: the importance matrix, fused arithmetic, the unrounded scale
+
+*Problem.* Against the true float weights, the K-type tensors of importance-matrix files still cost **3-12 %** of
+themselves, and static ones **0.2-6 %**. A quantised tensor is a deterministic function of (float tensor, importance
+matrix, quantiser binary). Three properties of that function were not copied.
+
+**(a) With a matrix ggml runs another search** (ggml-quants.c, `quantize_row_*_impl`). With $q_c$ the importance
+of column $c$ (one number per input column, `imatrix.dat`: sum of squared activations divided by the number of
+calls) and $\sigma^2$ a mean of squares:
+
+| type | weights | search | block scale |
+|---|---|---|---|
+| Q4_K, Q5_K | $w_i = q_{c(i)}\sqrt{\sigma^2+x_i^2}$, $\sigma^2 = 2\sum_{256}x^2/256$ | `make_qkx3` $(-0.9,\,0.05,\,36)$ | `make_qp_quants` (weighted fit, weights $\sum w$) |
+| Q2_K | same, $\sigma^2=\sum_{256}x^2/256$ | `make_qkx3` $(-0.9,0.05,36)$, 4 levels | `make_qp_quants`, 4 bits |
+| Q3_K | same, $\sigma^2 = 2\sum x^2/256$ | `make_qx_quants` with $w$ | `make_qx_quants` on the 16 scales |
+| Q6_K | $w_i = q_{c(i)}$ alone | `make_qx_quants` | $-128/\text{max scale}$ |
+| IQ4_NL, IQ4_XS | $w_i = q_{c(i)}\sqrt{\sigma^2+x_i^2}$, $\sigma^2$ over the block | 16 inverse scales, weighted fit of the 16 table values | $-\text{max scale}/32$, 6-bit integers |
+| Q4_0, Q5_0 | same, $\sigma^2=\sum_{\text{row}}x^2/\text{columns}$ | `make_qx_quants`; **the codes are its integers** | - |
+| Q4_1, Q5_1 | same (row $\sigma^2$) | `make_qkx3`; **the codes are its integers** | - |
+
+Without a matrix the `_ref` functions run (13.4); `llama-quantize` always uses the 15-candidate search for
+IQ4_NL, also without a matrix. The matrix file is kept in the container (`pack(..., imatrix=path)`,
+`mlcodec/imatrix.py`); it is **1-2 MB** for the models measured.
+
+**(b) Fused multiply-adds.** Builds of ggml with contraction compute $a\cdot b + c$ with one rounding where the
+compiler chose to fuse, also inside `nearest_int`, whose first step is an addition. Which products are fused is a
+property of the build. It is represented as a 64-bit mask $\phi$, one bit per site (listed in `ggufq.c` above
+`z_qkx`); every fused product is written as `fmaf`, so the library compiles with contraction off and gives the same
+bits with every compiler. The mask of a build is found by a greedy search over the bits that maximises the number
+of blocks whose whole law is reproduced, on two real tensors, and checked on two others
+(`research/intcoder/fz/`). The packer tries the known masks on a tensor's first chunk; the mask is a field of the
+segment (`fz`).
+
+**(c) The unrounded scale.** For Q8_0, Q4_0, Q4_1, Q5_0, Q5_1 without a matrix, ggml rounds the codes with its
+float scale $\iota = 1/d$, $d=\max/(-8)$ etc., and stores $\operatorname{fp16}(d)$:
+$q = \min(q_{\max}, \lfloor x\,\iota + h\rfloor)$ ($h = 8.5,\ 16.5,\ 0.5$), Q8_0: $q=\operatorname{roundf}(x\,\iota)$.
+Where the scale recomputed from the reference gives exactly the stored law, the block's codes are predicted with
+that arithmetic (`predict_q`, segment field `cq`); elsewhere as in 13.3.
+
+*Measured: the whole law of a block reproduced* (real tensors; 32 768 blocks a type unless noted):
+
+| | plain copy | matrix search | + mask of the build |
+|---|---|---|---|
+| Q4_K, matrix file (mradermacher) | 0.0 % | 95.10 % | **99.99 %** |
+| Q5_K | 0.0 % | 94.81 % | **99.99 %** |
+| Q6_K | 0.0 % | 99.74 % | **100.000 %** |
+| Q3_K | 0.0 % | 99.16 % | **100.000 %** |
+| IQ4_NL (262 144 blocks) / IQ4_XS | 1.5 % / 0.1 % | 99.945 % / 99.954 % | **100.000 %** |
+| Q4_0 / Q5_0 / Q5_1 / Q4_1 (law; codes) | 0.01-1.4 %; 99.6-99.9 % | 99.3-99.9 %; 99.99 % | **100.000 %; 100.0000 %** |
+| Q4_K / Q5_K, second uploader (bartowski) | 0.0 % | 95.86 % / 95.70 % | **100.000 %** (one site apart) |
+| Q4_K / Q5_K / Q6_K, STATIC file | 93.42 / 69.58 / 99.79 % | - | **100.000 %** |
+
+Codes with the unrounded scale, static file, 8.4 million codes a type: Q8_0 **99.2116 -> 100.0000 %**, Q5_1
+**99.7066 -> 100.0000 %**, Q5_0 **99.8635 -> 100.0000 %** (with the fused $x\iota+16.5$).
+
+*Measured: cost of a tensor through the whole container*, byte-identical, share of the tensor's size:
+
+| | before | now |
+|---|---|---|
+| Q4_K / Q5_K / Q6_K / Q3_K, matrix file | 4.74 / 2.97 / 7.99 / 12.43 % | **0.04 / 0.03 / 0.03 / 0.06 %** |
+| IQ4_NL / IQ4_XS, matrix file | 9.26 / 5.86 % | **0.07 / 0.49 %** |
+| Q4_0 / Q5_0 / Q5_1 / Q4_1, matrix file | 6.33 / 4.91 / 7.43 / 10.58 % | **0.04 / 0.03 / 0.03 / 0.04 %** |
+| Q4_K / Q5_K / Q3_K, static file | 0.18 / 0.41 / 6.24 % | **0.04 / 0.03 / 0.13 %** |
+| IQ4_NL / IQ4_XS, static file | 9.27 / 5.89 % | **0.09 / 0.52 %** |
+| Q5_0 / Q5_1, static file | 0.31 / 0.56 % | **0.03 / 0.03 %** |
+| Q8_0, static file | (0.9 % for the Q8_0 tensors of an i1 repository, whole-file run) | **0.02 %** |
+
+*An old defect found on the way.* The law difference was coded only when every difference of a tensor fitted 16
+bits; one block whose $d$ has the other sign sent the whole tensor's law back to raw bytes. It is now taken modulo
+$2^{16}$; the reader always added modulo $2^{16}$, so the format is unchanged (static Q3_K: **6.24 -> 0.13 %**).
+
+*Limits.* Two uploaders' builds, three models of 0.5-1.7 B parameters, x86. Another build needs its mask found once
+(seconds on two tensors). The matrix must be in llama.cpp's legacy format; the GGUF matrix format is not read. The
+codebook types (13.10) have matrix searches too: not ported, and they are most of what is left of an
+importance-matrix repository. IQ4_XS codes are still predicted with the stored scale (0.5 %). The matrix search is
+slower than the plain one: **22 against 30 MB/s** of quant bytes for the Q4_K law on 4 laptop threads, after
+skipping search steps whose rounding did not change (bit-identical results).
+
+Notes with the predictions written before each run: `research/codec_free/PREDICTION_imxlaw.md`,
+`PREDICTION_iqrepo.md`, `PREDICTION_iqprobe.md`, `PREDICTION_iqlaw.md`, `PREDICTION_imatrix.md`.
+
 ---
 
 ## 14. The versions ladder

@@ -104,6 +104,7 @@ pack(paths)                                          unpack(container, out_dir, 
      seat                    -> fdl4 (float) / zstd    remove helper files that were not requested
      float vs seat           -> XOR + zstd, or fdl4
      quant vs seat           -> ggufq: codes residual, law residual -> integer coder or zstd (rc / lc)
+                                (codebook types: sign / shift codes + rank codes; with a matrix: ggml's matrix search)
      anything else           -> zstd
   manifest (JSON) + blob table at the end
 ```
@@ -126,6 +127,34 @@ content (`_pair`, `pm` / `pc`, MATH.md 13.9); `fx` / `q` segments referencing an
 **`rf` / `rs` / `rt`** into the external manifest entry; a reference whose rows are in another order adds
 **`pm`** (zstd'd uint32 row order blob index) and **`pc`** (row length); externals are re-supplied by the reader
 and checked by size + sha256.
+
+#### Segment fields of a predicted quant (`k: "q"`), container version 7
+
+Every quant segment names its seat (`rf`, `rs`, `rt`) and holds the blobs `law` and `res`. The other fields say how
+the two were coded; a reader that does not know a value refuses the container (`_validate`).
+
+| field | meaning |
+|---|---|
+| `lawp` | how the law is coded: 0 raw law bytes (zstd); 1 difference against the plain search; 2 against the search's starting point (`laws="fast"`); 3 codebook law against `c * max\|x\|` (with `ld`, `lk`); 4 against ggml's importance-matrix search (needs the container's `imatrix`); 5 against the plain search of a build with fused products |
+| `fz` | hex mask of the fused products of the quantiser's build (with `lawp` 4 or 5; absent = none) |
+| `lc`, `lwide` | the law differences are an integer-coder stream / 16-bit wide |
+| `rc`, `wide` | the same for the code residuals |
+| `cq` | hex: the codes of Q8_0 / Q4_0 / Q4_1 / Q5_0 / Q5_1 are predicted with the quantiser's unrounded scale (bit 63), with the fused `x * id + c` (bit 62) |
+| `cw` | the codes of a matrix-made Q4_0 / Q5_0 / Q4_1 / Q5_1 tensor are predicted as the integers of ggml's matrix search (with `lawp` 4) |
+| `cb` | codebook coding (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ1_S, IQ1_M): `sg` = sign (or shift) codes, `res` = rank codes; `sc` marks `sg` as an integer-coder stream. An IQ3_S segment without `cb` is the older residual coding and is still read |
+| `ld`, `ldc`, `lk` | codebook law (`lawp` 3): the stream of `d` differences, its coder flag, the fitted constant |
+| `ilv` | repacked type (Q4_0_4_4 ...): rows per group, interleave size, XOR |
+| `pm`, `pc` | row order against an upstream tensor |
+| `ne0` | row length of the tensor (the matrix is one value per column) |
+
+The manifest may hold `imatrix`: `{name, size, sha256, b}`, the importance-matrix file as given to `pack`, zstd in
+blob `b`. `unpack` checks its size and sha256 before any segment that needs it. The packer decides per tensor, on
+the first chunk of 2^15 blocks, which search, which build mask and which code arithmetic reproduce the stored
+blocks best; later chunks use that choice. A wrong choice costs bytes, never exactness: the reader runs what the
+segment names.
+
+When decoding stops early on a code no encoder writes and outside files were given, `unpack` checks them and
+reports the wrong one (`_external_mismatch`); partly written outputs are removed.
 
 ### 2.6 Versions on a GPU
 
