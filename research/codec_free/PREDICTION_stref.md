@@ -93,3 +93,16 @@ bartowski Qwen2.5-0.5B 9.82 -> 1.32 % and SmolLM2 10.76 -> 1.30 %: the same size
 189 MB/s. OmniVoice, skipped in the first run because its upstream has two files of one name (the job now renames
 one): 38.80 -> 0.38 % of raw, 797 of 798 tensors paired, all 8 files EXACT, rebuild 164 MB/s.
 THE ELEVEN with OmniVoice measured: 22.06 % of raw (24.05 of 109.0 GB). Xet 81.27 %; ours before tonight 41.55 %.
+
+## The 13 benchmark repositories again with tonight's code (written 2026-12-03 03:43, before the run; code fee76d3)
+New since the last measurement (22.06 % with upstream weights named, 41.10 % without): the codebook types, the IQ4 law,
+the plain search with a build mask, law differences modulo 2^16, the quantiser's own code rounding. No importance
+matrix is passed in this job.
+Predictions
+1. with upstream named, 109 GB: 21.2-21.8 % (22.06 before). The total is held by repositories this work does not
+   reach (Ternary 61.5 %, HauhauCS 78.8 %, ccore 56.5 %: no matching float); the gain is inside the small ones.
+2. Qwen3-ASR 0.64 -> 0.15-0.4 %; bge-large 0.13 -> 0.03-0.09 %; MiniCPM5 0.29 -> 0.05-0.2 % (static quants: exact codes,
+   exact laws); unsloth Qwen3.5-0.8B 4.11 -> 2.3-3.3 % (its UD-IQ files); bartowski Qwen2.5-0.5B 1.32 -> 0.9-1.2 % and
+   SmolLM2 1.30 -> 0.9-1.2 % (importance-matrix quants without their matrix: only the codebook files and Q8_0 move).
+3. without upstream: 40.2-40.9 % (41.10).
+4. every repository rebuilt exact, as before.
