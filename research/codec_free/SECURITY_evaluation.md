@@ -88,3 +88,38 @@ which should pull weights away from the edges - a guess).
 What it gives: the honest baseline is tight across four sources of one type (0.92-1.14 % in the outermost 2 %), so an
 excess of even half a percent of weights at the edge would stand out. Whether real attacked weights show one is NOT
 measured - no attacked model was touched.
+
+### What is published about closing the three rows (helpers' reading of the primary pages, 2026-12-03; (V) = quoted verbatim by the helper, (S) = from a model-made summary of a part it could not read verbatim)
+Row 1, float weights that turn malicious when quantised:
+- My cell-position idea is CONTRADICTED by a published measurement: AgentQ (arXiv 2609.14060, 2026-09-12) reports
+  (S) the share of weights near a rounding boundary as 0.019 for the clean and 0.019 for the attacked model, kurtosis
+  3.50 against 3.49, and concludes the attack "fixes only which cell each weight rounds to, not where inside it the
+  weight sits" and "is visible only via a per-layer weight difference from a trusted clean reference". (Its 0.019
+  agrees with the 1.6-1.9 % I measured for honest plain-rounding files.) Formats there: bitsandbytes, not GGUF.
+- The ETH papers (2405.18137, 2505.23786) do not say where the repaired weights sit (helper: absent in the text read).
+  Their defence: noise added before quantising - works on some models, "has to be calibrated separately for each
+  model"; for the 2026 outlier-injection attack (2605.15152) no workable noise level was found, but that attack (V)
+  "is detectable by a simple statistical test ... by checking the distribution of weights".
+- What the papers recommend: test the behaviour of the very file that is deployed, at each quantisation, against the
+  full-precision model. No attacked checkpoint was released by anyone, only code.
+- So: weights alone do not show the classic attack. The one weight-level signal named is the difference from a
+  trusted reference - which is row 2.
+Row 2, a look-alike or re-registered "official" source:
+- Lineage from weights is published (HuRef 2312.04828, MoTHer 2405.18432, Independence Tests 2502.12292, Model Atlas
+  with 63,000 models charted); finding a ROME edit from the weights alone is published (2505.20819, up to 99 %).
+  No shipped tool was found that says "this is model X of publisher Y with these tensors changed in this way"
+  (a failed search is not proof). No machine-readable list of verified publishers was found; signing (OpenSSF
+  model-signing) exists but is not used by most repositories.
+Row 3, pickle and Keras files:
+- The allow-list answer exists and is the default: torch.load(weights_only=True) since PyTorch 2.6, Keras safe_mode,
+  conversion to safetensors. Nothing of ours is needed there.
+
+### Answer given to Sofi
+1. Row 1: not by looking at the weights (measured baseline + the published negative); only (a) the behaviour test
+   the papers ask for, which is model evaluation and not this codec work, or (b) the reference comparison of row 2
+   when the file claims to be a known model. The outlier variant can be flagged by a known simple test.
+2. Row 2: yes, in a changed form - identify a file by its CONTENT against trusted reference weights and report how
+   it differs (identical / a few tensors changed / low-rank change / changed everywhere). The range-request
+   machinery of the census does the fetching. "Who is official" cannot come from bytes: it needs a list of trusted
+   publishers or signatures from outside.
+3. Row 3: no, and no need.
