@@ -28,7 +28,7 @@ elif [ "$J" = "depth" ]; then
   fi
   $PY depth_job.py 2>&1 | grep -v Warn | cut -c1-400 | tail -200
 elif [ "$J" = "chgdiag" ]; then
-  [ -z "$RULES_SMOKE" ] && { $PY -m pip install -q numpy > pip.log 2>&1 || tail -3 pip.log; }
+  [ -z "$RULES_SMOKE" ] && { $PY -m pip install -q numpy > pip.log 2>&1 || tail -3 pip.log; cc -O3 -mavx2 -ffp-contract=off -pthread -o chg chg.c -lm 2>&1 | tail -5; }
   CHG_DIAG_ONLY=1 $PY chg_job.py 2>&1 | grep -v Warn | cut -c1-400 | tail -200
 elif [ "$J" = "chgraph" ]; then
   if [ -z "$RULES_SMOKE" ]; then

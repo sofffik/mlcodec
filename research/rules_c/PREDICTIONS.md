@@ -252,3 +252,20 @@ representative. So for recordings 1, 2 and the LFP band the cause of the loss to
 | # | prediction | decision it changes |
 |---|---|---|
 | C2 | recording 2 and the LFP band hold exact repeats a predictor cannot use: channels identical to another, repeated time steps, or constant stretches, together at least 5 % of the data; recording 1 (where chg ties FLAC and zstd loses) has none | found: chg gets a repeat path (copy of a channel / of a time step); not found: the loss stays unexplained, said so, and chg is kept for EEG only |
+
+Outcome of C2 (`results/runC2/result-13/chg_results.txt`): **failed.** No exact repeats anywhere: no identical channels,
+no repeated time steps, no constant channel except one on the LFP band; a sample equals the previous one 4-12 % of the
+time. What the run did show: on the spike band the order-0 entropy of the SAMPLES (6.60 / 5.75 / 4.57 bits a channel)
+is lower than that of their first differences (7.04 / 5.80 / 4.03), and a channel holds only 136-505 distinct values.
+The signal is close to white in time and its values sit on a sparse set; chg (7.29-8.41 bits) is 1.8-2.7 bits ABOVE the
+order-0 entropy of the plain samples. A predictor spreads a sparse set of values over every integer.
+
+## Run C3: ranks per channel before the channel-graph coder (written 2026-12-03 15:23; job chgdiag)
+
+Each channel's samples are replaced by their rank among the channel's distinct values (a dictionary per channel, the
+same transform the rule coder keeps on most ERA5 fields), then chg runs on the ranks. On a synthetic test (white
+levels times a non-integer gain per channel): chg on samples 8.79 bits, on ranks 5.20, order-0 5.03.
+
+| # | prediction | decision it changes |
+|---|---|---|
+| C3 | spike band: chg on ranks within 0.5 bit of the order-0 entropy of the samples (6.6-7.1 / 5.8-6.3 / 4.6-5.1 bits), so under zstd -19 and mtscomp on all three recordings and under FLAC / WavPack by 15-30 %; LFP band: no gain (its values are dense) | holds: ranks per channel go into chg as a mode and run F is repeated in full; fails: chg stays for EEG only |

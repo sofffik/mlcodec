@@ -74,6 +74,7 @@ def row(tag, codec, size, n, te, td, dur, note=""):
 def bench(tag, x, rate):
     diag(tag, x)
     if os.environ.get("CHG_DIAG_ONLY") == "1":
+        ranks_try(tag, x, rate)
         return
     """x: int16 [T][C]"""
     T, C = x.shape; n = T * C; dur = T / rate; raw = os.path.join(WORK, "x.raw"); x.tofile(raw)
@@ -163,6 +164,33 @@ def diag(tag, x):
             sel = good
             dx = np.diff(xi[:, sel], axis=0).ravel(); dl = np.diff(L[:, sel], axis=0).ravel()
             say("DIAG | %s | common time residue mod 12: samples breaking it on the good channels %d; residue series entropy %.2f bits a time step (%.4f a sample); first differences: samples %.2f bits, levels %.2f bits (order 0)" % (tag, int((~ok).sum()), h0(rt), h0(rt) / C, h0(dx), h0(dl)))
+
+
+def ranks_try(tag, x, rate):
+    """each channel as ranks in its own sorted distinct values (dictionary per channel), then chg on the ranks"""
+    if not os.path.exists(CHG):
+        say("SKIP | %s | ranks: no chg binary" % tag); return
+    T, C = x.shape; n = T * C; dur = T / rate
+    t0 = time.perf_counter(); rk = np.empty_like(x); dics = []
+    for c in range(C):
+        u, inv = np.unique(x[:, c], return_inverse=True); rk[:, c] = inv.astype(np.int16); dics.append(u)
+    dic = np.concatenate([np.array([len(u)], np.int64)] + [np.diff(u.astype(np.int64), prepend=0) for u in dics]).astype(np.int32)
+    import zlib
+    db = zlib.compress(dic.tobytes(), 9); tr = time.perf_counter() - t0
+    back = np.empty_like(x)
+    for c in range(C): back[:, c] = dics[c][rk[:, c]]
+    if not np.array_equal(back, x):
+        say("FAIL | %s | ranks do not rebuild the samples" % tag); return
+    hr = np.mean([h0(rk[:, c]) for c in range(0, C, max(1, C // 32))]); hrd = np.mean([h0(np.diff(rk[:, c].astype(np.int64))) for c in range(0, C, max(1, C // 32))])
+    say("DIAG | %s | ranks: distinct values a channel %.0f, dictionaries %d bytes (%.4f bits a sample); order-0 of ranks %.2f, of rank differences %.2f bits" % (tag, np.mean([len(u) for u in dics]), len(db), 8 * len(db) / n, hr, hrd))
+    raw = os.path.join(WORK, "rk.raw"); rk.tofile(raw)
+    for name, args in (("chg on per-channel ranks: 8 own taps, 4 neighbours, 4 groups, 4 threads", "8 4 1024 4 4 1"), ("chg on per-channel ranks, no predictor taps of its own (0 taps), 4 threads", "0 4 1024 4 4 1"),
+                       ("chg on per-channel ranks, 1 thread", "8 4 1024 4 1 1")):
+        t, r = run([CHG, "bench", raw, str(C), "16"] + args.split()); o = r.stdout.decode()
+        if "BIT-EXACT" not in o:
+            say("FAIL | %s | %s | %s" % (tag, name, (o + r.stderr.decode())[:200])); continue
+        d = dict(p.split("=") for p in o.split() if "=" in p)
+        row(tag, name + " (+ dictionaries)", int(d["bytes"]) + len(db), n, float(d["enc_s"]) + tr, float(d["dec_s"]), dur)
 
 
 def main():
