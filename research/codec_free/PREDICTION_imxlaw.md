@@ -143,3 +143,19 @@ Through the whole container, real tensors, byte-identical (before = the code pus
            Q6_K 7.99 -> 2.81 %, Q3_K 12.43 -> 6.92 % (the defect of point 3).
 Still open: Q5_0 / Q5_1 / Q8_0 codes (0.3-0.6 % of the tensor: the quantiser rounds with its unrounded scale, we with
 the stored 16-bit one); the IQ4_XS codes for the same reason (0.5 %); Q3_K has no fused plain search (96 % exact).
+
+## OUTCOME of the first whole-repository run (47006235738, code 6f62467: matrix search without fused products, Q4_K / Q5_K / Q6_K only; read 2026-12-03 03:39)
+72 of 72 files byte-identical. Upstream float outside in all three; "before" = the build of yesterday evening.
+  case 5  Qwen2.5-Coder-0.5B i1,  8.57 GB: before 3.85 % | without the matrix 2.16 % | with it 2.04 %   pack 77, rebuild 128 MB/s
+  case 6  Qwen2.5-Coder-1.5B i1, 19.27 GB: before 15.66 % | 5.83 % | 5.16 %                              pack 32 (40 without), rebuild 46 MB/s
+  case 7  SmolLM2-1.7B i1,       20.12 GB: before 17.57 % | 6.28 % | 5.43 %                              pack 22 (27 without), rebuild 33 MB/s
+K-type tensors whose law took the matrix search: Q4_K 0.0-0.2 %, Q5_K 0.0-0.1 %, Q6_K 0.0 % of themselves.
+Files (cases 6 / 7): Q4_K_M 4.04 -> 0.55 % / 4.48 -> 0.03 %; Q5_K_M 1.49 -> 0.06 % / 1.52 -> 0.02 %; Q3_K_M 0.52 -> 0.02 % /
+0.46 -> 0.00 %; Q6_K 8.01 -> 2.99 % / 7.97 -> 1.69 %.
+Predictions: 1. case 5 2.03-2.10 %: YES (2.04). 2. cases 6-7 "35-60 % less with the matrix": NO - 11.5 % and 13.5 % less.
+The K-type files did fall under 0.8 % (except Q6_K: its token embedding has no matrix entry), but they were a small part
+of what was left. 3. K-type tensors 0.05-0.4 %: YES (0.0-0.2). 4. speed 15-45 % slower: pack 19-20 % slower; identical: YES.
+What is left of case 6 (991 MB), from the same output: the three repacked Q4_0_4_4 / _4_8 / _8_8 files 35 % (12.4 % of
+themselves each: they hold the Q4_0 file's blocks in another order, and are coded from the float instead of from that
+file); the codebook files (IQ1 / IQ2 / IQ3) 40 %; Q2_K 6 %, Q4_0 5 %, Q3_K_L 5 %, IQ4_XS 4 %, Q6_K 4 %.
+My mistake again was the composition: I predicted the whole from the part I had just improved.
