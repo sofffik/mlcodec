@@ -1,0 +1,30 @@
+mlcodec 0.2.11 integer coder True
+ggufq C tests passed
+case 1: mradermacher/Qwen2.5-Coder-0.5B-Instruct-i1-GGUF | 24 files, 8.57 GB, downloaded in 49 s | build 0.2.11
+baseline build knows the codebook coder: False (must be False)
+  Qwen2.5-Coder-0.5B-Instruct.i1-Q6_K.gguf                     505.7 MB | before  60.20 % -> now  60.20 % | no codebook tensors
+  Qwen2.5-Coder-0.5B-Instruct.i1-IQ1_M.gguf                    318.0 MB | before  54.87 % -> now  54.87 % | IQ1_M 6 % of the file -> 100.0 % of itself
+  Qwen2.5-Coder-0.5B-Instruct.i1-Q4_K_M.gguf                   397.8 MB | before  16.73 % -> now  16.73 % | no codebook tensors
+  Qwen2.5-Coder-0.5B-Instruct.i1-IQ1_S.gguf                    315.8 MB | before   5.66 % -> now   5.66 % | IQ1_S 6 % of the file -> 100.0 % of itself
+  Qwen2.5-Coder-0.5B-Instruct.i1-IQ2_M.gguf                    328.6 MB | before   9.73 % -> now   1.67 % | IQ2_S 9 % of the file -> 16.1 % of itself; IQ3_S 2 % of the file -> 13.8 % of itself
+  Qwen2.5-Coder-0.5B-Instruct.i1-IQ2_S.gguf                    325.7 MB | before   8.12 % -> now   1.64 % | IQ2_XS 8 % of the file -> 20.2 % of itself; IQ3_S 2 % of the file -> 0.0 % of itself
+  Qwen2.5-Coder-0.5B-Instruct.i1-IQ2_XS.gguf                   324.4 MB | before   0.00 % -> now   0.00 % | IQ2_XS 8 % of the file -> 0.0 % of itself
+  Qwen2.5-Coder-0.5B-Instruct.i1-IQ2_XXS.gguf                  321.6 MB | before   7.34 % -> now   1.55 % | IQ2_XXS 7 % of the file -> 21.1 % of itself
+  Qwen2.5-Coder-0.5B-Instruct.i1-IQ3_M.gguf                    342.8 MB | before   5.62 % -> now   1.85 % | IQ3_S 12 % of the file -> 14.1 % of itself
+  Qwen2.5-Coder-0.5B-Instruct.i1-IQ3_S.gguf                    338.6 MB | before   0.00 % -> now   0.00 % | IQ3_S 14 % of the file -> 0.0 % of itself
+  Qwen2.5-Coder-0.5B-Instruct.i1-IQ3_XS.gguf                   338.6 MB | before   0.00 % -> now   0.00 % | IQ3_S 14 % of the file -> 0.0 % of itself
+  Qwen2.5-Coder-0.5B-Instruct.i1-IQ3_XXS.gguf                  333.7 MB | before  12.00 % -> now   1.87 % | IQ3_XXS 12 % of the file -> 15.6 % of itself
+  Qwen2.5-Coder-0.5B-Instruct.i1-IQ4_XS.gguf                   349.4 MB | before   2.22 % -> now   2.22 % | no codebook tensors
+  Qwen2.5-Coder-0.5B-Instruct.i1-Q2_K.gguf                     338.6 MB | before   2.27 % -> now   2.27 % | no codebook tensors
+  Qwen2.5-Coder-0.5B-Instruct.i1-Q3_K_L.gguf                   369.4 MB | before   2.89 % -> now   2.89 % | no codebook tensors
+  Qwen2.5-Coder-0.5B-Instruct.i1-Q3_K_M.gguf                   355.5 MB | before   0.69 % -> now   0.69 % | no codebook tensors
+  Qwen2.5-Coder-0.5B-Instruct.i1-Q3_K_S.gguf                   338.3 MB | before   0.06 % -> now   0.06 % | no codebook tensors
+  Qwen2.5-Coder-0.5B-Instruct.i1-Q4_0.gguf                     353.0 MB | before   7.41 % -> now   7.41 % | no codebook tensors
+  Qwen2.5-Coder-0.5B-Instruct.i1-Q4_0_4_4.gguf                 352.2 MB | before   6.60 % -> now   6.60 % | no codebook tensors
+  Qwen2.5-Coder-0.5B-Instruct.i1-Q4_0_4_8.gguf                 352.2 MB | before   6.60 % -> now   6.60 % | no codebook tensors
+  Qwen2.5-Coder-0.5B-Instruct.i1-Q4_0_8_8.gguf                 352.2 MB | before   6.60 % -> now   6.60 % | no codebook tensors
+  Qwen2.5-Coder-0.5B-Instruct.i1-Q4_K_S.gguf                   385.5 MB | before   0.00 % -> now   0.00 % | no codebook tensors
+  Qwen2.5-Coder-0.5B-Instruct.i1-Q5_K_M.gguf                   420.1 MB | before   3.91 % -> now   3.91 % | no codebook tensors
+  Qwen2.5-Coder-0.5B-Instruct.i1-Q5_K_S.gguf                   412.7 MB | before   0.00 % -> now   0.00 % | no codebook tensors
+  by type over the case: IQ1_M 0.02 GB -> 100.0 % of itself (2.7 % of the container); IQ1_S 0.02 GB -> 100.0 % of itself (2.4 % of the container); IQ2_S 0.03 GB -> 16.1 % of itself (0.6 % of the container); IQ2_XS 0.05 GB -> 10.1 % of itself (0.7 % of the container); IQ2_XXS 0.02 GB -> 21.1 % of itself (0.7 % of the container); IQ3_S 0.14 GB -> 4.5 % of itself (0.9 % of the container); IQ3_XXS 0.04 GB -> 15.6 % of itself (0.9 % of the container)
+IQREPO case 1: 8.57 GB | before 9.87 % (pack 95 MB/s) -> now 8.56 % | pack 82 MB/s, rebuild 180 MB/s | byte-identical 24 of 24 | 4 cpus

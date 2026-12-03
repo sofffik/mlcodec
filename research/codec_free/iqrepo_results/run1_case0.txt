@@ -1,0 +1,11 @@
+mlcodec 0.2.11 integer coder True
+ggufq C tests passed
+case 0: tag BF16 matches 2 files of unsloth/Qwen3.5-0.8B-GGUF - skipped
+case 0: unsloth/Qwen3.5-0.8B-GGUF | 5 files, 2.02 GB, downloaded in 14 s | build 0.2.11
+baseline build knows the codebook coder: False (must be False)
+  Qwen3.5-0.8B-IQ4_XS.gguf                                     492.6 MB | before  51.74 % -> now  51.74 % | no codebook tensors
+  Qwen3.5-0.8B-UD-Q2_K_XL.gguf                                 417.7 MB | before  66.53 % -> now  59.01 % | IQ2_S 2.9 % of the file, coded to 26.4 % of itself; IQ3_S 5.8 % of the file, coded to 23.9 % of itself; IQ3_XXS 4.9 % of the file, coded to 23.6 % of itself
+  Qwen3.5-0.8B-UD-IQ3_XXS.gguf                                 398.2 MB | before  52.57 % -> now  24.73 % | IQ2_S 1.2 % of the file, coded to 26.9 % of itself; IQ3_S 1.6 % of the file, coded to 24.9 % of itself; IQ3_XXS 40.8 % of the file, coded to 20.5 % of itself
+  Qwen3.5-0.8B-UD-IQ2_XXS.gguf                                 338.2 MB | before  32.84 % -> now  10.27 % | IQ2_S 1.8 % of the file, coded to 26.8 % of itself; IQ2_XXS 29.2 % of the file, coded to 27.8 % of itself; IQ3_S 2.4 % of the file, coded to 24.2 % of itself; IQ3_XXS 4.8 % of the file, coded to 0.7 % of itself
+  Qwen3.5-0.8B-UD-IQ2_M.gguf                                   371.9 MB | before  23.05 % -> now   6.35 % | IQ2_S 28.9 % of the file, coded to 20.9 % of itself; IQ3_S 5.4 % of the file, coded to 6.4 % of itself; IQ3_XXS 9.4 % of the file, coded to 0.0 % of itself
+IQREPO case 0: 2.02 GB | before 46.52 % (pack 37 MB/s) -> now 32.62 % | pack 21 MB/s, rebuild 36 MB/s | byte-identical 5 of 5 | 4 cpus

@@ -26,3 +26,73 @@ Predictions
 Decision: all of 5 and the falls of 1-2 -> push to `dev`. If case 1 lands above 40 % the seat matters more than I
 think and the next step is the upstream float as an outside reference; if IQ1_M holds more than a fifth of case 2's
 remaining bytes, IQ1_M / IQ1_S are the next types.
+
+## OUTCOME of the first run (46998657676, commit 8b61668: rank codes, law stored as it is) - and why it is not the test I designed
+Two mistakes of mine in choosing the files, none in the coder:
+- Case 0: the tag `BF16` matched two files (`mmproj-BF16.gguf` too) and the job skipped it, so the float file was NOT
+  in the pack. My local smoke test had one float file and could not see this. What ran is an unplanned no-float test:
+  the seats were the finest quants present (Q6_K, Q5_K, IQ4_XS).
+    UD-IQ2_XXS 32.84 -> 10.27 %, UD-IQ2_M 23.05 -> 6.35 %, UD-IQ3_XXS 52.57 -> 24.73 %, UD-Q2_K_XL 66.53 -> 59.01 %,
+    IQ4_XS file 51.74 -> 51.74 % (unchanged, as predicted). Codebook tensors against a quant seat: IQ2_XXS 27.8 %,
+    IQ3_XXS 20.5 %, IQ2_S 20.9-26.9 %, IQ3_S 23.9-24.9 % of themselves. 5 of 5 byte-identical.
+    Pack 21 MB/s (before: 37), rebuild 36 MB/s, 4 cores, 2.0 GB.
+- Cases 1-2: the repository I named has no IQ2 / IQ3_XXS / IQ1 files at all (its smallest is Q2_K). I did not list it
+  first. Only IQ3_S ran: 4.48 GB file, seat Q6_K, 34.64 -> 12.24 % (IQ3_S tensors 15.8 % of themselves; predicted
+  15-30 % for the file), byte-identical; pack 49 MB/s, rebuild 67 MB/s for 12 GB.
+Predictions 1-3 are therefore untested as written; 4 (speed) and 5 (every file byte-identical: 8 of 8) hold.
+Lesson kept: the free API listing of a repository belongs in the smoke test; a tag must match exactly one file or the
+job must stop, not skip.
+
+## Second run (written 2026-12-03 03:55, before it) - final code a71f18a + integer distances (predicted law, rank codes)
+Case 0 - unsloth/Qwen3.5-0.8B-GGUF with the float file this time (mmproj excluded).
+Case 1 - mradermacher/Qwen2.5-Coder-0.5B-Instruct-i1-GGUF, ALL 24 files (8.6 GB; IQ1_S ... Q6_K, no float): seat Q6_K.
+Case 2 - the same 24 files with the upstream float (Qwen/Qwen2.5-Coder-0.5B-Instruct model.safetensors) named as an
+         outside reference; the older build gets the same outside file.
+Case 3 - mradermacher/Falcon-H1-0.5B-Instruct-i1-GGUF, all 24 files (6.1 GB), another architecture.
+Predictions
+1. Case 0, codebook tensors against the float: IQ2_XXS 14-17 %, IQ3_XXS 9-12 %, IQ2_S 9-12 %, IQ3_S 8-11 % of
+   themselves. Files: UD-IQ2_XXS 7-11 %, UD-IQ3_XXS 7-11 %, UD-IQ2_M 5-9 %.
+2. Case 1 (seat Q6_K): IQ2_XS and IQ2_XXS 20-32 %, IQ2_S 15-26 %, IQ3_XXS 15-24 %, IQ3_S 11-20 % of themselves.
+   Whole repository: before 40-55 %, now 28-42 %. IQ1_S and IQ1_M stay stored whole.
+3. Case 2 (upstream float outside): whole repository now 12-22 % (before, same outside file: 25-40 %); codebook
+   tensors as in case 0 within 3 points; IQ2_XS within 3 points of IQ2_XXS.
+4. Case 3: within 8 points of case 1 as a whole.
+5. Speed, 4 cores: pack 20-50 MB/s, rebuild 35-80 MB/s. Every file byte-identical.
+Decision: 5 and the falls -> push to `dev`. If IQ1_S + IQ1_M hold more than a fifth of what remains of case 2, they
+are the next types to build.
+
+## OUTCOME of the second run (47000867888, code 63765c3: rank codes on integer distances, predicted law; free 4-core runners)
+Every file of the four cases rebuilt byte-identical: 6 of 6, 24 of 24, 24 of 24, 24 of 24. The older build (c1cc689)
+packed the same files in the same job ("before").
+Case 0, unsloth/Qwen3.5-0.8B-GGUF with its BF16 file, 3.54 GB: 40.03 -> 30.59 % (the BF16 seat alone is 1.0 of the
+  1.08 GB left). Files: UD-IQ2_XXS 36.30 -> 5.66 %, UD-IQ2_M 33.42 -> 3.66 %, UD-IQ3_XXS 31.91 -> 3.94 %,
+  UD-Q2_K_XL 5.68 -> 3.73 %, IQ4_XS 2.98 -> 2.98 %. Codebook tensors, share of their own size: IQ2_XXS 14.7 %,
+  IQ3_XXS 7.6-9.7 %, IQ2_S 8.8-9.5 %, IQ3_S 5.9-9.0 %. Pack 46 MB/s (before 80), rebuild 84 MB/s.
+Case 1, mradermacher/Qwen2.5-Coder-0.5B-Instruct-i1-GGUF, 24 files, 8.57 GB, seat Q6_K: 9.87 -> 8.56 %.
+  Codebook tensors: IQ2_XXS 21.1 %, IQ2_XS 20.2 %, IQ2_S 16.1 %, IQ3_XXS 15.6 %, IQ3_S 13.8-14.1 % of themselves.
+  IQ1_M + IQ1_S, stored whole: 5.1 % of the container. Pack 82 MB/s (before 95), rebuild 180 MB/s.
+Case 2, the same with the upstream float outside: 3.85 -> 2.50 %. Codebook tensors: IQ2_XXS 19.5 %, IQ2_XS 18.7 %,
+  IQ3_XXS 14.0 %, IQ2_S 11.5 %, IQ3_S 10.0-10.3 %. IQ1_M + IQ1_S: 17.6 % of the container. Pack 72, rebuild 178 MB/s.
+Case 3, mradermacher/Falcon-H1-0.5B-Instruct-i1-GGUF, 24 files, 6.07 GB, seat Q6_K: 25.49 -> 16.91 %. Files:
+  IQ2_M 74.1 -> 11.7 %, IQ2_S 69.1 -> 13.0 %, IQ2_XXS 69.8 -> 13.7 %, IQ3_XXS 52.4 -> 7.7 %, IQ3_M 49.4 -> 22.5 %,
+  IQ3_XS 22.4 -> 2.9 %; IQ1_M 73.0 -> 70.2 %, IQ1_S 63.6 % unchanged. IQ1: 17.0 % of the container.
+  Pack 26 MB/s (before 44), rebuild 46 MB/s.
+Predictions
+1. case 0 types 14-17 / 9-12 / 9-12 / 8-11 %: IQ2_XXS YES (14.7); the other three at or under the lower edge.
+   Files 7-11 / 7-11 / 5-9 %: all three BETTER (5.7 / 3.9 / 3.7) - tensors shared between the UD files are links, and
+   the K-type tensors against the float cost less than the 7 % I assumed.
+2. case 1 types: all five inside their ranges. Whole repository "40-55 -> 28-42 %": WRONG, 9.87 -> 8.56 %. Cause,
+   read from the same output: in this 0.5 B model the codebook tensors are 6-14 % of each file (the embedding and the
+   other tensors are K-types and links, already predicted); I assumed the 64-87 % of case 3 and of larger models.
+3. case 2 whole repository 12-22 %: WRONG the same way (2.50 %). "Codebook tensors as in case 0 within 3 points": NO
+   for IQ2_XXS (19.5 against 14.7) and IQ3_XXS (14.0 against 7.6-9.7): against the upstream float these importance-matrix
+   quants cost almost what they cost against Q6_K. Not explained yet. On the laptop fixture of this repository the sign
+   codes cost twice what they cost on the unsloth files (5.8 against 3.0 % of the type): the parity flip and the row
+   choice follow importance weights we do not have. IQ2_XS within 3 points of IQ2_XXS: YES (18.7 / 19.5).
+4. case 3 within 8 points of case 1: 16.91 against 8.56 - 8.4 points, just outside; same cause as 2 (share of
+   codebook tensors).
+5. speed 20-50 / 35-80 MB/s: cases 0 and 3 inside; cases 1-2 faster (few codebook bytes). Every file byte-identical: YES.
+Decision: pushed to `dev`. IQ1_M + IQ1_S are 17.6 % and 17.0 % of what remains in cases 2 and 3: under the fifth I set,
+so by the rule they are not "next"; a probe on real blocks (PREDICTION_iqprobe.md, third probe) estimates them at
+21-24 % of their size.
+Limits: three small models (0.5-0.8 B); importance-matrix quants only; speeds are whole-case figures including seats.

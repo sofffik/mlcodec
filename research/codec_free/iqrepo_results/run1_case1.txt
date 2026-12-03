@@ -1,0 +1,10 @@
+mlcodec 0.2.11 integer coder True
+ggufq C tests passed
+case 1: tag i1-IQ2_XS matches 0 files of mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-i1-GGUF - skipped
+case 1: tag i1-IQ2_XXS matches 0 files of mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-i1-GGUF - skipped
+case 1: tag i1-IQ2_S matches 0 files of mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-i1-GGUF - skipped
+case 1: tag i1-IQ3_XXS matches 0 files of mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-i1-GGUF - skipped
+case 1: mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-i1-GGUF | 1 files, 7.56 GB, downloaded in 20 s | build 0.2.11
+baseline build knows the codebook coder: False (must be False)
+  DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.i1-Q6_K.gguf  7558.9 MB | before  99.86 % -> now  99.86 % | no codebook tensors
+IQREPO case 1: 7.56 GB | before 99.86 % (pack 217 MB/s) -> now 99.86 % | pack 192 MB/s, rebuild 142 MB/s | byte-identical 1 of 1 | 4 cpus
