@@ -836,19 +836,31 @@ FDLI_API size_t fdli_lz_parse(const void *src, size_t n, int w, void *lit, uint3
 }
 
 /* the inverse; 0 = rebuilt, negative = the four streams do not describe n values */
+/* 16 bytes at a time; may write up to 15 bytes past q + nb and read as far past r (the caller checks the room) */
+static inline void cp16(uint8_t *q, const uint8_t *r, size_t nb)
+{
+    for (size_t b = 0; b < nb; b += 16) memcpy(q + b, r + b, 16);
+}
+
 FDLI_API int fdli_lz_expand(const void *lit, size_t nlit, const uint32_t *litrun, const uint32_t *lens, const uint32_t *dist, size_t nm, void *dst, size_t n, int w)
 {
     const uint8_t *li = (const uint8_t *)lit; uint8_t *d = (uint8_t *)dst;
-    size_t pos = 0, lp = 0, last = 0, W = (size_t)w;
+    size_t pos = 0, lp = 0, last = 0, W = (size_t)w, dend = n * W, lend = nlit * W;
     for (size_t k = 0; k < nm; k++) {
         size_t lr = litrun[k], L = (size_t)lens[k] + LZ_MIN, dd = dist[k] ? dist[k] : last;
         if (lr > nlit - lp || lr > n - pos) return -1;
-        memcpy(d + pos * W, li + lp * W, lr * W); pos += lr; lp += lr;
+        size_t nb = lr * W; uint8_t *q = d + pos * W; const uint8_t *r = li + lp * W;
+        if (pos * W + nb + 16 <= dend && lp * W + nb + 16 <= lend) cp16(q, r, nb);    /* room to copy past the end */
+        else memcpy(q, r, nb);
+        pos += lr; lp += lr;
         if (!dd || dd > pos || L > n - pos) return -1;
-        uint8_t *q = d + pos * W; const uint8_t *r = q - dd * W; size_t nb = L * W, b = 0;
-        if (dd * W >= nb) memcpy(q, r, nb);                                  /* no overlap */
+        q = d + pos * W; r = q - dd * W; nb = L * W;
+        size_t back = dd * W;
+        if (back >= 16 && pos * W + nb + 16 <= dend) cp16(q, r, nb);                   /* each 16 bytes read are written already */
+        else if (back >= nb) memcpy(q, r, nb);                                          /* no overlap */
         else {
-            if (dd * W >= 8) for (; b + 8 <= nb; b += 8) { uint64_t v; memcpy(&v, r + b, 8); memcpy(q + b, &v, 8); }
+            size_t b = 0;
+            if (back >= 8) for (; b + 8 <= nb; b += 8) { uint64_t v; memcpy(&v, r + b, 8); memcpy(q + b, &v, 8); }
             for (; b < nb; b++) q[b] = r[b];
         }
         pos += L; last = dd;

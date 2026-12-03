@@ -70,6 +70,23 @@ def _threads(threads):
     return max(1, int(threads or os.cpu_count() or 1))
 
 
+_POOLS = {}
+_POOL_LOCK = __import__("threading").Lock()
+
+
+def _map(f, items, threads):
+    """f over items on at most `threads` threads of a pool kept for the process (no pool is built per call);
+    one thread, or one item: in the caller. A call from inside a pool thread also runs in the caller (no deadlock)."""
+    items = list(items); t = min(_threads(threads), len(items))
+    if t <= 1 or __import__("threading").current_thread().name.startswith("mlcodec-ints"):
+        return [f(x) for x in items]
+    with _POOL_LOCK:
+        ex = _POOLS.get(t)
+        if ex is None:
+            ex = _POOLS[t] = ThreadPoolExecutor(t, thread_name_prefix="mlcodec-ints")
+    return list(ex.map(f, items))
+
+
 def _one(a, signed, stride):
     lib = _load(); w = a.dtype.itemsize; cap = lib.fdli_bound(a.size, w); out = np.empty(cap, np.uint8)
     n = lib.fdli_encode(a.ctypes.data, a.size, w, signed, stride, out.ctypes.data, cap)
@@ -186,11 +203,7 @@ def _uncopy(src, off, ln, out, par=False):
     def one(x):
         arr, q, l = x
         return _part_decode(src, q, l, arr) if arr is lit else lib.fdli_decode(src.ctypes.data + q, l, arr.ctypes.data, arr.size, arr.dtype.itemsize)
-    if par and nl + 3 * nm > 1 << 17:
-        with ThreadPoolExecutor(4) as ex:
-            rcs = list(ex.map(one, parts))
-    else:
-        rcs = [one(x) for x in parts]
+    rcs = _map(one, parts, 4 if par and nl + 3 * nm > 1 << 17 else 1)
     if any(rcs):
         return next(r for r in rcs if r)
     if lib.fdli_lz_expand(lit.ctypes.data, nl, run.ctypes.data, le.ctypes.data, ds.ctypes.data, nm, out.ctypes.data, out.size, out.dtype.itemsize):
@@ -216,11 +229,7 @@ def encode(a, stride=None, threads=None, copy=True):
         piece = PIECE_COPY
     cuts = list(range(0, n, piece)) or [0]
     signed = int(v.dtype.kind == "i")
-    if len(cuts) == 1:
-        parts = [_piece(flat, signed, stride, copy)]
-    else:
-        with ThreadPoolExecutor(min(_threads(threads), len(cuts))) as ex:
-            parts = list(ex.map(lambda c: _piece(flat[c:c + piece], signed, stride, copy), cuts))
+    parts = _map(lambda c: _piece(flat[c:c + piece], signed, stride, copy), cuts, threads)
     return MAGIC + struct.pack("<QQI", n, piece, len(parts)) + b"".join(struct.pack("<Q", len(p)) for p in parts) + b"".join(parts)
 
 
@@ -250,8 +259,7 @@ def decode(blob, dtype, shape, threads=None):
     if k == 1:
         rcs = [_part_decode(src, offs[0], lens[0], out[:piece], _threads(threads) > 1)]
     else:
-        with ThreadPoolExecutor(min(_threads(threads), k)) as ex:
-            rcs = list(ex.map(one, range(k)))
+        rcs = _map(one, range(k), threads)
     if any(rcs):
         rc = next(r for r in rcs if r)
         raise ValueError("integer stream: %s (decoder code %d)" % ("checksum mismatch of the decoded values" if rc == -7 else "damaged data", rc))

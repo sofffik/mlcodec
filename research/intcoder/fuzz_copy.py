@@ -1,6 +1,7 @@
 """every single damaged byte in a copy / rank stream: the decoder must refuse or return the exact values - never wrong values"""
 import sys, numpy as np
-sys.path.insert(0, "C:/tmp/mlcodec-pkg")
+import os
+sys.path.insert(0, os.environ.get("MLCODEC_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))   # this checkout, not another one
 import mlcodec.ints as I
 rng = np.random.default_rng(3); tok = np.load("C:/tmp/ckpt-pub/intcoder/tok_local.npy")
 for name, a in (("int64 tokens", tok[:150000].astype(np.int64)), ("int32 tokens", tok[500000:580000].astype(np.int32)), ("uint16 tokens", (tok[:60000] % 50000).astype(np.uint16))):
