@@ -1191,7 +1191,7 @@ def _validate(man, csize):
                     elif "cx" in sg:                                 # re-quantised exactly: only the patch list is stored
                         hexok = lambda v: isinstance(v, str) and 0 < len(v) <= 16 and all(c in "0123456789abcdef" for c in v)
                         if (sg["cx"] not in (1, 2) or isinstance(sg["cx"], bool) or sg["ty"] not in _GQ.CBX or man["version"] < 7 or "res" not in sg or sg.get("ilv") or sg.get("lawp")
-                                or any(k in sg for k in ("law", "sg", "ld", "cq", "cw", "rc", "lc", "pm")) or sg.get("wide") or sg.get("lwide")
+                                or any(k in sg for k in ("law", "sg", "ld", "cq", "cw", "rc", "lc")) or sg.get("wide") or sg.get("lwide")
                                 or ("fz" in sg and not hexok(sg["fz"])) or ("gz" in sg and not hexok(sg["gz"])) or sg.get("h16") not in (None, 1) or isinstance(sg.get("h16"), bool)):
                             raise ValueError("container: bad re-quantised segment")
                         if sg["cx"] == 1 and (not isinstance(man.get("imatrix"), dict) or not isinstance(sg.get("ne0"), int) or isinstance(sg.get("ne0"), bool) or sg["ne0"] <= 0): raise ValueError("container: bad re-quantised segment")

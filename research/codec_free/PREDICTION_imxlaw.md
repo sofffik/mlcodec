@@ -484,3 +484,18 @@ Speed prediction (rebuild 9-16 MB/s): measured 22, better.
 | bartowski/SmolLM2-360M-Instruct-GGUF, 23 files, 6.48 GB | 0.87 % | 0.03-0.10 % | **0.04 %**: holds | 24 / 70 MB/s |
 47 of 47 files byte-identical. Largest items left: his f16 file against the upstream weights (0.16 % and 0.07 % of
 itself), IQ4_XS tensors at 0.5 % of themselves (this build predates the IQ4 whole-block path).
+
+## OUTCOME of the fifth run (47019411788, code f979c83; read 2026-12-03 05:45; imx_results/run5) - and a defect it found
+| | predicted | measured | pack / rebuild |
+|---|---|---|---|
+| case 5 | 0.9-1.3 % | 0.56 %: better | 25 / 56 MB/s |
+| case 6 | 1.3-1.9 % | 2.06 %: just above (repacked files, see above) | 11 / 22 |
+| case 9 (bartowski, nothing outside) | his IQ2 / IQ3 files under 1 % | 15.32 -> **10.37 %**; IQ2_M, IQ3_M, IQ3_XS all under 0.05 % of themselves: holds; left: his f16 file (84.48 % of itself = 10.34 points) and IQ4_XS 0.28 % | 15 / 32 |
+| case 7 | 1.3-2.0 % | **the rebuild stopped**: "container: bad re-quantised segment" | - |
+The defect (mine): SmolLM2's upstream safetensors hold some tensors with their rows in another order, so the segment
+carries the stored row order (field "pm"); the check I wrote for re-quantised segments refused that field. The
+reader itself handles it. Nothing wrong was written or rebuilt - the reader refused its own container. Fixed (the
+field is allowed), with a test that reproduces the refusal without the fix. No earlier test had a codebook tensor
+against a row-permuted float: the fixtures all came from one model family whose rows are in place.
+The sixth, seventh and final runs were started before this fix: their case 7 will stop the same way; case 7 is run
+again on the fixed build.

@@ -512,6 +512,14 @@ with tempfile.TemporaryDirectory() as d:
           all("cx" not in sg2[key(ty)] and (bool(sg2[key(ty)].get("cb")) == (ty in G.CBOOK)) for ty in cx) and all(sg2["s" + key(ty)].get("cx") == 2 for ty in st) and same(rb2))
     box3 = os.path.join(d, "fast.fdlg"); G.pack(files, box3, log=lambda s: None, imatrix=mp, laws="fast"); sg3 = segs_of(box3); rb3 = os.path.join(d, "rb3"); G.unpack(box3, rb3, log=lambda s: None)
     check('laws="fast" does not run the quantiser again, rebuilt byte-identical', all("cx" not in v for v in sg3.values()) and same(rb3))
+    # the outside float with its ROWS in another order (some upstream files are like that): the row order is stored once
+    # and the tensor is still re-quantised (found on a real repository: the reader's own check refused such a segment)
+    perm = rng.permutation(rows); pst = os.path.join(d, "perm.safetensors"); write_st(pst, [("model.layers.0.s.weight", np.ascontiguousarray(W["sIQ3_S"][perm]), "F32")])
+    xp = os.path.join(d, "x-p.gguf"); write(xp, [("s" + key("IQ3_S"), stat["IQ3_S"].reshape(-1), "IQ3_S", (rows, cols))])
+    boxp = os.path.join(d, "perm.fdlg"); G.pack([xp], boxp, log=lambda s: None, external=[pst]); sgp = segs_of(boxp)["s" + key("IQ3_S")]
+    rbp = os.path.join(d, "rbp"); G.unpack(boxp, rbp, log=lambda s: None, external=[pst])
+    check("a tensor whose outside float has its rows in another order is still re-quantised (row order kept), rebuilt byte-identical",
+          sgp.get("cx") == 2 and "pm" in sgp and open(xp, "rb").read() == open(os.path.join(rbp, "x-p.gguf"), "rb").read())
     def refused(change):
         with open(box, "rb") as fh: man = G._manifest(fh)
         q = [g for x in man["files"] for g in x["segs"] if g.get("cx")]; change(q)
