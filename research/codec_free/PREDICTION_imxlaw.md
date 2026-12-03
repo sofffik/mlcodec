@@ -941,3 +941,16 @@ as the repacked seat XOR the file (segment kind "tc"). The validator now refuses
 three files repacked, 7.2 KB against 16.1 KB with zstd, byte-identical, a repacked file alone rebuilt with its source.
 Prediction for prism-ml/Ternary-Bonsai-2-9B-gguf (stref job 1; now 61.47 %): 25-35 % - the PQ2_0 and PTQ1_0 files
 (4.4 GB) become nearly free, the Q2_0 seat and the two Q8_0 files stay as they are. Rebuild byte-identical.
+OUTCOMES (16:26):
+- Ternary-Bonsai with the ternary packings (run 47124047458): 61.47 -> **33.91 %** (predicted 25-35 %: HELD); rebuild
+  EXACT 7 of 7, 105 MB/s. Left: the Q2_0 seat stored at 82.3 % of itself, the DFlash2 Q8_0 (a separate draft model)
+  98.7 %, the MTP-Q8_0 file 17.3 %.
+- ccore's last 20 % (ccdiag.py, ccdiag2.py): the scale d is right in every block; the codes come back 100 % with the
+  quantiser's own unrounded scale (cq) - the Q8_0 IS an exact derivation of the repository's own F16 safetensors.
+  What keeps ccore at 8.98 %: 203 of 724 tensors find no upstream tensor of the same element count - the converter
+  concatenates q / k / v (and Qwen3.5's linear-attention projections) into one tensor. Pairing a tensor with a
+  concatenation of upstream tensors is NOT built; it would help the whole Qwen3.5 family (also in the census).
+- 13-repository total, COMPUTED from the per-repository lines of run 47013873546 plus today's three runs: 125.3 GB of
+  GGUF files; 17.09 % before -> 12.76 % (Qwen + Ternary) -> **9.82 %** when ccore may name its own safetensors.
+  (STATUS.md's "109 GB, 19.53 %" does not reproduce from those lines; the difference is NOT reconciled.)
+  Largest left: HauhauCS 6.16 GB, Ternary 4.33 GB, ccore 0.71 GB.
