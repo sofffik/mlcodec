@@ -394,8 +394,37 @@ def _pair(GQ, mm, t, cands, threads):
             cand = tuple(ct[:6]) + (perm,)
             if score(cm, cand) >= floor: got = (cp, cand); break
         mine = theirs = None
+    if got is None and ty in FLOAT and c and n % c == 0 and n // c >= 2:          # the same weights with per-channel scales moved?
+        got = _pair_scaled(mm, t, (first + rest)[:16], c)       # the same layer first, then the others
     act = score = None                                               # no view of the map may outlive this call
     return got
+
+
+def _pair_scaled(mm, t, cands, c):
+    """a float tensor that is a float reference times one factor a column (Qwen's own fp16 GGUF files: the published
+    weights after an AWQ-style scale search). The factor of each column: the median ratio on up to 256 rows from the
+    middle, then the float32 neighbour (+-8 steps) that gives most exact values there. -> (path, tensor + scales) when
+    at least half the sampled values come back exactly, else None"""
+    name, ty, n, off, nb = t[:5]; rows = n // c; mr = min(rows, 256); r0 = (rows - mr) // 2; w0, w1 = r0 * c, (r0 + mr) * c
+    isz = 4 if ty == "F32" else 2
+    act = np.frombuffer(mm, np.uint32 if ty == "F32" else np.uint16, w1 - w0, off + isz * w0).reshape(mr, c)
+    gv = _ref_values(mm, (name, ty, n, off, nb), w0, w1).reshape(mr, c)
+    for cm, cp, ct in cands:
+        if ct[1] not in FLOAT or (ct[5] if len(ct) > 5 else 0) != c or (len(ct) > 6 and ct[6] is not None): continue
+        u = _ref_values(cm, ct, w0, w1).reshape(mr, c)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            r = np.where(np.abs(u) > 1e-6, gv / u, np.nan)
+            if np.isnan(r).all(axis=0).any(): continue
+            c0 = np.nanmedian(r, axis=0).astype(np.float32)
+        if not np.isfinite(c0).all() or (c0 == 0).any(): continue
+        best = np.full(c, -1); cs = c0.copy()
+        for k in range(-8, 9):
+            cc = (c0.view(np.int32) + k).view(np.float32)
+            with np.errstate(over="ignore", invalid="ignore"):
+                hit = (float_bits((u * cc[None, :]).reshape(-1), ty).reshape(mr, c) == act).sum(0)
+            up = hit > best; best = np.where(up, hit, best); cs = np.where(up, cc, cs)
+        if best.sum() >= 0.5 * mr * c: return cp, tuple(ct[:6]) + (None, cs.astype(np.float32))
+    return None
 
 
 def _tensors(path):
@@ -446,7 +475,12 @@ def _ref_perm(mm, info, w0, w1):
 
 
 def _ref_values(mm, info, w0, w1):
-    """float32 values of weights w0..w1 of a reference tensor"""
+    """float32 values of weights w0..w1 of a reference tensor; info[7], when there, is one float32 factor a column
+    (row length info[5]) the values are multiplied by: the same weights with per-channel scales moved (AWQ-style)"""
+    if len(info) > 7 and info[7] is not None:
+        c = int(info[5]); cs = info[7]
+        if not c or cs.size != c: raise ValueError("container: bad column scales")
+        return _ref_values(mm, info[:7], w0, w1) * cs[np.arange(w0, w1, dtype=np.int64) % c]
     if len(info) > 6 and info[6] is not None: return _ref_perm(mm, info, w0, w1)
     name, ty, n, off, nb = info[:5]
     if ty == "F32":
@@ -665,6 +699,8 @@ def _pack(paths, out_path, threads, level, log, external, laws, imatrix=None, hi
                         pk = (rp, rtens[3])
                         if pk not in pmblob: pmblob[pk] = o.put(zc_plain.compress(rtens[6].astype("<u4").tobytes()))
                         rref = dict(rref, pm=pmblob[pk], pc=int(rtens[5]))
+                    if len(rtens) > 7 and rtens[7] is not None:      # one factor a column on the reference (scales moved)
+                        rref = dict(rref, cs=o.put(zc_plain.compress(rtens[7].astype("<f4").tobytes())), cc=int(rtens[5]))
                     usable = rt in FLOAT or GQ.supported(rt)
                     if usable and ty in FLOAT:
                         isz = 4 if ty == "F32" else 2; ut = np.uint32 if ty == "F32" else np.uint16
@@ -1179,11 +1215,12 @@ def _validate(man, csize):
         names.add(nm)
         if sum(sg["len"] for sg in x["segs"]) != x["size"]: raise ValueError("container: segments of %s do not add up" % nm)
         if x.get("ext") and (man["version"] < 6 or any(sg["k"] != "ext" for sg in x["segs"])): raise ValueError("container: bad external file entry")
-        if man["version"] < 7 and any(sg.get("rc") or sg.get("lc") or sg.get("lawp") in (2, 3, 4, 5) or "pm" in sg or "cq" in sg or "cw" in sg or "cx" in sg for sg in x["segs"]): raise ValueError("container: a version-7 segment in an older container")
+        if man["version"] < 7 and any(sg.get("rc") or sg.get("lc") or sg.get("lawp") in (2, 3, 4, 5) or "pm" in sg or "cs" in sg or "cq" in sg or "cw" in sg or "cx" in sg for sg in x["segs"]): raise ValueError("container: a version-7 segment in an older container")
         if not x.get("ext") and any(sg["k"] == "ext" for sg in x["segs"]): raise ValueError("container: an external segment in a stored file")
         for si, sg in enumerate(x["segs"]):
             if sg["len"] < 0: raise ValueError("container: negative length")
-            for key in ("b", "law", "res", "sg", "ld", "hint"):
+            if "cs" in sg and (sg["k"] != "fx" or not isinstance(sg.get("cc"), int) or isinstance(sg.get("cc"), bool) or sg["cc"] <= 0 or ("pc" in sg and sg["pc"] != sg["cc"])): raise ValueError("container: bad column scales")
+            for key in ("b", "law", "res", "sg", "ld", "hint", "cs", "pm"):
                 if key in sg and (not isinstance(sg[key], int) or isinstance(sg[key], bool) or not 0 <= sg[key] < len(bl)): raise ValueError("container: blob index out of range")
             if sg["k"] == "link":
                 if not (isinstance(sg["f"], int) and 0 <= sg["f"] < len(fs)) or not (sg["f"] <= fi or fs[sg["f"]].get("ext")) or not 0 <= sg["s"] < len(fs[sg["f"]]["segs"]) or (sg["f"] == fi and sg["s"] >= si):
@@ -1366,6 +1403,10 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
                 if "pm" in s:                                        # the reference's rows in a stored order
                     pm = np.frombuffer(zd_plain.decompress(blob(s["pm"]), max_output_size=4 << 20), "<u4")
                     rinfo = rinfo + (int(s["pc"]), pm)
+                if "cs" in s:                                        # one factor a column on the reference
+                    cs = np.frombuffer(zd_plain.decompress(blob(s["cs"]), max_output_size=4 << 22), "<f4")
+                    if cs.size != s["cc"]: raise ValueError("container: bad column scales")
+                    rinfo = (rinfo if len(rinfo) > 5 else rinfo + (int(s["cc"]), None)) + (cs,)
                 rmm = rmap(rf); f.seek(int(offs[i][si]))
                 if s["k"] == "fx":
                     ty = s["ty"]; isz = 4 if ty == "F32" else 2; ut = np.uint32 if ty == "F32" else np.uint16; n = s["len"] // isz

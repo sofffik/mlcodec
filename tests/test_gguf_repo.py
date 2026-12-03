@@ -264,6 +264,23 @@ with tempfile.TemporaryDirectory() as d:
     check("rows in another order, quant-only repository: %d bytes against %d alone" % (os.path.getsize(bpq), os.path.getsize(bqn)), os.path.getsize(bpq) < 0.5 * os.path.getsize(bqn))
     rpq = os.path.join(d, "u-rpermq"); G.unpack(bpq, rpq, log=lambda s: None, external=[stp])
     check("rows in another order, quant-only repository: byte-identical", all(open(p, "rb").read() == open(os.path.join(rpq, os.path.basename(p)), "rb").read() for p in (gq4, gq8)))
+    # per-channel scales moved before export (Qwen's own fp16 GGUF files: an AWQ-style scale search): one factor a column
+    csc = np.exp(rng.uniform(np.log(0.45), np.log(2.2), cols)).astype(np.float32)
+    g16s = os.path.join(d, "s-f16.gguf"); write(g16s, [("a.weight", (fa * csc[None, :]).astype(np.float16), None, None), ("b.weight", fb.astype(np.float16), None, None), ("norm", norm, None, None)])
+    bsn = os.path.join(d, "s-none.fdlg"); G.pack([g16s], bsn, log=lambda s: None)
+    bss = os.path.join(d, "s-st.fdlg"); rss = G.pack([g16s], bss, log=lambda s: None, external=[stf])
+    with open(bss, "rb") as fh: mss = G._manifest(fh)
+    scs = [sg for x in mss["files"] for sg in x["segs"] if "cs" in sg]
+    rsd = os.path.join(d, "s-rb"); G.unpack(bss, rsd, log=lambda s: None, external=[stf])
+    check("column-scaled float against upstream: one tensor carries the scales, %d bytes against %d alone, byte-identical" % (os.path.getsize(bss), os.path.getsize(bsn)),
+          len(scs) == 1 and scs[0]["cc"] == cols and os.path.getsize(bss) < 0.3 * os.path.getsize(bsn) and open(g16s, "rb").read() == open(os.path.join(rsd, "s-f16.gguf"), "rb").read())
+    def refused_cs(change):
+        with open(bss, "rb") as fh: man = G._manifest(fh)
+        q = [g for x in man["files"] for g in x["segs"] if "cs" in g]; change(q)
+        try: G._validate(man, os.path.getsize(bss)); return False
+        except ValueError: return True
+    check("column scales with a bad length field, a bad blob index or on a quantised segment are refused",
+          refused_cs(lambda q: q[0].update(cc=0)) and refused_cs(lambda q: q[0].update(cs="x")) and refused_cs(lambda q: q[0].update(k="q")) and not refused_cs(lambda q: None))
     # laws="fast": K-type laws stored instead of predicted - a larger container, the same bytes back, no scale search on rebuild
     bfa = os.path.join(d, "u-fast.fdlg"); rfa = G.pack([g16, gq4, gq8], bfa, log=lambda s: None, external=[stf], laws="fast")
     with open(bfa, "rb") as fh: mfa = G._manifest(fh)
