@@ -79,18 +79,29 @@ class _Reader:
     def unpack(self, fmt):
         return struct.unpack(fmt, self.take(struct.calcsize(fmt)))
 
-    def stream(self, n, threads):
-        """the int64 stream of n values written by _put"""
+    def stream(self, n, threads=1):
+        """the int64 stream of n values written by _put: its bytes are taken now, a function that decodes them is returned"""
         g, w, ln = self.unpack("<qBQ")
-        blob = bytes(self.take(ln))
-        if n == 0:
-            return np.zeros(0, np.int64)
-        if g < 1:
-            raise ValueError("%s: damaged divisor" % self.what)
-        a = _rules()._uncode(w, blob, n, threads)
-        if a.size != n:
-            raise ValueError("%s: a stream of another length" % self.what)
-        return a * g if g > 1 else a
+        blob = bytes(self.take(ln)); what = self.what
+
+        def job():
+            if n == 0:
+                return np.zeros(0, np.int64)
+            if g < 1:
+                raise ValueError("%s: damaged divisor" % what)
+            a = _rules()._uncode(w, blob, n, threads)
+            if a.size != n:
+                raise ValueError("%s: a stream of another length" % what)
+            return a * g if g > 1 else a
+        return job
+
+
+def _pool(jobs, threads):
+    """run the deferred decoders of a container: one after another, or on a pool of threads"""
+    if threads <= 1 or len(jobs) < 2:
+        return [j() for j in jobs]
+    with ThreadPoolExecutor(min(threads, len(jobs))) as ex:
+        return [f.result() for f in [ex.submit(j) for j in jobs]]
 
 
 def _exceptions(v, esc):
@@ -103,16 +114,21 @@ def _put_exc(idx, raw, level, threads, effort):
     return struct.pack("<I", idx.size) + (_put(np.diff(idx, prepend=0), level, threads, effort) if idx.size else b"") + raw
 
 
-def _get_exc(rd, n, threads):
+def _get_exc(rd, n):
+    """-> a function giving (row numbers, their float64 values)"""
     k, = rd.unpack("<I")
     if k > n:
         raise ValueError("%s: more exceptions than rows" % rd.what)
     if not k:
-        return np.zeros(0, np.int64), np.zeros(0, np.float64)
-    idx = np.cumsum(rd.stream(k, threads))
-    if idx.min() < 0 or idx.max() >= n:
-        raise ValueError("%s: an exception points outside the table" % rd.what)
-    return idx, np.frombuffer(rd.take(8 * k), np.float64)
+        return lambda: (np.zeros(0, np.int64), np.zeros(0, np.float64))
+    st = rd.stream(k); raw = np.frombuffer(rd.take(8 * k), np.float64); what = rd.what
+
+    def job():
+        idx = np.cumsum(st())
+        if idx.min() < 0 or idx.max() >= n:
+            raise ValueError("%s: an exception points outside the table" % what)
+        return idx, raw
+    return job
 
 
 # ---------------------------------------------------------------- the monitoring table
@@ -216,9 +232,31 @@ def _decode_table(b, threads):
     Tw = None
     if has_w == 1:
         base, = rd.unpack("<q")
-        Tw = rd.stream(nrows, t) + base
+        Tw = rd.stream(nrows, t)() + base
     elif has_w != 0:
         raise ValueError("rule table: damaged window flag")
+    jobs = []                                      # one deferred decoder per column: the bytes are cut here, decoded on the pool
+
+    def column(j, k, parts, extra):
+        def job():
+            if k == 1:
+                col = _fdlr.grid_apply(parts[0](), extra[0], extra[1], extra[2], np.float64)
+            elif k == 2:
+                col = _fdlr.count_inv(parts[0](), parts[1](), Tw)
+            elif k == 3:
+                Kb = parts[0]()
+                if Kb.size and (Kb.min() < 0 or Kb.max() > 62):
+                    raise ValueError("rule table: damaged float-counter resolution")
+                col = _fdlr.fcount_inv(parts[1](), parts[2](), parts[3](), Kb.astype(np.uint8), extra[0], Tw, block)
+            else:
+                col = R.decode(extra[0], 1)
+                if col.shape != (nrows,) or col.dtype != np.float64:
+                    raise ValueError("rule table: a column of another shape")
+            if k in (2, 3):
+                idx, raw = parts[-1]()
+                col[idx] = raw
+            out[j] = col
+        return job
     for j in range(ncols):
         k, = rd.unpack("<B")
         if k == 0:
@@ -227,34 +265,23 @@ def _decode_table(b, threads):
             M, g, base = rd.unpack("<qqq")
             if M < 1 or g < 1:
                 raise ValueError("rule table: damaged grid")
-            out[j] = _fdlr.grid_apply(rd.stream(nrows, t), M, g, base, np.float64)
+            jobs.append(column(j, k, [rd.stream(nrows)], (M, g, base)))
         elif k in (2, 3):
             if Tw is None:
                 raise ValueError("rule table: a rate column without the window stream")
             if k == 2:
-                n = rd.stream(nrows, t); d = rd.stream(nrows, t)
-                col = _fdlr.count_inv(n, d, Tw)
+                jobs.append(column(j, k, [rd.stream(nrows), rd.stream(nrows), _get_exc(rd, nrows)], ()))
             else:
                 Dd, = rd.unpack("<q")
-                nkb = -(-nrows // block)
-                Kb = rd.stream(nkb, t)
-                if Kb.size and (Kb.min() < 0 or Kb.max() > 62):
-                    raise ValueError("rule table: damaged float-counter resolution")
-                n = rd.stream(nrows, t); J = rd.stream(nrows, t); dq = rd.stream(nrows, t)
-                col = _fdlr.fcount_inv(n, J, dq, Kb.astype(np.uint8), Dd, Tw, block)
-            idx, raw = _get_exc(rd, nrows, t)
-            col[idx] = raw
-            out[j] = col
+                jobs.append(column(j, k, [rd.stream(-(-nrows // block)), rd.stream(nrows), rd.stream(nrows), rd.stream(nrows), _get_exc(rd, nrows)], (Dd,)))
         elif k == 4:
             ln, = rd.unpack("<Q")
-            col = R.decode(rd.take(ln), t)
-            if col.shape != (nrows,) or col.dtype != np.float64:
-                raise ValueError("rule table: a column of another shape")
-            out[j] = col
+            jobs.append(column(j, k, [], (rd.take(ln),)))
         else:
             raise ValueError("rule table: unknown column kind %d" % k)
     if rd.p != len(rd.b):
         raise ValueError("rule table: trailing bytes")
+    _pool(jobs, t)
     return out
 
 
@@ -377,40 +404,57 @@ def _decode_records(b, threads):
         raise ValueError("record stream: damaged lengths")
     t = _threads(threads)
     rec = np.zeros(nrec * rs, np.uint8)
+    jobs = []                                      # one deferred decoder per field
+
+    def field(off, fd, k, part, extra):
+        def job():
+            if k == 0:
+                col = R.decode(part, 1)
+                if col.shape != (nrec,) or col.dtype.itemsize != fd.itemsize:
+                    raise ValueError("record stream: a float field of another shape")
+                col = col.astype(fd)
+            elif k == 1:
+                col = part().astype(fd)
+            elif k == 2:
+                ids = part()
+                if ids.size and (ids.min() < 0 or ids.max() >= extra.shape[0]):
+                    raise ValueError("record stream: a dictionary number outside the dictionary")
+                col = np.ascontiguousarray(extra[ids]).view("V%d" % fd.itemsize).ravel()
+            else:
+                raw = ints.decode(part, np.uint8, (nrec, fd.itemsize), 1) if nrec else np.zeros((0, fd.itemsize), np.uint8)
+                col = np.ascontiguousarray(raw).view("V%d" % fd.itemsize).ravel()
+            if nrec:
+                _fdlr.join(col, rec, rs, off)          # fields do not overlap (checked below): the threads write disjoint bytes
+        return job
+    cover = np.zeros(rs, bool)
     for _ in range(nf):
         off, cl = rd.unpack("<IB")
         fd = np.dtype(bytes(rd.take(cl)).decode("ascii"))
         k, = rd.unpack("<B")
-        if fd.itemsize < 1 or off + fd.itemsize > rs:
-            raise ValueError("record stream: a field outside the record")
+        if fd.itemsize < 1 or off + fd.itemsize > rs or cover[off:off + fd.itemsize].any():
+            raise ValueError("record stream: a field outside the record or over another field")
+        cover[off:off + fd.itemsize] = True
         if k == 0:
             ln, = rd.unpack("<Q")
-            col = R.decode(rd.take(ln), t)
-            if fd.kind != "f" or col.shape != (nrec,) or col.dtype.itemsize != fd.itemsize:
-                raise ValueError("record stream: a float field of another shape")
-            col = col.astype(fd)
+            if fd.kind != "f":
+                raise ValueError("record stream: damaged field type")
+            jobs.append(field(off, fd, k, rd.take(ln), None))
         elif k == 1:
             if fd.kind not in "iu":
                 raise ValueError("record stream: damaged field type")
-            col = rd.stream(nrec, t).astype(fd)
+            jobs.append(field(off, fd, k, rd.stream(nrec), None))
         elif k == 2:
             nu, = rd.unpack("<I")
             if fd.itemsize > 8 or nu < 1 or nu > max(nrec, 1):
                 raise ValueError("record stream: damaged dictionary")
             dic = np.frombuffer(rd.take(nu * fd.itemsize), np.uint8).reshape(nu, fd.itemsize)
-            ids = rd.stream(nrec, t)
-            if ids.size and (ids.min() < 0 or ids.max() >= nu):
-                raise ValueError("record stream: a dictionary number outside the dictionary")
-            col = np.ascontiguousarray(dic[ids]).view("V%d" % fd.itemsize).ravel()
+            jobs.append(field(off, fd, k, rd.stream(nrec), dic))
         elif k == 3:
             ln, = rd.unpack("<Q")
-            part = bytes(rd.take(ln))
-            raw = ints.decode(part, np.uint8, (nrec, fd.itemsize), t) if nrec else np.zeros((0, fd.itemsize), np.uint8)
-            col = np.ascontiguousarray(raw).view("V%d" % fd.itemsize).ravel()
+            jobs.append(field(off, fd, k, bytes(rd.take(ln)), None))
         else:
             raise ValueError("record stream: unknown field kind %d" % k)
-        if nrec:
-            _fdlr.join(col, rec, rs, off)
     if rd.p != len(rd.b):
         raise ValueError("record stream: trailing bytes")
+    _pool(jobs, t)
     return head + rec.tobytes() + tailb
