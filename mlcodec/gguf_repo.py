@@ -424,6 +424,47 @@ def _pair_scaled(mm, t, cands, c):
                 hit = (float_bits((u * cc[None, :]).reshape(-1), ty).reshape(mr, c) == act).sum(0)
             up = hit > best; best = np.where(up, hit, best); cs = np.where(up, cc, cs)
         if best.sum() >= 0.5 * mr * c: return cp, tuple(ct[:6]) + (None, cs.astype(np.float32))
+        got = _pair_two_sided(mm, t, cm, cp, ct, c, u, gv, act, mr, r0)
+        if got is not None: return got
+    return None
+
+
+def _pair_two_sided(mm, t, cm, cp, ct, c, u, gv, act, mr, r0):
+    """the reference times one factor a column AND one a row (a matrix whose input and output channels were both
+    rescaled, e.g. ffn_up between ffn_norm and ffn_down). Column factors from the sample (log-ratio medians, then the
+    best float32 neighbour per column), row factors for EVERY row of the tensor (each row's own median, then its best
+    neighbour): the row factors cost one float32 a row. -> (path, tensor + both scales) or None"""
+    name, ty, n, off, nb = t[:5]; rows = n // c
+    with np.errstate(divide="ignore", invalid="ignore"):
+        lr = np.where((np.abs(u) > 1e-6) & (gv != 0), np.log(np.abs(gv / u)), np.nan)
+        if np.isnan(lr).all(axis=0).any() or np.isnan(lr).all(axis=1).any(): return None
+        rr = np.zeros(mr); cc = np.zeros(c)
+        for _ in range(6):
+            cc = np.nanmedian(lr - rr[:, None], axis=0); rr = np.nanmedian(lr - cc[None, :], axis=1)
+    sg = np.sign(np.nanmedian(np.where(np.abs(u) > 1e-6, gv / np.where(u == 0, 1, u), np.nan), axis=0))
+    cs0 = (np.exp(cc) * np.where(sg == 0, 1, sg)).astype(np.float32); rs_s = np.exp(rr).astype(np.float32)
+    if not (np.isfinite(cs0).all() and np.isfinite(rs_s).all()): return None
+    best = np.full(c, -1); cs = cs0.copy()
+    for k in range(-8, 9):                                           # columns, rows of the sample held at their fit
+        cc_ = (cs0.view(np.int32) + k).view(np.float32)
+        with np.errstate(over="ignore", invalid="ignore"):
+            hit = (float_bits(((u * cc_[None, :]) * rs_s[:, None]).reshape(-1), ty).reshape(mr, c) == act).sum(0)
+        up = hit > best; best = np.where(up, hit, best); cs = np.where(up, cc_, cs)
+    rs = np.empty(rows, np.float32); tot = 0; isz = 4 if ty == "F32" else 2
+    for a in range(0, rows, 256):                                    # every row: its own factor
+        b = min(rows, a + 256); w0, w1 = a * c, b * c
+        g = _ref_values(mm, (name, ty, n, off, nb), w0, w1).reshape(b - a, c); uu = _ref_values(cm, ct, w0, w1).reshape(b - a, c) * cs[None, :]
+        ac = np.frombuffer(mm, np.uint32 if ty == "F32" else np.uint16, w1 - w0, off + isz * w0).reshape(b - a, c)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            r0_ = np.nanmedian(np.where(np.abs(uu) > 1e-6, g / uu, np.nan), axis=1).astype(np.float32)
+        r0_ = np.where(np.isfinite(r0_), r0_, np.float32(1)); bh = np.full(b - a, -1); rb = r0_.copy()
+        for k in range(-8, 9):
+            rk = (r0_.view(np.int32) + k).view(np.float32)
+            with np.errstate(over="ignore", invalid="ignore"):
+                hit = (float_bits((uu * rk[:, None]).reshape(-1), ty).reshape(b - a, c) == ac).sum(1)
+            up = hit > bh; bh = np.where(up, hit, bh); rb = np.where(up, rk, rb)
+        rs[a:b] = rb; tot += int(bh.sum())
+    if tot >= 0.5 * n: return cp, tuple(ct[:6]) + (None, cs.astype(np.float32), rs)
     return None
 
 
@@ -478,9 +519,13 @@ def _ref_values(mm, info, w0, w1):
     """float32 values of weights w0..w1 of a reference tensor; info[7], when there, is one float32 factor a column
     (row length info[5]) the values are multiplied by: the same weights with per-channel scales moved (AWQ-style)"""
     if len(info) > 7 and info[7] is not None:
-        c = int(info[5]); cs = info[7]
+        c = int(info[5]); cs = info[7]; rs = info[8] if len(info) > 8 else None
         if not c or cs.size != c: raise ValueError("container: bad column scales")
-        return _ref_values(mm, info[:7], w0, w1) * cs[np.arange(w0, w1, dtype=np.int64) % c]
+        ix = np.arange(w0, w1, dtype=np.int64); v = _ref_values(mm, info[:7], w0, w1) * cs[ix % c]
+        if rs is not None:                                           # and one factor a row (scales moved on both sides)
+            if int(ix[-1]) // c >= rs.size: raise ValueError("container: bad row scales")
+            v = v * rs[ix // c]
+        return v
     if len(info) > 6 and info[6] is not None: return _ref_perm(mm, info, w0, w1)
     name, ty, n, off, nb = info[:5]
     if ty == "F32":
@@ -701,6 +746,7 @@ def _pack(paths, out_path, threads, level, log, external, laws, imatrix=None, hi
                         rref = dict(rref, pm=pmblob[pk], pc=int(rtens[5]))
                     if len(rtens) > 7 and rtens[7] is not None:      # one factor a column on the reference (scales moved)
                         rref = dict(rref, cs=o.put(zc_plain.compress(rtens[7].astype("<f4").tobytes())), cc=int(rtens[5]))
+                        if len(rtens) > 8 and rtens[8] is not None: rref = dict(rref, rsc=o.put(zc_plain.compress(rtens[8].astype("<f4").tobytes())))
                     usable = rt in FLOAT or GQ.supported(rt)
                     if usable and ty in FLOAT:
                         isz = 4 if ty == "F32" else 2; ut = np.uint32 if ty == "F32" else np.uint16
@@ -1220,7 +1266,8 @@ def _validate(man, csize):
         for si, sg in enumerate(x["segs"]):
             if sg["len"] < 0: raise ValueError("container: negative length")
             if "cs" in sg and (sg["k"] != "fx" or not isinstance(sg.get("cc"), int) or isinstance(sg.get("cc"), bool) or sg["cc"] <= 0 or ("pc" in sg and sg["pc"] != sg["cc"])): raise ValueError("container: bad column scales")
-            for key in ("b", "law", "res", "sg", "ld", "hint", "cs", "pm"):
+            if "rsc" in sg and "cs" not in sg: raise ValueError("container: row scales without column scales")
+            for key in ("b", "law", "res", "sg", "ld", "hint", "cs", "pm", "rsc"):
                 if key in sg and (not isinstance(sg[key], int) or isinstance(sg[key], bool) or not 0 <= sg[key] < len(bl)): raise ValueError("container: blob index out of range")
             if sg["k"] == "link":
                 if not (isinstance(sg["f"], int) and 0 <= sg["f"] < len(fs)) or not (sg["f"] <= fi or fs[sg["f"]].get("ext")) or not 0 <= sg["s"] < len(fs[sg["f"]]["segs"]) or (sg["f"] == fi and sg["s"] >= si):
@@ -1407,6 +1454,10 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
                     cs = np.frombuffer(zd_plain.decompress(blob(s["cs"]), max_output_size=4 << 22), "<f4")
                     if cs.size != s["cc"]: raise ValueError("container: bad column scales")
                     rinfo = (rinfo if len(rinfo) > 5 else rinfo + (int(s["cc"]), None)) + (cs,)
+                    if "rsc" in s:                                   # and one factor a row
+                        rsv = np.frombuffer(zd_plain.decompress(blob(s["rsc"]), max_output_size=4 << 24), "<f4")
+                        if rsv.size * int(s["cc"]) * (4 if s.get("ty") == "F32" else 2) != s["len"]: raise ValueError("container: bad row scales")
+                        rinfo = rinfo + (rsv,)
                 rmm = rmap(rf); f.seek(int(offs[i][si]))
                 if s["k"] == "fx":
                     ty = s["ty"]; isz = 4 if ty == "F32" else 2; ut = np.uint32 if ty == "F32" else np.uint16; n = s["len"] // isz

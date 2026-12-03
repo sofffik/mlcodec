@@ -274,6 +274,13 @@ with tempfile.TemporaryDirectory() as d:
     rsd = os.path.join(d, "s-rb"); G.unpack(bss, rsd, log=lambda s: None, external=[stf])
     check("column-scaled float against upstream: one tensor carries the scales, %d bytes against %d alone, byte-identical" % (os.path.getsize(bss), os.path.getsize(bsn)),
           len(scs) == 1 and scs[0]["cc"] == cols and os.path.getsize(bss) < 0.3 * os.path.getsize(bsn) and open(g16s, "rb").read() == open(os.path.join(rsd, "s-f16.gguf"), "rb").read())
+    rsc = np.exp(rng.uniform(np.log(0.5), np.log(2.0), rows)).astype(np.float32)          # both sides rescaled (ffn_up between two scaled layers)
+    g16t = os.path.join(d, "t-f16.gguf"); write(g16t, [("a.weight", ((fa * csc[None, :]) * rsc[:, None]).astype(np.float16), None, None), ("norm", norm, None, None)])
+    btn = os.path.join(d, "t-none.fdlg"); G.pack([g16t], btn, log=lambda s: None); bts = os.path.join(d, "t-st.fdlg"); G.pack([g16t], bts, log=lambda s: None, external=[stf])
+    with open(bts, "rb") as fh: mts = G._manifest(fh)
+    tcs = [sg for x in mts["files"] for sg in x["segs"] if "rsc" in sg]; rtd = os.path.join(d, "t-rb"); G.unpack(bts, rtd, log=lambda s: None, external=[stf])
+    check("row- and column-scaled float against upstream: row scales stored, %d bytes against %d alone, byte-identical" % (os.path.getsize(bts), os.path.getsize(btn)),
+          len(tcs) == 1 and os.path.getsize(bts) < 0.3 * os.path.getsize(btn) and open(g16t, "rb").read() == open(os.path.join(rtd, "t-f16.gguf"), "rb").read())
     def refused_cs(change):
         with open(bss, "rb") as fh: man = G._manifest(fh)
         q = [g for x in man["files"] for g in x["segs"] if "cs" in g]; change(q)
