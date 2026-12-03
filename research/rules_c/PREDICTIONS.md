@@ -89,3 +89,21 @@ little-endian layout that profile reads (SAO too, as a check that the rewrite gi
 | E1 | the rewritten SAO file equals Silesia sao byte for byte | if not: the catalogue rows are a different rendering of the data, said so |
 | E2 | PPM and the Input Catalogue hold no whole numbers (measured for PPM: positions are on no grid), so OpenZL, pcodec and ours land within 5 % of each other there: OpenZL level 9 and trained at 68-76 % of raw on PPM (ours 71.7 %, pcodec 70.9 %) | - |
 | E3 | a compressor trained on sao, used on PPM, is no better than level 9 untrained | - |
+
+## Run F: the channel-graph coder on public recordings (written 2026-12-03 14:00; job chgraph, research/chgraph/)
+
+Recordings fetched on the runner: the spike band of one probe in three sessions of the Allen Institute's Visual Coding
+Neuropixels data (384 channels, 30 kHz, 10 s each, 30 minutes into the recording), the LFP band of the first (2.5 kHz,
+60 s), two PhysioNet EEG files (CHB-MIT, 23 channels; Motor Movement, 64 channels). The listing, a 0.1 s range request
+and one EDF file were read beforehand to check the fetch code. The study's own sample (cortexlab) is no longer online.
+Seen in the 0.1 s sample before the run: every Allen channel is 12 x level + a constant (a 10-bit converter stretched
+to int16 by the recording program); chg now divides that out per channel. On that sample: chg 4.89 bits a sample,
+xz -9e 4.91, FLAC 6.28 (3000 samples only: the predictor has barely adapted).
+
+| # | prediction | decision it changes |
+|---|---|---|
+| F1 | Allen spike band: chg 2.0-3.5 bits a sample; 25-45 % under FLAC, 40-60 % under mtscomp; xz -9e within 30 % of chg (it sees the few distinct values) | - |
+| F2 | real-time factor (AVX2 build): 2-4x encode and 2-4.5x decode on 4 threads; 0.6-1.2x on one thread | under 1x on 4 threads: not usable live, said so |
+| F3 | the neighbour graph (4 neighbours against none): 2-6 % on the spike band, 10-30 % on the LFP band | under 2 % everywhere: the graph is dropped from the description, the level reduction carries the result |
+| F4 | EEG: CHB-MIT 15-22 % under FLAC (study: 19.1 %), Motor Movement 8-20 % | - |
+| F5 | chg is at least 5 % under the best of FLAC, TTA and WavPack on at least 5 of the 6 recordings | fewer than 3: the channel-graph coder stays a lab note |

@@ -6,10 +6,18 @@ MODE=$1; ID=$2; cd "$(dirname "$0")"; W=$PWD
 PY=${PY:-python}
 if [ -z "$RULES_SMOKE" ]; then sudo mkdir -p /mnt/work && sudo chown "$USER" /mnt/work; export WORK=/mnt/work; else export WORK=${WORK:-$W/work}; fi
 echo "mode $MODE job $ID | $(nproc) cpus | $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2) | $($PY -V 2>&1)"
-case "$ID" in 0) J=tests;; 1) J=sao;; 2) J=era5lab;; 3) J=westermo;; 4) J=era5new;; 5) J=era5lev;; 6) J=openzl;; 7) J=tables;; 8) J=rates2;; *) J=unknown;; esac
+case "$ID" in 0) J=tests;; 1) J=sao;; 2) J=era5lab;; 3) J=westermo;; 4) J=era5new;; 5) J=era5lev;; 6) J=openzl;; 7) J=tables;; 8) J=rates2;; 9) J=chgraph;; *) J=unknown;; esac
 if [ "$MODE" != "rules" ] || [ "$J" = "unknown" ]; then echo "UNKNOWN mode/job: $MODE $ID"; exit 0; fi
 if [ "$J" = "openzl" ]; then
   bash openzl_job.sh 2>&1 | cut -c1-400 | tail -260
+elif [ "$J" = "chgraph" ]; then
+  if [ -z "$RULES_SMOKE" ]; then
+    (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg wavpack) > apt.log 2>&1 || tail -3 apt.log
+    $PY -m pip install -q numpy zstandard mtscomp tqdm > pip.log 2>&1 || tail -3 pip.log
+    cc -O3 -mavx2 -ffp-contract=off -pthread -o chg chg.c -lm 2>&1 | tail -5
+    echo "tools: $(ffmpeg -version 2>/dev/null | head -1 | cut -c1-40) | $(wavpack --version 2>/dev/null | head -1) | $(cc --version | head -1)"
+  fi
+  $PY chg_job.py 2>&1 | grep -v Warn | cut -c1-400 | tail -200
 else
   if [ -z "$RULES_SMOKE" ]; then
     $PY -m pip install -q numpy zstandard pcodec numcodecs pandas pyarrow netCDF4 > pip.log 2>&1 || tail -3 pip.log

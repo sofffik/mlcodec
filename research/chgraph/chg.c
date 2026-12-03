@@ -13,7 +13,9 @@
  *     from another), so this is parallel in a live recording too, not only on a file;
  *   - the neighbour graph is found by the encoder itself (largest correlation of first differences among the up to
  *     WIN channels before it in the group, on the first samples) and written into the stream: one byte per edge;
- *   - the prediction is summed in four fixed partial sums; the running sums are updated every U-th sample.
+ *   - the prediction is summed in four fixed partial sums; the running sums are updated every U-th sample;
+ *   - every channel is first reduced to whole levels: (sample - offset) / divisor, the divisor being the common
+ *     divisor of the channel's differences (12 on Open Ephys recordings of a 10-bit probe, 1 where there is none).
  * All arithmetic that the decoder must repeat is plain IEEE double in a fixed order: build with -ffp-contract=off
  * and no fast-math. Copyright (c) 2026 Sofia Budman.
  *
@@ -183,26 +185,61 @@ static void graph(const Cfg *g, int c0, int c1, const int32_t *X, uint8_t *nb)
 }
 
 /* ---------------------------------------------------------------- groups on threads */
-typedef struct Job { const Cfg *g; int32_t *X; int enc, ngroups, nthreads, id; int *c0, *c1; DcxBuf *out; const uint8_t **in; size_t *inlen; uint8_t *nb; int fail; } Job;
+typedef struct Job { const Cfg *g; int32_t *X; int enc, ngroups, nthreads, id; int *c0, *c1; DcxBuf *out; const uint8_t **in; size_t *inlen; uint8_t *nb; int32_t *og; int fail; } Job;
+
+/* Whole numbers behind the samples. A recording program that stretches a 10-bit converter to int16 leaves every
+   channel as offset + level * 12 (Open Ephys with a Neuropixels probe: 270 of 384 channels are plain multiples of 12,
+   the rest 12 * level + a constant). og[2c] = the channel's first sample, og[2c + 1] = the common divisor of all its
+   differences to it; the samples become levels in place. A coder that predicts the samples themselves pays log2(12)
+   = 3.6 bits a sample for not knowing this. */
+static void levels_fwd(const Cfg *g, int c0, int c1, int32_t *X, int32_t *og)
+{
+    const int C = g->C;
+    for (int c = c0; c < c1; c++) {
+        const int32_t o = g->T ? X[c] : 0; uint32_t d = 0;
+        for (size_t t = 0; t < g->T && d != 1; t++) {
+            uint32_t a = (uint32_t)llabs((long long)X[t * C + c] - o);
+            if (!d) { d = a; continue; }
+            if (a % d == 0) continue;
+            while (a) { uint32_t r = d % a; d = a; a = r; }
+        }
+        if (d < 1) d = 1;
+        og[2 * c] = o; og[2 * c + 1] = (int32_t)d;
+        for (size_t t = 0; t < g->T; t++) X[t * C + c] = (int32_t)(((long long)X[t * C + c] - o) / (long long)d);
+    }
+}
+
+static void levels_inv(const Cfg *g, int c0, int c1, int32_t *X, const int32_t *og)
+{
+    const int C = g->C;
+    for (int c = c0; c < c1; c++) {
+        const long long o = og[2 * c], d = og[2 * c + 1];
+        for (size_t t = 0; t < g->T; t++) X[t * C + c] = (int32_t)((long long)X[t * C + c] * d + o);
+    }
+}
 
 static void *worker(void *arg)
 {
     Job *j = arg;
     for (int k = j->id; k < j->ngroups; k += j->nthreads) {
-        if (j->enc) { graph(j->g, j->c0[k], j->c1[k], j->X, j->nb); if (run(j->g, j->c0[k], j->c1[k], j->X, &j->out[k], NULL, 0, 1)) j->fail = 1; }
-        else if (run(j->g, j->c0[k], j->c1[k], j->X, NULL, j->in[k], j->inlen[k], 0)) j->fail = 1;
+        if (j->enc) {
+            levels_fwd(j->g, j->c0[k], j->c1[k], j->X, j->og);
+            graph(j->g, j->c0[k], j->c1[k], j->X, j->nb);
+            if (run(j->g, j->c0[k], j->c1[k], j->X, &j->out[k], NULL, 0, 1)) j->fail = 1;
+        } else if (run(j->g, j->c0[k], j->c1[k], j->X, NULL, j->in[k], j->inlen[k], 0)) j->fail = 1;
+        levels_inv(j->g, j->c0[k], j->c1[k], j->X, j->og);         /* the encoder gives the caller its samples back */
     }
     return NULL;
 }
 
-static int all_groups(const Cfg *g, int32_t *X, int enc, int ngroups, int nthreads, int *c0, int *c1, DcxBuf *out, const uint8_t **in, size_t *inlen, uint8_t *nb)
+static int all_groups(const Cfg *g, int32_t *X, int enc, int ngroups, int nthreads, int *c0, int *c1, DcxBuf *out, const uint8_t **in, size_t *inlen, uint8_t *nb, int32_t *og)
 {
     pthread_t th[64]; Job jb[64]; int fail = 0;
     if (nthreads > ngroups) nthreads = ngroups;
     if (nthreads > 64) nthreads = 64;
     if (nthreads < 1) nthreads = 1;
     for (int i = 0; i < nthreads; i++) {
-        jb[i] = (Job){g, X, enc, ngroups, nthreads, i, c0, c1, out, in, inlen, nb, 0};
+        jb[i] = (Job){g, X, enc, ngroups, nthreads, i, c0, c1, out, in, inlen, nb, og, 0};
         if (i && pthread_create(&th[i], NULL, worker, &jb[i])) return -1;
     }
     worker(&jb[0]);
@@ -217,44 +254,45 @@ static void put64(uint8_t *p, uint64_t v) { put32(p, (uint32_t)v); put32(p + 4, 
 static uint32_t get32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint64_t get64(const uint8_t *p) { return (uint64_t)get32(p) | (uint64_t)get32(p + 4) << 32; }
 
-/* stream: "CHG1" | T u64 | C u32 | K u8 | G u8 | U u8 | bits u8 | B u32 | groups u32 | per group: c0 u32, c1 u32, len u64 |
-   graph (C * G bytes) | the group streams */
+/* stream: "CHG2" | T u64 | C u32 | K u8 | G u8 | U u8 | bits u8 | B u32 | groups u32 | per group: c0 u32, c1 u32, len u64 |
+   graph (C * G bytes) | per channel: offset i32, divisor i32 | the group streams */
 static uint8_t *encode(const int32_t *X, size_t T, int C, int bits, int K, int G, int B, int groups, int threads, int U, size_t *outlen)
 {
     Cfg g = {T, C, K, G, B, U, NULL};
     if (groups > C) groups = C;
     if (groups < 1) groups = 1;
     int *c0 = malloc(sizeof(int) * groups), *c1 = malloc(sizeof(int) * groups);
-    DcxBuf *out = calloc(groups, sizeof(DcxBuf)); uint8_t *nb = calloc((size_t)C * (G ? G : 1), 1), *s = NULL;
-    if (!c0 || !c1 || !out || !nb) return NULL;
+    DcxBuf *out = calloc(groups, sizeof(DcxBuf)); uint8_t *nb = calloc((size_t)C * (G ? G : 1), 1), *s = NULL; int32_t *og = calloc((size_t)C * 2, 4);
+    if (!c0 || !c1 || !out || !nb || !og) return NULL;
     for (int k = 0; k < groups; k++) { c0[k] = (int)((long long)C * k / groups); c1[k] = (int)((long long)C * (k + 1) / groups); }
     g.nb = nb;
-    if (all_groups(&g, (int32_t *)X, 1, groups, threads, c0, c1, out, NULL, NULL, nb) == 0) {
-        size_t head = 4 + 8 + 4 + 4 + 4 + 4 + (size_t)groups * 16 + (size_t)C * G, n = head;
+    if (all_groups(&g, (int32_t *)X, 1, groups, threads, c0, c1, out, NULL, NULL, nb, og) == 0) {
+        size_t head = 4 + 8 + 4 + 4 + 4 + 4 + (size_t)groups * 16 + (size_t)C * G + (size_t)C * 8, n = head;
         for (int k = 0; k < groups; k++) n += out[k].n;
         s = malloc(n);
         if (s) {
-            uint8_t *p = s; memcpy(p, "CHG1", 4); put64(p + 4, T); put32(p + 12, (uint32_t)C); p[16] = (uint8_t)K; p[17] = (uint8_t)G; p[18] = (uint8_t)U; p[19] = (uint8_t)bits;
+            uint8_t *p = s; memcpy(p, "CHG2", 4); put64(p + 4, T); put32(p + 12, (uint32_t)C); p[16] = (uint8_t)K; p[17] = (uint8_t)G; p[18] = (uint8_t)U; p[19] = (uint8_t)bits;
             put32(p + 20, (uint32_t)B); put32(p + 24, (uint32_t)groups); p += 28;
             for (int k = 0; k < groups; k++, p += 16) { put32(p, (uint32_t)c0[k]); put32(p + 4, (uint32_t)c1[k]); put64(p + 8, out[k].n); }
             memcpy(p, nb, (size_t)C * G); p += (size_t)C * G;
+            for (int c = 0; c < C; c++, p += 8) { put32(p, (uint32_t)og[2 * c]); put32(p + 4, (uint32_t)og[2 * c + 1]); }
             for (int k = 0; k < groups; k++) { memcpy(p, out[k].d, out[k].n); p += out[k].n; }
             *outlen = n;
         }
     }
     for (int k = 0; k < groups; k++) free(out[k].d);
-    free(c0); free(c1); free(out); free(nb);
+    free(c0); free(c1); free(out); free(nb); free(og);
     return s;
 }
 
 /* -> X (T * C int32, malloc), or NULL on a damaged stream */
 static int32_t *decode(const uint8_t *s, size_t n, int threads, size_t *T, int *C, int *bits)
 {
-    if (n < 28 || memcmp(s, "CHG1", 4)) return NULL;
+    if (n < 28 || memcmp(s, "CHG2", 4)) return NULL;
     Cfg g; g.T = get64(s + 4); g.C = (int)get32(s + 12); g.K = s[16]; g.G = s[17]; g.U = s[18]; *bits = s[19]; g.B = (int)get32(s + 20);
     int groups = (int)get32(s + 24);
     if (g.C < 1 || g.C > 1 << 20 || groups < 1 || groups > g.C || g.B < 1 || g.U < 1 || g.K + 2 * g.G + 1 > MAXN - 4 || g.T > (size_t)1 << 40) return NULL;
-    size_t head = 28 + (size_t)groups * 16 + (size_t)g.C * g.G;
+    size_t head = 28 + (size_t)groups * 16 + (size_t)g.C * g.G + (size_t)g.C * 8;
     if (n < head) return NULL;
     int *c0 = malloc(sizeof(int) * groups), *c1 = malloc(sizeof(int) * groups);
     const uint8_t **in = malloc(sizeof(*in) * groups); size_t *inlen = malloc(sizeof(size_t) * groups), off = head;
@@ -267,8 +305,11 @@ static int32_t *decode(const uint8_t *s, size_t n, int threads, size_t *T, int *
     }
     if (ok && (c0[0] != 0 || c1[groups - 1] != g.C || off != n)) ok = 0;
     g.nb = s + 28 + (size_t)groups * 16;
-    if (ok && all_groups(&g, X, 0, groups, threads, c0, c1, NULL, in, inlen, NULL)) ok = 0;
-    free(c0); free(c1); free(in); free(inlen);
+    int32_t *og = malloc((size_t)g.C * 8 + 8);
+    if (!og) ok = 0;
+    for (int c = 0; ok && c < g.C; c++) { const uint8_t *p = g.nb + (size_t)g.C * g.G + (size_t)c * 8; og[2 * c] = (int32_t)get32(p); og[2 * c + 1] = (int32_t)get32(p + 4); if (og[2 * c + 1] < 1) ok = 0; }
+    if (ok && all_groups(&g, X, 0, groups, threads, c0, c1, NULL, in, inlen, NULL, og)) ok = 0;
+    free(c0); free(c1); free(in); free(inlen); free(og);
     if (!ok) { free(X); return NULL; }
     *T = g.T; *C = g.C;
     return X;
