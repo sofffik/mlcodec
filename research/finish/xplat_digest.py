@@ -21,6 +21,10 @@ def cases():
     yield "four mantissa bits", q4.view(np.float16), None
     yield "delta of small steps", tgt.view(np.float16), half.view(np.float16)
     yield "32-bit words, zero low halves", wide.view(np.float32), None
+    e8 = (118 + np.minimum(r.integers(0, 8, n), r.integers(0, 8, n))).astype(np.uint16)       # bfloat16-like: a few exponents, the mantissa leaning low
+    m7 = ((r.integers(0, 128, n) * r.integers(0, 128, n)) >> 7).astype(np.uint16)
+    bf = (sign | (e8 << 7) | m7).astype(np.int16)
+    yield "bfloat16, mantissa depends on nothing but leans low", mlcodec.as_bf16(bf), None
 
 def main():
     h = hashlib.blake2b(digest_size=8); parts = []
@@ -28,10 +32,13 @@ def main():
         for level in (0, 1):
             for th in (1, 3):
                 c = mlcodec.compress(a, ref, threads=th, level=level)
-                back = mlcodec.decompress(c, a.dtype, a.shape, ref=ref, threads=th)
-                assert np.asarray(back).tobytes() == a.tobytes(), name
+                bfl = isinstance(a, mlcodec.Bf16Array)
+                back = mlcodec.decompress(c, "bfloat16" if bfl else a.dtype, a.shape, ref=ref, threads=th)
+                if bfl and not isinstance(back, np.ndarray): back = back.view(__import__("torch").int16).numpy()
+                assert np.asarray(back).tobytes() == np.asarray(a).tobytes(), name
+                if level == 1 and th == 1: forms = "form %d/%d" % (c[24 + 20 * 2], c[24 + 20 * 2 + 1])
                 h.update(c)
-            parts.append("%s L%d %d" % (name, level, len(c)))
+            parts.append("%s L%d %d%s" % (name, level, len(c), " " + forms if level == 1 else ""))
     print("XPLAT digest %s | %s %s | %s" % (h.hexdigest(), platform.system(), platform.machine(), "; ".join(parts)))
 
 if __name__ == "__main__":

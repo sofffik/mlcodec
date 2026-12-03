@@ -13,6 +13,9 @@ if [ "$MODE" = "gp" ]; then
 elif [ "$MODE" = "m1112" ]; then
   clang --version | head -1
   python m1112_job.py 2>&1 | grep -v Warn | cut -c1-400 | tail -300
+elif [ "$MODE" = "jx" ]; then
+  clang --version | head -1; python -m pip install -q zipnn > /dev/null 2>&1
+  python jx_job.py 2>&1 | grep -v Warn | cut -c1-520 | tail -120
 elif [ "$MODE" = "f14" ]; then
   clang --version | head -1
   python f14_job.py 2>&1 | grep -v Warn | cut -c1-400 | tail -60

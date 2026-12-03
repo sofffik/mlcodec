@@ -18,4 +18,3 @@ test_rules.py: exit 0 | rule front-end tests passed
 test_streaming.py: exit 0 | streaming tests passed: 30 checks
 test_torch_ckpt.py: exit 0 | torch checkpoint tests passed
 test_versions.py: exit 0 | [PASS] test_kernel_matches_fallback
-done
