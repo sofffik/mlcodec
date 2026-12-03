@@ -68,3 +68,23 @@ Yes as one component, no as a product by itself.
 A test against the five real malicious repositories would be the direct validation. It needs only headers and size
 arithmetic (no payload byte fetched) and would run on the free runner, never locally (standing rule: no security
 content on the laptop). Not started: it touches known-malicious repositories, so it waits for Sofi's word.
+
+## Closing the three "no" rows - Sofi's question of 2026-12-03 ("can we close what we cannot now?")
+### Row 1 (ETH attack). Prediction written 12:02, before cellpos.py runs
+Idea to test: the attack must keep every float weight inside the cell of the malicious quantised model; whatever
+makes the float model look harmless lives in WHERE inside the cell the weight sits. An honest model knows nothing of
+the grid, so its positions should be uniform. Honest side, measured now on real blocks: for the plain-rounding types
+(Q8_0, Q4_0, Q5_0) each fifth of the cell holds 20 +- 1 % of the weights and the outermost 2 % holds 2 +- 0.2 %;
+for the K types the scale is refitted after rounding, so 2-10 % of weights sit outside the cell and the fifths are
+not flat. 70 %. The attacked side (do weights pile at the cell edge?) is a hypothesis, not measured here.
+Outcome (cellpos.py, 12:03; 1-8 M real weights a fixture): honest files are NOT uniform - they have FEWER
+weights near the cell edge. Share of the in-cell weights in each fifth of the half-cell, centre to edge:
+static plain rounding (Q8_0, Q5_0, Q5_1): 22-25 / 19 / 19-20 / 19 / 19-20; matrix-made Q4_0, Q5_0: 23 / 22 / 21 / 19 /
+15; Q4_K from four sources (static, two uploaders 2024, one 2026): 25 / 23-24 / 21 / 17-18 / 11-13; Q5_K, Q6_K, Q3_K
+alike. The outermost 2 % of the cell holds 0.85-1.9 % (Q4_K: 1.01, 1.10, 1.14, 0.92). Outside the cell: 0.02-1.7 %.
+Prediction "uniform for plain rounding": roughly right for static files, wrong for matrix-made ones; "2-10 % outside
+the cell for K types": WRONG, it is under 2 %. Cause not measured (the scale search minimises the weighted error,
+which should pull weights away from the edges - a guess).
+What it gives: the honest baseline is tight across four sources of one type (0.92-1.14 % in the outermost 2 %), so an
+excess of even half a percent of weights at the edge would stand out. Whether real attacked weights show one is NOT
+measured - no attacked model was touched.
