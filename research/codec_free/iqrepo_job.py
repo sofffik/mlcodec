@@ -17,6 +17,8 @@ CASES = {                                                          # repository,
     9: ("bartowski/Qwen2.5-1.5B-Instruct-GGUF", None, None, "Qwen2.5-1.5B-Instruct.imatrix"),   # another uploader, his f16 and his matrix in the repository
     11: ("bartowski/Qwen2.5-1.5B-Instruct-GGUF", None, "Qwen/Qwen2.5-1.5B-Instruct", "Qwen2.5-1.5B-Instruct.imatrix"),   # case 9 with the upstream weights named as well
     12: ("unsloth/Qwen3.5-0.8B-GGUF", None, "Qwen/Qwen3.5-0.8B", "imatrix_unsloth.gguf_file"),   # a third uploader: its matrix (GGUF format) and the upstream weights
+    13: ("bartowski/Qwen2.5-0.5B-Instruct-GGUF", None, "Qwen/Qwen2.5-0.5B-Instruct", "Qwen2.5-0.5B-Instruct.imatrix"),          # two benchmark repositories with their matrix
+    14: ("bartowski/SmolLM2-360M-Instruct-GGUF", None, "HuggingFaceTB/SmolLM2-360M-Instruct", "SmolLM2-360M-Instruct.imatrix"),
     10: ("bartowski/fabriciocarraro_LFM3-1.7B-BR-GGUF", None, None, "fabriciocarraro_LFM3-1.7B-BR-imatrix.gguf"),   # a repository of 2026-11: GGUF-format matrix, bf16 in the repository, another architecture
 }
 W = os.environ.get("WORK", "/mnt/work")

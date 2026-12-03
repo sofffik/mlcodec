@@ -441,3 +441,10 @@ case 5 = mradermacher/Qwen2.5-Coder-0.5B-Instruct-i1-GGUF, 24 files, 8.57 GB, up
 Every run: 24 of 24 files byte-identical. The container of run 7 is 4.3 MB for 8.57 GB of files.
 What is left in it: the first file's header and tokenizer tables (Q6_K file 0.35 % of itself = 1.8 MB), about 0.07 MB
 a file of headers, IQ4_XS tensors at 0.5 % of themselves (0.28 MB), the matrix file. No tensor type is above 0.5 %.
+
+## Two more benchmark repositories with their matrix (written 2026-12-03 05:25, before the run; cases 13, 14; code a623368)
+bartowski/Qwen2.5-0.5B-Instruct-GGUF (24 files, 9.85 GB) and bartowski/SmolLM2-360M-Instruct-GGUF (23 files, 6.48 GB),
+files listed before the run: no IQ1 / IQ2_XXS files; IQ2_M, IQ3_M, IQ3_XS, IQ4_XS, K types, Q4_0 and its repacked
+copies, Q8_0, f16; matrix file in the legacy format; upstream model.safetensors.
+Benchmark figures with upstream named and no matrix: 0.70 % and 0.87 %.
+Predictions: 0.03-0.10 % each; every file byte-identical; the packer picks build B for the K types.
