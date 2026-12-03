@@ -9,6 +9,7 @@
      fdlr_detect / fdlr_apply      value = T(ref + n * step)  (form 0)  or  T(n * step)  (form 1), plus a correction in
                                    float steps, kept one per value or one per level
      fdlr_grid / fdlr_grid_apply   value = T(n * g / M) for a decimal M: exact, no correction
+     fdlr_rank / fdlr_unrank       each value as its rank among the distinct values, and the ordered list of those
      fdlr_windows                  the scrape window in milliseconds shared by every column of a row
      fdlr_count_fwd / _inv         value = n * 1000 / T, n a whole counter increase
      fdlr_fcount_fwd / _inv        value = the increase of a float seconds counter on a 2^-K grid, divided by the window
@@ -283,6 +284,57 @@ FDLR_API int fdlr_apply(const int64_t *nn, size_t n, double ref, double step, in
     return 0;
 }
 
+/* ---------------------------------------------------------------- ranks: each float as its place among the distinct values */
+/* A field that holds few distinct values (a packed weather field: 6,000 to 46,000 of them for a million pixels) is
+   coded better as RANKS in the value-ordered list of its distinct values than as the whole numbers of its rule:
+   levels that never occur take no room, so the differences between neighbours shrink (measured on four ERA5 surface
+   fields: 0.2 to 11.7 % smaller than the rule). Known in image coding as histogram packing. It works on the bit
+   patterns, so nan, infinities and -0.0 need no special case, and no rule has to exist.
+   dict receives the distinct values in order (as the type itself, at most maxdict of them). Returns their number, or
+   0 when there are more than maxdict, or -1 out of memory. */
+static inline uint64_t okey(const void *src, size_t i, int w) { return (uint64_t)ordv(src, i, w) ^ 0x8000000000000000ULL; }
+
+FDLR_API int64_t fdlr_rank(const void *src, size_t n, int w, uint32_t *rk, void *dict, size_t maxdict)
+{
+    if ((w != 4 && w != 8) || !n || maxdict > 0x7FFFFFFF) return 0;
+    uint64_t *a = malloc(n * 8), *t = malloc(n * 8 + 8);
+    if (!a || !t) { free(a); free(t); return -1; }
+    for (size_t i = 0; i < n; i++) a[i] = okey(src, i, w);
+    sort_u64(a, t, n);
+    size_t d = 0;
+    for (size_t i = 0; i < n; i++) if (!d || a[i] != a[d - 1]) { if (d == maxdict) { free(a); free(t); return 0; } a[d++] = a[i]; }
+    for (size_t i = 0; i < n; i++) {
+        uint64_t k = okey(src, i, w); size_t lo = 0, hi = d;
+        while (hi - lo > 1) { size_t m = (lo + hi) / 2; if (a[m] <= k) lo = m; else hi = m; }
+        rk[i] = (uint32_t)lo;
+    }
+    for (size_t i = 0; i < d; i++) {
+        int64_t o = (int64_t)(a[i] ^ 0x8000000000000000ULL);
+        if (w == 8) { double v = unord8(o); memcpy((char *)dict + 8 * i, &v, 8); } else { float v = unord4(o); memcpy((char *)dict + 4 * i, &v, 4); }
+    }
+    free(a); free(t);
+    return (int64_t)d;
+}
+
+/* the floats back: out[i] = dict[rk[i]]. -1 when a rank points outside the dictionary (damaged) */
+FDLR_API int fdlr_unrank(const int64_t *rk, size_t n, const void *dict, size_t nd, int w, void *out)
+{
+    if (w != 4 && w != 8) return -1;
+    for (size_t i = 0; i < n; i++) {
+        uint64_t k = (uint64_t)rk[i];
+        if (k >= nd) return -1;
+        memcpy((char *)out + (size_t)w * i, (const char *)dict + (size_t)w * k, (size_t)w);
+    }
+    return 0;
+}
+
+/* floats <-> their ordered whole numbers (sign-magnitude: one float step is a difference of 1) */
+FDLR_API void fdlr_ordi(const void *src, size_t n, int w, int64_t *out) { for (size_t i = 0; i < n; i++) out[i] = ordv(src, i, w); }
+FDLR_API void fdlr_unordi(const int64_t *o, size_t n, int w, void *out)
+{
+    for (size_t i = 0; i < n; i++) { if (w == 8) { double v = unord8(o[i]); memcpy((char *)out + 8 * i, &v, 8); } else { float v = unord4(o[i]); memcpy((char *)out + 4 * i, &v, 4); } }
+}
+
 /* ---------------------------------------------------------------- the decimal grid: value = T(n * g / M) */
 static const int64_t GRID_M[] = {1, 2, 4, 5, 10, 20, 40, 100, 200, 1000, 2000, 10000, 20000, 100000, 200000, 1000000, 10000000, 100000000, 1000000000};
 
@@ -295,8 +347,10 @@ FDLR_API int64_t fdlr_gcd(const int64_t *a, size_t n)     /* of the nonzero valu
     return g ? (int64_t)g : 1;
 }
 
-/* 1: every value is T(n / M) bit for bit; nout holds n / g, g the common divisor. 0: no decimal grid. */
-FDLR_API int fdlr_grid(const void *src, size_t n, int w, int64_t *nout, int64_t *M, int64_t *g)
+/* 1: every value is T(n / M) bit for bit, and n = base + m * g: nout holds m (>= 0), base the smallest n, g the common
+   divisor of the n - base (memory in 4096-byte pages: g = 4096; a decimal field with a decimal offset, -38.4 + k * 0.00119:
+   M = 100000, base = -3840000 + 119 * kmin, g = 119, m = k - kmin). 0: no decimal grid. */
+FDLR_API int fdlr_grid(const void *src, size_t n, int w, int64_t *nout, int64_t *M, int64_t *g, int64_t *base)
 {
     if ((w != 4 && w != 8) || !n) return 0;
     for (size_t k = 0; k < sizeof GRID_M / sizeof *GRID_M; k++) {
@@ -312,18 +366,21 @@ FDLR_API int fdlr_grid(const void *src, size_t n, int w, int64_t *nout, int64_t 
             if (wsub(ordv(src, i, w), ordp((double)nout[i] / m, w))) break;
         }
         if (i < n) continue;
-        *M = GRID_M[k]; *g = fdlr_gcd(nout, n);
+        int64_t lo = nout[0];
+        for (i = 1; i < n; i++) if (nout[i] < lo) lo = nout[i];
+        for (i = 0; i < n; i++) nout[i] -= lo;
+        *M = GRID_M[k]; *base = lo; *g = fdlr_gcd(nout, n);
         if (*g > 1) for (i = 0; i < n; i++) nout[i] /= *g;
         return 1;
     }
     return 0;
 }
 
-FDLR_API void fdlr_grid_apply(const int64_t *nn, size_t n, int64_t M, int64_t g, int w, void *out)
+FDLR_API void fdlr_grid_apply(const int64_t *nn, size_t n, int64_t M, int64_t g, int64_t base, int w, void *out)
 {
     double m = (double)M;
     for (size_t i = 0; i < n; i++) {
-        double p = (double)(int64_t)((uint64_t)nn[i] * (uint64_t)g) / m;
+        double p = (double)(int64_t)((uint64_t)base + (uint64_t)nn[i] * (uint64_t)g) / m;
         if (w == 8) memcpy((char *)out + 8 * i, &p, 8); else { float f = (float)p; memcpy((char *)out + 4 * i, &f, 4); }
     }
 }

@@ -31,8 +31,10 @@ def _load():
                 L.fdlr_detect.restype = ctypes.c_int; L.fdlr_detect.argtypes = [P, Z, ctypes.c_int, ctypes.c_double, ctypes.c_int, ctypes.POINTER(Rule), P]
                 L.fdlr_apply.restype = ctypes.c_int; L.fdlr_apply.argtypes = [P, Z, ctypes.c_double, ctypes.c_double, ctypes.c_int, ctypes.c_int, P, Z, ctypes.c_int, I64, P]
                 L.fdlr_gcd.restype = I64; L.fdlr_gcd.argtypes = [P, Z]
-                L.fdlr_grid.restype = ctypes.c_int; L.fdlr_grid.argtypes = [P, Z, ctypes.c_int, P, ctypes.POINTER(I64), ctypes.POINTER(I64)]
-                L.fdlr_grid_apply.restype = None; L.fdlr_grid_apply.argtypes = [P, Z, I64, I64, ctypes.c_int, P]
+                L.fdlr_rank.restype = I64; L.fdlr_rank.argtypes = [P, Z, ctypes.c_int, P, P, Z]
+                L.fdlr_unrank.restype = ctypes.c_int; L.fdlr_unrank.argtypes = [P, Z, P, Z, ctypes.c_int, P]
+                L.fdlr_grid.restype = ctypes.c_int; L.fdlr_grid.argtypes = [P, Z, ctypes.c_int, P, ctypes.POINTER(I64), ctypes.POINTER(I64), ctypes.POINTER(I64)]
+                L.fdlr_grid_apply.restype = None; L.fdlr_grid_apply.argtypes = [P, Z, I64, I64, I64, ctypes.c_int, P]
                 L.fdlr_cut16.restype = I64; L.fdlr_cut16.argtypes = [ctypes.c_double]
                 L.fdlr_q2f.restype = ctypes.c_double; L.fdlr_q2f.argtypes = [I64]
                 L.fdlr_windows.restype = ctypes.c_int; L.fdlr_windows.argtypes = [P, Z, Z, P, ctypes.POINTER(I64)]
@@ -83,17 +85,33 @@ def apply(n, ref, step, form, dtype, corr, levels, nmin):
     return out
 
 
+def rank(v, maxdict):
+    """-> (ranks uint32, the distinct values in order) or None when there are more than maxdict of them"""
+    L = _load(); v = np.ascontiguousarray(v); rk = np.empty(v.size, np.uint32); dic = np.empty(max(1, min(maxdict, v.size)), v.dtype)
+    d = L.fdlr_rank(v.ctypes.data, v.size, v.dtype.itemsize, rk.ctypes.data, dic.ctypes.data, dic.size)
+    if d < 0:
+        raise MemoryError("mlcodec.rules: out of memory")
+    return (rk, dic[:d].copy()) if d else None
+
+
+def unrank(rk, dic):
+    L = _load(); rk = _i64(rk); dic = np.ascontiguousarray(dic); out = np.empty(rk.size, dic.dtype)
+    if L.fdlr_unrank(rk.ctypes.data, rk.size, dic.ctypes.data, dic.size, dic.dtype.itemsize, out.ctypes.data):
+        raise ValueError("rule stream: a rank points outside the dictionary")
+    return out
+
+
 def grid(v):
-    """-> (n / g, M, g) with v == dtype(n * g / M) bit for bit, or None"""
-    L = _load(); v = np.ascontiguousarray(v); n = np.empty(v.size, np.int64); M = I64(0); g = I64(0)
-    if not L.fdlr_grid(v.ctypes.data, v.size, v.dtype.itemsize, n.ctypes.data, ctypes.byref(M), ctypes.byref(g)):
+    """-> (m, M, g, base) with v == dtype((base + m * g) / M) bit for bit, m >= 0, or None"""
+    L = _load(); v = np.ascontiguousarray(v); n = np.empty(v.size, np.int64); M = I64(0); g = I64(0); base = I64(0)
+    if not L.fdlr_grid(v.ctypes.data, v.size, v.dtype.itemsize, n.ctypes.data, ctypes.byref(M), ctypes.byref(g), ctypes.byref(base)):
         return None
-    return n, int(M.value), int(g.value)
+    return n, int(M.value), int(g.value), int(base.value)
 
 
-def grid_apply(n, M, g, dtype):
+def grid_apply(n, M, g, base, dtype):
     L = _load(); n = _i64(n); out = np.empty(n.size, dtype)
-    L.fdlr_grid_apply(n.ctypes.data, n.size, int(M), int(g), out.dtype.itemsize, out.ctypes.data)
+    L.fdlr_grid_apply(n.ctypes.data, n.size, int(M), int(g), int(base), out.dtype.itemsize, out.ctypes.data)
     return out
 
 

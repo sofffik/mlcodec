@@ -10,7 +10,7 @@ A monitoring export (Prometheus node exporter through Grafana, and anything else
 no decimal grid fits, because they are RATES: a whole counter increase divided by the scrape window. What is
 recovered, per column, in this order:
   const    one value
-  grid     value = n * g / M for a decimal M (memory in pages, percentages with two decimals)
+  grid     value = (base + n * g) / M for a decimal M (memory in pages, percentages with two decimals)
   count    value = n * 1000 / T, n a whole counter increase, T the scrape window in milliseconds SHARED BY THE ROW
            (one stream for the table: 20000 on 99.5 % of the rows of the set this was found on)
   fcount   the increase of a counter kept in seconds as a float: a whole multiple of 2^-K (K per block of rows), that
@@ -140,7 +140,7 @@ def encode_table(a, level=1, threads=None, effort=1, explain=None):
             return
         g = _fdlr.grid(c)
         if g is not None:
-            kind[j] = 1; body[j] = struct.pack("<qq", g[1], g[2]) + _put(g[0], level, 1, effort); notes[j] = "grid n * %d / %d" % (g[2], g[1])
+            kind[j] = 1; body[j] = struct.pack("<qqq", g[1], g[2], g[3]) + _put(g[0], level, 1, effort); notes[j] = "grid (%d + n * %d) / %d" % (g[3], g[2], g[1])
     run = (lambda f, it: list(map(f, it))) if t == 1 else (lambda f, it: list(ex.map(f, it)))
     ex = ThreadPoolExecutor(t) if t > 1 else None
     try:
@@ -224,10 +224,10 @@ def _decode_table(b, threads):
         if k == 0:
             out[j] = np.frombuffer(rd.take(8), np.float64)[0]
         elif k == 1:
-            M, g = rd.unpack("<qq")
+            M, g, base = rd.unpack("<qqq")
             if M < 1 or g < 1:
                 raise ValueError("rule table: damaged grid")
-            out[j] = _fdlr.grid_apply(rd.stream(nrows, t), M, 1, np.float64) if g == 1 else _fdlr.grid_apply(rd.stream(nrows, t), M, g, np.float64)
+            out[j] = _fdlr.grid_apply(rd.stream(nrows, t), M, g, base, np.float64)
         elif k in (2, 3):
             if Tw is None:
                 raise ValueError("rule table: a rate column without the window stream")

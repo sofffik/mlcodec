@@ -102,15 +102,45 @@ for name, v, _ in CASES[:6]:
     check("stream written by C read by numpy and the reverse: " + name, np.array_equal(bits(back_a), bits(v)) and np.array_equal(bits(back_b), bits(v)) and back_a.shape == v.shape,
           "(%d and %d bytes)" % (len(a), len(b)))
 
+# ---------------------------------------------------------------- ranks in a value-ordered dictionary
+for name, v in (("packed field", np.tile(CASES[3][1], (2, 2))), ("with nan, infinities and -0.0", np.array([np.nan, np.inf, -np.inf, -0.0, 0.0, 1.5, -2.5, np.float32(np.nan)] * 600, np.float32)),
+                ("float64, nan with payloads", np.concatenate([rng.integers(0, 300, 6000) * 0.37, np.frombuffer(np.array([0x7FF8000000000001, 0xFFF8000000000002, 0x7FF0000000000000], np.uint64).tobytes(), np.float64)])),
+                ("uneven levels (a logarithmic scale)", np.exp(rng.integers(0, 500, 20000) / 37.0).astype(np.float32))):
+    v = np.ascontiguousarray(v); c = _fdlr.rank(v, v.size // 4); p = rules.rank_py(v, v.size // 4)
+    ok = c is not None and p is not None and np.array_equal(c[0], p[0]) and np.array_equal(bits(c[1]), bits(p[1])) and np.array_equal(bits(_fdlr.unrank(c[0], c[1])), bits(v.ravel()))
+    blob = rules.encode(v, forms=("ranks",)); ok &= blob[11 + 8 * v.ndim] == 3 and np.array_equal(bits(rules.decode(blob)), bits(v))
+    with numpy_only():
+        ok &= np.array_equal(bits(rules.decode(blob)), bits(v)) and np.array_equal(bits(rules.decode(rules.encode(v, forms=("ranks",)))), bits(v))
+    check("ranks, C = numpy reference, exact both ways: " + name, bool(ok), "(%d distinct of %d values, %.2f bits a value)" % (c[1].size, v.size, 8 * len(blob) / v.size) if c else "")
+check("ranks refuse more distinct values than allowed, C = numpy reference", _fdlr.rank(rng.standard_normal(5000), 1250) is None and rules.rank_py(rng.standard_normal(5000), 1250) is None)
+f = np.tile(CASES[3][1], (2, 2)); sizes = {k: len(rules.encode(f, forms=k)) for k in (("rule",), ("ranks",), ("grid", "rule", "ranks"))}
+check("the shortest of rule and ranks is kept", sizes[("grid", "rule", "ranks")] == min(sizes.values()), "(rule %d, ranks %d bytes)" % (sizes[("rule",)], sizes[("ranks",)]))
+wrong = refused = 0                                 # every body kind, damaged: refused or exact, never other values
+for forms, v in ((("rule",), CASES[3][1]), (("ranks",), np.tile(CASES[3][1], (2, 2))), (("rule",), CASES[1][1]), (("grid",), np.round(rng.normal(20, 3, 6000), 2))):
+    blob = rules.encode(v, forms=forms); assert blob[11 + 8 * v.ndim] == {"rule": 1, "grid": 2, "ranks": 3}[forms[0]]
+    for t in range(300):
+        c2 = bytearray(blob); k = int(rng.integers(0, len(c2)))
+        if t % 3 == 0: c2[k] ^= 1 << int(rng.integers(0, 8))
+        elif t % 3 == 1: c2 = c2[:k]
+        else: c2[k:k + 4] = bytes(rng.integers(0, 256, 4, dtype=np.uint8).tolist())[:len(c2) - k]
+        try:
+            o = rules.decode(bytes(c2)); wrong += int(o.shape != v.shape or not np.array_equal(bits(o), bits(v)))
+        except ValueError:
+            refused += 1
+check("each body kind (offset rule, ranks, plain rule, decimal grid), 1200 damaged streams: %d refused, 0 returned other values" % refused, wrong == 0)
+
 # ---------------------------------------------------------------- decimal grid
 for name, v in (("two decimals", np.round(rng.normal(20, 3, 50000), 2)), ("memory in 4096-byte pages", rng.integers(0, 4_000_000, 50000) * 4096.0),
                 ("halves and quarters", rng.integers(-800, 800, 50000) / 4.0), ("one decimal, load average", np.round(rng.random(50000) * 9, 1)),
                 ("six decimals", np.round(rng.random(50000) * 1000, 6))):
-    c = _fdlr.grid(v); p = ref.grid(v)
-    ok = c is not None and p is not None and np.array_equal(c[0], p[0]) and c[1:] == p[1:] and np.array_equal(bits(_fdlr.grid_apply(c[0], c[1], c[2], v.dtype)), bits(v))
-    check("decimal grid, C = the study's grid(): " + name, ok, "(n * %d / %d)" % (c[2], c[1]) if c else "")
+    c = _fdlr.grid(v); p = ref.grid(v); q = rules.grid_py(v)     # the study's grid has no base: its whole numbers are base + m * g of ours
+    ok = (c is not None and p is not None and c[1] == p[1] and np.array_equal(c[3] + c[0] * c[2], p[0] * p[2]) and np.array_equal(c[0], q[0]) and c[1:] == q[1:]
+          and np.array_equal(bits(_fdlr.grid_apply(*c, v.dtype)), bits(v)))
+    check("decimal grid, C = numpy reference = the study's grid(): " + name, ok, "((%d + n * %d) / %d)" % (c[3], c[2], c[1]) if c else "")
 v32 = np.round(rng.normal(20, 3, 50000), 1).astype(np.float32); c = _fdlr.grid(v32); p = rules.grid_py(v32)
 check("decimal grid on float32, C = numpy reference", c is not None and np.array_equal(c[0], p[0]) and c[1:] == p[1:] and np.array_equal(bits(_fdlr.grid_apply(*c, v32.dtype)), bits(v32)))
+dec = (-38.4 + smooth * 0.00119).astype(np.float32); c = _fdlr.grid(dec)     # decimal step AND decimal offset: the grid must come down to the levels
+check("decimal field with a decimal offset: the grid's whole numbers are the levels", c is not None and c[1] == 100000 and c[2] == 119 and np.array_equal(c[0], (smooth - smooth.min()).ravel()))
 f32 = (280.0 + rng.random(5000) * 30).astype(np.float32)        # every float32 near 280 equals float32(n / 100000): that is not a grid
 check("a float32 column finer than any decimal grid is not one (float32 has 24 bits)", _fdlr.grid(f32) is None and rules.grid_py(f32) is None)
 for name, v in (("random", rng.standard_normal(5000)), ("a counter rate", rng.integers(0, 5000, 5000) * 1000.0 / 20013.0)):

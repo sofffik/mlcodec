@@ -32,6 +32,9 @@ Three rule forms are tried, the cheapest that rebuilds the input bit for bit is 
   * plain              value = T(n * step), n of either sign: data that was COMPUTED as a whole number times a unit (a
                        catalogue angle). It has its own step, fitted through the origin and then moved by up to 16
                        float steps to the neighbour that leaves the smallest corrections.
+  * ranks              no rule at all: each value as its place among the distinct values, plus their ordered list
+                       (`ranks`). Shorter than the rule whenever many of the rule's levels never occur, and the only
+                       form that takes nan, infinities and levels that are not evenly spaced.
 
 Beyond one array: `encode_each` codes every slice along the first axis with its own rule (the levels and hours of a
 weather archive each have their own reference and step), on parallel threads; `encode_table` / `encode_records`
@@ -54,7 +57,8 @@ SET_MAGIC = b"FDLRSET1"
 VERSION = 4                                    # 2: the integer coder (stream code 201) may carry the whole numbers
                                                # 3: the stream ends with a CRC-32 of the original bytes, checked on decode
                                                # 4: the plain form with whole numbers of either sign and a level table
-                                               #    that starts at the smallest of them; the decimal grid (body code 2)
+                                               #    that starts at the smallest of them; the decimal grid (body code 2);
+                                               #    ranks in a value-ordered dictionary (body code 3)
 _DT = {"float32": 1, "float64": 2}
 _DTN = {v: k for k, v in _DT.items()}
 NOISE = None                                   # gaps below this share of the largest value are float noise, not steps:
@@ -250,24 +254,28 @@ def grid_py(a):
             break
         n = n.astype(np.int64)                 # judged on the whole number: -0.0 rounds to 0 and is not on the grid
         if np.array_equal((n / M).astype(v.dtype).view(np.uint8), v.view(np.uint8)):
-            g = int(np.gcd.reduce(np.abs(n[n != 0]))) if (n != 0).any() else 1
-            return n // g, M, g
+            base = int(n.min())
+            n = n - base
+            g = int(np.gcd.reduce(n[n != 0])) if (n != 0).any() else 1
+            return n // g, M, g, base
     return None
 
 
 def grid(a):
-    """-> (n, M, g) with a == dtype(n * g / M) bit for bit for a decimal M (1 .. 1e6, times 1, 2 or 4), or None.
-    A decimal grid needs no correction at all, which the step search cannot promise: fl(n * 0.01) is not fl(n / 100)."""
+    """-> (m, M, g, base) with a == dtype((base + m * g) / M) bit for bit for a decimal M (1 .. 1e9, times 1, 2 or 4)
+    and whole m >= 0, or None. A decimal grid needs no correction at all, which the step search cannot promise:
+    fl(n * 0.01) is not fl(n / 100). base is the smallest whole number and g the common divisor of the rest: memory in
+    4096-byte pages gives g = 4096; a decimal field with a decimal offset (-38.4 + k * 0.00119) gives M = 100000, g = 119."""
     v = np.ascontiguousarray(a)
     if v.dtype not in (np.float32, np.float64):
         return None
     return _fdlr.grid(v) if _fdlr.available() else grid_py(v)
 
 
-def _grid_apply(n, M, g, dtype):
+def _grid_apply(n, M, g, base, dtype):
     if _fdlr.available():
-        return _fdlr.grid_apply(n, M, g, dtype)
-    return ((n.astype(np.int64) * g).astype(np.float64) / M).astype(dtype)
+        return _fdlr.grid_apply(n, M, g, base, dtype)
+    return ((base + n.astype(np.int64) * g).astype(np.float64) / M).astype(dtype)
 
 
 def _apply(n, ref, step, form, dtype, corr, levels, nmin):
@@ -281,6 +289,44 @@ def _apply(n, ref, step, form, dtype, corr, levels, nmin):
             raise ValueError("rule stream: a whole number points outside the correction table")
         corr = corr[k]
     return _unordi(_ordi(pred) + corr, dtype)
+
+
+MAX_DICT = 4                                   # ranks are tried while the distinct values are at most 1 / MAX_DICT of all
+
+
+def rank_py(a, maxdict):
+    """the numpy reference of `ranks`"""
+    v = np.ascontiguousarray(a).ravel()
+    o = _ordi(v)
+    u, inv = np.unique(o, return_inverse=True)
+    if u.size > maxdict:
+        return None
+    return inv.astype(np.uint32), _unordi(u, v.dtype)
+
+
+def ranks(a, maxdict=None):
+    """-> (r, d): a.ravel() == d[r] bit for bit, d the distinct values of `a` in order, or None when there are more
+    than `maxdict` of them (default: a quarter of the values).
+
+    A field that holds few distinct values is coded better as ranks than as the whole numbers of its rule: levels that
+    never occur take no room, so neighbours differ by less (four real ERA5 surface fields: 0.2 to 11.7 % smaller than
+    the rule). Image coding knows this as histogram packing. It works on bit patterns: nan, infinities and -0.0 are
+    values like any other, and no rule has to exist."""
+    v = np.ascontiguousarray(a)
+    if v.dtype not in (np.float32, np.float64) or not v.size:
+        return None
+    md = v.size // MAX_DICT if maxdict is None else int(maxdict)
+    if md < 1:
+        return None
+    return _fdlr.rank(v, md) if _fdlr.available() else rank_py(v, md)
+
+
+def _unrank(rk, dic):
+    if _fdlr.available():
+        return _fdlr.unrank(rk, dic)
+    if rk.size and (int(rk.min()) < 0 or int(rk.max()) >= dic.size):
+        raise ValueError("rule stream: a rank points outside the dictionary")
+    return dic[rk]
 
 
 def median_residual(n2):
@@ -416,10 +462,14 @@ def _code(a, level, threads, stride=0, effort=1):
     (stream code 201, `mlcodec.ints`, `src_c/fdli.c`, own predictors / tokens / contexts; on a correction stream of
     zeros and +-1 it spends about 1 bit a value, not 3.7), OR bit packing; the shortest is kept. Bit packing is the
     cheap floor, and this is what keeps this front end ahead of xz."""
-    if effort < 1 and ints.available() and a.size:  # the integer coder alone: one pass, no other candidate is built
+    # With the integer coder built, a stream of more than 4096 values goes to it alone. Measured on the catalogue, the
+    # weather fields and the monitoring table: it was the shortest candidate for every such stream, and building the
+    # others (bit packing in numpy above all) took 15-25 times its time. Short streams still try everything: there
+    # the coder's header can lose to plain packing, and everything is cheap.
+    if ints.available() and a.size and (effort < 1 or a.size > 4096):
         lo, hi = int(a.min()), int(a.max())
         nd = np.int32 if -2147483648 <= lo and hi <= 2147483647 else np.int64
-        return 201, bytes([4 if nd is np.int32 else 8]) + ints.encode(a.astype(nd), stride=stride, threads=threads, copy=False)
+        return 201, bytes([4 if nd is np.int32 else 8]) + ints.encode(a.astype(nd), stride=stride, threads=threads, copy=effort >= 2)
     w, s = _ints(a)
     if w == 16:
         cand = [(16, compress(s.view(np.float16), level=level, threads=threads))]
@@ -477,13 +527,18 @@ def _unpredict(r, shape, kind):
     return r
 
 
-def encode(a, level=1, threads=None, noise=NOISE, effort=1):
+def encode(a, level=1, threads=None, noise=NOISE, effort=1, forms=("grid", "rule", "ranks")):
     """float32 / float64 -> bytes. The rule, the whole numbers and the rounding correction. Exact, or a plain
     fallback (the values coded as they are) when no rule holds.
 
-    effort 1 (default): every stream is coded by each back end the package has (the integer coder, the codec's own
-    16/32-bit path, bit packing) with and without a difference to the previous value, and the shortest is kept.
-    effort 0: the integer coder alone, once - several times faster to write, a little larger."""
+    effort 1 (default): the whole numbers are coded twice, as they are and as differences to the previous value, and
+    the shorter is kept.
+    effort 0: coded once, as they are: about twice as fast to write, a little larger (the catalogue: +0.8 %; a weather
+    field: the same bytes).
+    effort 2: as 1, and the integer coder also searches each stream for repeated runs (several times slower to write).
+    Either way a stream of up to 4096 values also tries the codec's 16/32-bit path and plain bit packing.
+    forms: which descriptions may be used ("grid", "rule", "ranks"); the default tries all and keeps the shortest (at
+    effort 0: picks one before coding). Data that fits none is coded as it is."""
     shape = np.shape(a)                            # before ascontiguousarray, which turns a 0-d array into shape (1,)
     v = np.ascontiguousarray(a).reshape(shape if shape else (1,))
     if str(v.dtype) not in _DT:
@@ -502,24 +557,61 @@ def encode(a, level=1, threads=None, noise=NOISE, effort=1):
                 best = (kind, w, blob)
         return best
 
-    gr = grid(v)
-    if gr is not None:
-        kind, w, blob = whole(gr[0])
-        return head + struct.pack("<BBB", 2, w, kind) + struct.pack("<qqQ", gr[1], gr[2], len(blob)) + blob + tail
-    r = detect(v, noise=noise)
-    if r is None:
-        w, blob = _code(_ordi(v.ravel()), level, threads, 0, effort)
-        return head + struct.pack("<BBB", 0, w, 0) + struct.pack("<Q", len(blob)) + blob + tail
-    kind, w, blob = whole(r["n"])
-    corr = r["corr"]
-    cw, cblob = _code(corr, level, threads, 0, effort)
-    cdiff = 0
-    if r["levels"] and effort >= 1:            # a table indexed by n is a staircase: its difference is zero almost everywhere
-        dw, dblob = _code(np.diff(corr, prepend=np.zeros(1, np.int64)), level, threads, 0, effort)
-        if len(dblob) < len(cblob): cw, cblob, cdiff = dw, dblob, 1
-    flags = (1 if r["levels"] else 0) | (2 * cdiff) | (4 if r["form"] else 0)
-    return (head + struct.pack("<BBB", 1, w, kind) + struct.pack("<ddQBQQ", r["ref"], r["step"], len(blob), cw, len(cblob), r["corr"].size)
-            + bytes([flags]) + struct.pack("<q", r["nmin"]) + blob + cblob + tail)
+    def as_ranks():                                # body 3: ranks in the value-ordered dictionary of the distinct values
+        rd = ranks(v) if "ranks" in forms else None
+        if rd is None:
+            return None
+        kind, w, blob = whole(rd[0].astype(np.int64))
+        dw, dblob = _code(np.diff(_ordi(rd[1]), prepend=np.zeros(1, np.int64)), level, threads, 0, effort)
+        return head + struct.pack("<BBB", 3, w, kind) + struct.pack("<QBQQ", rd[1].size, dw, len(dblob), len(blob)) + dblob + blob + tail
+
+    def find():                                    # ("grid", n, M, g), ("rule", n, r) or None
+        gr = grid(v) if "grid" in forms else None
+        if gr is not None:
+            return ("grid",) + gr
+        r = detect(v, noise=noise) if "rule" in forms else None
+        return None if r is None else ("rule", r["n"], r)
+
+    def as_rule(f):                                # body 2 (decimal grid) or 1 (offset or plain rule)
+        kind, w, blob = whole(f[1])
+        if f[0] == "grid":
+            return head + struct.pack("<BBB", 2, w, kind) + struct.pack("<qqqQ", f[2], f[3], f[4], len(blob)) + blob + tail
+        r = f[2]
+        corr = r["corr"]
+        cw, cblob = _code(corr, level, threads, 0, effort)
+        cdiff = 0
+        if r["levels"] and effort >= 1:            # a table indexed by n is a staircase: its difference is zero almost everywhere
+            dw, dblob = _code(np.diff(corr, prepend=np.zeros(1, np.int64)), level, threads, 0, effort)
+            if len(dblob) < len(cblob): cw, cblob, cdiff = dw, dblob, 1
+        flags = (1 if r["levels"] else 0) | (2 * cdiff) | (4 if r["form"] else 0)
+        return (head + struct.pack("<BBB", 1, w, kind) + struct.pack("<ddQBQQ", r["ref"], r["step"], len(blob), cw, len(cblob), r["corr"].size)
+                + bytes([flags]) + struct.pack("<q", r["nmin"]) + blob + cblob + tail)
+
+    f = find()
+    out = None
+    if f is not None and effort < 1:
+        # one pass only: ranks when a fifth or more of the rule's levels never occur (then they were the shorter form
+        # on every field measured), the rule otherwise
+        n = f[1]
+        lo = int(n.min())
+        span = int(n.max()) - lo + 1
+        if v.size >= 4096 and span <= 4 * v.size:
+            seen = np.zeros(span, bool)
+            seen[n - lo] = True
+            used = int(seen.sum())
+            if used <= 0.8 * span and used <= v.size // MAX_DICT:
+                out = as_ranks()
+        if out is None:
+            out = as_rule(f)
+    else:
+        cands = [as_rule(f) if f is not None else None, as_ranks() if v.size >= 4096 or f is None else None]
+        cands = [c for c in cands if c is not None]
+        if cands:
+            out = min(cands, key=len)
+    if out is not None:
+        return out
+    w, blob = _code(_ordi(v.ravel()), level, threads, 0, effort)
+    return head + struct.pack("<BBB", 0, w, 0) + struct.pack("<Q", len(blob)) + blob + tail
 
 
 def decode(blob, threads=None):
@@ -576,12 +668,20 @@ def _decode_body(b, threads=None):
         o = _uncode(w, bytes(b[p:p + ln]), size, threads)
         return _unordi(o, dtype).reshape(shape)
     if has == 2 and ver >= 4:                      # the decimal grid
-        M, g, ln = struct.unpack("<qqQ", b[p:p + 24])
-        p += 24
+        M, g, base, ln = struct.unpack("<qqqQ", b[p:p + 32])
+        p += 32
         if M < 1 or g < 1 or p + ln != len(b):
             raise ValueError("rule stream: damaged grid")
         n = _unpredict(_uncode(w, bytes(b[p:p + ln]), size, threads), shape, kind)
-        return _grid_apply(n, M, g, dtype).reshape(shape)
+        return _grid_apply(n, M, g, base, dtype).reshape(shape)
+    if has == 3 and ver >= 4:                      # ranks in a value-ordered dictionary
+        nd_, dw, dln, ln = struct.unpack("<QBQQ", b[p:p + 25])
+        p += 25
+        if nd_ < 1 or nd_ > size or p + dln + ln != len(b):
+            raise ValueError("rule stream: damaged dictionary")
+        dic = _unordi(np.cumsum(_uncode(dw, bytes(b[p:p + dln]), nd_, threads)), dtype)
+        rk = _unpredict(_uncode(w, bytes(b[p + dln:p + dln + ln]), size, threads), shape, kind)
+        return _unrank(rk, np.ascontiguousarray(dic)).reshape(shape)
     if has != 1:
         raise ValueError("rule stream: unknown body code %d" % has)
     ref, step, ln, cw, cln, csize = struct.unpack("<ddQBQQ", b[p:p + 8 + 8 + 8 + 1 + 8 + 8])
@@ -606,7 +706,7 @@ def _decode_body(b, threads=None):
     return _apply(n, ref, step, form, dtype, corr, levels, nmin).reshape(shape)
 
 
-def encode_each(a, level=1, threads=None, noise=NOISE, effort=1):
+def encode_each(a, level=1, threads=None, noise=NOISE, effort=1, forms=("grid", "rule", "ranks")):
     """every slice a[i] along the first axis coded with its own rule, on parallel threads -> bytes for decode().
 
     A weather archive holds one field per hour and level, each with its own reference and step; one rule over the
@@ -618,7 +718,7 @@ def encode_each(a, level=1, threads=None, noise=NOISE, effort=1):
     if len(shape) < 2:
         raise ValueError("encode_each takes an array of two or more dimensions")
     t = max(1, int(threads or os.cpu_count() or 1))
-    one = lambda i: encode(v[i], level, 1, noise, effort)
+    one = lambda i: encode(v[i], level, 1, noise, effort, forms)
     if t == 1 or shape[0] < 2:
         parts = [one(i) for i in range(shape[0])]
     else:
@@ -676,11 +776,14 @@ def explain(a, noise=NOISE):
         return "no whole-number rule: not a float32 / float64 array"
     gr = grid(v) if v.size else None
     if gr is not None:
-        n, M, g = gr
-        return ("value = n * %d / %d exactly (a decimal grid), n in %d..%d (%d bits of %d stored); no rounding correction"
-                % (g, M, n.min(), n.max(), max(int(n.max()).bit_length(), int(-n.min()).bit_length()), 8 * v.dtype.itemsize))
+        n, M, g, base = gr
+        return ("value = (%d + n * %d) / %d exactly (a decimal grid), n in 0..%d (%d bits of %d stored); no rounding correction"
+                % (base, g, M, n.max(), int(n.max()).bit_length(), 8 * v.dtype.itemsize))
     r = detect(v, noise=noise)
     if r is None:
+        rd = ranks(v)
+        if rd is not None:
+            return "no whole-number rule; %d distinct values among %d: coded as ranks in their ordered list" % (rd[1].size, v.size)
         return "no whole-number rule: the values do not sit on one grid (or there are too few of them)"
     n = r["n"]
     bits = max(int(n.max()).bit_length(), int(-n.min()).bit_length() if n.min() < 0 else 0)

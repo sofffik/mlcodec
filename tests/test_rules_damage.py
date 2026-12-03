@@ -23,7 +23,7 @@ def same_array(o, a):
         return False
 
 
-def _run(name, blob, orig, decode, same, kind, k, c, tally):
+def _run(name, orig, decode, same, kind, k, c, tally):
     """one damaged copy; tally = [refused, exact, wrong]"""
     try:
         o = decode(bytes(c))
@@ -53,10 +53,10 @@ def damaged_checks(name, blob, orig, decode, same, rng):
             c = c[:k]; kind = "truncate"
         else:                                                                 # overwrite up to 4 bytes at k with random bytes
             c[k:k + 4] = bytes(rng.integers(0, 256, 4, dtype=np.uint8).tolist())[:len(c) - k]; kind = "overwrite"
-        _run(name, blob, orig, decode, same, kind, k, c, tally)
+        _run(name, orig, decode, same, kind, k, c, tally)
     for k in range(64):                                                       # headers sit in the first bytes
         c = bytearray(blob); c[k] ^= 1 << int(rng.integers(0, 8))
-        _run(name, blob, orig, decode, same, "flip bit", k, c, tally)
+        _run(name, orig, decode, same, "flip bit", k, c, tally)
     refused, exact, wrong = tally
     assert wrong == 0, name + ": %d damaged copies decoded to wrong values" % wrong
     return refused, exact
@@ -70,18 +70,18 @@ def test_rules():
     decimal_grid = np.round(rng.normal(20, 3, 6000), 2)
     no_rule = rng.standard_normal(4000).astype(np.float32)
     cases = [
-        ("plain signed", plain_signed, {}),
-        ("offset levels", offset_levels, {}),
-        ("decimal grid", decimal_grid, {}),
-        ("no rule", no_rule, {}),
-        ("effort 0", offset_levels, {}),                                      # encoded with effort=0 below
+        ("plain signed", plain_signed),
+        ("offset levels", offset_levels),
+        ("decimal grid", decimal_grid),
+        ("no rule", no_rule),
+        ("effort 0", offset_levels),                                          # encoded with effort=0 below
     ]
     r = np.random.default_rng(DAMAGE_SEED); refused = exact = 0
-    for label, a, _ in cases:
+    for label, a in cases:
         a = np.ascontiguousarray(a)
         effort = 0 if label == "effort 0" else 1
         blob = rules.encode(a, effort=effort)
-        name = "container1/" + label
+        name = "container1/rules.encode/" + label
         nref, nex = damaged_checks(name, blob, a, rules.decode, same_array, r)
         refused += nref; exact += nex
     print("[PASS] container 1 rules.encode: 5 arrays exact; %d damaged copies refused, %d exact, 0 wrong" % (refused, exact))
