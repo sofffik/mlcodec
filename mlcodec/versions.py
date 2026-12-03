@@ -7,7 +7,10 @@ values says where the block's escapes start in the next stream, so a GPU kernel 
 The base's 16-bit parameters are moved into one flat buffer (each parameter becomes a view of it), so a switch is a few
 kernel launches over one array, whatever the number of tensors.
 
-Measured (2026-11): 10 real community fine-tunes take 12.5-78.6% of a full copy (median ~32%); switching SmolLM2-360M
+Measured (2026-11; one table of every figure: research/finish/results/versions_sizes.txt): 15 real fine-tunes that are related to
+their base in bits take 12.5-78.6% of a full copy, median 27.4% (light fine-tunes 15.6-27.4%, Instruct-type 58.2-58.7%);
+fine-tunes that share nothing with the base in bits cost a full copy (19 fine-tunes of three bases: median 47.0%). The 12
+versions held on a T4 took 0-100%, median 32.3%. Switching SmolLM2-360M
 versions took 7.9-9.7 ms on an L4 against 58.7 ms to upload a full copy from pinned host memory.
 
     store = VersionStore(model)                         # model already on its device; 16-bit parameters

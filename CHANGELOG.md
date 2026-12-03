@@ -22,7 +22,13 @@ All notable changes to `mlcodec` are recorded here.
 - Documents follow raw files (`docs/DISCREPANCIES_STATUS.md` items 1.2, 1.5, 1.8, 1.9): exact replay 1.08-1.16 bytes
   per parameter with the shipped module on the stored GPU captures; speed against ULPack's published figures 5.9x
   encode / 8.7x decode for the compact profile; monitoring rates -27.6 % against pcodec; the tied pair of the
-  2.78 MB figure is 8192x256; checksum 19.2 GB/s on a server core.
+  2.78 MB figure is 8192x256; checksum 19.2 GB/s on a server core. Item 1.6: the size of a version held on a card
+  now has one set of figures in every document (12.5-78.6 % of a full copy, median 27.4 %, for fine-tunes related to
+  their base; a full copy for unrelated ones), parsed from the raw files into `research/finish/results/versions_sizes.txt`.
+- Block form 14 checked on four platforms (Linux x86-64 and ARM64, macOS ARM64, Windows): the digest of coded bytes of
+  fixed inputs is the same on all four and on the laptop (1895f43b1dba48bd), every test file passes (the one that needs
+  torch runs on Linux x86-64 only), and five test files run clean under the address and undefined-behaviour sanitizers
+  (`research/finish/results/form14_fourplatforms_*.txt`).
 
 ## Unreleased - licence, 2026-12-02
 

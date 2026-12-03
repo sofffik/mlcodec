@@ -76,7 +76,7 @@ Rows that conflict with another document or with the raw file are flagged "see D
 |---|---|---|---|---|---|---|
 | 42 | Switch time | 7.9-9.7 ms | MEASURED | SmolLM2-360M versions, L4 | full upload 58.7 ms (STATUS: 59 ms) | `research/ckpt-pub/colab/kernel_results.txt` [seen] |
 | 43 | Whole foreign version | 36.7 ms (was 1028 ms before the kernel) | MEASURED | Qwen2.5-Math-1.5B on Qwen2.5-1.5B, T4 | full copy 253 ms (raw: 252.6) | `research/ckpt-pub/fork/t4job/out_whole/out__versions_results.txt` [seen] |
-| 44 | Size of a version | 12.6-58.4 % of a copy (FINDINGS); 12.5-78.6 %, median ~32 % (module docstring); "3.6-6.4x smaller; Instruct-type 1.7x; Qwen-7B 40.9 %" (STATUS) | MEASURED | community fine-tunes; rounds 47-48 | full copy | `research/ckpt-pub/colab/card*.txt` [seen: 40.9]. **See D 1.6** |
+| 44 | Size of a version | 12.5-78.6 % of a full copy for the 15 fine-tunes related to their base in bits, median 27.4 % (light 15.6-27.4 %, Instruct-type 58.2-58.7 %); a full copy for the four unrelated ones; all 19: median 47.0 %; 12 versions on a T4: median 32.3 %; kernel on an L4: 12.6 / 26.0 / 58.4 %; Qwen2.5-7B: 6.2-100 %, median 48.3 % | MEASURED | community fine-tunes of four bases; rounds 47, 49; T4 and L4 | full copy | `research/finish/results/versions_sizes.txt` [seen: parsed from `r47`, `r49`, `research/ckpt-pub/colab/card_T4.txt`, `card2_*.txt`, `kernel_results.txt`]. The three earlier forms were subsets of these files. D 1.6 closed |
 | 45 | Serving throughput | only 1.07-1.25x | MEASURED | same | - | `research/ckpt-pub/fork/t4job/out_whole/` [exists] |
 | 46 | GPU test suite | `test_versions.py` 9 / 9 incl. kernel == CPU fallback | MEASURED | Colab T4, 2026-12-01 | - | `research/ckpt-pub/fork/t4job/out_whole` [exists] |
 
