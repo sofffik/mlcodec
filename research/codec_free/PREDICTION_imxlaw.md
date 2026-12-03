@@ -544,3 +544,8 @@ to rebuild that file before the others); written into the open items.
 136 of the 137 IQ1_S tensors use the outside float and cost 0.0 %; one tensor of 2.7 MB has no upstream pair, is
 coded against a Q6_K tensor inside the repository the older way and costs 24 % of itself. (My first note here said
 "some blocks are not reproduced" - written before reading the table, and wrong.)
+
+### OUTCOME, case 7 on the fixed build (run 47030525584, code 8ed144b: everything incl. IQ4 whole blocks; read 2026-12-03 07:05)
+mradermacher/SmolLM2-1.7B-Instruct-i1-GGUF, 24 files, 20.12 GB: before tonight 17.57 % -> **0.03 %** (predicted
+0.03-0.12 %: holds); 24 of 24 byte-identical; pack 10, rebuild 18 MB/s. The rebuild that stopped three times now
+passes: the row-order field was the cause. Largest file left: Q6_K 0.10 % of itself.
