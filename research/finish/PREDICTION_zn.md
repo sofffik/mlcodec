@@ -70,10 +70,12 @@ Against the prediction:
 Post-mortem of 3 (`zmeth_job.py`, `results/zmeth_result.txt`, same machine type, same data): the records came from
 round 12, which coded the whole checkpoint as ONE buffer. Measured both ways now: ZipNN decodes 1.4-1.6x faster when
 called once a tensor than once on the whole buffer (GPT-2 single 1834 -> 2834 MB/s, Pythia pair 634 -> 914 at one
-thread); ours is the same either way (2142-2384 and 821-841). On one buffer our fast profile still beats ZipNN on
-the pair (1776 against 880 MB/s at four threads, the round-12 picture); one call a tensor, which is how checkpoints
-are coded, it does not. A second puzzle stays open: zn_job measured ZipNN on the same calls 1.6x faster again
-(2500 against 1270 MB/s on the pair at four threads) while ours did not move (1753 against 1741); cause not found.
-So every "faster than ZipNN on float32 / deltas" statement is withdrawn; the true ranking is: ours smaller on every
-row except the bfloat16 single file in the fast profile (ZipNN 0.008 points smaller), ZipNN faster to decode on
-float32 and on deltas, ours faster on 16-bit single files.
+thread); ours is the same either way (2142-2384 and 821-841). On one buffer our fast profile beats ZipNN on the
+pair (1776 against 880 MB/s at four threads, the round-12 picture); one call a tensor, in this run, it still does at
+four threads (1741 against 1270) and not at one (841 against 914). A second puzzle stays open: zn_job measured
+ZipNN on the same calls 1.6x faster again (2500 against 1270 MB/s on the pair at four threads, 4469 against 2834 on
+GPT-2 at one) while ours did not move (1753 against 1741, 2415 against 2384); same machine type, cause not found.
+So ZipNN's per-tensor decode speed on float32 is uncertain by 1.6x between two runs, and every "faster than ZipNN
+on float32 / deltas" statement is withdrawn until that is explained. What holds in both runs: ours smaller on every
+row except the bfloat16 single file in the fast profile (ZipNN 0.008 points smaller); ZipNN at least as fast as ours
+to decode float32 at one thread; ours faster on 16-bit single files.
