@@ -469,3 +469,10 @@ Predictions (the earlier runs of each case are the reference)
 2. case 8 (static repository, 14.60 %): 14.45-14.60 % - only its IQ4_XS file moves (0.5 % of itself -> 0.01 %).
 3. case 9 (bartowski, nothing named outside): 10.35-10.5 %. cases 10, 12, 13, 14: as predicted in their own sections.
 4. every file byte-identical.
+
+### Fifth run, case 6 (read 2026-12-03 05:34; imx_results/run5/result-6.txt)
+mradermacher/Qwen2.5-Coder-1.5B-Instruct-i1-GGUF, 19.27 GB: 15.66 % -> **2.06 %**, 24 of 24 byte-identical; pack 11,
+rebuild 22 MB/s on 4 cores. Predicted 1.3-1.9 %: just above the range, FAILED narrowly. Cause read from the table:
+the three repacked Q4_0 files stayed at 10.00 % of themselves (280 MB, 1.45 points - the reference defect fixed in
+7b0813a after this run started) and IQ1_S / IQ1_M (107 MB, not ported in this build). Everything else: 0.05 points.
+Speed prediction (rebuild 9-16 MB/s): measured 22, better.
