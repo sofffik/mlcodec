@@ -427,3 +427,17 @@ coefficients and the scores each take a few tens of cycles. No part is large any
 bound, the scores, the rounding, the table lookups (the neighbour tables are 0.3-3 MB, outside the first cache) and
 the candidate bookkeeping. Two guesses of mine about the bottleneck were wrong in a row; the counters are the
 tool. Speed left as it is: 1.1-3.0 MB/s a thread, 3-10 MB/s on 8 laptop threads.
+
+## First cases of the sixth and seventh runs (read 2026-12-03 05:24; tables in imx_results/run6, run7)
+case 5 = mradermacher/Qwen2.5-Coder-0.5B-Instruct-i1-GGUF, 24 files, 8.57 GB, upstream float and imatrix.dat named.
+| run | code | predicted | measured | pack / rebuild, 4 cores |
+|---|---|---|---|---|
+| before tonight | c1cc689 | - | 3.85 % | 81-129 MB/s pack |
+| 3 | K types, IQ4, masks | - | 1.29 % | 62 / 137 MB/s |
+| 4 | + 32-weight types | - | 0.83 % | 27 / 66 |
+| 5 | + five codebook types re-quantised | 0.9-1.3 % | 0.56 % | 25 / 56 |
+| 6 | + repacked tensors take the outside float | 0.13-0.20 % | **0.15 %**: holds | 20 / 51 |
+| 7 | + IQ1_S, IQ1_M | 0.03-0.08 % | **0.05 %**: holds | 20 / 48 |
+Every run: 24 of 24 files byte-identical. The container of run 7 is 4.3 MB for 8.57 GB of files.
+What is left in it: the first file's header and tokenizer tables (Q6_K file 0.35 % of itself = 1.8 MB), about 0.07 MB
+a file of headers, IQ4_XS tensors at 0.5 % of themselves (0.28 MB), the matrix file. No tensor type is above 0.5 %.
