@@ -1,0 +1,47 @@
+mode iqrepo job 14 | 4 cpus |  Intel(R) Xeon(R) 6975P-C | Python 3.12.16 | free GB: /   91G /mnt   91G
+mlcodec 0.2.11 integer coder True
+ggufq C tests passed
+case 14: bartowski/SmolLM2-360M-Instruct-GGUF | 23 files, 6.48 GB, downloaded in 36 s | build 0.2.11
+  upstream weights: 290 of 290 tensors paired with a tensor of model.safetensors
+  importance matrix SmolLM2-360M-Instruct.imatrix: 224 tensors, kept in the container (0.63 MB)
+  reference of IQ3_S    tensors: inside F16         32 tensors,    33.8 MB ->   0.0 % of themselves
+  reference of IQ4_NL   tensors: inside F16, matrix law  192 tensors,   132.7 MB ->   0.1 % of themselves
+  reference of IQ4_XS   tensors: inside F16, matrix law   32 tensors,    41.8 MB ->   0.1 % of themselves
+  reference of Q3_K     tensors: inside F16, matrix law   32 tensors,    33.8 MB ->   0.1 % of themselves
+  reference of Q4_0     tensors: inside F16        672 tensors,   530.8 MB ->   0.0 % of themselves
+  reference of Q4_0     tensors: inside F16, matrix law  220 tensors,   171.4 MB ->   0.0 % of themselves
+  reference of Q4_1     tensors: inside F16, matrix law    4 tensors,     6.1 MB ->   0.0 % of themselves
+  reference of Q4_K     tensors: inside F16, matrix law   32 tensors,    44.2 MB ->   0.0 % of themselves
+  reference of Q5_0     tensors: inside F16, matrix law  192 tensors,   162.2 MB ->   0.0 % of themselves
+  reference of Q5_1     tensors: inside F16, matrix law  192 tensors,   176.9 MB ->   0.0 % of themselves
+  reference of Q5_K     tensors: inside F16, matrix law   32 tensors,    54.1 MB ->   0.0 % of themselves
+  reference of Q6_K     tensors: inside F16, matrix law   32 tensors,    64.5 MB ->   0.0 % of themselves
+  reference of Q8_0     tensors: inside F16        225 tensors,   384.4 MB ->   0.0 % of themselves
+baseline build knows the codebook coder: False (must be False)
+  SmolLM2-360M-Instruct-f16.gguf                               725.6 MB | before   0.07 % -> without the matrix   0.07 % -> now   0.07 % | no codebook tensors
+  SmolLM2-360M-Instruct-IQ3_M.gguf                             224.9 MB | before  11.25 % -> without the matrix   4.88 % -> now   0.05 % | IQ3_S 13 % of the file -> 0.0 % of itself
+  SmolLM2-360M-Instruct-IQ3_XS.gguf                            218.7 MB | before   1.79 % -> without the matrix   0.78 % -> now   0.01 % | IQ3_S 16 % of the file -> 0.0 % of itself
+  SmolLM2-360M-Instruct-IQ4_XS.gguf                            226.7 MB | before   1.03 % -> without the matrix   0.63 % -> now   0.03 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q2_K.gguf                              218.7 MB | before   1.92 % -> without the matrix   1.03 % -> now   0.01 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q2_K_L.gguf                            218.7 MB | before   0.00 % -> without the matrix   0.00 % -> now   0.00 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q3_K_L.gguf                            246.3 MB | before   1.59 % -> without the matrix   1.59 % -> now   0.01 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q3_K_M.gguf                            234.7 MB | before   0.76 % -> without the matrix   0.76 % -> now   0.01 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q3_K_S.gguf                            218.7 MB | before   0.00 % -> without the matrix   0.00 % -> now   0.00 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q3_K_XL.gguf                           246.3 MB | before   0.00 % -> without the matrix   0.00 % -> now   0.00 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q4_0.gguf                              229.7 MB | before   5.38 % -> without the matrix   5.38 % -> now   0.03 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q4_0_4_4.gguf                          229.1 MB | before   0.30 % -> without the matrix   0.03 % -> now   0.03 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q4_0_4_8.gguf                          229.1 MB | before   0.30 % -> without the matrix   0.03 % -> now   0.03 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q4_0_8_8.gguf                          229.1 MB | before   0.30 % -> without the matrix   0.03 % -> now   0.03 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q4_K_L.gguf                            270.6 MB | before   3.66 % -> without the matrix   3.03 % -> now   0.02 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q4_K_M.gguf                            270.6 MB | before   0.00 % -> without the matrix   0.00 % -> now   0.00 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q4_K_S.gguf                            259.9 MB | before   0.00 % -> without the matrix   0.00 % -> now   0.00 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q5_K_L.gguf                            289.9 MB | before   3.92 % -> without the matrix   3.92 % -> now   0.01 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q5_K_M.gguf                            289.9 MB | before   0.00 % -> without the matrix   0.00 % -> now   0.00 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q5_K_S.gguf                            283.2 MB | before   0.00 % -> without the matrix   0.00 % -> now   0.00 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q6_K.gguf                              367.4 MB | before   1.29 % -> without the matrix   0.27 % -> now   0.01 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q6_K_L.gguf                            367.4 MB | before   0.00 % -> without the matrix   0.00 % -> now   0.00 % | no codebook tensors
+  SmolLM2-360M-Instruct-Q8_0.gguf                              386.4 MB | before   0.19 % -> without the matrix   0.01 % -> now   0.01 % | no codebook tensors
+  by type over the case: IQ3_S 0.06 GB -> 0.0 % of itself (0.0 % of the container)
+  the same build without the matrix: 0.87 %, pack 57 MB/s
+IQREPO case 14: 6.48 GB | before 1.30 % (pack 94 MB/s) -> now 0.04 % | pack 24 MB/s, rebuild 70 MB/s | byte-identical 23 of 23 | 4 cpus
+FILES: result.txt 

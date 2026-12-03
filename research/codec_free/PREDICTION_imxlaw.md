@@ -476,3 +476,11 @@ rebuild 22 MB/s on 4 cores. Predicted 1.3-1.9 %: just above the range, FAILED na
 the three repacked Q4_0 files stayed at 10.00 % of themselves (280 MB, 1.45 points - the reference defect fixed in
 7b0813a after this run started) and IQ1_S / IQ1_M (107 MB, not ported in this build). Everything else: 0.05 points.
 Speed prediction (rebuild 9-16 MB/s): measured 22, better.
+
+### OUTCOME, cases 13 and 14 (run 47027583939, code a623368; read 2026-12-03 05:37; imx_results/run_bb13)
+| | benchmark figure, upstream named, no matrix | predicted with the matrix | measured | pack / rebuild, 4 cores |
+|---|---|---|---|---|
+| bartowski/Qwen2.5-0.5B-Instruct-GGUF, 24 files, 9.85 GB | 0.70 % | 0.03-0.10 % | **0.04 %**: holds | 50 / 103 MB/s |
+| bartowski/SmolLM2-360M-Instruct-GGUF, 23 files, 6.48 GB | 0.87 % | 0.03-0.10 % | **0.04 %**: holds | 24 / 70 MB/s |
+47 of 47 files byte-identical. Largest items left: his f16 file against the upstream weights (0.16 % and 0.07 % of
+itself), IQ4_XS tensors at 0.5 % of themselves (this build predates the IQ4 whole-block path).
