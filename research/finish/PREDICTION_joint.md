@@ -76,8 +76,11 @@ Against the prediction:
   the likely one, read from the code: the old compact single form builds four histogram rows and a cost estimate for
   the fast path before it codes, kind 1 one histogram and one estimate, with the five raw bits packed in the same pass.
 - Against ZipNN the compact profile decodes at 0.29-0.34x of ZipNN's speed on one thread (0.23-0.32x on four): a
-  size-for-speed trade, stated as such. The fast profile is the speed answer: 0.6531-0.6662 of raw (ties ZipNN:
-  +0.0001 on six files, -0.0016 on YarnGPT2) at 1.7-1.9x ZipNN's decode on one thread and 1.3-1.8x on four.
+  size-for-speed trade, stated as such. The fast profile is the speed answer: 0.6531-0.6662 of raw (ZipNN is
+  0.0001 smaller on six files, equal on one, 0.0016 larger on YarnGPT2) at 1.67-1.96x ZipNN's decode on one thread
+  and 1.27-1.80x on four for seven files. On YarnGPT2 the fast profile decodes at 0.88x / 0.67x of ZipNN's speed
+  with a smaller file: 160 of its 466 blocks fell back to the compact coder (form 1), because prefix codes would
+  have cost more than 3 % on them.
 - Four platforms: the digest of coded bytes of fixed inputs, now including a kind-1 case, is 6d5ff9fc0688b7e1 on
   Linux x86-64 and ARM64, macOS ARM64, Windows and the laptop; 20 of 20 test files on Linux x86-64 (19 of 20 elsewhere,
   the one needing torch); sanitizers 0 reports.
