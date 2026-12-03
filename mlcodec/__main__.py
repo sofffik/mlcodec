@@ -9,7 +9,7 @@
     mlcodec stream-compress raw.bin out.fdl4strm --dtype float32 --shape 1000x4096 [--ref base.bin]
     mlcodec stream-decompress in.fdl4strm raw.bin [--ref base.bin]
 A repository of GGUF files as one container (every file is rebuilt byte for byte):
-    mlcodec gguf-pack   out.fdlg a.gguf [b.gguf ...] [--external ref ...] [--imatrix imatrix.dat] [--laws fast] [-t threads]
+    mlcodec gguf-pack   out.fdlg a.gguf [b.gguf ...] [--external ref ...] [--imatrix imatrix.dat] [--laws fast] [--hints] [-t threads]
     mlcodec gguf-unpack in.fdlg out_dir [--name a.gguf ...] [--external ref ...] [--check-external first] [-t threads]
     mlcodec gguf-rank   a.gguf candidate.gguf [candidate.gguf ...]      which candidate is the nearest relative of a.gguf
     mlcodec gguf-info   in.fdlg                                         the files a container holds and the files it needs
@@ -60,8 +60,9 @@ def _gguf(argv):
     if cmd == "gguf-pack":
         q.add_argument("out"); q.add_argument("files", nargs="+"); q.add_argument("--external", nargs="*", default=[]); q.add_argument("--imatrix", default=None)
         q.add_argument("--laws", choices=["predict", "fast"], default="predict", help="fast: a little larger, rebuilds without the quantiser's scale search")
+        q.add_argument("--hints", action="store_true", help="IQ2/IQ3 re-quantised tensors: store the winning scale candidates (3-11 %% of those tensors) for a 4-8x faster rebuild of them")
         a = q.parse_args(argv[1:]); t0 = time.time()
-        r = G.pack(a.files, a.out, threads=a.threads, external=a.external, laws=a.laws, imatrix=a.imatrix)
+        r = G.pack(a.files, a.out, threads=a.threads, external=a.external, laws=a.laws, imatrix=a.imatrix, hints=a.hints)
         print("%d files, %.1f MB -> %.1f MB (%.2f %%) in %.1f s" % (len(r["files"]), r["total_in"] / 1e6, r["total_out"] / 1e6, 100.0 * r["total_out"] / max(r["total_in"], 1), time.time() - t0))
     elif cmd == "gguf-unpack":
         q.add_argument("container"); q.add_argument("out_dir"); q.add_argument("--name", nargs="*", default=None, help="only these files")

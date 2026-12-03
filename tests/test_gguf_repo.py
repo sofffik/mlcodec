@@ -528,5 +528,18 @@ with tempfile.TemporaryDirectory() as d:
     check("a re-quantised segment with an unknown kind, a bad mask, another type or law fields is refused",
           refused(lambda q: q[0].update(cx=3)) and refused(lambda q: q[0].update(gz="xyz")) and refused(lambda q: q[0].update(ty="Q4_K")) and refused(lambda q: q[0].update(law=0))
           and refused(lambda q: q[0].update(h16=2)) and refused(lambda q: [g for g in q if g["cx"] == 2][0].update(ty="IQ2_XS")) and not refused(lambda q: None))
+    # the rebuild hint (pack(hints=True)): the IQ2 / IQ3 tensors carry the winning scale candidates, the rest is unchanged
+    boxh = os.path.join(d, "hint.fdlg"); G.pack(files, boxh, log=lambda s: None, imatrix=mp, hints=True); sgh = segs_of(boxh)
+    rbh = os.path.join(d, "rbh"); G.unpack(boxh, rbh, log=lambda s: None); rbh1 = os.path.join(d, "rbh1"); G.unpack(boxh, rbh1, log=lambda s: None, threads=1)
+    hinted = sorted(n for n, v in sgh.items() if "hint" in v); want = sorted([key(ty) for ty in cx if ty in GQ.HINT] + ["s" + key(ty) for ty in st if ty in GQ.HINT])
+    check("hints=True: exactly the IQ2 / IQ3 re-quantised tensors carry a hint (%d), the container is larger (%d -> %d bytes), rebuilt byte-identical with any number of threads"
+          % (len(hinted), os.path.getsize(box), os.path.getsize(boxh)), hinted == want and os.path.getsize(boxh) > os.path.getsize(box) and same(rbh) and same(rbh1))
+    def refused_h(change):
+        with open(boxh, "rb") as fh: man = G._manifest(fh)
+        q = [g for x in man["files"] for g in x["segs"] if "hint" in g]; change(q)
+        try: G._validate(man, os.path.getsize(boxh)); return False
+        except ValueError: return True
+    check("a hint on a type without one, a hint that is no blob index, or one out of range is refused",
+          refused_h(lambda q: q[0].update(ty="IQ4_XS")) and refused_h(lambda q: q[0].update(hint="x")) and refused_h(lambda q: q[0].update(hint=10 ** 6)) and not refused_h(lambda q: None))
 print("gguf repo tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
 sys.exit(1 if FAILS else 0)

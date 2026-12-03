@@ -2123,7 +2123,7 @@ static int cx_ni(uint64_t gz, int k1, float id, float xv) {      /* nearest_int(
     float t = GB(k1) ? __builtin_fmaf(id, xv, -1.0f) : id * xv - 1.0f, val = GB(k1 + 1) ? __builtin_fmaf(0.5f, t, 12582912.0f) : 0.5f * t + 12582912.0f; int32_t i;
     memcpy(&i, &val, 4); return (int)((i & 0x007fffff) - 0x00400000);
 }
-typedef struct { int start[8], nmax; double *Q, *P, *sc; } cxs;      /* scratch of one call: per group, the lattice point whose coefficients are held */
+typedef struct { int start[8], nmax, hmode; int8_t *hint; double *Q, *P, *sc; } cxs;      /* hmode 1: record the winning candidate of each sub-block in hint, 2: evaluate only that one */      /* scratch of one call: per group, the lattice point whose coefficients are held */
 static float cx_d2(const cbx *c, uint64_t gz, int row, const float *xval, const float *w, float scale) {      /* one neighbour's distance, as ggml adds it up */
     const int8_t *pg = c->g + (size_t)row * c->gw; float d2 = 0.0f;
     for (int i = 0; i < c->gw; i++) { float q = (float)pg[i], diff = GB(3) ? __builtin_fmaf(scale, q, -xval[i]) : scale * q - xval[i]; d2 = GA(4, w[i] * diff, diff, d2); }
@@ -2214,7 +2214,9 @@ static void cx_block(const cbx *c, const float *xbl, const float *qwb, uint64_t 
             scale = z_qp8(fz, sb, kmax + 1, xval, weight); den = scale * (float)kmax;
             if (!(den > 0.0f)) { scales[ib] = 0.0f; memset(L, 0, sizeof L); continue; }
         } else { scale = max / (float)c0; den = max; for (int k = 0; k < ngr; k++) on[k] = (uint8_t)(t != T_IQ3_S); }
-        for (int is = -c->isn; is <= c->isn; is++) {
+        int wis = -99, is0 = -c->isn, is1 = c->isn;
+        if (sx && sx->hmode == 2) { int hv = sx->hint[ib]; if (hv == -99) { is0 = 1; is1 = 0; } else is0 = is1 = hv; }
+        for (int is = is0; is <= is1; is++) {
             float id = GA(0, (float)is, c->step, (float)c0) / den, this_scale = 1.0f / id, sumqx = 0.0f, sumq2 = 0.0f;
             cx_round(gz, 1, id, xval, sb, kmax - 1, Laux);
             for (int k = 0; k < ngr; k++) {
@@ -2223,11 +2225,12 @@ static void cx_block(const cbx *c, const float *xbl, const float *qwb, uint64_t 
                 onaux[k] = 1;
                 if (c->map[u] < 0) { onaux[k] = 0; cx_best(c, gz, -c->map[u] - 1, xval + gw * k, waux + gw * k, this_scale, Laux + gw * k, sx, k); }
             }
-            if (is > -c->isn && !memcmp(Laux, Lprev, (size_t)sb) && !memcmp(onaux, onprev, (size_t)ngr)) continue;   /* the candidate of the step before, on and off the grid alike: same sums, same answer */
+            if (is > is0 && !memcmp(Laux, Lprev, (size_t)sb) && !memcmp(onaux, onprev, (size_t)ngr)) continue;   /* the candidate of the step before, on and off the grid alike: same sums, same answer */
             memcpy(Lprev, Laux, (size_t)sb); memcpy(onprev, onaux, (size_t)ngr);
             for (int i = 0; i < sb; i++) { float w = weight[i], q = (float)(2 * Laux[i] + 1); sumqx = GA(5, w * xval[i], q, sumqx); sumq2 = GA(6, w * q, q, sumq2); }
-            if (sumq2 > 0 && sumqx * sumqx > best * sumq2) { scale = sumqx / sumq2; best = scale * sumqx; memcpy(L, Laux, (size_t)sb); memcpy(on, onaux, (size_t)ngr); }
+            if (sumq2 > 0 && sumqx * sumqx > best * sumq2) { wis = is; scale = sumqx / sumq2; best = scale * sumqx; memcpy(L, Laux, (size_t)sb); memcpy(on, onaux, (size_t)ngr); }
         }
+        if (sx && sx->hmode == 1) sx->hint[ib] = (int8_t)wis;
         for (int k = 0; k < ngr; k++) if (!on[k]) noff++;
         if (scale > 0 && (c->mode == 0 || noff > 0)) {
             float id = 1.0f / scale, sumqx = 0.0f, sumq2 = 0.0f;
@@ -2459,8 +2462,24 @@ EXPORT int gq_cbx_requant(int t, const float *ref, int64_t nblk, const float *qw
     }
     bsz = c->t == T_IQ2_XXS ? 66 : c->t == T_IQ2_XS ? 74 : c->t == T_IQ2_S ? 82 : c->t == T_IQ3_XXS ? 98 : 110;
     buf = (double *)malloc((size_t)17 * (size_t)(c->nmax + 1) * sizeof(double));          /* without it the plain search runs: same bytes, slower */
-    if (buf) { sx.nmax = c->nmax + 1; sx.Q = buf; sx.P = buf + (size_t)8 * sx.nmax; sx.sc = buf + (size_t)16 * sx.nmax; sp = &sx; }
+    if (buf) { memset(&sx, 0, sizeof sx); sx.nmax = c->nmax + 1; sx.Q = buf; sx.P = buf + (size_t)8 * sx.nmax; sx.sc = buf + (size_t)16 * sx.nmax; sp = &sx; }
     for (int64_t b = 0; b < nblk; b++) cx_block(c, ref + b * 256, qw ? qw + b * 256 : 0, fz, gz, out + b * bsz, sp);
     free(buf);
     return 0;
+}
+
+/* gq_cbx_requant for the IQ2 / IQ3 types with a rebuild hint: one int8 a sub-block (nblk x 256 / sub-block weights), the
+   scale candidate that won the search (-99: none). hmode 1 runs the whole search and records the hints; hmode 2
+   evaluates only the recorded candidate. Same bytes when the hints come from hmode 1 on the same input and build
+   (gguf_repo.pack checks it on every tensor before it stores them). */
+EXPORT int gq_cbx_requant_h(int t, const float *ref, int64_t nblk, const float *qw, uint64_t fz, uint64_t gz, uint8_t *out, int8_t *hint, int hmode) {
+    cbx *c = cx_of(t); int bsz, nsb; cxs sx; double *buf;
+    if (!c || !c->map || c->mode == 9 || (hmode != 1 && hmode != 2)) return -1;
+    if (c->t != T_IQ2_XXS && c->t != T_IQ2_XS && c->t != T_IQ2_S && c->t != T_IQ3_XXS && c->t != T_IQ3_S) return -1;
+    bsz = c->t == T_IQ2_XXS ? 66 : c->t == T_IQ2_XS ? 74 : c->t == T_IQ2_S ? 82 : c->t == T_IQ3_XXS ? 98 : 110; nsb = 256 / c->sb;
+    buf = (double *)malloc((size_t)17 * (size_t)(c->nmax + 1) * sizeof(double)); if (!buf) return -2;
+    memset(&sx, 0, sizeof sx); sx.nmax = c->nmax + 1; sx.Q = buf; sx.P = buf + (size_t)8 * sx.nmax; sx.sc = buf + (size_t)16 * sx.nmax; sx.hmode = hmode;
+    if (hmode == 1) memset(hint, -99, (size_t)nblk * (size_t)nsb);
+    for (int64_t b = 0; b < nblk; b++) { sx.hint = hint + b * nsb; cx_block(c, ref + b * 256, qw ? qw + b * 256 : 0, fz, gz, out + b * bsz, &sx); }
+    free(buf); return 0;
 }

@@ -46,6 +46,7 @@ def _load():
                 lib.gq_decode_w32.argtypes = [I, P, L, P, P, P, U, P]; lib.gq_decode_w32.restype = I
                 lib.gq_cbx_prepare.argtypes = [I]; lib.gq_cbx_prepare.restype = I
                 lib.gq_cbx_requant.argtypes = [I, P, L, P, U, U, P]; lib.gq_cbx_requant.restype = I
+                lib.gq_cbx_requant_h.argtypes = [I, P, L, P, U, U, P, P, I]; lib.gq_cbx_requant_h.restype = I
                 lib.gq_lawcond2.argtypes = [I, P, L, P]; lib.gq_lawcond2.restype = I
                 lib.gq_lawcheap2.argtypes = [I, P, L, P, P]; lib.gq_lawcheap2.restype = I
                 lib.gq_nhead.argtypes = [I]; lib.gq_nhead.restype = I
@@ -278,6 +279,31 @@ GZ_ALL = 0x7ff51fff                                        # the products of tho
                                                            # (sites 0-12 the IQ2 / IQ3 routines, 16-30 the IQ1 ones; src_c/ggufq.c)
 CBX_TRY = ((FZ_GCC, GZ_ALL), (FZ_GCC_B, GZ_ALL), (0, 0))   # (shared sites, own sites) the packer tries on a tensor
 _cbx_ready = set()
+
+
+HINT = {"IQ2_XXS": 8, "IQ2_XS": 16, "IQ2_S": 16, "IQ3_XXS": 8, "IQ3_S": 16}     # types with a rebuild hint -> sub-blocks a block
+
+
+def requant_h(ty, ref, qw=None, threads=None, fz=0, gz=0, hint=None):
+    """requant() for a type in HINT, with the rebuild hint: hint None runs the whole search and returns
+    (blocks, hint int8 (n, sub-blocks)); a hint given evaluates only the recorded scale candidate of each sub-block and
+    returns (blocks, hint). Same bytes as requant() when the hint was recorded on the same input and build."""
+    bs, wpb = info(ty)[:2]; n = ref.shape[0]; t = TID[ty]; L = lib(); nsb = HINT[ty]
+    ref = np.ascontiguousarray(ref, np.float32); assert ref.shape == (n, wpb)
+    if qw is not None: qw = np.ascontiguousarray(qw, np.float32); assert qw.shape == (n, wpb)
+    mode = 1 if hint is None else 2
+    hint = np.empty((n, nsb), np.int8) if hint is None else np.ascontiguousarray(hint, np.int8)
+    assert hint.shape == (n, nsb)
+    if ty not in _cbx_ready:
+        with _PREP:
+            if L.gq_cbx_prepare(t): raise MemoryError("ggufq: no memory for the quantiser tables of %s" % ty)
+            _cbx_ready.add(ty)
+    out = np.empty((n, bs), np.uint8)
+    def run(ab):
+        a, b = ab
+        return L.gq_cbx_requant_h(t, ref[a:b].ctypes.data, b - a, qw[a:b].ctypes.data if qw is not None else None, int(fz), int(gz), out[a:b].ctypes.data, hint[a:b].ctypes.data, mode)
+    if any(_map(run, _parts(n, threads))): raise ValueError("no exact re-quantisation with a hint for %s" % ty)
+    return out, hint
 
 
 def requant(ty, ref, qw=None, threads=None, fz=0, gz=0):

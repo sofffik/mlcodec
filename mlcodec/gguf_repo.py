@@ -534,7 +534,7 @@ def _float_arr(mlcodec, mm, ty, off, nb):
 DT = {"F16": "float16", "BF16": "bfloat16", "F32": "float32"}
 
 
-def pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="predict", imatrix=None):
+def pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="predict", imatrix=None, hints=False):
     """Every tensor (name, element count) gets ONE reference seat: its finest occurrence anywhere in the repo (FINE:
     a float before Q8_0 before Q6_K ..., so a finer tensor is never predicted from a coarser one; round 60b). The
     seat is stored on its own (floats with mlcodec, a quantised seat with zstd), never predicted, so references never
@@ -549,7 +549,7 @@ def pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="p
     law is then 95-99.7 % exact (research/codec_free/PREDICTION_imxlaw.md). Each tensor's first chunk decides which of
     the two searches predicts it."""
     try:
-        return _pack(paths, out_path, threads, level, log, external, laws, imatrix)
+        return _pack(paths, out_path, threads, level, log, external, laws, imatrix, hints)
     except BaseException as e:                                       # no half-written container is left behind
         import traceback
         traceback.clear_frames(e.__traceback__)                      # the failed frames hold the open maps and files
@@ -559,11 +559,13 @@ def pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="p
         raise
 
 
-def _pack(paths, out_path, threads, level, log, external, laws, imatrix=None):
+def _pack(paths, out_path, threads, level, log, external, laws, imatrix=None, hints=False):
     import mmap
     import mlcodec
     from . import _ggufq as GQ
     if laws not in ("predict", "fast"): raise ValueError("laws must be 'predict' or 'fast'")
+    # hints=True: for the IQ2 / IQ3 types re-quantised exactly, the scale candidate that won each sub-block is stored
+    # (3-11 % of such a tensor), so the rebuild evaluates one candidate instead of all: 4-8x faster there. Off by default.
     # laws="predict" (default) re-runs llama.cpp's own search on the reference and keeps the difference;
     # laws="fast": the law of a K-type block (its scales and mins) is predicted from the STARTING point of the quantiser's
     # scale search (one pass a sub-block; `gq_lawcheap2` / `law_cheap_sm`) instead of by re-running the search (about
@@ -680,7 +682,7 @@ def _pack(paths, out_path, threads, level, log, external, laws, imatrix=None):
                         k = o.put(xz); segs.append(dict({"k": "fx", "len": nb, "b": k, "ty": ty, "name": name}, **rref)); add("float %s vs %s" % (ty, tag), k)
                         return True
                     if usable and ((ty in BLOCK and GQ.supported(ty)) or (ty in INTERLEAVED and ne0 % 32 == 0 and (n // ne0) % INTERLEAVED[ty][1] == 0)):
-                        seg, parts = _code_quant(GQ, zc_plain, o, mm, t, rmm, rtens, threads, laws == "predict", imx.get(t[0]))
+                        seg, parts = _code_quant(GQ, zc_plain, o, mm, t, rmm, rtens, threads, laws == "predict", imx.get(t[0]), hints)
                         if seg is not None:
                             segs.append(dict(seg, **rref))
                             for key, v in parts.items():
@@ -815,13 +817,13 @@ def _w32_sig(GQ, rmm, rinfo, ne0, i0, i1, fz):
     return rs[(np.arange(i0, i1, dtype=np.int64) * 32) // ne0 - r0]
 
 
-def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=None):
+def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=None, hints=False):
     """one quantised tensor against its seat: codes as residuals, the law against llama.cpp's own search.
     -> (segment without the seat pointer, cost parts) or (None, None) when plain zstd is smaller"""
     name, ty, n, off, nb, ne0 = t
     if ty in CBOOK:
         if search and ty in GQ.CBX:                                # ggml's own quantiser, run again: nearly nothing is left to store
-            seg, parts = _code_cbx(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, qwv)
+            seg, parts = _code_cbx(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, qwv, hints)
             if seg is not None: return seg, parts
         return _code_cbook(GQ, zc_plain, o, mm, t, rmm, rinfo, threads)
     ilv = None; src = None; bty = ty; parts = {}
@@ -928,7 +930,7 @@ CBX_SAMPLE = 2048                                                   # blocks tha
 CBX_MIN = 0.9                                                       # share of them that must come back whole
 
 
-def _code_cbx(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, qwv):
+def _code_cbx(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, qwv, hints=False):
     """one tensor of a codebook type as "what ggml's quantiser gives for this float tensor (and importance matrix)"
     plus the blocks where that is not what the file holds (their index and stored XOR predicted bytes).
     -> (segment, cost parts), or (None, None) when the quantiser's output does not match (another float, another
@@ -963,6 +965,7 @@ def _code_cbx(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, qwv):
         if not got: return None, None
     best = max(got, key=lambda c: c[0])
     _, m, fz, gz, h16 = best; idx = []; xors = []
+    hint = hints and ty in GQ.HINT; hs = []
     for i0 in range(0, nblk, CHUNK):
         i1 = min(nblk, i0 + CHUNK)
         blk = np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
@@ -973,7 +976,13 @@ def _code_cbx(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, qwv):
                 po = lead((m, fz, gz, 1 - h16), ref if h16 else rh, i1, qw)
                 if int((po == blk).all(1).sum()) > int((pr == blk).all(1).sum()): pr = po; h16 = 1 - h16
             memo.clear()
-        else: pr = GQ.requant(ty, _h16(ref) if h16 else ref, qw, threads, fz, gz)
+        else: pr = None if hint else GQ.requant(ty, _h16(ref) if h16 else ref, qw, threads, fz, gz)
+        if hint:                                                     # the winning candidates, and a hinted rebuild of this chunk that must give the same bytes
+            src = _h16(ref) if h16 else ref; full, h = GQ.requant_h(ty, src, qw, threads, fz, gz)
+            if pr is not None and not np.array_equal(full, pr): hint = False
+            pr = full
+            if hint and not np.array_equal(GQ.requant_h(ty, src, qw, threads, fz, gz, hint=h)[0], full): hint = False
+            if hint: hs.append(h)
         bad = np.flatnonzero((pr != blk).any(1))
         if bad.size: idx.append((bad + i0).astype("<u4")); xors.append(blk[bad] ^ pr[bad])
     nbad = int(sum(a.size for a in idx))
@@ -984,6 +993,8 @@ def _code_cbx(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, qwv):
     if fz: seg["fz"] = format(fz, "x")
     if gz: seg["gz"] = format(gz, "x")
     if h16: seg["h16"] = 1
+    if hint:
+        kh = o.put(zc_plain.compress(np.concatenate(hs).tobytes())); seg["hint"] = kh; parts["hint " + ty] = o.blobs[kh][1]
     return seg, parts
 
 
@@ -1172,8 +1183,8 @@ def _validate(man, csize):
         if not x.get("ext") and any(sg["k"] == "ext" for sg in x["segs"]): raise ValueError("container: an external segment in a stored file")
         for si, sg in enumerate(x["segs"]):
             if sg["len"] < 0: raise ValueError("container: negative length")
-            for key in ("b", "law", "res", "sg", "ld"):
-                if key in sg and not 0 <= sg[key] < len(bl): raise ValueError("container: blob index out of range")
+            for key in ("b", "law", "res", "sg", "ld", "hint"):
+                if key in sg and (not isinstance(sg[key], int) or isinstance(sg[key], bool) or not 0 <= sg[key] < len(bl)): raise ValueError("container: blob index out of range")
             if sg["k"] == "link":
                 if not (isinstance(sg["f"], int) and 0 <= sg["f"] < len(fs)) or not (sg["f"] <= fi or fs[sg["f"]].get("ext")) or not 0 <= sg["s"] < len(fs[sg["f"]]["segs"]) or (sg["f"] == fi and sg["s"] >= si):
                     raise ValueError("container: bad link")
@@ -1201,7 +1212,8 @@ def _validate(man, csize):
                         hexok = lambda v: isinstance(v, str) and 0 < len(v) <= 16 and all(c in "0123456789abcdef" for c in v)
                         if (sg["cx"] not in (1, 2) or isinstance(sg["cx"], bool) or sg["ty"] not in _GQ.CBX or man["version"] < 7 or "res" not in sg or sg.get("ilv") or sg.get("lawp")
                                 or any(k in sg for k in ("law", "sg", "ld", "cq", "cw", "rc", "lc")) or sg.get("wide") or sg.get("lwide")
-                                or ("fz" in sg and not hexok(sg["fz"])) or ("gz" in sg and not hexok(sg["gz"])) or sg.get("h16") not in (None, 1) or isinstance(sg.get("h16"), bool)):
+                                or ("fz" in sg and not hexok(sg["fz"])) or ("gz" in sg and not hexok(sg["gz"])) or sg.get("h16") not in (None, 1) or isinstance(sg.get("h16"), bool)
+                                or ("hint" in sg and (sg["ty"] not in _GQ.HINT or not isinstance(sg["hint"], int) or isinstance(sg["hint"], bool) or not 0 <= sg["hint"] < len(bl)))):
                             raise ValueError("container: bad re-quantised segment")
                         if sg["cx"] == 1 and (not isinstance(man.get("imatrix"), dict) or not isinstance(sg.get("ne0"), int) or isinstance(sg.get("ne0"), bool) or sg["ne0"] <= 0): raise ValueError("container: bad re-quantised segment")
                         if sg["cx"] == 2 and sg["ty"] not in _GQ.CBX_STATIC: raise ValueError("container: bad re-quantised segment")
@@ -1375,12 +1387,17 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
                     if s["cx"] == 1:
                         qwv = imx.get(s.get("name"))
                         if qwv is None or qwv.size != s["ne0"]: raise ValueError("container: no importance weights for %s" % s.get("name"))
-                    fzv = int(s.get("fz", "0"), 16); gzv = int(s.get("gz", "0"), 16)
+                    fzv = int(s.get("fz", "0"), 16); gzv = int(s.get("gz", "0"), 16); hv = None
+                    if "hint" in s:                                            # the winning candidate of each sub-block: one evaluated instead of all
+                        nsb = GQ.HINT[ty]; hv = np.frombuffer(zd_plain.decompress(blob(s["hint"]), max_output_size=nblk * nsb), np.int8)
+                        if hv.size != nblk * nsb: raise ValueError("container: rebuild hint has the wrong length")
+                        hv = hv.reshape(nblk, nsb)
                     for i0 in range(0, nblk, CHUNK):
                         i1 = min(nblk, i0 + CHUNK)
                         ref = _ref_values(rmm, rinfo, i0 * wpb, i1 * wpb).reshape(-1, wpb)
                         if s.get("h16"): ref = _h16(ref)
-                        blk = GQ.requant(ty, ref, _qw_tile(qwv, s["ne0"], i0 * wpb, i1 * wpb).reshape(-1, wpb) if qwv is not None else None, threads, fzv, gzv)
+                        qwc = _qw_tile(qwv, s["ne0"], i0 * wpb, i1 * wpb).reshape(-1, wpb) if qwv is not None else None
+                        blk = GQ.requant(ty, ref, qwc, threads, fzv, gzv) if hv is None else GQ.requant_h(ty, ref, qwc, threads, fzv, gzv, hint=hv[i0:i1])[0]
                         a, b = (int(v) for v in np.searchsorted(bidx, [i0, i1]))
                         if b > a: blk[bidx[a:b] - i0] ^= bx[a:b]
                         f.write(blk.tobytes())
