@@ -78,3 +78,24 @@ Predictions (ratios against the old library built in the same job):
 What it decides: if 1-2 hold, the next change is a new stream version that only replaces the checksum by a
 four-lane one (and whatever the new profile shows on top); if the context loops stay above 3.5 ns, the context
 itself has to change in the new version (taken from the row above only), with its size cost measured first.
+
+### Outcome of P2 (run 47108298495, results/runP2; sao + ERA5 on EPYC 9V45, tensors on EPYC 7763, tokens on Xeon 8573C)
+
+Ratios are against the old library built and timed in the same job.
+1. FAILED: context = previous value 1.16-1.39 x faster (symbols 3.9-5.3 ns on the Xeon 8573C token streams; 2.34 ns
+   on sao, EPYC 9V45), not 2-3 x. Cause: the remaining chain per symbol is still one table load plus a shift, and
+   the class table (16 contexts x 4096 bytes = 64 KB) does not stay in the first-level cache, so the load is a
+   second-level hit (about 14 cycles) on most symbols. A chain across consecutive values cannot be made shorter
+   than one load; the four rANS states wait for one another through it.
+2. FAILED: context = previous + upper 3.42-3.50 ns on EPYC 9V45 (1.11-1.20 x faster), not 2.5-3.5 x.
+3. HELD at the edge, on the wrong side: no context 0.85-0.98 x (up to 15 % SLOWER). Cause: the separate raw-bit
+   pass costs 1.55 ns a value (a pre-pass that sums the bit counts, then the reads), more than the fused loop did.
+4. HELD: values from residuals 0.19-0.36 ns (median predictor and two-row predictors 0.7-1.0).
+5. Small streams: not measurable in this run (the profile's small streams were all above 14,000 values).
+6. FAILED: sao streams 9.91 -> 8.52 ms (predicted 7-9 from 14.1 on another CPU: ratio 1.16, not 1.6-2);
+   GPT-2 tokens 10.81 -> 8.21 ms (1.32 x); whole token decode 14.6 ms; copy expansion still 24-31 %.
+7. FAILED: ours takes 2.0-2.8 x pcodec's time on large no-context tensors, 3.3-6.0 x on context streams.
+8. HELD: 63 streams, the two encoders wrote the same bytes for all, each library read the other's streams exactly.
+
+Decision: the same-bytes route is used up at about 1.2-1.4 x. The context chain and the checksum are in the
+format, so the rest needs stream version 3 (P3).
