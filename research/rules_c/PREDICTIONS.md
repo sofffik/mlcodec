@@ -148,3 +148,28 @@ corrections 4.87, proper motions 15.24, magnitude 4.90, spectral type 4.06.
 | # | prediction | decision it changes |
 |---|---|---|
 | S1 | declination coded against the lowest value of its block of 1024 records (the file is sorted in zones of 10 degrees): 0.6-0.7 bit a record less, file 2,114,000-2,120,000 bytes | kept if it gains 0.5 % or more on sao and costs nothing elsewhere (ERA5, Westermo sizes unchanged or smaller) |
+
+## The catalogues with "no rule": are their floats a transform of the published whole numbers? (written 2026-12-03 14:33; local test on the first 100,000 records of PPM, then the runner)
+
+PPM is published for equinox J2000 on a grid (0.001 s, 0.01 arcsec); the Telescope Data Center file is flagged B1950
+(its star count is positive). Hypothesis (from the lead session): the file holds WCSTools' fk524 of the published
+values, so fk425 of the stored values (with the stored proper motions) lands back on the grid.
+
+| # | prediction | decision it changes |
+|---|---|---|
+| T1 | after fk425 (the real WCSTools routine, compiled from its source), at least 90 % of the PPM right ascensions are within 0.02 of a whole number of 0.001 s. I give this even odds | yes: build "published whole numbers + residual after the forward transform" for these catalogues; no: say which grid, if any, the back-transformed values are near |
+
+Outcome of T1 on the first 100,000 PPM records (local): held in substance. After fk425 with the stored proper motions
+the proper motions are on their published grid (97.9 % and 100 % within 0.02) and the positions are near theirs (median
+distance 0.023 and 0.016 of a unit, against 0.25 for values on no grid); "90 % within 0.02" as worded failed (44 % and
+67 %): fk425 is not the exact inverse of whatever wrote the file. The forward transform of the grid numbers misses the
+stored value by about 100,000 float steps; a fitted linear correction (18 numbers) brings positions to about 4,000-5,500
+steps and proper motions to under one float32 step. Quadratic terms, and proper motions passed through single precision
+in five units, change nothing: the last 1e-12 radian is not explained.
+
+## Run T: the transform prototype on the whole catalogues (written 2026-12-03 14:41; job catxf, research/catxf/)
+
+| # | prediction | decision it changes |
+|---|---|---|
+| T2 | PPM, whole file, exact round trip: 90-100 bits a record = 4.3-4.8 MB, against 7,605,363 today, pcodec 7,524,245 and OpenZL trained 7,495,015 (35-43 % smaller) | a real coder for transformed catalogues is worth building only if this holds on the whole file |
+| T3 | the Hipparcos Input Catalogue (published on the same grid for J2000) aligns under the same fk425 (60 %); Hipparcos (1e-8 degree, epoch 1991.25) aligns under an epoch shift with its proper motions (40 %) | no alignment: those two stay "nothing found", with the candidates tried listed |

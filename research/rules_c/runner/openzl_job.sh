@@ -2,7 +2,7 @@
 # OpenZL itself on Silesia `sao`, on this runner: build its command-line tool, compress with its own `sao` profile,
 # train on the file, compress with the trained compressor, decode and compare. Everything it prints is kept: the
 # tool reports its own sizes and speeds. OPENZL_STUB=1 replaces clone and build by a fake tool (plumbing check).
-R=rules_results_openzl.txt; : > $R
+R=rules_results_openzl.txt; : > $R; OPENZL_SHORT=1
 say() { echo "$@" | tee -a $R; }
 say "JOB openzl | $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2) | $(nproc) logical CPUs"
 if [ -n "$OPENZL_STUB" ]; then
@@ -39,6 +39,13 @@ one sao "profile serial (generic)" --profile serial
 mkdir -p train && cp sao train/
 say "--- zli train --profile sao"; T0=$(date +%s); $Z train --profile sao train/ -o trained.zli 2>&1 | tail -4 | tee -a $R; say "train on sao: $(( $(date +%s) - T0 )) s, $(wc -c < trained.zli 2>/dev/null) bytes of compressor"
 [ -s trained.zli ] && one sao "trained on this file (zli train --profile sao)" --compressor trained.zli
+# what the trained compressor does: every way the tool offers to show its graph
+say "--- zli inspect --help"; $Z inspect --help 2>&1 | grep -v "^ *$" | tail -25 | tee -a $R
+say "--- zli inspect trained.zli"; $Z inspect trained.zli 2>&1 | head -150 | cut -c1-300 | tee -a $R
+$Z compress --compressor trained.zli sao --force --output sao.t.zl > /dev/null 2>&1
+say "--- zli inspect of a frame written with the trained compressor"; $Z inspect sao.t.zl 2>&1 | head -150 | cut -c1-300 | tee -a $R
+say "--- zli compress --help, options about tracing"; $Z compress --help 2>&1 | grep -i -A2 "trace\|graph\|verbose" | head -20 | tee -a $R
+$Z compress --compressor trained.zli sao --force --output sao.t.zl --trace sao.trace > trace.log 2>&1; say "--- trace file: $(ls -la sao.trace 2>/dev/null | awk '{print $5}') bytes; first printable lines:"; strings -n 6 sao.trace 2>/dev/null | head -80 | cut -c1-200 | tee -a $R
 # the two other catalogues with the same 28-byte record (no number, one magnitude, proper motions), rewritten from the
 # big-endian files of the Telescope Data Center into the little-endian layout the sao profile reads
 if [ -z "$OPENZL_STUB" ]; then
@@ -56,7 +63,7 @@ for out, name, member in (("ppm_le", "PPM", None), ("hipinput_le", "hipinput.tar
     b = h.astype("<i4").tobytes() + np.frombuffer(d[28:], be).astype(le).tobytes(); open(out, "wb").write(b)
     print("CONVERTED | %s | %d bytes | sha256 %s%s" % (out, len(b), hashlib.sha256(b).hexdigest()[:16], " | Silesia sao: " + hashlib.sha256(open("sao", "rb").read()).hexdigest()[:16] if out == "sao_le" else ""))
 PY
-for f in ppm_le hipinput_le; do
+for f in $([ -n "$OPENZL_SHORT" ] && echo "" || echo "ppm_le hipinput_le"); do
   [ -s $f ] || { say "MISSING $f"; continue; }
   one $f "profile sao, level default (6)" --profile sao
   one $f "profile sao, level 9" --profile sao --level 9
