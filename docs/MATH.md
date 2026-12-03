@@ -1598,7 +1598,7 @@ bits; one block whose $d$ has the other sign sent the whole tensor's law back to
 $2^{16}$; the reader always added modulo $2^{16}$, so the format is unchanged (static Q3_K: **6.24 -> 0.13 %**).
 
 *Limits.* Two uploaders' builds, three models of 0.5-1.7 B parameters, x86. Another build needs its mask found once
-(seconds on two tensors). The matrix must be in llama.cpp's legacy format; the GGUF matrix format is not read. The
+(seconds on two tensors). Both matrix formats are read: llama.cpp's legacy binary one and the GGUF one (sums and counts as tensors), which all 14 matrix files found in 48 recently changed repositories use (survey of 2026-12-03, `research/codec_free/imx_format_survey.py`). The
 codebook types have matrix searches too: five of them are ported in 13.12. IQ4_XS codes are still predicted with the stored scale (0.5 %). The matrix search is
 slower than the plain one: **22 against 30 MB/s** of quant bytes for the Q4_K law on 4 laptop threads, after
 skipping search steps whose rounding did not change (bit-identical results).

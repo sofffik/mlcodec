@@ -430,8 +430,8 @@ last, both are tried on a middle sample (`m = min(nblk, max(64, (1 << 18) // wpb
 `hx > hs`; `gq_encode`; tie keeps the local seat). The **segment kind `"ext"`** marks those bytes. External files
 are read while packing; nothing of them is written into the container.
 
-`imatrix`: path of the importance-matrix file the quants were made with (llama.cpp's legacy binary format; many
-repositories ship it as `imatrix.dat` or `<model>.imatrix`). It is kept inside the container. With it, tensors made
+`imatrix`: path of the importance-matrix file the quants were made with (llama.cpp's GGUF format, `<model>-imatrix.gguf` or
+`<model>.imatrix.gguf`, or its older binary format, `imatrix.dat` or `<model>.imatrix`). It is kept inside the container. With it, tensors made
 by ggml's importance-matrix search (Q4_K, Q5_K, Q6_K, Q3_K, Q2_K, IQ4_NL, IQ4_XS, Q4_0, Q5_0, Q4_1, Q5_1 and the
 repacked Q4_0 types) have their law, and for the 32-weight types their codes, predicted by that search
 (docs/MATH.md 13.11). A file that is not such a matrix raises `ValueError`; a matrix that does not fit a tensor is

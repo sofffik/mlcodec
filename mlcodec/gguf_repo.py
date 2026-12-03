@@ -620,7 +620,7 @@ def _pack(paths, out_path, threads, level, log, external, laws, imatrix=None):
             from . import imatrix as _imx
             with open(imatrix, "rb") as fi_: ib = fi_.read()
             imx = _imx.parse(ib)
-            if imx is None: raise ValueError("%s is not an importance-matrix file this build reads (llama.cpp's legacy format)" % imatrix)
+            if imx is None: raise ValueError("%s is not an importance-matrix file (llama.cpp's GGUF or legacy format)" % imatrix)
             man["imatrix"] = {"name": os.path.basename(imatrix), "size": len(ib), "sha256": hashlib.sha256(ib).hexdigest(), "b": o.put(zc_plain.compress(ib))}
             log("  importance matrix %s: %d tensors, kept in the container (%.2f MB)" % (os.path.basename(imatrix), len(imx), o.blobs[man["imatrix"]["b"]][1] / 1e6))
         for fi, p in enumerate(order):

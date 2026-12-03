@@ -264,3 +264,19 @@ these types; running it again cannot be much faster than it.
 Exactness of the shortcut: against the plain search (gz bit 62) 0 of 1 103 340 blocks differ (five real fixtures with
 three masks each, and 18 random or degenerate input sets a type); the comparison is now in tests/test_ggufq_c.py.
 Whole-library speed, laptop, 8 threads: IQ2_XXS 6.6, IQ2_XS 5.0, IQ2_S 10.5, IQ3_XXS 5.0, IQ3_S 8.7 MB/s.
+
+## The matrix files repositories ship today are GGUF files (2026-12-03 04:50; imx_format_survey.py; checked as found, no prediction written first)
+Survey of the 12 most recently changed GGUF repositories of four uploaders: bartowski 10 with a matrix file, all GGUF
+format; unsloth 3, all GGUF format; mradermacher 1 (an i1 repository), GGUF format; lmstudio-community none.
+14 of 14 matrix files are GGUF files; the legacy reader alone would have used none of them.
+Reader added (mlcodec/imatrix.py, from llama.cpp's common/imatrix-loader.cpp and tools/quantize/quantize.cpp):
+tensors <name>.in_sum2 and <name>.counts, value = sum / (float)lround(count), 1 where the count is not positive.
+Real check, a repository of 2026-11-29 (bartowski/THUSI-Lab_GameDojo-4B-GGUF, architecture qwen35, its own
+bf16 file as the float, its GGUF matrix; four tensors a type, 32 760 blocks):
+| | fused build A | no fused product | no fused product, through fp16 |
+|---|---|---|---|
+| IQ2_S (file IQ2_M), blocks missed | 256 | **0** | 9 |
+| IQ3_XXS, blocks missed | 135 | **0** | 1 |
+So this uploader's current build fuses nothing and reads the float as it is: a third build, already among the three
+the packer tries. The port follows the 2024 source; the 2026 source (neighbour cache, skipped repeated candidate in
+the IQ2_XXS routine) gives the same bytes on these tensors.

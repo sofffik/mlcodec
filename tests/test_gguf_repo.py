@@ -436,6 +436,23 @@ with tempfile.TemporaryDirectory() as d:
     with open(box2, "rb") as fh: q2 = [sg for x in G._manifest(fh)["files"] for sg in x["segs"] if sg.get("k") == "q"]
     rb2 = os.path.join(d, "rb2"); G.unpack(box2, rb2, log=lambda s: None)
     check("a wrong matrix is not used and nothing breaks", all(sg.get("lawp") != 4 for sg in q2) and open(wq, "rb").read() == open(os.path.join(rb2, "w-q.gguf"), "rb").read())
+    # the same matrix in llama.cpp's GGUF format (sums and a count as two tensors): the same weights, the same container choices
+    import gguf as _gg
+    mg = os.path.join(d, "w.imatrix.gguf"); wr = _gg.GGUFWriter(mg, "imatrix"); r4 = np.random.default_rng(11)
+    for ty in names:
+        v = (np.exp(r4.standard_normal(cols) * 2) * 7).astype(np.float32)          # the sums written to the legacy file above (same seed)
+        wr.add_tensor("%s.weight.in_sum2" % ty.lower(), v); wr.add_tensor("%s.weight.counts" % ty.lower(), np.array([7.0], np.float32))
+    wr.add_tensor("empty.weight.in_sum2", np.ones(8, np.float32)); wr.add_tensor("empty.weight.counts", np.array([0.0], np.float32))
+    wr.write_header_to_file(); wr.write_kv_data_to_file(); wr.write_tensors_to_file(); wr.close()
+    ig = IMX.parse(open(mg, "rb").read())
+    check("a matrix file in GGUF format gives the same weights as the legacy file (sum / count in float32; count 0 -> 1)",
+          ig is not None and all(np.array_equal(ig[k], imx[k]) for k in imx) and np.array_equal(ig["empty.weight"], np.ones(8, np.float32)))
+    boxg = os.path.join(d, "imxg.fdlg"); rg = G.pack([wq, f32], boxg, log=lambda s: None, imatrix=mg)
+    with open(boxg, "rb") as fh: mang = G._manifest(fh)
+    rbg = os.path.join(d, "rbg"); G.unpack(boxg, rbg, log=lambda s: None)
+    check("packed with the GGUF-format matrix: the matrix search is taken for all five tensors, rebuilt byte-identical",
+          all(sg.get("lawp") == 4 for x in mang["files"] for sg in x["segs"] if sg.get("k") == "q") and mang["imatrix"]["name"] == "w.imatrix.gguf"
+          and all(open(pp, "rb").read() == open(os.path.join(rbg, os.path.basename(pp)), "rb").read() for pp in (wq, f32)))
     try: G.pack([wq, f32], os.path.join(d, "bad.fdlg"), log=lambda s: None, imatrix=f32); ok = False
     except ValueError: ok = not os.path.exists(os.path.join(d, "bad.fdlg"))
     check("a file that is not a matrix is refused, no container left", ok)
