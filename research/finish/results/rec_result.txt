@@ -1,0 +1,267 @@
+mode rec job 0 | 2026-12-03T12:42:37Z | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+REC machine: AMD EPYC 9V74 80-Core Processor | 4 cores | RAM 15.6 GB | Linux-7.0.0-1020-azure-x86_64-with-glibc2.43 | python 3.12.16 | torch 2.15.0+cpu (2 threads) | numpy 2.5.5 | mlcodec 0.2.11 | zipnn no | missing: nothing | REAL JOB
+REC config: warm-up s=200 batch=4096 gaps=1/10/100 dim=16 mlp=512x256 max_table_rows=4000000 level=1 (compact) rules switch = torch_save(predict=True/False) timing reps=1 budget=60 min
+REC data src=criteo/CriteoClickLogs@e11d69ae913b 3 parts (download 3s) rows=2296942 click_rate=0.0322 int_feats=13 cat_feats=26 distinct_total=2324240 | tables: rows_total=2324240 cap=67108864 capped=0 dim=16 emb_values=37.2M | load+parse 6s
+REC data table_rows=486913,18108,14102,6924,18721,3,6389,1227,44,366830,76582,65895,10,2090,7221,59,4,925,14,529961,207744,444878,60372,9129,62,33
+REC rows seed=0 gap=1 emb_rows=2324240 rows_without_gradient_in_gap=99.0062% rows_never_seen_since_step0=54.3520% (a row counts as having a gradient when its id is in a batch)
+REC rows seed=0 gap=10 emb_rows=2324240 rows_without_gradient_in_gap=94.7036% rows_never_seen_since_step0=52.8040% (a row counts as having a gradient when its id is in a batch)
+REC rows seed=0 gap=100 emb_rows=2324240 rows_without_gradient_in_gap=72.6881% rows_never_seen_since_step0=38.2170% (a row counts as having a gradient when its id is in a batch)
+REC train opt=adam seed=0 steps=300 batch=4096 s=200 s/step=0.201 loss first10=0.2857 at_s=0.1308 last10=0.1274 init=1ff4b286 tensors=128 dtypes=float32
+REC same opt=adam seed=0 gap=1 bit-identical to step s: emb_w=64.302% emb_m=54.352% emb_v=54.352% (of 37.2M values per kind)
+REC size opt=adam seed=0 gap=1 mode=delta_norules total=23.198% emb_w=18.083% emb_m=29.879% emb_v=20.606% dense_w=46.939% dense_st=63.843% raw=450.5MB save=0.67s load=0.34s exact=yes(128 tensors)
+REC size opt=adam seed=0 gap=1 mode=delta_rules total=7.100% emb_w=18.083% emb_m=1.066% emb_v=0.891% dense_w=46.939% dense_st=51.851% raw=450.5MB save=0.86s load=0.35s exact=yes(128 tensors) pred=emb_w:0/26,emb_m:25/26,emb_v:26/26,dense_w:0/6,dense_st:11/12 kinds=fma:7,mul32:15,pow:40
+REC size opt=adam seed=0 gap=1 mode=alone total=55.881% emb_w=84.266% emb_m=41.951% emb_v=40.529% dense_w=82.450% dense_st=88.193% raw=450.5MB save=0.32s load=0.18s exact=yes(128 tensors)
+REC sum opt=adam seed=0 gap=1 alone=55.881% delta_norules=23.198% delta_rules=7.100% zipnn_delta=n/a | rules vs no rules: size -69.40% save +28% load +4% | exact=all
+REC same opt=adam seed=0 gap=10 bit-identical to step s: emb_w=62.636% emb_m=52.804% emb_v=52.804% (of 37.2M values per kind)
+REC size opt=adam seed=0 gap=10 mode=delta_norules total=29.035% emb_w=23.107% emb_m=35.363% emb_v=27.559% dense_w=54.686% dense_st=71.300% raw=450.5MB save=0.63s load=0.36s exact=yes(128 tensors)
+REC size opt=adam seed=0 gap=10 mode=delta_rules total=11.569% emb_w=23.107% emb_m=5.418% emb_v=4.821% dense_w=54.686% dense_st=60.133% raw=450.5MB save=0.76s load=0.42s exact=yes(128 tensors) pred=emb_w:0/26,emb_m:23/26,emb_v:23/26,dense_w:0/6,dense_st:9/12 kinds=fma:11,mul32:19,pow:25
+REC size opt=adam seed=0 gap=10 mode=alone total=56.817% emb_w=84.260% emb_m=43.439% emb_v=41.885% dense_w=82.454% dense_st=88.175% raw=450.5MB save=0.34s load=0.15s exact=yes(128 tensors)
+REC sum opt=adam seed=0 gap=10 alone=56.817% delta_norules=29.035% delta_rules=11.569% zipnn_delta=n/a | rules vs no rules: size -60.15% save +20% load +16% | exact=all
+REC same opt=adam seed=0 gap=100 bit-identical to step s: emb_w=47.212% emb_m=38.217% emb_v=38.217% (of 37.2M values per kind)
+REC size opt=adam seed=0 gap=100 mode=delta_norules total=47.274% emb_w=39.262% emb_m=54.283% emb_v=47.541% dense_w=60.856% dense_st=77.593% raw=450.5MB save=0.64s load=0.34s exact=yes(128 tensors)
+REC size opt=adam seed=0 gap=100 mode=delta_rules total=32.686% emb_w=39.262% emb_m=32.171% emb_v=25.680% dense_w=60.856% dense_st=66.745% raw=450.5MB save=0.85s load=0.50s exact=yes(128 tensors) pred=emb_w:0/26,emb_m:16/26,emb_v:20/26,dense_w:0/6,dense_st:9/12 kinds=mul32:12,pow:33
+REC size opt=adam seed=0 gap=100 mode=alone total=65.638% emb_w=83.990% emb_m=57.562% emb_v=54.740% dense_w=82.496% dense_st=88.242% raw=450.5MB save=0.35s load=0.16s exact=yes(128 tensors)
+REC sum opt=adam seed=0 gap=100 alone=65.638% delta_norules=47.274% delta_rules=32.686% zipnn_delta=n/a | rules vs no rules: size -30.86% save +33% load +44% | exact=all
+REC train opt=adamw seed=0 steps=300 batch=4096 s=200 s/step=0.167 loss first10=0.2857 at_s=0.1308 last10=0.1274 init=1ff4b286 tensors=128 dtypes=float32
+REC same opt=adamw seed=0 gap=1 bit-identical to step s: emb_w=0.019% emb_m=54.352% emb_v=54.352% (of 37.2M values per kind)
+REC size opt=adamw seed=0 gap=1 mode=delta_norules total=28.094% emb_w=32.871% emb_m=29.879% emb_v=20.606% dense_w=51.175% dense_st=63.722% raw=450.5MB save=0.65s load=0.34s exact=yes(128 tensors)
+REC size opt=adamw seed=0 gap=1 mode=delta_rules total=7.379% emb_w=18.932% emb_m=1.065% emb_v=0.891% dense_w=47.059% dense_st=51.695% raw=450.5MB save=0.90s load=0.37s exact=yes(128 tensors) pred=emb_w:14/26,emb_m:25/26,emb_v:26/26,dense_w:1/6,dense_st:11/12 kinds=fma:7,mul32:15,pow:55
+REC size opt=adamw seed=0 gap=1 mode=alone total=55.879% emb_w=84.268% emb_m=41.946% emb_v=40.527% dense_w=82.454% dense_st=88.179% raw=450.5MB save=0.31s load=0.14s exact=yes(128 tensors)
+REC sum opt=adamw seed=0 gap=1 alone=55.879% delta_norules=28.094% delta_rules=7.379% zipnn_delta=n/a | rules vs no rules: size -73.73% save +37% load +10% | exact=all
+REC same opt=adamw seed=0 gap=10 bit-identical to step s: emb_w=0.002% emb_m=52.804% emb_v=52.804% (of 37.2M values per kind)
+REC size opt=adamw seed=0 gap=10 mode=delta_norules total=35.948% emb_w=43.986% emb_m=35.364% emb_v=27.559% dense_w=60.754% dense_st=71.219% raw=450.5MB save=0.65s load=0.34s exact=yes(128 tensors)
+REC size opt=adamw seed=0 gap=10 mode=delta_rules total=11.587% emb_w=23.160% emb_m=5.419% emb_v=4.821% dense_w=54.722% dense_st=60.039% raw=450.5MB save=0.84s load=0.42s exact=yes(128 tensors) pred=emb_w:14/26,emb_m:23/26,emb_v:23/26,dense_w:1/6,dense_st:9/12 kinds=fma:11,mul32:28,pow:31
+REC size opt=adamw seed=0 gap=10 mode=alone total=56.816% emb_w=84.263% emb_m=43.434% emb_v=41.882% dense_w=82.452% dense_st=88.158% raw=450.5MB save=0.35s load=0.15s exact=yes(128 tensors)
+REC sum opt=adamw seed=0 gap=10 alone=56.816% delta_norules=35.948% delta_rules=11.587% zipnn_delta=n/a | rules vs no rules: size -67.77% save +30% load +25% | exact=all
+REC same opt=adamw seed=0 gap=100 bit-identical to step s: emb_w=0.000% emb_m=38.217% emb_v=38.217% (of 37.2M values per kind)
+REC size opt=adamw seed=0 gap=100 mode=delta_norules total=54.242% emb_w=60.293% emb_m=54.282% emb_v=47.542% dense_w=68.342% dense_st=77.569% raw=450.5MB save=0.64s load=0.35s exact=yes(128 tensors)
+REC size opt=adamw seed=0 gap=100 mode=delta_rules total=32.705% emb_w=39.319% emb_m=32.170% emb_v=25.680% dense_w=60.942% dense_st=66.668% raw=450.5MB save=1.00s load=0.63s exact=yes(128 tensors) pred=emb_w:13/26,emb_m:16/26,emb_v:20/26,dense_w:1/6,dense_st:9/12 kinds=mul32:21,pow:38
+REC size opt=adamw seed=0 gap=100 mode=alone total=65.638% emb_w=83.994% emb_m=57.558% emb_v=54.739% dense_w=82.499% dense_st=88.291% raw=450.5MB save=0.35s load=0.16s exact=yes(128 tensors)
+REC sum opt=adamw seed=0 gap=100 alone=65.638% delta_norules=54.242% delta_rules=32.705% zipnn_delta=n/a | rules vs no rules: size -39.70% save +55% load +82% | exact=all
+REC train opt=sparse_adam seed=0 steps=300 batch=4096 s=200 s/step=0.076 loss first10=0.2857 at_s=0.1307 last10=0.1272 init=1ff4b286 tensors=102 dtypes=float32
+REC same opt=sparse_adam seed=0 gap=1 bit-identical to step s: emb_w=99.006% emb_m=99.006% emb_v=99.006% (of 37.2M values per kind)
+REC size opt=sparse_adam seed=0 gap=1 mode=delta_norules total=1.501% emb_w=0.978% emb_m=1.018% emb_v=0.876% dense_w=46.823% dense_st=63.391% raw=450.5MB save=0.80s load=0.33s exact=yes(102 tensors)
+REC size opt=sparse_adam seed=0 gap=1 mode=delta_rules total=1.427% emb_w=0.978% emb_m=1.018% emb_v=0.876% dense_w=46.823% dense_st=51.537% raw=450.5MB save=0.83s load=0.32s exact=yes(102 tensors) pred=emb_w:0/26,emb_m:0/26,emb_v:1/26,dense_w:0/6,dense_st:11/12 kinds=pow:12
+REC size opt=sparse_adam seed=0 gap=1 mode=alone total=54.526% emb_w=82.996% emb_m=39.119% emb_v=40.529% dense_w=82.463% dense_st=88.160% raw=450.5MB save=0.33s load=0.14s exact=yes(102 tensors)
+REC sum opt=sparse_adam seed=0 gap=1 alone=54.526% delta_norules=1.501% delta_rules=1.427% zipnn_delta=n/a | rules vs no rules: size -4.92% save +5% load -0% | exact=all
+REC same opt=sparse_adam seed=0 gap=10 bit-identical to step s: emb_w=94.704% emb_m=94.704% emb_v=94.704% (of 37.2M values per kind)
+REC size opt=sparse_adam seed=0 gap=10 mode=delta_norules total=5.527% emb_w=4.866% emb_m=5.166% emb_v=4.811% dense_w=54.617% dense_st=71.065% raw=450.5MB save=0.61s load=0.34s exact=yes(102 tensors)
+REC size opt=sparse_adam seed=0 gap=10 mode=delta_rules total=5.458% emb_w=4.866% emb_m=5.166% emb_v=4.811% dense_w=54.617% dense_st=60.020% raw=450.5MB save=0.66s load=0.35s exact=yes(102 tensors) pred=emb_w:0/26,emb_m:0/26,emb_v:0/26,dense_w:0/6,dense_st:9/12 kinds=mul32:3,pow:6
+REC size opt=sparse_adam seed=0 gap=10 mode=alone total=55.417% emb_w=83.036% emb_m=40.425% emb_v=41.884% dense_w=82.467% dense_st=88.151% raw=450.5MB save=0.31s load=0.15s exact=yes(102 tensors)
+REC sum opt=sparse_adam seed=0 gap=10 alone=55.417% delta_norules=5.527% delta_rules=5.458% zipnn_delta=n/a | rules vs no rules: size -1.25% save +9% load +1% | exact=all
+REC same opt=sparse_adam seed=0 gap=100 bit-identical to step s: emb_w=72.688% emb_m=72.688% emb_v=72.688% (of 37.2M values per kind)
+REC size opt=sparse_adam seed=0 gap=100 mode=delta_norules total=25.930% emb_w=24.718% emb_m=26.113% emb_v=25.624% dense_w=60.818% dense_st=77.363% raw=450.5MB save=0.65s load=0.34s exact=yes(102 tensors)
+REC size opt=sparse_adam seed=0 gap=100 mode=delta_rules total=25.863% emb_w=24.718% emb_m=26.113% emb_v=25.624% dense_w=60.818% dense_st=66.603% raw=450.5MB save=0.72s load=0.34s exact=yes(102 tensors) pred=emb_w:0/26,emb_m:0/26,emb_v:0/26,dense_w:0/6,dense_st:9/12 kinds=mul32:3,pow:6
+REC size opt=sparse_adam seed=0 gap=100 mode=alone total=63.824% emb_w=83.369% emb_m=52.758% emb_v=54.675% dense_w=82.515% dense_st=88.193% raw=450.5MB save=0.37s load=0.16s exact=yes(102 tensors)
+REC sum opt=sparse_adam seed=0 gap=100 alone=63.824% delta_norules=25.930% delta_rules=25.863% zipnn_delta=n/a | rules vs no rules: size -0.26% save +10% load -1% | exact=all
+REC train opt=adagrad seed=0 steps=300 batch=4096 s=200 s/step=0.128 loss first10=0.2044 at_s=0.1316 last10=0.1271 init=1ff4b286 tensors=96 dtypes=float32
+REC same opt=adagrad seed=0 gap=1 bit-identical to step s: emb_w=99.006% emb_m=- emb_v(sum)=99.008% (of 37.2M values per kind)
+REC size opt=adagrad seed=0 gap=1 mode=delta_norules total=1.348% emb_w=0.948% emb_m=- emb_v=0.888% dense_w=50.603% dense_st=40.357% raw=300.3MB save=0.53s load=0.22s exact=yes(96 tensors)
+REC size opt=adagrad seed=0 gap=1 mode=delta_rules total=1.348% emb_w=0.948% emb_m=- emb_v=0.888% dense_w=50.603% dense_st=40.357% raw=300.3MB save=0.55s load=0.22s exact=yes(96 tensors) pred=emb_w:0/26,emb_v:0/26,dense_w:0/6,dense_st:0/6 kinds=none
+REC size opt=adagrad seed=0 gap=1 mode=alone total=62.115% emb_w=83.143% emb_m=- emb_v=40.617% dense_w=82.599% dense_st=88.595% raw=300.3MB save=0.22s load=0.11s exact=yes(96 tensors)
+REC sum opt=adagrad seed=0 gap=1 alone=62.115% delta_norules=1.348% delta_rules=1.348% zipnn_delta=n/a | rules vs no rules: size +0.00% save +3% load -1% | exact=all
+REC same opt=adagrad seed=0 gap=10 bit-identical to step s: emb_w=94.704% emb_m=- emb_v(sum)=94.705% (of 37.2M values per kind)
+REC size opt=adagrad seed=0 gap=10 mode=delta_norules total=5.282% emb_w=4.779% emb_m=- emb_v=4.853% dense_w=54.697% dense_st=51.664% raw=300.3MB save=0.45s load=0.22s exact=yes(96 tensors)
+REC size opt=adagrad seed=0 gap=10 mode=delta_rules total=5.282% emb_w=4.779% emb_m=- emb_v=4.853% dense_w=54.697% dense_st=51.664% raw=300.3MB save=0.45s load=0.23s exact=yes(96 tensors) pred=emb_w:0/26,emb_v:0/26,dense_w:0/6,dense_st:0/6 kinds=none
+REC size opt=adagrad seed=0 gap=10 mode=alone total=62.766% emb_w=83.094% emb_m=- emb_v=41.980% dense_w=82.601% dense_st=88.585% raw=300.3MB save=0.23s load=0.11s exact=yes(96 tensors)
+REC sum opt=adagrad seed=0 gap=10 alone=62.766% delta_norules=5.282% delta_rules=5.282% zipnn_delta=n/a | rules vs no rules: size +0.00% save +0% load +4% | exact=all
+REC same opt=adagrad seed=0 gap=100 bit-identical to step s: emb_w=72.688% emb_m=- emb_v(sum)=72.689% (of 37.2M values per kind)
+REC size opt=adagrad seed=0 gap=100 mode=delta_norules total=25.227% emb_w=23.992% emb_m=- emb_v=25.779% dense_w=59.292% dense_st=60.579% raw=300.3MB save=0.47s load=0.23s exact=yes(96 tensors)
+REC size opt=adagrad seed=0 gap=100 mode=delta_rules total=25.227% emb_w=23.992% emb_m=- emb_v=25.779% dense_w=59.292% dense_st=60.579% raw=300.3MB save=0.45s load=0.23s exact=yes(96 tensors) pred=emb_w:0/26,emb_v:0/26,dense_w:0/6,dense_st:0/6 kinds=none
+REC size opt=adagrad seed=0 gap=100 mode=alone total=68.787% emb_w=82.408% emb_m=- emb_v=54.822% dense_w=82.616% dense_st=88.623% raw=300.3MB save=0.24s load=0.12s exact=yes(96 tensors)
+REC sum opt=adagrad seed=0 gap=100 alone=68.787% delta_norules=25.227% delta_rules=25.227% zipnn_delta=n/a | rules vs no rules: size +0.00% save -4% load -0% | exact=all
+AFF src=rec_mlp_adam_seed0 gap=1 kind=w tensors=5 values=351.7k plain=15.019 b/v affine=17.184 b/v best_per_tensor=15.019 b/v | affine vs plain +14.41% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 0) a_median=1.00030 decode_exact=yes
+AFF src=rec_mlp_adam_seed0 gap=1 kind=m tensors=5 values=351.7k plain=24.800 b/v affine=27.465 b/v best_per_tensor=24.799 b/v | affine vs plain +10.75% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 0) a_median=1.10715 decode_exact=yes
+AFF src=rec_mlp_adam_seed0 gap=1 kind=v tensors=5 values=351.7k plain=16.058 b/v affine=20.109 b/v best_per_tensor=16.056 b/v | affine vs plain +25.22% best vs plain -0.01% | affine smaller on 3/5 tensors (by >1%: 3) a_median=0.99906 decode_exact=yes
+AFF src=rec_mlp_adam_seed0 gap=10 kind=w tensors=5 values=351.7k plain=17.498 b/v affine=20.215 b/v best_per_tensor=17.498 b/v | affine vs plain +15.53% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 1) a_median=0.99819 decode_exact=yes
+AFF src=rec_mlp_adam_seed0 gap=10 kind=m tensors=5 values=351.7k plain=26.042 b/v affine=27.853 b/v best_per_tensor=26.042 b/v | affine vs plain +6.95% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 1) a_median=0.61098 decode_exact=yes
+AFF src=rec_mlp_adam_seed0 gap=10 kind=v tensors=5 values=351.7k plain=19.588 b/v affine=23.536 b/v best_per_tensor=19.582 b/v | affine vs plain +20.16% best vs plain -0.03% | affine smaller on 3/5 tensors (by >1%: 3) a_median=0.99128 decode_exact=yes
+AFF src=rec_mlp_adam_seed0 gap=100 kind=w tensors=5 values=351.7k plain=19.473 b/v affine=22.097 b/v best_per_tensor=19.473 b/v | affine vs plain +13.47% best vs plain +0.00% | affine smaller on 0/5 tensors (by >1%: 0) a_median=1.00110 decode_exact=yes
+AFF src=rec_mlp_adam_seed0 gap=100 kind=m tensors=5 values=351.7k plain=26.788 b/v affine=28.117 b/v best_per_tensor=26.788 b/v | affine vs plain +4.96% best vs plain +0.00% | affine smaller on 0/5 tensors (by >1%: 0) a_median=0.22828 decode_exact=yes
+AFF src=rec_mlp_adam_seed0 gap=100 kind=v tensors=5 values=351.7k plain=22.870 b/v affine=25.387 b/v best_per_tensor=22.864 b/v | affine vs plain +11.01% best vs plain -0.03% | affine smaller on 3/5 tensors (by >1%: 3) a_median=0.91900 decode_exact=yes
+AFF src=rec_mlp_adamw_seed0 gap=1 kind=w tensors=5 values=351.7k plain=16.375 b/v affine=17.216 b/v best_per_tensor=16.375 b/v | affine vs plain +5.13% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 0) a_median=1.00019 decode_exact=yes
+AFF src=rec_mlp_adamw_seed0 gap=1 kind=m tensors=5 values=351.7k plain=24.756 b/v affine=27.420 b/v best_per_tensor=24.755 b/v | affine vs plain +10.76% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 1) a_median=1.08593 decode_exact=yes
+AFF src=rec_mlp_adamw_seed0 gap=1 kind=v tensors=5 values=351.7k plain=16.024 b/v affine=20.096 b/v best_per_tensor=16.023 b/v | affine vs plain +25.41% best vs plain -0.01% | affine smaller on 3/5 tensors (by >1%: 3) a_median=0.99907 decode_exact=yes
+AFF src=rec_mlp_adamw_seed0 gap=10 kind=w tensors=5 values=351.7k plain=19.440 b/v affine=20.214 b/v best_per_tensor=19.440 b/v | affine vs plain +3.98% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 0) a_median=0.99853 decode_exact=yes
+AFF src=rec_mlp_adamw_seed0 gap=10 kind=m tensors=5 values=351.7k plain=26.012 b/v affine=27.638 b/v best_per_tensor=26.011 b/v | affine vs plain +6.25% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 1) a_median=0.72569 decode_exact=yes
+AFF src=rec_mlp_adamw_seed0 gap=10 kind=v tensors=5 values=351.7k plain=19.566 b/v affine=23.527 b/v best_per_tensor=19.561 b/v | affine vs plain +20.24% best vs plain -0.02% | affine smaller on 3/5 tensors (by >1%: 2) a_median=0.99128 decode_exact=yes
+AFF src=rec_mlp_adamw_seed0 gap=100 kind=w tensors=5 values=351.7k plain=21.868 b/v affine=22.141 b/v best_per_tensor=21.868 b/v | affine vs plain +1.25% best vs plain +0.00% | affine smaller on 0/5 tensors (by >1%: 0) a_median=1.00010 decode_exact=yes
+AFF src=rec_mlp_adamw_seed0 gap=100 kind=m tensors=5 values=351.7k plain=26.800 b/v affine=28.130 b/v best_per_tensor=26.800 b/v | affine vs plain +4.96% best vs plain +0.00% | affine smaller on 0/5 tensors (by >1%: 0) a_median=0.20834 decode_exact=yes
+AFF src=rec_mlp_adamw_seed0 gap=100 kind=v tensors=5 values=351.7k plain=22.842 b/v affine=25.353 b/v best_per_tensor=22.836 b/v | affine vs plain +10.99% best vs plain -0.03% | affine smaller on 3/5 tensors (by >1%: 3) a_median=0.91843 decode_exact=yes
+Traceback (most recent call last):
+    raise RuntimeError("%d parameters are not in the weights file, e.g. %s" % (len(lost), lost[0]))
+RuntimeError: 1 parameters are not in the weights file, e.g. lm_head.weight
+AFF FAILED language-model part: RuntimeError('1 parameters are not in the weights file, e.g. lm_head.weight')
+REC rows seed=1 gap=1 emb_rows=2324240 rows_without_gradient_in_gap=98.9846% rows_never_seen_since_step0=54.1790% (a row counts as having a gradient when its id is in a batch)
+REC rows seed=1 gap=10 emb_rows=2324240 rows_without_gradient_in_gap=94.6993% rows_never_seen_since_step0=52.6378% (a row counts as having a gradient when its id is in a batch)
+REC rows seed=1 gap=100 emb_rows=2324240 rows_without_gradient_in_gap=72.6613% rows_never_seen_since_step0=38.0163% (a row counts as having a gradient when its id is in a batch)
+REC train opt=adam seed=1 steps=300 batch=4096 s=200 s/step=0.159 loss first10=0.3097 at_s=0.1259 last10=0.1294 init=ff0f188f tensors=128 dtypes=float32
+REC same opt=adam seed=1 gap=1 bit-identical to step s: emb_w=64.175% emb_m=54.179% emb_v=54.179% (of 37.2M values per kind)
+REC size opt=adam seed=1 gap=1 mode=delta_norules total=23.316% emb_w=18.235% emb_m=30.004% emb_v=20.702% dense_w=47.593% dense_st=62.737% raw=450.5MB save=0.65s load=0.34s exact=yes(128 tensors)
+REC size opt=adam seed=1 gap=1 mode=delta_rules total=7.164% emb_w=18.235% emb_m=1.092% emb_v=0.917% dense_w=47.593% dense_st=51.041% raw=450.5MB save=0.84s load=0.35s exact=yes(128 tensors) pred=emb_w:0/26,emb_m:24/26,emb_v:26/26,dense_w:0/6,dense_st:11/12 kinds=fma:7,mul32:17,pow:37
+REC size opt=adam seed=1 gap=1 mode=alone total=55.965% emb_w=84.260% emb_m=42.094% emb_v=40.650% dense_w=82.458% dense_st=88.109% raw=450.5MB save=0.31s load=0.17s exact=yes(128 tensors)
+REC sum opt=adam seed=1 gap=1 alone=55.965% delta_norules=23.316% delta_rules=7.164% zipnn_delta=n/a | rules vs no rules: size -69.28% save +29% load +4% | exact=all
+REC same opt=adam seed=1 gap=10 bit-identical to step s: emb_w=62.515% emb_m=52.638% emb_v=52.638% (of 37.2M values per kind)
+REC size opt=adam seed=1 gap=10 mode=delta_norules total=29.161% emb_w=23.260% emb_m=35.480% emb_v=27.667% dense_w=54.934% dense_st=71.439% raw=450.5MB save=0.64s load=0.36s exact=yes(128 tensors)
+REC size opt=adam seed=1 gap=10 mode=delta_rules total=11.626% emb_w=23.260% emb_m=5.418% emb_v=4.834% dense_w=54.934% dense_st=60.252% raw=450.5MB save=0.78s load=0.42s exact=yes(128 tensors) pred=emb_w:0/26,emb_m:23/26,emb_v:23/26,dense_w:0/6,dense_st:9/12 kinds=fma:11,mul32:19,pow:25
+REC size opt=adam seed=1 gap=10 mode=alone total=56.898% emb_w=84.252% emb_m=43.579% emb_v=41.996% dense_w=82.470% dense_st=88.108% raw=450.5MB save=0.31s load=0.14s exact=yes(128 tensors)
+REC sum opt=adam seed=1 gap=10 alone=56.898% delta_norules=29.161% delta_rules=11.626% zipnn_delta=n/a | rules vs no rules: size -60.13% save +23% load +16% | exact=all
+REC same opt=adam seed=1 gap=100 bit-identical to step s: emb_w=47.048% emb_m=38.016% emb_v=38.016% (of 37.2M values per kind)
+REC size opt=adam seed=1 gap=100 mode=delta_norules total=47.416% emb_w=39.367% emb_m=54.441% emb_v=47.711% dense_w=60.855% dense_st=77.491% raw=450.5MB save=0.64s load=0.34s exact=yes(128 tensors)
+REC size opt=adam seed=1 gap=100 mode=delta_rules total=32.738% emb_w=39.367% emb_m=32.218% emb_v=25.697% dense_w=60.855% dense_st=66.142% raw=450.5MB save=0.84s load=0.51s exact=yes(128 tensors) pred=emb_w:0/26,emb_m:15/26,emb_v:21/26,dense_w:0/6,dense_st:8/12 kinds=mul32:12,pow:32
+REC size opt=adam seed=1 gap=100 mode=alone total=65.715% emb_w=83.959% emb_m=57.750% emb_v=54.817% dense_w=82.512% dense_st=88.341% raw=450.5MB save=0.35s load=0.16s exact=yes(128 tensors)
+REC sum opt=adam seed=1 gap=100 alone=65.715% delta_norules=47.416% delta_rules=32.738% zipnn_delta=n/a | rules vs no rules: size -30.96% save +32% load +47% | exact=all
+REC train opt=adamw seed=1 steps=300 batch=4096 s=200 s/step=0.154 loss first10=0.3097 at_s=0.1259 last10=0.1293 init=ff0f188f tensors=128 dtypes=float32
+REC same opt=adamw seed=1 gap=1 bit-identical to step s: emb_w=0.019% emb_m=54.179% emb_v=54.179% (of 37.2M values per kind)
+REC size opt=adamw seed=1 gap=1 mode=delta_norules total=28.192% emb_w=32.959% emb_m=30.004% emb_v=20.702% dense_w=52.031% dense_st=62.728% raw=450.5MB save=0.63s load=0.33s exact=yes(128 tensors)
+REC size opt=adamw seed=1 gap=1 mode=delta_rules total=7.439% emb_w=19.065% emb_m=1.092% emb_v=0.917% dense_w=47.695% dense_st=51.068% raw=450.5MB save=0.88s load=0.36s exact=yes(128 tensors) pred=emb_w:14/26,emb_m:24/26,emb_v:26/26,dense_w:1/6,dense_st:11/12 kinds=fma:7,mul32:16,pow:53
+REC size opt=adamw seed=1 gap=1 mode=alone total=55.966% emb_w=84.262% emb_m=42.094% emb_v=40.651% dense_w=82.465% dense_st=88.080% raw=450.5MB save=0.31s load=0.18s exact=yes(128 tensors)
+REC sum opt=adamw seed=1 gap=1 alone=55.966% delta_norules=28.192% delta_rules=7.439% zipnn_delta=n/a | rules vs no rules: size -73.61% save +38% load +7% | exact=all
+REC same opt=adamw seed=1 gap=10 bit-identical to step s: emb_w=0.002% emb_m=52.638% emb_v=52.638% (of 37.2M values per kind)
+REC size opt=adamw seed=1 gap=10 mode=delta_norules total=36.051% emb_w=44.063% emb_m=35.480% emb_v=27.669% dense_w=61.245% dense_st=71.438% raw=450.5MB save=0.63s load=0.36s exact=yes(128 tensors)
+REC size opt=adamw seed=1 gap=10 mode=delta_rules total=11.644% emb_w=23.314% emb_m=5.417% emb_v=4.835% dense_w=54.970% dense_st=60.256% raw=450.5MB save=1.06s load=0.41s exact=yes(128 tensors) pred=emb_w:14/26,emb_m:23/26,emb_v:23/26,dense_w:1/6,dense_st:9/12 kinds=fma:11,mul32:28,pow:31
+REC size opt=adamw seed=1 gap=10 mode=alone total=56.899% emb_w=84.255% emb_m=43.579% emb_v=41.997% dense_w=82.480% dense_st=88.056% raw=450.5MB save=0.31s load=0.18s exact=yes(128 tensors)
+REC sum opt=adamw seed=1 gap=10 alone=56.899% delta_norules=36.051% delta_rules=11.644% zipnn_delta=n/a | rules vs no rules: size -67.70% save +69% load +14% | exact=all
+REC same opt=adamw seed=1 gap=100 bit-identical to step s: emb_w=0.000% emb_m=38.016% emb_v=38.016% (of 37.2M values per kind)
+REC size opt=adamw seed=1 gap=100 mode=delta_norules total=54.350% emb_w=60.290% emb_m=54.440% emb_v=47.714% dense_w=68.750% dense_st=77.386% raw=450.5MB save=0.60s load=0.37s exact=yes(128 tensors)
+REC size opt=adamw seed=1 gap=100 mode=delta_rules total=32.757% emb_w=39.423% emb_m=32.215% emb_v=25.698% dense_w=60.897% dense_st=66.183% raw=450.5MB save=0.99s load=0.60s exact=yes(128 tensors) pred=emb_w:13/26,emb_m:15/26,emb_v:21/26,dense_w:1/6,dense_st:8/12 kinds=mul32:21,pow:37
+REC size opt=adamw seed=1 gap=100 mode=alone total=65.715% emb_w=83.962% emb_m=57.750% emb_v=54.814% dense_w=82.516% dense_st=88.199% raw=450.5MB save=0.36s load=0.17s exact=yes(128 tensors)
+REC sum opt=adamw seed=1 gap=100 alone=65.715% delta_norules=54.350% delta_rules=32.757% zipnn_delta=n/a | rules vs no rules: size -39.73% save +65% load +63% | exact=all
+REC train opt=sparse_adam seed=1 steps=300 batch=4096 s=200 s/step=0.076 loss first10=0.3098 at_s=0.1256 last10=0.1293 init=ff0f188f tensors=102 dtypes=float32
+REC same opt=sparse_adam seed=1 gap=1 bit-identical to step s: emb_w=98.985% emb_m=98.985% emb_v=98.985% (of 37.2M values per kind)
+REC size opt=sparse_adam seed=1 gap=1 mode=delta_norules total=1.526% emb_w=1.001% emb_m=1.046% emb_v=0.903% dense_w=47.310% dense_st=62.997% raw=450.5MB save=0.76s load=0.34s exact=yes(102 tensors)
+REC size opt=sparse_adam seed=1 gap=1 mode=delta_rules total=1.454% emb_w=1.001% emb_m=1.046% emb_v=0.903% dense_w=47.310% dense_st=51.328% raw=450.5MB save=0.81s load=0.34s exact=yes(102 tensors) pred=emb_w:0/26,emb_m:0/26,emb_v:2/26,dense_w:0/6,dense_st:11/12 kinds=pow:13
+REC size opt=sparse_adam seed=1 gap=1 mode=alone total=54.607% emb_w=82.977% emb_m=39.246% emb_v=40.666% dense_w=82.482% dense_st=88.241% raw=450.5MB save=0.31s load=0.14s exact=yes(102 tensors)
+REC sum opt=sparse_adam seed=1 gap=1 alone=54.607% delta_norules=1.526% delta_rules=1.454% zipnn_delta=n/a | rules vs no rules: size -4.77% save +7% load +0% | exact=all
+REC same opt=sparse_adam seed=1 gap=10 bit-identical to step s: emb_w=94.699% emb_m=94.699% emb_v=94.699% (of 37.2M values per kind)
+REC size opt=sparse_adam seed=1 gap=10 mode=delta_norules total=5.538% emb_w=4.872% emb_m=5.175% emb_v=4.821% dense_w=54.981% dense_st=71.400% raw=450.5MB save=0.62s load=0.32s exact=yes(102 tensors)
+REC size opt=sparse_adam seed=1 gap=10 mode=delta_rules total=5.469% emb_w=4.872% emb_m=5.175% emb_v=4.821% dense_w=54.981% dense_st=60.256% raw=450.5MB save=0.67s load=0.32s exact=yes(102 tensors) pred=emb_w:0/26,emb_m:1/26,emb_v:0/26,dense_w:0/6,dense_st:9/12 kinds=mul32:3,pow:7
+REC size opt=sparse_adam seed=1 gap=10 mode=alone total=55.494% emb_w=83.017% emb_m=40.544% emb_v=42.013% dense_w=82.485% dense_st=88.238% raw=450.5MB save=0.33s load=0.14s exact=yes(102 tensors)
+REC sum opt=sparse_adam seed=1 gap=10 alone=55.494% delta_norules=5.538% delta_rules=5.469% zipnn_delta=n/a | rules vs no rules: size -1.25% save +7% load -0% | exact=all
+REC same opt=sparse_adam seed=1 gap=100 bit-identical to step s: emb_w=72.661% emb_m=72.661% emb_v=72.661% (of 37.2M values per kind)
+REC size opt=sparse_adam seed=1 gap=100 mode=delta_norules total=25.948% emb_w=24.746% emb_m=26.121% emb_v=25.637% dense_w=61.099% dense_st=77.554% raw=450.5MB save=0.63s load=0.35s exact=yes(102 tensors)
+REC size opt=sparse_adam seed=1 gap=100 mode=delta_rules total=25.878% emb_w=24.746% emb_m=26.121% emb_v=25.637% dense_w=61.099% dense_st=66.330% raw=450.5MB save=0.69s load=0.36s exact=yes(102 tensors) pred=emb_w:0/26,emb_m:0/26,emb_v:0/26,dense_w:0/6,dense_st:8/12 kinds=mul32:3,pow:5
+REC size opt=sparse_adam seed=1 gap=100 mode=alone total=63.926% emb_w=83.364% emb_m=52.911% emb_v=54.834% dense_w=82.533% dense_st=88.350% raw=450.5MB save=0.34s load=0.16s exact=yes(102 tensors)
+REC sum opt=sparse_adam seed=1 gap=100 alone=63.926% delta_norules=25.948% delta_rules=25.878% zipnn_delta=n/a | rules vs no rules: size -0.27% save +9% load +2% | exact=all
+REC train opt=adagrad seed=1 steps=300 batch=4096 s=200 s/step=0.128 loss first10=0.2172 at_s=0.1256 last10=0.1294 init=ff0f188f tensors=96 dtypes=float32
+REC same opt=adagrad seed=1 gap=1 bit-identical to step s: emb_w=98.985% emb_m=- emb_v(sum)=98.987% (of 37.2M values per kind)
+REC size opt=adagrad seed=1 gap=1 mode=delta_norules total=1.386% emb_w=0.970% emb_m=- emb_v=0.908% dense_w=51.678% dense_st=42.851% raw=300.3MB save=0.52s load=0.26s exact=yes(96 tensors)
+REC size opt=adagrad seed=1 gap=1 mode=delta_rules total=1.386% emb_w=0.970% emb_m=- emb_v=0.908% dense_w=51.678% dense_st=42.851% raw=300.3MB save=0.53s load=0.22s exact=yes(96 tensors) pred=emb_w:0/26,emb_v:0/26,dense_w:0/6,dense_st:0/6 kinds=none
+REC size opt=adagrad seed=1 gap=1 mode=alone total=62.168% emb_w=83.133% emb_m=- emb_v=40.734% dense_w=82.571% dense_st=88.748% raw=300.3MB save=0.24s load=0.10s exact=yes(96 tensors)
+REC sum opt=adagrad seed=1 gap=1 alone=62.168% delta_norules=1.386% delta_rules=1.386% zipnn_delta=n/a | rules vs no rules: size +0.00% save +2% load -16% | exact=all
+REC same opt=adagrad seed=1 gap=10 bit-identical to step s: emb_w=94.699% emb_m=- emb_v(sum)=94.701% (of 37.2M values per kind)
+REC size opt=adagrad seed=1 gap=10 mode=delta_norules total=5.269% emb_w=4.772% emb_m=- emb_v=4.830% dense_w=54.727% dense_st=52.071% raw=300.3MB save=0.43s load=0.22s exact=yes(96 tensors)
+REC size opt=adagrad seed=1 gap=10 mode=delta_rules total=5.269% emb_w=4.772% emb_m=- emb_v=4.830% dense_w=54.727% dense_st=52.071% raw=300.3MB save=0.44s load=0.22s exact=yes(96 tensors) pred=emb_w:0/26,emb_v:0/26,dense_w:0/6,dense_st:0/6 kinds=none
+REC size opt=adagrad seed=1 gap=10 mode=alone total=62.814% emb_w=83.081% emb_m=- emb_v=42.089% dense_w=82.581% dense_st=88.747% raw=300.3MB save=0.22s load=0.10s exact=yes(96 tensors)
+REC sum opt=adagrad seed=1 gap=10 alone=62.814% delta_norules=5.269% delta_rules=5.269% zipnn_delta=n/a | rules vs no rules: size +0.00% save +3% load -1% | exact=all
+REC same opt=adagrad seed=1 gap=100 bit-identical to step s: emb_w=72.661% emb_m=- emb_v(sum)=72.662% (of 37.2M values per kind)
+REC size opt=adagrad seed=1 gap=100 mode=delta_norules total=25.200% emb_w=23.981% emb_m=- emb_v=25.736% dense_w=59.261% dense_st=60.547% raw=300.3MB save=0.45s load=0.22s exact=yes(96 tensors)
+REC size opt=adagrad seed=1 gap=100 mode=delta_rules total=25.200% emb_w=23.981% emb_m=- emb_v=25.736% dense_w=59.261% dense_st=60.547% raw=300.3MB save=0.44s load=0.25s exact=yes(96 tensors) pred=emb_w:0/26,emb_v:0/26,dense_w:0/6,dense_st:0/6 kinds=none
+REC size opt=adagrad seed=1 gap=100 mode=alone total=68.833% emb_w=82.384% emb_m=- emb_v=54.938% dense_w=82.612% dense_st=88.689% raw=300.3MB save=0.24s load=0.11s exact=yes(96 tensors)
+REC sum opt=adagrad seed=1 gap=100 alone=68.833% delta_norules=25.200% delta_rules=25.200% zipnn_delta=n/a | rules vs no rules: size +0.00% save -2% load +11% | exact=all
+AFF src=rec_mlp_adam_seed1 gap=1 kind=w tensors=5 values=351.7k plain=15.229 b/v affine=17.621 b/v best_per_tensor=15.228 b/v | affine vs plain +15.71% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 1) a_median=0.99958 decode_exact=yes
+AFF src=rec_mlp_adam_seed1 gap=1 kind=m tensors=5 values=351.7k plain=24.301 b/v affine=26.500 b/v best_per_tensor=24.299 b/v | affine vs plain +9.05% best vs plain -0.01% | affine smaller on 3/5 tensors (by >1%: 2) a_median=0.91148 decode_exact=yes
+AFF src=rec_mlp_adam_seed1 gap=1 kind=v tensors=5 values=351.7k plain=15.848 b/v affine=18.558 b/v best_per_tensor=15.611 b/v | affine vs plain +17.10% best vs plain -1.49% | affine smaller on 4/5 tensors (by >1%: 4) a_median=0.99900 decode_exact=yes
+AFF src=rec_mlp_adam_seed1 gap=10 kind=w tensors=5 values=351.7k plain=17.578 b/v affine=20.385 b/v best_per_tensor=17.577 b/v | affine vs plain +15.97% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 1) a_median=1.00145 decode_exact=yes
+AFF src=rec_mlp_adam_seed1 gap=10 kind=m tensors=5 values=351.7k plain=26.153 b/v affine=28.036 b/v best_per_tensor=26.153 b/v | affine vs plain +7.20% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 1) a_median=-0.49185 decode_exact=yes
+AFF src=rec_mlp_adam_seed1 gap=10 kind=v tensors=5 values=351.7k plain=19.566 b/v affine=22.812 b/v best_per_tensor=19.562 b/v | affine vs plain +16.59% best vs plain -0.02% | affine smaller on 3/5 tensors (by >1%: 3) a_median=0.99101 decode_exact=yes
+AFF src=rec_mlp_adam_seed1 gap=100 kind=w tensors=5 values=351.7k plain=19.473 b/v affine=22.335 b/v best_per_tensor=19.473 b/v | affine vs plain +14.70% best vs plain +0.00% | affine smaller on 0/5 tensors (by >1%: 0) a_median=1.00247 decode_exact=yes
+AFF src=rec_mlp_adam_seed1 gap=100 kind=m tensors=5 values=351.7k plain=26.647 b/v affine=28.056 b/v best_per_tensor=26.646 b/v | affine vs plain +5.29% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 1) a_median=-1.52489 decode_exact=yes
+AFF src=rec_mlp_adam_seed1 gap=100 kind=v tensors=5 values=351.7k plain=22.946 b/v affine=25.241 b/v best_per_tensor=22.940 b/v | affine vs plain +10.00% best vs plain -0.03% | affine smaller on 3/5 tensors (by >1%: 3) a_median=0.91990 decode_exact=yes
+AFF src=rec_mlp_adamw_seed1 gap=1 kind=w tensors=5 values=351.7k plain=16.649 b/v affine=17.604 b/v best_per_tensor=16.649 b/v | affine vs plain +5.74% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 0) a_median=0.99952 decode_exact=yes
+AFF src=rec_mlp_adamw_seed1 gap=1 kind=m tensors=5 values=351.7k plain=24.262 b/v affine=26.431 b/v best_per_tensor=24.260 b/v | affine vs plain +8.94% best vs plain -0.01% | affine smaller on 2/5 tensors (by >1%: 2) a_median=0.92944 decode_exact=yes
+AFF src=rec_mlp_adamw_seed1 gap=1 kind=v tensors=5 values=351.7k plain=15.881 b/v affine=18.612 b/v best_per_tensor=15.618 b/v | affine vs plain +17.19% best vs plain -1.66% | affine smaller on 4/5 tensors (by >1%: 4) a_median=0.99900 decode_exact=yes
+AFF src=rec_mlp_adamw_seed1 gap=10 kind=w tensors=5 values=351.7k plain=19.597 b/v affine=20.420 b/v best_per_tensor=19.597 b/v | affine vs plain +4.20% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 1) a_median=1.00131 decode_exact=yes
+AFF src=rec_mlp_adamw_seed1 gap=10 kind=m tensors=5 values=351.7k plain=26.130 b/v affine=28.082 b/v best_per_tensor=26.130 b/v | affine vs plain +7.47% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 0) a_median=-0.45467 decode_exact=yes
+AFF src=rec_mlp_adamw_seed1 gap=10 kind=v tensors=5 values=351.7k plain=19.589 b/v affine=22.794 b/v best_per_tensor=19.584 b/v | affine vs plain +16.36% best vs plain -0.02% | affine smaller on 3/5 tensors (by >1%: 3) a_median=0.99105 decode_exact=yes
+AFF src=rec_mlp_adamw_seed1 gap=100 kind=w tensors=5 values=351.7k plain=21.999 b/v affine=22.336 b/v best_per_tensor=21.999 b/v | affine vs plain +1.53% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 1) a_median=1.00049 decode_exact=yes
+AFF src=rec_mlp_adamw_seed1 gap=100 kind=m tensors=5 values=351.7k plain=26.600 b/v affine=28.092 b/v best_per_tensor=26.599 b/v | affine vs plain +5.61% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 1) a_median=-1.37461 decode_exact=yes
+AFF src=rec_mlp_adamw_seed1 gap=100 kind=v tensors=5 values=351.7k plain=22.925 b/v affine=25.245 b/v best_per_tensor=22.920 b/v | affine vs plain +10.12% best vs plain -0.03% | affine smaller on 3/5 tensors (by >1%: 3) a_median=0.91975 decode_exact=yes
+REC rows seed=2 gap=1 emb_rows=2324240 rows_without_gradient_in_gap=98.9870% rows_never_seen_since_step0=54.2006% (a row counts as having a gradient when its id is in a batch)
+REC rows seed=2 gap=10 emb_rows=2324240 rows_without_gradient_in_gap=94.7459% rows_never_seen_since_step0=52.6865% (a row counts as having a gradient when its id is in a batch)
+REC rows seed=2 gap=100 emb_rows=2324240 rows_without_gradient_in_gap=72.6821% rows_never_seen_since_step0=38.0525% (a row counts as having a gradient when its id is in a batch)
+REC train opt=adam seed=2 steps=300 batch=4096 s=200 s/step=0.148 loss first10=0.3104 at_s=0.1304 last10=0.1312 init=4e62b432 tensors=128 dtypes=float32
+REC same opt=adam seed=2 gap=1 bit-identical to step s: emb_w=64.209% emb_m=54.201% emb_v=54.201% (of 37.2M values per kind)
+REC size opt=adam seed=2 gap=1 mode=delta_norules total=23.335% emb_w=18.287% emb_m=29.993% emb_v=20.701% dense_w=47.373% dense_st=63.657% raw=450.5MB save=0.61s load=0.34s exact=yes(128 tensors)
+REC size opt=adam seed=2 gap=1 mode=delta_rules total=7.193% emb_w=18.287% emb_m=1.095% emb_v=0.928% dense_w=47.373% dense_st=52.362% raw=450.5MB save=0.80s load=0.37s exact=yes(128 tensors) pred=emb_w:0/26,emb_m:24/26,emb_v:24/26,dense_w:0/6,dense_st:10/12 kinds=fma:7,mul32:15,pow:36
+REC size opt=adam seed=2 gap=1 mode=alone total=56.008% emb_w=84.273% emb_m=42.109% emb_v=40.749% dense_w=82.441% dense_st=88.235% raw=450.5MB save=0.31s load=0.14s exact=yes(128 tensors)
+REC sum opt=adam seed=2 gap=1 alone=56.008% delta_norules=23.335% delta_rules=7.193% zipnn_delta=n/a | rules vs no rules: size -69.17% save +31% load +9% | exact=all
+REC same opt=adam seed=2 gap=10 bit-identical to step s: emb_w=62.578% emb_m=52.687% emb_v=52.687% (of 37.2M values per kind)
+REC size opt=adam seed=2 gap=10 mode=delta_norules total=29.152% emb_w=23.279% emb_m=35.449% emb_v=27.634% dense_w=55.515% dense_st=72.101% raw=450.5MB save=0.64s load=0.34s exact=yes(128 tensors)
+REC size opt=adam seed=2 gap=10 mode=delta_rules total=11.627% emb_w=23.279% emb_m=5.394% emb_v=4.819% dense_w=55.515% dense_st=61.306% raw=450.5MB save=0.77s load=0.39s exact=yes(128 tensors) pred=emb_w:0/26,emb_m:23/26,emb_v:22/26,dense_w:0/6,dense_st:9/12 kinds=fma:11,mul32:19,pow:24
+REC size opt=adam seed=2 gap=10 mode=alone total=56.927% emb_w=84.269% emb_m=43.562% emb_v=42.083% dense_w=82.443% dense_st=88.269% raw=450.5MB save=0.33s load=0.14s exact=yes(128 tensors)
+REC sum opt=adam seed=2 gap=10 alone=56.927% delta_norules=29.152% delta_rules=11.627% zipnn_delta=n/a | rules vs no rules: size -60.12% save +19% load +17% | exact=all
+REC same opt=adam seed=2 gap=100 bit-identical to step s: emb_w=47.096% emb_m=38.053% emb_v=38.053% (of 37.2M values per kind)
+REC size opt=adam seed=2 gap=100 mode=delta_norules total=47.427% emb_w=39.456% emb_m=54.460% emb_v=47.629% dense_w=61.121% dense_st=77.759% raw=450.5MB save=0.61s load=0.36s exact=yes(128 tensors)
+REC size opt=adam seed=2 gap=100 mode=delta_rules total=32.765% emb_w=39.456% emb_m=32.219% emb_v=25.670% dense_w=61.121% dense_st=66.859% raw=450.5MB save=0.85s load=0.48s exact=yes(128 tensors) pred=emb_w:0/26,emb_m:17/26,emb_v:21/26,dense_w:0/6,dense_st:9/12 kinds=mul32:12,pow:35
+REC size opt=adam seed=2 gap=100 mode=alone total=65.800% emb_w=84.024% emb_m=57.727% emb_v=55.021% dense_w=82.466% dense_st=88.863% raw=450.5MB save=0.34s load=0.19s exact=yes(128 tensors)
+REC sum opt=adam seed=2 gap=100 alone=65.800% delta_norules=47.427% delta_rules=32.765% zipnn_delta=n/a | rules vs no rules: size -30.92% save +40% load +32% | exact=all
+REC train opt=adamw seed=2 steps=300 batch=4096 s=200 s/step=0.150 loss first10=0.3104 at_s=0.1303 last10=0.1312 init=4e62b432 tensors=128 dtypes=float32
+REC same opt=adamw seed=2 gap=1 bit-identical to step s: emb_w=0.019% emb_m=54.201% emb_v=54.201% (of 37.2M values per kind)
+REC size opt=adamw seed=2 gap=1 mode=delta_norules total=28.212% emb_w=33.018% emb_m=29.993% emb_v=20.701% dense_w=51.569% dense_st=63.625% raw=450.5MB save=0.62s load=0.33s exact=yes(128 tensors)
+REC size opt=adamw seed=2 gap=1 mode=delta_rules total=7.468% emb_w=19.121% emb_m=1.095% emb_v=0.928% dense_w=47.445% dense_st=52.184% raw=450.5MB save=0.87s load=0.35s exact=yes(128 tensors) pred=emb_w:14/26,emb_m:23/26,emb_v:24/26,dense_w:1/6,dense_st:11/12 kinds=fma:7,mul32:15,pow:51
+REC size opt=adamw seed=2 gap=1 mode=alone total=56.009% emb_w=84.275% emb_m=42.108% emb_v=40.749% dense_w=82.451% dense_st=88.233% raw=450.5MB save=0.33s load=0.14s exact=yes(128 tensors)
+REC sum opt=adamw seed=2 gap=1 alone=56.009% delta_norules=28.212% delta_rules=7.468% zipnn_delta=n/a | rules vs no rules: size -73.53% save +39% load +7% | exact=all
+REC same opt=adamw seed=2 gap=10 bit-identical to step s: emb_w=0.002% emb_m=52.687% emb_v=52.687% (of 37.2M values per kind)
+REC size opt=adamw seed=2 gap=10 mode=delta_norules total=36.048% emb_w=44.106% emb_m=35.447% emb_v=27.635% dense_w=61.531% dense_st=72.112% raw=450.5MB save=0.66s load=0.34s exact=yes(128 tensors)
+REC size opt=adamw seed=2 gap=10 mode=delta_rules total=11.645% emb_w=23.335% emb_m=5.391% emb_v=4.819% dense_w=55.541% dense_st=61.241% raw=450.5MB save=0.82s load=0.41s exact=yes(128 tensors) pred=emb_w:14/26,emb_m:23/26,emb_v:22/26,dense_w:1/6,dense_st:9/12 kinds=fma:11,mul32:28,pow:30
+REC size opt=adamw seed=2 gap=10 mode=alone total=56.928% emb_w=84.271% emb_m=43.562% emb_v=42.083% dense_w=82.452% dense_st=88.264% raw=450.5MB save=0.33s load=0.14s exact=yes(128 tensors)
+REC sum opt=adamw seed=2 gap=10 alone=56.928% delta_norules=36.048% delta_rules=11.645% zipnn_delta=n/a | rules vs no rules: size -67.70% save +24% load +22% | exact=all
+REC same opt=adamw seed=2 gap=100 bit-identical to step s: emb_w=0.000% emb_m=38.053% emb_v=38.053% (of 37.2M values per kind)
+REC size opt=adamw seed=2 gap=100 mode=delta_norules total=54.369% emb_w=60.404% emb_m=54.457% emb_v=47.632% dense_w=68.793% dense_st=77.864% raw=450.5MB save=0.61s load=0.37s exact=yes(128 tensors)
+REC size opt=adamw seed=2 gap=100 mode=delta_rules total=32.785% emb_w=39.513% emb_m=32.217% emb_v=25.673% dense_w=61.277% dense_st=66.993% raw=450.5MB save=1.01s load=0.61s exact=yes(128 tensors) pred=emb_w:13/26,emb_m:17/26,emb_v:21/26,dense_w:1/6,dense_st:9/12 kinds=mul32:21,pow:40
+REC size opt=adamw seed=2 gap=100 mode=alone total=65.801% emb_w=84.029% emb_m=57.727% emb_v=55.020% dense_w=82.469% dense_st=88.839% raw=450.5MB save=0.37s load=0.16s exact=yes(128 tensors)
+REC sum opt=adamw seed=2 gap=100 alone=65.801% delta_norules=54.369% delta_rules=32.785% zipnn_delta=n/a | rules vs no rules: size -39.70% save +65% load +63% | exact=all
+REC train opt=sparse_adam seed=2 steps=300 batch=4096 s=200 s/step=0.073 loss first10=0.3104 at_s=0.1301 last10=0.1312 init=4e62b432 tensors=102 dtypes=float32
+REC same opt=sparse_adam seed=2 gap=1 bit-identical to step s: emb_w=98.987% emb_m=98.987% emb_v=98.987% (of 37.2M values per kind)
+REC size opt=sparse_adam seed=2 gap=1 mode=delta_norules total=1.529% emb_w=0.998% emb_m=1.044% emb_v=0.909% dense_w=47.225% dense_st=63.466% raw=450.5MB save=0.80s load=0.34s exact=yes(102 tensors)
+REC size opt=sparse_adam seed=2 gap=1 mode=delta_rules total=1.457% emb_w=0.998% emb_m=1.044% emb_v=0.909% dense_w=47.225% dense_st=51.955% raw=450.5MB save=0.82s load=0.32s exact=yes(102 tensors) pred=emb_w:0/26,emb_m:1/26,emb_v:1/26,dense_w:0/6,dense_st:11/12 kinds=pow:13
+REC size opt=sparse_adam seed=2 gap=1 mode=alone total=54.635% emb_w=82.980% emb_m=39.285% emb_v=40.707% dense_w=82.457% dense_st=88.308% raw=450.5MB save=0.30s load=0.17s exact=yes(102 tensors)
+REC sum opt=sparse_adam seed=2 gap=1 alone=54.635% delta_norules=1.529% delta_rules=1.457% zipnn_delta=n/a | rules vs no rules: size -4.69% save +2% load -7% | exact=all
+REC same opt=sparse_adam seed=2 gap=10 bit-identical to step s: emb_w=94.746% emb_m=94.746% emb_v=94.746% (of 37.2M values per kind)
+REC size opt=sparse_adam seed=2 gap=10 mode=delta_norules total=5.513% emb_w=4.826% emb_m=5.143% emb_v=4.809% dense_w=55.356% dense_st=72.105% raw=450.5MB save=0.61s load=0.35s exact=yes(102 tensors)
+REC size opt=sparse_adam seed=2 gap=10 mode=delta_rules total=5.445% emb_w=4.826% emb_m=5.143% emb_v=4.809% dense_w=55.356% dense_st=61.197% raw=450.5MB save=0.66s load=0.35s exact=yes(102 tensors) pred=emb_w:0/26,emb_m:1/26,emb_v:0/26,dense_w:0/6,dense_st:9/12 kinds=mul32:3,pow:7
+REC size opt=sparse_adam seed=2 gap=10 mode=alone total=55.511% emb_w=83.022% emb_m=40.568% emb_v=42.037% dense_w=82.462% dense_st=88.328% raw=450.5MB save=0.31s load=0.14s exact=yes(102 tensors)
+REC sum opt=sparse_adam seed=2 gap=10 alone=55.511% delta_norules=5.513% delta_rules=5.445% zipnn_delta=n/a | rules vs no rules: size -1.23% save +9% load -0% | exact=all
+REC same opt=sparse_adam seed=2 gap=100 bit-identical to step s: emb_w=72.682% emb_m=72.682% emb_v=72.682% (of 37.2M values per kind)
+REC size opt=sparse_adam seed=2 gap=100 mode=delta_norules total=25.951% emb_w=24.750% emb_m=26.147% emb_v=25.613% dense_w=61.093% dense_st=77.664% raw=450.5MB save=0.63s load=0.33s exact=yes(102 tensors)
+REC size opt=sparse_adam seed=2 gap=100 mode=delta_rules total=25.883% emb_w=24.750% emb_m=26.147% emb_v=25.613% dense_w=61.093% dense_st=66.807% raw=450.5MB save=0.69s load=0.33s exact=yes(102 tensors) pred=emb_w:0/26,emb_m:0/26,emb_v:0/26,dense_w:0/6,dense_st:9/12 kinds=mul32:3,pow:6
+REC size opt=sparse_adam seed=2 gap=100 mode=alone total=63.995% emb_w=83.344% emb_m=53.014% emb_v=54.948% dense_w=82.475% dense_st=88.962% raw=450.5MB save=0.34s load=0.18s exact=yes(102 tensors)
+REC sum opt=sparse_adam seed=2 gap=100 alone=63.995% delta_norules=25.951% delta_rules=25.883% zipnn_delta=n/a | rules vs no rules: size -0.26% save +9% load +0% | exact=all
+REC train opt=adagrad seed=2 steps=300 batch=4096 s=200 s/step=0.126 loss first10=0.2169 at_s=0.1302 last10=0.1311 init=4e62b432 tensors=96 dtypes=float32
+REC same opt=adagrad seed=2 gap=1 bit-identical to step s: emb_w=98.987% emb_m=- emb_v(sum)=98.989% (of 37.2M values per kind)
+REC size opt=adagrad seed=2 gap=1 mode=delta_norules total=1.401% emb_w=0.978% emb_m=- emb_v=0.923% dense_w=52.195% dense_st=43.019% raw=300.3MB save=0.51s load=0.22s exact=yes(96 tensors)
+REC size opt=adagrad seed=2 gap=1 mode=delta_rules total=1.401% emb_w=0.978% emb_m=- emb_v=0.923% dense_w=52.195% dense_st=43.019% raw=300.3MB save=0.55s load=0.22s exact=yes(96 tensors) pred=emb_w:0/26,emb_v:0/26,dense_w:0/6,dense_st:0/6 kinds=none
+REC size opt=adagrad seed=2 gap=1 mode=alone total=62.176% emb_w=83.125% emb_m=- emb_v=40.749% dense_w=82.576% dense_st=89.461% raw=300.3MB save=0.21s load=0.10s exact=yes(96 tensors)
+REC sum opt=adagrad seed=2 gap=1 alone=62.176% delta_norules=1.401% delta_rules=1.401% zipnn_delta=n/a | rules vs no rules: size +0.00% save +7% load -1% | exact=all
+REC same opt=adagrad seed=2 gap=10 bit-identical to step s: emb_w=94.746% emb_m=- emb_v(sum)=94.748% (of 37.2M values per kind)
+REC size opt=adagrad seed=2 gap=10 mode=delta_norules total=5.259% emb_w=4.749% emb_m=- emb_v=4.812% dense_w=55.765% dense_st=53.137% raw=300.3MB save=0.41s load=0.22s exact=yes(96 tensors)
+REC size opt=adagrad seed=2 gap=10 mode=delta_rules total=5.259% emb_w=4.749% emb_m=- emb_v=4.812% dense_w=55.765% dense_st=53.137% raw=300.3MB save=0.43s load=0.22s exact=yes(96 tensors) pred=emb_w:0/26,emb_v:0/26,dense_w:0/6,dense_st:0/6 kinds=none
+REC size opt=adagrad seed=2 gap=10 mode=alone total=62.811% emb_w=83.076% emb_m=- emb_v=42.082% dense_w=82.582% dense_st=89.454% raw=300.3MB save=0.22s load=0.10s exact=yes(96 tensors)
+REC sum opt=adagrad seed=2 gap=10 alone=62.811% delta_norules=5.259% delta_rules=5.259% zipnn_delta=n/a | rules vs no rules: size +0.00% save +6% load -0% | exact=all
+REC same opt=adagrad seed=2 gap=100 bit-identical to step s: emb_w=72.682% emb_m=- emb_v(sum)=72.684% (of 37.2M values per kind)
+REC size opt=adagrad seed=2 gap=100 mode=delta_norules total=25.203% emb_w=23.986% emb_m=- emb_v=25.718% dense_w=60.051% dense_st=61.857% raw=300.3MB save=0.45s load=0.23s exact=yes(96 tensors)
+REC size opt=adagrad seed=2 gap=100 mode=delta_rules total=25.203% emb_w=23.986% emb_m=- emb_v=25.718% dense_w=60.051% dense_st=61.857% raw=300.3MB save=0.44s load=0.22s exact=yes(96 tensors) pred=emb_w:0/26,emb_v:0/26,dense_w:0/6,dense_st:0/6 kinds=none
+REC size opt=adagrad seed=2 gap=100 mode=alone total=68.837% emb_w=82.373% emb_m=- emb_v=54.951% dense_w=82.587% dense_st=89.381% raw=300.3MB save=0.23s load=0.11s exact=yes(96 tensors)
+REC sum opt=adagrad seed=2 gap=100 alone=68.837% delta_norules=25.203% delta_rules=25.203% zipnn_delta=n/a | rules vs no rules: size +0.00% save -3% load -0% | exact=all
+AFF src=rec_mlp_adam_seed2 gap=1 kind=w tensors=5 values=351.7k plain=15.158 b/v affine=17.312 b/v best_per_tensor=15.158 b/v | affine vs plain +14.21% best vs plain +0.00% | affine smaller on 0/5 tensors (by >1%: 0) a_median=1.00014 decode_exact=yes
+AFF src=rec_mlp_adam_seed2 gap=1 kind=m tensors=5 values=351.7k plain=24.821 b/v affine=27.220 b/v best_per_tensor=24.821 b/v | affine vs plain +9.66% best vs plain +0.00% | affine smaller on 0/5 tensors (by >1%: 0) a_median=0.92017 decode_exact=yes
+AFF src=rec_mlp_adam_seed2 gap=1 kind=v tensors=5 values=351.7k plain=15.917 b/v affine=19.514 b/v best_per_tensor=15.917 b/v | affine vs plain +22.60% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 1) a_median=0.99905 decode_exact=yes
+AFF src=rec_mlp_adam_seed2 gap=10 kind=w tensors=5 values=351.7k plain=17.764 b/v affine=20.230 b/v best_per_tensor=17.764 b/v | affine vs plain +13.88% best vs plain +0.00% | affine smaller on 0/5 tensors (by >1%: 0) a_median=1.00064 decode_exact=yes
+AFF src=rec_mlp_adam_seed2 gap=10 kind=m tensors=5 values=351.7k plain=26.306 b/v affine=28.212 b/v best_per_tensor=26.305 b/v | affine vs plain +7.25% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 1) a_median=0.32524 decode_exact=yes
+AFF src=rec_mlp_adam_seed2 gap=10 kind=v tensors=5 values=351.7k plain=19.837 b/v affine=23.456 b/v best_per_tensor=19.834 b/v | affine vs plain +18.24% best vs plain -0.02% | affine smaller on 3/5 tensors (by >1%: 3) a_median=0.99177 decode_exact=yes
+AFF src=rec_mlp_adam_seed2 gap=100 kind=w tensors=5 values=351.7k plain=19.558 b/v affine=22.471 b/v best_per_tensor=19.558 b/v | affine vs plain +14.90% best vs plain +0.00% | affine smaller on 0/5 tensors (by >1%: 0) a_median=0.99749 decode_exact=yes
+AFF src=rec_mlp_adam_seed2 gap=100 kind=m tensors=5 values=351.7k plain=26.820 b/v affine=28.227 b/v best_per_tensor=26.820 b/v | affine vs plain +5.24% best vs plain +0.00% | affine smaller on 0/5 tensors (by >1%: 0) a_median=-0.13144 decode_exact=yes
+AFF src=rec_mlp_adam_seed2 gap=100 kind=v tensors=5 values=351.7k plain=22.944 b/v affine=25.307 b/v best_per_tensor=22.938 b/v | affine vs plain +10.30% best vs plain -0.02% | affine smaller on 3/5 tensors (by >1%: 3) a_median=0.91861 decode_exact=yes
+AFF src=rec_mlp_adamw_seed2 gap=1 kind=w tensors=5 values=351.7k plain=16.501 b/v affine=17.277 b/v best_per_tensor=16.501 b/v | affine vs plain +4.70% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 0) a_median=1.00016 decode_exact=yes
+AFF src=rec_mlp_adamw_seed2 gap=1 kind=m tensors=5 values=351.7k plain=24.805 b/v affine=27.153 b/v best_per_tensor=24.805 b/v | affine vs plain +9.47% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 0) a_median=0.92260 decode_exact=yes
+AFF src=rec_mlp_adamw_seed2 gap=1 kind=v tensors=5 values=351.7k plain=15.913 b/v affine=19.470 b/v best_per_tensor=15.912 b/v | affine vs plain +22.35% best vs plain -0.00% | affine smaller on 2/5 tensors (by >1%: 1) a_median=0.99905 decode_exact=yes
+AFF src=rec_mlp_adamw_seed2 gap=10 kind=w tensors=5 values=351.7k plain=19.689 b/v affine=20.234 b/v best_per_tensor=19.689 b/v | affine vs plain +2.77% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 0) a_median=1.00089 decode_exact=yes
+AFF src=rec_mlp_adamw_seed2 gap=10 kind=m tensors=5 values=351.7k plain=26.313 b/v affine=28.188 b/v best_per_tensor=26.312 b/v | affine vs plain +7.13% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 1) a_median=0.26717 decode_exact=yes
+AFF src=rec_mlp_adamw_seed2 gap=10 kind=v tensors=5 values=351.7k plain=19.837 b/v affine=23.427 b/v best_per_tensor=19.834 b/v | affine vs plain +18.10% best vs plain -0.02% | affine smaller on 3/5 tensors (by >1%: 3) a_median=0.99173 decode_exact=yes
+AFF src=rec_mlp_adamw_seed2 gap=100 kind=w tensors=5 values=351.7k plain=22.013 b/v affine=22.440 b/v best_per_tensor=22.013 b/v | affine vs plain +1.94% best vs plain +0.00% | affine smaller on 0/5 tensors (by >1%: 0) a_median=0.99717 decode_exact=yes
+AFF src=rec_mlp_adamw_seed2 gap=100 kind=m tensors=5 values=351.7k plain=26.871 b/v affine=28.193 b/v best_per_tensor=26.871 b/v | affine vs plain +4.92% best vs plain -0.00% | affine smaller on 1/5 tensors (by >1%: 0) a_median=-0.11352 decode_exact=yes
+AFF src=rec_mlp_adamw_seed2 gap=100 kind=v tensors=5 values=351.7k plain=22.960 b/v affine=25.290 b/v best_per_tensor=22.955 b/v | affine vs plain +10.15% best vs plain -0.02% | affine smaller on 3/5 tensors (by >1%: 3) a_median=0.91797 decode_exact=yes
+REC done: seeds run=3 | parts run=12 | skipped=none | failures=aff language model | 10.6 min
+FILES: result.txt 

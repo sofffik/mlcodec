@@ -614,6 +614,9 @@ def load_weights(model, path):
     of the model must be in the file. -> (stored float dtypes, number of file entries the model has no place for)"""
     from safetensors.torch import load_file
     sd = load_file(path)
+    pn0 = {n for n, _ in model.named_parameters()}
+    if "lm_head.weight" in pn0 and "lm_head.weight" not in sd and "embed_out.weight" in sd:   # transformers 5 names Pythia's output head lm_head; the file says embed_out
+        sd["lm_head.weight"] = sd.pop("embed_out.weight")
     stored = sorted({str(v.dtype).replace("torch.", "") for v in sd.values() if v.is_floating_point()})
     miss = model.load_state_dict(sd, strict=False)
     pn = {n for n, _ in model.named_parameters()}
@@ -729,10 +732,11 @@ def main():
             except Exception as e:
                 out("REC", "FAILED selftest parquet parser: %s" % repr(e)[:200]); FAILS.append("parquet selftest")
         try:
-            data = load_data(work)
+            data = None if os.environ.get("REC_ONLY_LM") else load_data(work)
         except Exception as e:
             traceback.print_exc(file=sys.stderr)
             out("REC", "FAILED data (no synthetic fallback, Part 1 not run): %s" % repr(e)[:260]); FAILS.append("data")
+        if os.environ.get("REC_ONLY_LM"): data = None; SKIPPED.append("part 1 (REC_ONLY_LM)")
         if data is not None:
             seed_time = rec_seed(0, data, work, stash); seeds = int(any(t.startswith("rec seed 0 ") for t in RAN))
             aff_rec(stash, 0)
