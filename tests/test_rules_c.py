@@ -300,6 +300,57 @@ for name, dt in (("the catalogue layout", sao_dt), ("big-endian fields", np.dtyp
 for name, data, dt, off in (("no whole record", b"abc", sao_dt, 0), ("header only", b"H" * 28, sao_dt, 28), ("sub-array and nested fields", catalogue(300, sao_dt).tobytes() * 2, np.dtype([("a", sao_dt), ("b", "<f8", (3,)), ("c", "u1", 4)]), 0)):
     check("records edge: " + name, rules.decode_records(rules.encode_records(data, dt, offset=off)) == data)
 
+# ---------------------------------------------------------------- calibrated images back to whole counts
+def sdss_forward(dn, sky, calib, drop=14):
+    """the study's forward model (imaging/scripts/r2_sdss_invcal.py): float32((float32(dn) - sky) * calib), mantissa
+    rounded to nearest at `drop` dropped bits"""
+    v = ((dn.astype(np.float32) - sky.astype(np.float32)) * calib[None, :]).astype(np.float32)
+    u = v.view(np.uint32).astype(np.int64); u = ((u + (1 << (drop - 1))) >> drop) << drop
+    return u.astype(np.uint32).view(np.float32)
+
+
+Hc, Wc = 300, 400
+grid_ = (1000 + 40 * rng.standard_normal((40, 52))).astype(np.float32); yi_ = np.linspace(-0.4, 39.4, Hc).astype(np.float32); xi_ = np.linspace(-0.4, 51.4, Wc).astype(np.float32)
+sky_c = rules.sky_image(grid_, yi_, xi_)
+yy0 = np.clip(np.floor(yi_.astype(np.float64)), 0, 39).astype(int); yy1 = np.clip(np.floor(yi_.astype(np.float64)) + 1, 0, 39).astype(int); ty = (yi_.astype(np.float64) - np.floor(yi_.astype(np.float64)))[:, None]
+xx0 = np.clip(np.floor(xi_.astype(np.float64)), 0, 51).astype(int); xx1 = np.clip(np.floor(xi_.astype(np.float64)) + 1, 0, 51).astype(int); tx = (xi_.astype(np.float64) - np.floor(xi_.astype(np.float64)))[None, :]
+g64 = grid_.astype(np.float64); sky_np = ((1 - ty) * ((1 - tx) * g64[yy0][:, xx0] + tx * g64[yy0][:, xx1]) + ty * ((1 - tx) * g64[yy1][:, xx0] + tx * g64[yy1][:, xx1])).astype(np.float32)
+check("sky image: C = the numpy form (linear, edges held)", np.array_equal(bits(sky_c), bits(sky_np)))
+dn_ = (1000 + rng.poisson(60, (Hc, Wc)) + (rng.random((Hc, Wc)) < 0.002) * rng.integers(100, 30000, (Hc, Wc))).astype(np.int64)
+calib_ = (0.005 * (1 + 0.02 * rng.standard_normal(Wc))).astype(np.float32); img_ = sdss_forward(dn_, sky_c, calib_)
+n_c, esc_c = _fdlr.cal_fwd(img_, calib_, sky_c, 0, _fdlr.cal_drop(img_))
+faint = dn_ - sky_c < 250                             # 9 mantissa bits hold a faint pixel's count exactly; a bright one is rounded, several counts give its float
+check("calibrated image (SDSS form): no pixel left over; the counts are the ones it was made from wherever 9 bits can hold them",
+      _fdlr.cal_drop(img_) == 14 and not esc_c.any() and np.array_equal(n_c[faint], dn_[faint]) and np.array_equal(bits(sdss_forward(n_c, sky_c, calib_)), bits(img_)), "(%.1f %% of the pixels are faint)" % (100 * faint.mean()))
+blobc = rules.encode_calibrated(img_, calib_, sky_c, "sdss"); backc = rules.decode_calibrated(blobc, calib_, sky_c)
+check("calibrated image (SDSS form): exact, a small share of the float image", np.array_equal(bits(backc), bits(img_)) and len(blobc) < 0.3 * img_.nbytes, "(%.2f bits a pixel of 32)" % (8 * len(blobc) / img_.size))
+img_x = img_.copy(); img_x[5, 7] = np.float32(3.14159); img_x[100, 200] = np.float32(np.nan); img_x[299, 399] = np.float32(-1e-30)
+blobx = rules.encode_calibrated(img_x, calib_, sky_c, "sdss"); check("calibrated image: pixels no count reproduces are kept as they are", blobx is not None and np.array_equal(bits(rules.decode_calibrated(blobx, calib_, sky_c)), bits(img_x)))
+check("an image that is not calibrated counts is refused (None)", rules.encode_calibrated(rng.standard_normal((Hc, Wc)).astype(np.float32), calib_, sky_c, "sdss") is None)
+expo = (1200 + 30 * rng.standard_normal((Hc, Wc))).astype(np.float32); expo[:20] = 0; expo[40:44, 50:60] = np.float32(-1.1e30)       # no exposure, and the archive's "no data" value
+cnt_ = rng.poisson(3, (Hc, Wc)).astype(np.float32); ratio = np.where(expo > 0, cnt_ / np.where(expo > 0, expo, 1), 0).astype(np.float32)
+blobr = rules.encode_calibrated(ratio, expo, None, "ratio"); n_r, esc_r = _fdlr.cal_fwd(ratio, expo, None, 1, 0)
+check("calibrated image (counts / exposure): exact; the counts come back wherever there is exposure", np.array_equal(bits(rules.decode_calibrated(blobr, expo)), bits(ratio)) and not esc_r.any() and np.array_equal(n_r[expo > 0], cnt_[expo > 0].astype(np.int64)),
+      "(%.2f bits a pixel of 32)" % (8 * len(blobr) / ratio.size))
+ok = True
+for bad in (lambda: rules.decode_calibrated(blobc, calib_ * np.float32(1.001), sky_c), lambda: rules.decode_calibrated(blobc, calib_, None), lambda: rules.decode_calibrated(blobc, calib_[:-1], sky_c), lambda: rules.decode_calibrated(b"nope" * 20, calib_)):
+    try:
+        bad(); ok = False
+    except ValueError:
+        pass
+check("another calibration than the one used, or a wrong shape, is refused", ok)
+wrong = refused = 0
+for t in range(400):
+    c2 = bytearray(blobx); k = int(rng.integers(0, len(c2)))
+    if t % 3 == 0: c2[k] ^= 1 << int(rng.integers(0, 8))
+    elif t % 3 == 1: c2 = c2[:k]
+    else: c2[k:k + 4] = bytes(rng.integers(0, 256, 4, dtype=np.uint8).tolist())[:len(c2) - k]
+    try:
+        o2 = rules.decode_calibrated(bytes(c2), calib_, sky_c); wrong += int(not np.array_equal(bits(o2), bits(img_x)))
+    except ValueError:
+        refused += 1
+check("calibrated image, 400 damaged streams: %d refused, 0 returned other values" % refused, wrong == 0)
+
 # ---------------------------------------------------------------- real stored samples
 def sample(env, default):
     p = os.environ.get(env, default)

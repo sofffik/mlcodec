@@ -14,6 +14,8 @@
      fdlr_count_fwd / _inv         value = n * 1000 / T, n a whole counter increase
      fdlr_fcount_fwd / _inv        value = the increase of a float seconds counter on a 2^-K grid, divided by the window
                                    and cut at 16 decimals by the exporter
+     fdlr_cal_fwd / _inv           a calibrated float32 image back to the whole detector counts it was computed from
+                                   (SDSS frames, GALEX intensity maps), given the calibration; fdlr_bilinear
      fdlr_med_fwd / _inv           the 2-D median predictor (LOCO-I) on whole numbers and its inverse
      fdlr_split / fdlr_join        one field of a table of fixed-size records out of / into the record buffer
      fdlr_gcd                      the common divisor of a whole-number stream
@@ -657,6 +659,86 @@ FDLR_API int fdlr_fcount_inv(const int64_t *nn, const int64_t *J, const int64_t 
         out[i] = fdlr_q2f(wadd(fdlr_cut16(g), dq[i]));
     }
     return 0;
+}
+
+/* ---------------------------------------------------------------- calibrated images back to whole counts */
+/* A survey pipeline turns whole detector counts into calibrated float32 pixels with arithmetic that can be repeated
+   bit for bit when the calibration it used is at hand (it is: the surveys ship it next to the image):
+     form 0   pixel = round_k(float32((float32(n) - back[y][x]) * gain[x]))     SDSS frames: gain = the calibration
+              vector (one value a column), back = the sky image, round_k = the mantissa rounded to nearest at `drop`
+              dropped low bits (SDSS keeps 9 of 23)
+     form 1   pixel = float32(float32(n) / gain[y][x]), 0 where gain <= 0       GALEX intensity = counts / exposure
+   gain is W values (gain_per_pixel 0) or H * W; back is H * W or NULL (zeros). */
+static inline float cal_fwd(int64_t n, float g, float b, int form, int drop)
+{
+    float v;
+    if (form == 1) { if (!(g > 0)) return 0.0f; v = (float)n / g; }
+    else v = ((float)n - b) * g;
+    if (drop > 0) { uint32_t u; memcpy(&u, &v, 4); u = ((u + (1u << (drop - 1))) >> drop) << drop; memcpy(&v, &u, 4); }
+    return v;
+}
+
+/* the `drop` of form 0: the largest number of low mantissa bits that are zero in at least 99 % of the nonzero pixels
+   (0..23). Not the minimum over all pixels: one pixel written by another hand would set it to 0. */
+FDLR_API int fdlr_cal_drop(const float *img, size_t n)
+{
+    size_t h[24] = {0}, tot = 0, acc = 0;
+    for (size_t i = 0; i < n; i++) {
+        uint32_t u; memcpy(&u, img + i, 4);
+        if (!(u << 1)) continue;
+        u &= 0x7FFFFF; h[u ? __builtin_ctz(u) : 23]++; tot++;
+    }
+    if (!tot) return 0;
+    for (int d = 23; d > 0; d--) { acc += h[d]; if (100 * acc >= 99 * tot) return d; }
+    return 0;
+}
+
+/* counts[i] = the whole number whose calibrated value is img[i] bit for bit; esc[i] = 1 where there is none within one
+   count of the estimate (the caller keeps that pixel's bits; its count is the one before it, so the stream stays
+   smooth). Returns the number of such pixels. */
+FDLR_API int64_t fdlr_cal_fwd(const float *img, size_t H, size_t W, const float *gain, int gain_per_pixel, const float *back, int form, int drop, int64_t *counts, uint8_t *esc)
+{
+    int64_t ne = 0, prev = 0;
+    for (size_t y = 0; y < H; y++) for (size_t x = 0; x < W; x++) {
+        const size_t i = y * W + x; const float g = gain[gain_per_pixel ? i : x], b = back ? back[i] : 0.0f, v = img[i];
+        uint32_t vb; memcpy(&vb, &v, 4);
+        double e = form == 1 ? (g > 0 ? (double)v * (double)g : 0.0) : (double)v / (double)g + (double)b;
+        int64_t n = d2i(rint(e)), hit = 0; int ok = 0;
+        if (e == e && fabs(e) < 9e15) for (int k = 0; k < 3 && !ok; k++) {
+            const int64_t c = n + (k == 0 ? 0 : k == 1 ? 1 : -1); const float r = cal_fwd(c, g, b, form, drop);
+            uint32_t rb; memcpy(&rb, &r, 4);
+            if (rb == vb) { ok = 1; hit = c; }
+        }
+        esc[i] = !ok; ne += !ok;
+        counts[i] = ok ? (prev = hit) : prev;
+    }
+    return ne;
+}
+
+FDLR_API void fdlr_cal_inv(const int64_t *counts, size_t H, size_t W, const float *gain, int gain_per_pixel, const float *back, int form, int drop, float *img)
+{
+    for (size_t y = 0; y < H; y++) for (size_t x = 0; x < W; x++) {
+        const size_t i = y * W + x;
+        img[i] = cal_fwd(counts[i], gain[gain_per_pixel ? i : x], back ? back[i] : 0.0f, form, drop & 31);
+    }
+}
+
+/* a coarse grid (gh x gw) read at the positions (yi[y], xi[x]) by linear interpolation, edges held: the sky image of an
+   SDSS frame from its ALLSKY grid. Double arithmetic in a fixed order, then one conversion to float32. */
+FDLR_API void fdlr_bilinear(const float *grid, size_t gh, size_t gw, const float *yi, size_t H, const float *xi, size_t W, float *out)
+{
+    for (size_t y = 0; y < H; y++) {
+        double fy = floor((double)yi[y]), ty = (double)yi[y] - fy;
+        long long y0 = (long long)fy, y1 = y0 + 1;
+        if (y0 < 0) y0 = 0; if (y0 > (long long)gh - 1) y0 = (long long)gh - 1; if (y1 < 0) y1 = 0; if (y1 > (long long)gh - 1) y1 = (long long)gh - 1;
+        for (size_t x = 0; x < W; x++) {
+            double fx = floor((double)xi[x]), tx = (double)xi[x] - fx;
+            long long x0 = (long long)fx, x1 = x0 + 1;
+            if (x0 < 0) x0 = 0; if (x0 > (long long)gw - 1) x0 = (long long)gw - 1; if (x1 < 0) x1 = 0; if (x1 > (long long)gw - 1) x1 = (long long)gw - 1;
+            double a = (1 - tx) * (double)grid[y0 * gw + x0] + tx * (double)grid[y0 * gw + x1], b = (1 - tx) * (double)grid[y1 * gw + x0] + tx * (double)grid[y1 * gw + x1];
+            out[y * W + x] = (float)((1 - ty) * a + ty * b);
+        }
+    }
 }
 
 /* ---------------------------------------------------------------- the 2-D median predictor (LOCO-I) and its inverse */

@@ -107,3 +107,21 @@ xz -9e 4.91, FLAC 6.28 (3000 samples only: the predictor has barely adapted).
 | F3 | the neighbour graph (4 neighbours against none): 2-6 % on the spike band, 10-30 % on the LFP band | under 2 % everywhere: the graph is dropped from the description, the level reduction carries the result |
 | F4 | EEG: CHB-MIT 15-22 % under FLAC (study: 19.1 %), Motor Movement 8-20 % | - |
 | F5 | chg is at least 5 % under the best of FLAC, TTA and WavPack on at least 5 of the 6 recordings | fewer than 3: the channel-graph coder stays a lab note |
+
+## Run H: calibrated survey images back to whole counts (written 2026-12-03 14:19; job calib) - added to the task on request
+
+The study reversed the calibration of SDSS frames in Python: 5.03 bits a pixel against gzip 12.76 on one frame (and,
+in its archive, 7 more frames with 0-1 pixels left over). Now in C (`fdlr_cal_fwd`, `rules.encode_calibrated`). Seen
+before the run, on one SDSS frame and one GALEX tile fetched for development: SDSS r-3918-3-213 4.393 bits a pixel,
+the same counts as the study on every pixel; GALEX intensity = float32(counts / exposure) on every pixel of one tile.
+Data on the runner: 11 SDSS frames (7 runs, bands g r i z; 3 of them never looked at), 5 GALEX tile bands (2 deep MIS
+tiles, near and far UV; 2 all-sky tiles), 1 HST frame whose calibration is not at hand (control). URLs checked by HEAD.
+
+| # | prediction | decision it changes |
+|---|---|---|
+| H1 | SDSS: at most 0.1 % of the pixels left over on each of the 11 frames, the 3 new ones included | a frame that is not reproduced: the forward model is not general, said so |
+| H2 | SDSS: 4.2-5.0 bits a pixel (+0.2 for the calibration); 60-68 % under gzip -9, 40-50 % under bzip2 (what the archive really uses); pcodec and JPEG-XL on OUR counts within 5 % of ours either way | - |
+| H3 | GALEX: every intensity map reproduced to 99.9 %; 0.5-1.6 bits a pixel; 75-92 % under the archive's gzip | under 99 % on a tile: the form is not the pipeline's, said so |
+| H4 | GALEX count and exposure maps through the general coder: 35-55 % and 60-85 % under the archive's gzip | - |
+| H5 | HST calibrated frame without its calibration: no rule; ours no better than pcodec | - |
+| H6 | speed, one thread: 60-150 MB/s encode, 200-400 MB/s decode | - |

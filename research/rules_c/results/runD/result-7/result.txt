@@ -1,0 +1,184 @@
+mode rules job 7 | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16
+JOB tables | AMD EPYC 7763 64-Core Processor, 4 logical CPUs | mlcodec 0.2.11, fdlr library True, integer coder True | numpy 2.5.5
+catalogue PPM (big-endian): 10609508 bytes, 378910 records of 28 bytes; bits are per record
+   >f8    at   0: no whole-number rule: the values do not sit on one grid (or there are too few of them)
+   >f8    at   8: no whole-number rule: the values do not sit on one grid (or there are too few of them)
+   |S2    at  16: 108 distinct byte strings
+   >i2    at  18: whole numbers
+   >f4    at  20: no whole-number rule: the values do not sit on one grid (or there are too few of them)
+   >f4    at  24: no whole-number rule: the values do not sit on one grid (or there are too few of them)
+ROW | catalogue PPM (big-endian)         | ours: rules, effort 1                        | 1 |      7605363 |  71.684 % | 160.573 bits | enc    10.41 MB/s | dec   252.48 MB/s | exact
+ROW | catalogue PPM (big-endian)         | ours: rules, effort 1                        | 4 |      7605363 |  71.684 % | 160.573 bits | enc    17.64 MB/s | dec   401.81 MB/s | exact
+ROW | catalogue PPM (big-endian)         | ours: rules, effort 0                        | 1 |      7605363 |  71.684 % | 160.573 bits | enc    10.13 MB/s | dec   248.64 MB/s | exact
+ROW | catalogue PPM (big-endian)         | ours: rules, effort 0                        | 4 |      7605363 |  71.684 % | 160.573 bits | enc    17.36 MB/s | dec   389.72 MB/s | exact
+ROW | catalogue PPM (big-endian)         | pcodec per column (auto, level 8)            | 1 |      7546644 |  71.131 % | 159.334 bits | enc   143.99 MB/s | dec  1948.41 MB/s | exact
+ROW | catalogue PPM (big-endian)         | pcodec per column (auto, level 8)            | 4 |      7546644 |  71.131 % | 159.334 bits | enc   396.03 MB/s | dec  3239.14 MB/s | exact
+ROW | catalogue PPM (big-endian)         | pcodec per column (auto, level 12)           | 1 |      7524245 |  70.920 % | 158.861 bits | enc     9.18 MB/s | dec  1674.47 MB/s | exact
+   pcodec, best mode per column (level 12): ra 2044715 (auto), dec 2490356 (auto), sp 191426 (dict), mag0 249581 (dict), pra 1277012 (auto), pdec 1270601 (auto)
+ROW | catalogue PPM (big-endian)         | pcodec, best mode per column GIVEN OUR STEP  | 1 |      7523691 |  70.915 % | 158.849 bits | enc     9.08 MB/s | dec  1555.59 MB/s | exact
+ROW | catalogue PPM (big-endian)         | zstd -19                                     | 1 |      9184674 |  86.570 % | 193.918 bits | enc     3.34 MB/s | dec   651.51 MB/s | exact
+ROW | catalogue PPM (big-endian)         | zstd -19                                     | 4 |      9184674 |  86.570 % | 193.918 bits | enc     3.35 MB/s | dec   616.11 MB/s | exact | decoding has no thread option
+ROW | catalogue PPM (big-endian)         | xz -9e                                       | 1 |      8448512 |  79.632 % | 178.375 bits | enc     2.85 MB/s | dec    38.28 MB/s | exact
+catalogue IRAS (big-endian): 7376698 bytes, 245889 records of 30 bytes; bits are per record
+   >f4    at   0: value = (1 + n * 1) / 1 exactly (a decimal grid), n in 0..245888 (18 bits of 32 stored); no rounding
+   >f8    at   4: value = n * 7.272205216643041e-06, n in 10..863987 (20 bits of 64 stored); rounding correction one p
+   >f8    at  12: value = n * 4.8481368110953607e-06, n in -323601..322556 (19 bits of 64 stored); rounding correction
+   |S2    at  20: 22 distinct byte strings
+   >i2    at  22: whole numbers
+   >i2    at  24: whole numbers
+   >i2    at  26: whole numbers
+   >i2    at  28: whole numbers
+ROW | catalogue IRAS (big-endian)        | ours: rules, effort 1                        | 1 |      1803278 |  24.446 % |  58.670 bits | enc    34.67 MB/s | dec   224.98 MB/s | exact
+ROW | catalogue IRAS (big-endian)        | ours: rules, effort 1                        | 4 |      1803278 |  24.446 % |  58.670 bits | enc    83.59 MB/s | dec   428.98 MB/s | exact
+ROW | catalogue IRAS (big-endian)        | ours: rules, effort 0                        | 1 |      1803493 |  24.449 % |  58.677 bits | enc    37.19 MB/s | dec   225.07 MB/s | exact
+ROW | catalogue IRAS (big-endian)        | ours: rules, effort 0                        | 4 |      1803493 |  24.449 % |  58.677 bits | enc    90.12 MB/s | dec   408.98 MB/s | exact
+ROW | catalogue IRAS (big-endian)        | pcodec per column (auto, level 8)            | 1 |      1923835 |  26.080 % |  62.592 bits | enc   129.27 MB/s | dec  1591.03 MB/s | exact
+ROW | catalogue IRAS (big-endian)        | pcodec per column (auto, level 8)            | 4 |      1923835 |  26.080 % |  62.592 bits | enc   291.14 MB/s | dec  3047.63 MB/s | exact
+ROW | catalogue IRAS (big-endian)        | pcodec per column (auto, level 12)           | 1 |      1835670 |  24.885 % |  59.724 bits | enc    27.60 MB/s | dec  1504.12 MB/s | exact
+   pcodec, best mode per column (level 12): xno 40 (auto), ra 120750 (float-mult with our step), dec 604447 (auto), sp 45951 (auto), mag0 259012 (auto), mag1 241578 (auto), mag2 229060 (auto), mag3 297236 (auto)
+ROW | catalogue IRAS (big-endian)        | pcodec, best mode per column GIVEN OUR STEP  | 1 |      1798074 |  24.375 % |  58.500 bits | enc    27.59 MB/s | dec  1365.12 MB/s | exact
+ROW | catalogue IRAS (big-endian)        | zstd -19                                     | 1 |      4728244 |  64.097 % | 153.833 bits | enc     3.45 MB/s | dec   422.53 MB/s | exact
+ROW | catalogue IRAS (big-endian)        | zstd -19                                     | 4 |      4728244 |  64.097 % | 153.833 bits | enc     3.43 MB/s | dec   486.87 MB/s | exact | decoding has no thread option
+ROW | catalogue IRAS (big-endian)        | xz -9e                                       | 1 |      4019992 |  54.496 % | 130.790 bits | enc     2.80 MB/s | dec    47.09 MB/s | exact
+catalogue BSC5 (little-endian): 291548 bytes, 9110 records of 32 bytes; bits are per record
+   <f4    at   0: value = (1 + n * 1) / 1 exactly (a decimal grid), n in 0..9109 (14 bits of 32 stored); no rounding c
+   <f8    at   4: value = 0 + n * 7.272205216643041e-06, n in 0..863950 (20 bits of 64 stored); rounding correction on
+   <f8    at  12: value = n * 4.8481368110953607e-06, n in -320243..321351 (19 bits of 64 stored); rounding correction
+   |S2    at  20: 85 distinct byte strings
+   <i2    at  22: whole numbers
+   <f4    at  24: value = n * 4.8481367519720502e-09, n in -3646..4136 (13 bits of 32 stored); rounding correction one
+   <f4    at  28: value = n * 4.8481368053630441e-09, n in -5813..3208 (13 bits of 32 stored); rounding correction one
+ROW | catalogue BSC5 (little-endian)     | ours: rules, effort 1                        | 1 |        79396 |  27.233 % |  69.722 bits | enc    12.35 MB/s | dec   135.45 MB/s | exact
+ROW | catalogue BSC5 (little-endian)     | ours: rules, effort 1                        | 4 |        79396 |  27.233 % |  69.722 bits | enc    21.18 MB/s | dec    95.77 MB/s | exact
+ROW | catalogue BSC5 (little-endian)     | ours: rules, effort 0                        | 1 |        79763 |  27.358 % |  70.044 bits | enc    32.21 MB/s | dec   152.61 MB/s | exact
+ROW | catalogue BSC5 (little-endian)     | ours: rules, effort 0                        | 4 |        79763 |  27.358 % |  70.044 bits | enc    51.60 MB/s | dec    97.35 MB/s | exact
+ROW | catalogue BSC5 (little-endian)     | pcodec per column (auto, level 8)            | 1 |       116154 |  39.840 % | 102.001 bits | enc    65.79 MB/s | dec  1367.64 MB/s | exact
+ROW | catalogue BSC5 (little-endian)     | pcodec per column (auto, level 8)            | 4 |       116154 |  39.840 % | 102.001 bits | enc   114.53 MB/s | dec   300.60 MB/s | exact
+ROW | catalogue BSC5 (little-endian)     | pcodec per column (auto, level 12)           | 1 |       115890 |  39.750 % | 101.769 bits | enc    28.91 MB/s | dec  1057.28 MB/s | exact
+   pcodec, best mode per column (level 12): xno 40 (auto), ra 17709 (float-mult with our step), dec 24826 (auto), sp 6486 (dict), mag0 9415 (auto), pra 10798 (auto), pdec 10417 (auto)
+ROW | catalogue BSC5 (little-endian)     | pcodec, best mode per column GIVEN OUR STEP  | 1 |        79691 |  27.334 % |  69.981 bits | enc    29.49 MB/s | dec   950.04 MB/s | exact
+ROW | catalogue BSC5 (little-endian)     | zstd -19                                     | 1 |       221653 |  76.026 % | 194.646 bits | enc     7.43 MB/s | dec   591.79 MB/s | exact
+ROW | catalogue BSC5 (little-endian)     | zstd -19                                     | 4 |       221653 |  76.026 % | 194.646 bits | enc     7.39 MB/s | dec   591.45 MB/s | exact | decoding has no thread option
+ROW | catalogue BSC5 (little-endian)     | xz -9e                                       | 1 |       185220 |  63.530 % | 162.652 bits | enc     2.78 MB/s | dec    44.93 MB/s | exact
+catalogue SKY2000 (big-endian): 11368374 bytes, 299167 records of 38 bytes; bits are per record
+   >i4    at   0: whole numbers
+   >f8    at   4: value = n * 7.2722052166430408e-09, n in 806..863997680 (30 bits of 64 stored); rounding correction 
+   >f8    at  12: value = n * 4.8481368110953611e-09, n in -323392448..323186597 (29 bits of 64 stored); rounding corr
+   |S2    at  20: 125 distinct byte strings
+   >i2    at  22: whole numbers
+   >i2    at  24: whole numbers
+   >i2    at  26: whole numbers
+   >i2    at  28: whole numbers
+   >f4    at  30: value = n * 7.2722036621337828e-10, n in -50332..67078 (17 bits of 32 stored); rounding correction o
+   >f4    at  34: value = n * 4.8481369496859766e-10, n in -58147..32594 (16 bits of 32 stored); rounding correction o
+ROW | catalogue SKY2000 (big-endian)     | ours: rules, effort 1                        | 1 |      3863085 |  33.981 % | 103.302 bits | enc    30.14 MB/s | dec   229.44 MB/s | exact
+ROW | catalogue SKY2000 (big-endian)     | ours: rules, effort 1                        | 4 |      3863085 |  33.981 % | 103.302 bits | enc    60.89 MB/s | dec   472.54 MB/s | exact
+ROW | catalogue SKY2000 (big-endian)     | ours: rules, effort 0                        | 1 |      3863085 |  33.981 % | 103.302 bits | enc    52.65 MB/s | dec   248.68 MB/s | exact
+ROW | catalogue SKY2000 (big-endian)     | ours: rules, effort 0                        | 4 |      3863085 |  33.981 % | 103.302 bits | enc   120.28 MB/s | dec   485.92 MB/s | exact
+ROW | catalogue SKY2000 (big-endian)     | pcodec per column (auto, level 8)            | 1 |      5731239 |  50.414 % | 153.259 bits | enc   119.94 MB/s | dec  1472.58 MB/s | exact
+ROW | catalogue SKY2000 (big-endian)     | pcodec per column (auto, level 8)            | 4 |      5731239 |  50.414 % | 153.259 bits | enc   287.23 MB/s | dec  2564.99 MB/s | exact
+ROW | catalogue SKY2000 (big-endian)     | pcodec per column (auto, level 12)           | 1 |      5704389 |  50.178 % | 152.541 bits | enc    16.63 MB/s | dec  1314.79 MB/s | exact
+   pcodec, best mode per column (level 12): id 11241 (auto), ra 676023 (float-mult with our step), dec 1181958 (float-mult with our step), sp 156306 (dict), mag0 326136 (auto), mag1 321735 (auto), mag2 194084 (dict), mag3 187976 (dict), pra 407233 (dict), pdec 394971 (dict)
+ROW | catalogue SKY2000 (big-endian)     | pcodec, best mode per column GIVEN OUR STEP  | 1 |      3857667 |  33.933 % | 103.158 bits | enc    16.11 MB/s | dec  1112.99 MB/s | exact
+ROW | catalogue SKY2000 (big-endian)     | zstd -19                                     | 1 |      8097461 |  71.228 % | 216.534 bits | enc     3.02 MB/s | dec   438.12 MB/s | exact
+ROW | catalogue SKY2000 (big-endian)     | zstd -19                                     | 4 |      8097461 |  71.228 % | 216.534 bits | enc     2.95 MB/s | dec   520.18 MB/s | exact | decoding has no thread option
+ROW | catalogue SKY2000 (big-endian)     | xz -9e                                       | 1 |      7062004 |  62.120 % | 188.844 bits | enc     2.41 MB/s | dec    44.39 MB/s | exact
+catalogue Hipparcos (big-endian): 4492312 bytes, 118218 records of 38 bytes; bits are per record
+   >i4    at   0: whole numbers
+   >f8    at   4: no whole-number rule: the values do not sit on one grid (or there are too few of them)
+   >f8    at  12: no whole-number rule: the values do not sit on one grid (or there are too few of them)
+   |S2    at  20: 189 distinct byte strings
+   >i2    at  22: whole numbers
+   >i2    at  24: whole numbers
+   >i2    at  26: whole numbers
+   >i2    at  28: whole numbers
+   >f4    at  30: no whole-number rule: the values do not sit on one grid (or there are too few of them)
+   >f4    at  34: value = n * 4.848136822077579e-11, n in -581300..1032693 (20 bits of 32 stored); rounding correction
+ROW | catalogue Hipparcos (big-endian)   | ours: rules, effort 1                        | 1 |      2720360 |  60.556 % | 184.091 bits | enc    19.23 MB/s | dec   232.73 MB/s | exact
+ROW | catalogue Hipparcos (big-endian)   | ours: rules, effort 1                        | 4 |      2720360 |  60.556 % | 184.091 bits | enc    43.20 MB/s | dec   412.80 MB/s | exact
+ROW | catalogue Hipparcos (big-endian)   | ours: rules, effort 0                        | 1 |      2720360 |  60.556 % | 184.091 bits | enc    23.41 MB/s | dec   232.93 MB/s | exact
+ROW | catalogue Hipparcos (big-endian)   | ours: rules, effort 0                        | 4 |      2720360 |  60.556 % | 184.091 bits | enc    42.47 MB/s | dec   406.25 MB/s | exact
+ROW | catalogue Hipparcos (big-endian)   | pcodec per column (auto, level 8)            | 1 |      2839340 |  63.204 % | 192.143 bits | enc   120.63 MB/s | dec  1682.99 MB/s | exact
+ROW | catalogue Hipparcos (big-endian)   | pcodec per column (auto, level 8)            | 4 |      2839340 |  63.204 % | 192.143 bits | enc   271.80 MB/s | dec  2361.41 MB/s | exact
+ROW | catalogue Hipparcos (big-endian)   | pcodec per column (auto, level 12)           | 1 |      2751376 |  61.246 % | 186.190 bits | enc    11.25 MB/s | dec  1484.25 MB/s | exact
+   pcodec, best mode per column (level 12): id 9687 (auto), ra 580434 (auto), dec 813594 (auto), sp 76641 (dict), mag0 135661 (auto), mag1 132186 (auto), mag2 162875 (auto), mag3 112156 (auto), pra 401588 (auto), pdec 205815 (float-mult with our step)
+ROW | catalogue Hipparcos (big-endian)   | pcodec, best mode per column GIVEN OUR STEP  | 1 |      2630638 |  58.559 % | 178.019 bits | enc    11.36 MB/s | dec  1422.57 MB/s | exact
+ROW | catalogue Hipparcos (big-endian)   | zstd -19                                     | 1 |      3739684 |  83.246 % | 253.070 bits | enc     4.32 MB/s | dec   547.45 MB/s | exact
+ROW | catalogue Hipparcos (big-endian)   | zstd -19                                     | 4 |      3739684 |  83.246 % | 253.070 bits | enc     4.37 MB/s | dec   553.21 MB/s | exact | decoding has no thread option
+ROW | catalogue Hipparcos (big-endian)   | xz -9e                                       | 1 |      3327140 |  74.063 % | 225.153 bits | enc     3.39 MB/s | dec    39.44 MB/s | exact
+catalogue Hipparcos Input Catalogue (big-endian): 3309880 bytes, 118209 records of 28 bytes; bits are per record
+   >f8    at   0: no whole-number rule: the values do not sit on one grid (or there are too few of them)
+   >f8    at   8: no whole-number rule: the values do not sit on one grid (or there are too few of them)
+   |S2    at  16: 151 distinct byte strings
+   >i2    at  18: whole numbers
+   >f4    at  20: no whole-number rule: the values do not sit on one grid (or there are too few of them)
+   >f4    at  24: no whole-number rule: the values do not sit on one grid (or there are too few of them)
+ROW | catalogue Hipparcos Input Catalogue (big-endian) | ours: rules, effort 1                        | 1 |      2560973 |  77.374 % | 173.318 bits | enc    14.05 MB/s | dec   234.61 MB/s | exact
+ROW | catalogue Hipparcos Input Catalogue (big-endian) | ours: rules, effort 1                        | 4 |      2560973 |  77.374 % | 173.318 bits | enc    26.67 MB/s | dec   433.87 MB/s | exact
+ROW | catalogue Hipparcos Input Catalogue (big-endian) | ours: rules, effort 0                        | 1 |      2560973 |  77.374 % | 173.318 bits | enc    13.56 MB/s | dec   238.51 MB/s | exact
+ROW | catalogue Hipparcos Input Catalogue (big-endian) | ours: rules, effort 0                        | 4 |      2560973 |  77.374 % | 173.318 bits | enc    26.26 MB/s | dec   424.85 MB/s | exact
+ROW | catalogue Hipparcos Input Catalogue (big-endian) | pcodec per column (auto, level 8)            | 1 |      2505591 |  75.700 % | 169.570 bits | enc   143.74 MB/s | dec  2149.90 MB/s | exact
+ROW | catalogue Hipparcos Input Catalogue (big-endian) | pcodec per column (auto, level 8)            | 4 |      2505591 |  75.700 % | 169.570 bits | enc   320.37 MB/s | dec  2587.13 MB/s | exact
+ROW | catalogue Hipparcos Input Catalogue (big-endian) | pcodec per column (auto, level 12)           | 1 |      2496407 |  75.423 % | 168.949 bits | enc     9.21 MB/s | dec  1742.09 MB/s | exact
+   pcodec, best mode per column (level 12): ra 682927 (auto), dec 815024 (auto), sp 76521 (dict), mag0 122725 (auto), pra 400225 (auto), pdec 398825 (auto)
+ROW | catalogue Hipparcos Input Catalogue (big-endian) | pcodec, best mode per column GIVEN OUR STEP  | 1 |      2496247 |  75.418 % | 168.938 bits | enc     9.19 MB/s | dec  1741.49 MB/s | exact
+ROW | catalogue Hipparcos Input Catalogue (big-endian) | zstd -19                                     | 1 |      2977613 |  89.961 % | 201.515 bits | enc     5.33 MB/s | dec   620.45 MB/s | exact
+ROW | catalogue Hipparcos Input Catalogue (big-endian) | zstd -19                                     | 4 |      2977613 |  89.961 % | 201.515 bits | enc     5.15 MB/s | dec   640.72 MB/s | exact | decoding has no thread option
+ROW | catalogue Hipparcos Input Catalogue (big-endian) | xz -9e                                       | 1 |      2847724 |  86.037 % | 192.725 bits | enc     3.38 MB/s | dec    36.27 MB/s | exact
+catalogue SAO from the same server (big-endian): 7251944 bytes, 258997 records of 28 bytes; bits are per record
+   >f8    at   0: value = n * 7.2722052166430418e-08, n in 156..86399680 (27 bits of 64 stored); rounding correction o
+   >f8    at   8: value = n * 4.8481368110953607e-08, n in -32227651..32351400 (25 bits of 64 stored); rounding correc
+   |S2    at  16: 120 distinct byte strings
+   >i2    at  18: whole numbers
+   >f4    at  20: value = n * 7.2722052733497641e-09, n in -4904..6884 (13 bits of 32 stored); rounding correction one
+   >f4    at  24: value = n * 4.8481369528096782e-09, n in -5806..3185 (13 bits of 32 stored); rounding correction one
+ROW | catalogue SAO from the same server (big-endian) | ours: rules, effort 1                        | 1 |      2138160 |  29.484 % |  66.044 bits | enc    25.81 MB/s | dec   201.31 MB/s | exact
+ROW | catalogue SAO from the same server (big-endian) | ours: rules, effort 1                        | 4 |      2138160 |  29.484 % |  66.044 bits | enc    55.10 MB/s | dec   394.91 MB/s | exact
+ROW | catalogue SAO from the same server (big-endian) | ours: rules, effort 0                        | 1 |      2155972 |  29.730 % |  66.595 bits | enc    49.37 MB/s | dec   225.04 MB/s | exact
+ROW | catalogue SAO from the same server (big-endian) | ours: rules, effort 0                        | 4 |      2155972 |  29.730 % |  66.595 bits | enc   109.55 MB/s | dec   425.74 MB/s | exact
+ROW | catalogue SAO from the same server (big-endian) | pcodec per column (auto, level 8)            | 1 |      3866796 |  53.321 % | 119.439 bits | enc   138.22 MB/s | dec  1716.21 MB/s | exact
+ROW | catalogue SAO from the same server (big-endian) | pcodec per column (auto, level 8)            | 4 |      3866796 |  53.321 % | 119.439 bits | enc   340.85 MB/s | dec  2624.32 MB/s | exact
+ROW | catalogue SAO from the same server (big-endian) | pcodec per column (auto, level 12)           | 1 |      3849556 |  53.083 % | 118.907 bits | enc    20.29 MB/s | dec  1440.44 MB/s | exact
+   pcodec, best mode per column (level 12): ra 530690 (float-mult with our step), dec 808085 (float-mult with our step), sp 134100 (dict), mag0 158479 (dict), pra 236378 (dict), pdec 230677 (dict)
+ROW | catalogue SAO from the same server (big-endian) | pcodec, best mode per column GIVEN OUR STEP  | 1 |      2098412 |  28.936 % |  64.817 bits | enc    19.95 MB/s | dec  1173.94 MB/s | exact
+ROW | catalogue SAO from the same server (big-endian) | zstd -19                                     | 1 |      5083135 |  70.093 % | 157.010 bits | enc     2.30 MB/s | dec   713.14 MB/s | exact
+ROW | catalogue SAO from the same server (big-endian) | zstd -19                                     | 4 |      5083135 |  70.093 % | 157.010 bits | enc     2.25 MB/s | dec   754.15 MB/s | exact | decoding has no thread option
+ROW | catalogue SAO from the same server (big-endian) | xz -9e                                       | 1 |      4401056 |  60.688 % | 135.942 bits | enc     1.66 MB/s | dec    47.02 MB/s | exact
+NCEP/NCAR reanalysis air.sig995.2023.nc: variable air float32 (1460, 73, 144), file 22084338 bytes (netCDF-4, deflate + shuffle); attributes {'units': 'degK', 'precision': '2', 'least_significant_digit': '1'}; value = 187.89999389648438 + n * 1.52587890625e-05, n in 0..8958772 (24 bits of 32 stored); rounding correction one per level, 0.00 % of the
+ROW | NCEP/NCAR reanalysis air.sig995.2023.nc | as stored (netCDF-4 deflate + shuffle; whole file with its axes) | 1 |     22084338 |  35.974 % |  11.512 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | NCEP/NCAR reanalysis air.sig995.2023.nc | ours: rules.encode (one rule for the year)   | 1 |     10938918 |  17.819 % |   5.702 bits | enc     9.32 MB/s | dec   206.08 MB/s | exact
+ROW | NCEP/NCAR reanalysis air.sig995.2023.nc | ours: rules.encode (one rule for the year)   | 4 |     10938918 |  17.819 % |   5.702 bits | enc    14.19 MB/s | dec   316.49 MB/s | exact
+ROW | NCEP/NCAR reanalysis air.sig995.2023.nc | ours: rules.encode_each (one rule per time step) | 4 |     10077033 |  16.415 % |   5.253 bits | enc    13.13 MB/s | dec   186.02 MB/s | exact
+ROW | NCEP/NCAR reanalysis air.sig995.2023.nc | pcodec (auto, level 8)                       | 1 |     12548166 |  20.440 % |   6.541 bits | enc   117.68 MB/s | dec   705.35 MB/s | exact
+ROW | NCEP/NCAR reanalysis air.sig995.2023.nc | pcodec (auto, level 12)                      | 1 |     12507334 |  20.374 % |   6.520 bits | enc    95.07 MB/s | dec   652.75 MB/s | exact
+ROW | NCEP/NCAR reanalysis air.sig995.2023.nc | pcodec, Dict mode forced (level 8)           | 1 |     17582752 |  28.641 % |   9.165 bits | enc    79.64 MB/s | dec   789.39 MB/s | exact
+ROW | NCEP/NCAR reanalysis air.sig995.2023.nc | pcodec, FloatMult forced with OUR step (level 8) | 1 |     15930513 |  25.950 % |   8.304 bits | enc   160.14 MB/s | dec   931.50 MB/s | exact
+ROW | NCEP/NCAR reanalysis air.sig995.2023.nc | zstd -19                                     | 1 |     15564861 |  25.354 % |   8.113 bits | enc     1.67 MB/s | dec   307.58 MB/s | exact
+ROW | NCEP/NCAR reanalysis air.sig995.2023.nc | zstd -19                                     | 4 |     15568339 |  25.360 % |   8.115 bits | enc     2.92 MB/s | dec   333.80 MB/s | exact | decoding has no thread option
+ROW | NCEP/NCAR reanalysis air.sig995.2023.nc | xz -9e                                       | 1 |     13010000 |  21.192 % |   6.782 bits | enc     1.14 MB/s | dec    74.30 MB/s | exact
+NCEP/NCAR reanalysis slp.2023.nc: variable slp float32 (1460, 73, 144), file 19363980 bytes (netCDF-4, deflate + shuffle); attributes {'units': 'Pascals', 'precision': '0', 'least_significant_digit': '-1'}; value = (92840 + n * 10) / 1 exactly (a decimal grid), n in 0..1862 (11 bits of 32 stored); no rounding correction
+ROW | NCEP/NCAR reanalysis slp.2023.nc   | as stored (netCDF-4 deflate + shuffle; whole file with its axes) | 1 |     19363980 |  31.543 % |  10.094 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | NCEP/NCAR reanalysis slp.2023.nc   | ours: rules.encode (one rule for the year)   | 1 |      8588888 |  13.991 % |   4.477 bits | enc    21.68 MB/s | dec   219.25 MB/s | exact
+ROW | NCEP/NCAR reanalysis slp.2023.nc   | ours: rules.encode (one rule for the year)   | 4 |      8588888 |  13.991 % |   4.477 bits | enc    32.86 MB/s | dec   337.42 MB/s | exact
+ROW | NCEP/NCAR reanalysis slp.2023.nc   | ours: rules.encode_each (one rule per time step) | 4 |      9277158 |  15.112 % |   4.836 bits | enc    16.85 MB/s | dec   212.23 MB/s | exact
+ROW | NCEP/NCAR reanalysis slp.2023.nc   | pcodec (auto, level 8)                       | 1 |      9604425 |  15.645 % |   5.006 bits | enc   154.08 MB/s | dec   869.13 MB/s | exact
+ROW | NCEP/NCAR reanalysis slp.2023.nc   | pcodec (auto, level 12)                      | 1 |      9562048 |  15.576 % |   4.984 bits | enc   121.90 MB/s | dec   805.22 MB/s | exact
+ROW | NCEP/NCAR reanalysis slp.2023.nc   | pcodec, Dict mode forced (level 8)           | 1 |     14247076 |  23.207 % |   7.426 bits | enc    85.44 MB/s | dec   782.79 MB/s | exact
+ROW | NCEP/NCAR reanalysis slp.2023.nc   | pcodec, FloatMult forced with OUR step (level 8) | 1 |      9604425 |  15.645 % |   5.006 bits | enc   177.27 MB/s | dec   872.11 MB/s | exact
+ROW | NCEP/NCAR reanalysis slp.2023.nc   | zstd -19                                     | 1 |     14950090 |  24.353 % |   7.793 bits | enc     1.76 MB/s | dec   625.63 MB/s | exact
+ROW | NCEP/NCAR reanalysis slp.2023.nc   | zstd -19                                     | 4 |     14862843 |  24.210 % |   7.747 bits | enc     2.99 MB/s | dec   593.79 MB/s | exact | decoding has no thread option
+ROW | NCEP/NCAR reanalysis slp.2023.nc   | xz -9e                                       | 1 |     12760584 |  20.786 % |   6.652 bits | enc     1.13 MB/s | dec    92.10 MB/s | exact
+NCEP/NCAR reanalysis air.sig995.2022.nc: variable air float32 (1460, 73, 144), file 22041061 bytes (netCDF-4, deflate + shuffle); attributes {'units': 'degK', 'precision': '2', 'least_significant_digit': '1'}; value = 191.69998168945312 + n * 1.52587890625e-05, n in 0..8572108 (24 bits of 32 stored); rounding correction one per level, 0.00 % of the
+ROW | NCEP/NCAR reanalysis air.sig995.2022.nc | as stored (netCDF-4 deflate + shuffle; whole file with its axes) | 1 |     22041061 |  35.903 % |  11.489 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | NCEP/NCAR reanalysis air.sig995.2022.nc | ours: rules.encode (one rule for the year)   | 1 |     10882918 |  17.727 % |   5.673 bits | enc     9.14 MB/s | dec   208.49 MB/s | exact
+ROW | NCEP/NCAR reanalysis air.sig995.2022.nc | ours: rules.encode (one rule for the year)   | 4 |     10882918 |  17.727 % |   5.673 bits | enc    13.91 MB/s | dec   300.91 MB/s | exact
+ROW | NCEP/NCAR reanalysis air.sig995.2022.nc | ours: rules.encode_each (one rule per time step) | 4 |     10019913 |  16.322 % |   5.223 bits | enc    12.74 MB/s | dec   185.53 MB/s | exact
+ROW | NCEP/NCAR reanalysis air.sig995.2022.nc | pcodec (auto, level 8)                       | 1 |     12509395 |  20.377 % |   6.521 bits | enc   114.62 MB/s | dec   698.73 MB/s | exact
+ROW | NCEP/NCAR reanalysis air.sig995.2022.nc | pcodec (auto, level 12)                      | 1 |     12469889 |  20.313 % |   6.500 bits | enc    96.48 MB/s | dec   650.64 MB/s | exact
+ROW | NCEP/NCAR reanalysis air.sig995.2022.nc | pcodec, Dict mode forced (level 8)           | 1 |     17693013 |  28.821 % |   9.223 bits | enc    79.94 MB/s | dec   798.50 MB/s | exact
+ROW | NCEP/NCAR reanalysis air.sig995.2022.nc | pcodec, FloatMult forced with OUR step (level 8) | 1 |     15951439 |  25.984 % |   8.315 bits | enc   155.40 MB/s | dec   921.38 MB/s | exact
+ROW | NCEP/NCAR reanalysis air.sig995.2022.nc | zstd -19                                     | 1 |     15523440 |  25.287 % |   8.092 bits | enc     1.73 MB/s | dec   449.75 MB/s | exact
+ROW | NCEP/NCAR reanalysis air.sig995.2022.nc | zstd -19                                     | 4 |     15572636 |  25.367 % |   8.117 bits | enc     3.13 MB/s | dec   487.55 MB/s | exact | decoding has no thread option
+ROW | NCEP/NCAR reanalysis air.sig995.2022.nc | xz -9e                                       | 1 |     12996324 |  21.170 % |   6.774 bits | enc     1.18 MB/s | dec    80.96 MB/s | exact
+JOB DONE tables in 827 s
+FILES: rules_results_tables.txt 

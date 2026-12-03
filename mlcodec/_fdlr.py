@@ -31,6 +31,10 @@ def _load():
                 L.fdlr_detect.restype = ctypes.c_int; L.fdlr_detect.argtypes = [P, Z, ctypes.c_int, ctypes.c_double, ctypes.c_int, ctypes.POINTER(Rule), P]
                 L.fdlr_apply.restype = ctypes.c_int; L.fdlr_apply.argtypes = [P, Z, ctypes.c_double, ctypes.c_double, ctypes.c_int, ctypes.c_int, P, Z, ctypes.c_int, I64, P]
                 L.fdlr_gcd.restype = I64; L.fdlr_gcd.argtypes = [P, Z]
+                L.fdlr_cal_drop.restype = ctypes.c_int; L.fdlr_cal_drop.argtypes = [P, Z]
+                L.fdlr_cal_fwd.restype = I64; L.fdlr_cal_fwd.argtypes = [P, Z, Z, P, ctypes.c_int, P, ctypes.c_int, ctypes.c_int, P, P]
+                L.fdlr_cal_inv.restype = None; L.fdlr_cal_inv.argtypes = [P, Z, Z, P, ctypes.c_int, P, ctypes.c_int, ctypes.c_int, P]
+                L.fdlr_bilinear.restype = None; L.fdlr_bilinear.argtypes = [P, Z, Z, P, Z, P, Z, P]
                 L.fdlr_outliers.restype = I64; L.fdlr_outliers.argtypes = [P, Z, ctypes.c_int, ctypes.c_double, ctypes.c_double, P]
                 L.fdlr_rank.restype = I64; L.fdlr_rank.argtypes = [P, Z, ctypes.c_int, P, P, Z]
                 L.fdlr_unrank.restype = ctypes.c_int; L.fdlr_unrank.argtypes = [P, Z, P, Z, ctypes.c_int, P]
@@ -201,3 +205,29 @@ def join(col, rec, recsize, offset):
     """col: contiguous array of nrec fixed-width items; rec: writable uint8 array of nrec * recsize bytes"""
     L = _load(); col = np.ascontiguousarray(col)
     L.fdlr_join(col.ctypes.data, col.shape[0], recsize, offset, col.dtype.itemsize, rec.ctypes.data)
+
+
+def cal_drop(img):
+    img = np.ascontiguousarray(img, np.float32); return int(_load().fdlr_cal_drop(img.ctypes.data, img.size))
+
+
+def cal_fwd(img, gain, back, form, drop):
+    """-> (counts int64 [H][W], esc bool [H][W])"""
+    L = _load(); img = np.ascontiguousarray(img, np.float32); H, W = img.shape; gain = np.ascontiguousarray(gain, np.float32)
+    back = None if back is None else np.ascontiguousarray(back, np.float32); n = np.empty((H, W), np.int64); esc = np.empty((H, W), np.uint8)
+    L.fdlr_cal_fwd(img.ctypes.data, H, W, gain.ctypes.data, int(gain.ndim == 2), None if back is None else back.ctypes.data, int(form), int(drop), n.ctypes.data, esc.ctypes.data)
+    return n, esc.view(np.bool_)
+
+
+def cal_inv(counts, gain, back, form, drop):
+    L = _load(); n = _i64(counts); H, W = n.shape; gain = np.ascontiguousarray(gain, np.float32)
+    back = None if back is None else np.ascontiguousarray(back, np.float32); img = np.empty((H, W), np.float32)
+    L.fdlr_cal_inv(n.ctypes.data, H, W, gain.ctypes.data, int(gain.ndim == 2), None if back is None else back.ctypes.data, int(form), int(drop), img.ctypes.data)
+    return img
+
+
+def bilinear(grid, yi, xi):
+    L = _load(); grid = np.ascontiguousarray(grid, np.float32); yi = np.ascontiguousarray(yi, np.float32); xi = np.ascontiguousarray(xi, np.float32)
+    out = np.empty((yi.size, xi.size), np.float32)
+    L.fdlr_bilinear(grid.ctypes.data, grid.shape[0], grid.shape[1], yi.ctypes.data, yi.size, xi.ctypes.data, xi.size, out.ctypes.data)
+    return out

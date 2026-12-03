@@ -11,6 +11,8 @@ usage: python rules_job.py <job>      results: stdout and rules_results_<job>.tx
   tables     more public float tables of the `sao` kind: six other catalogues in the same binary format from the
              Telescope Data Center, and two NCEP/NCAR reanalysis files (float32 unpacked from packed integers)
   rates2     monitoring exports from other tool chains: TimeTrack (Zenodo 15442251), Exathlon (one trace)
+  calib      calibrated survey images back to whole counts: 11 SDSS frames (7 runs, 4 bands), 5 GALEX tile bands
+             (intensity = counts / exposure), one HST frame without its calibration as the control
 Data is downloaded here (never stored in the repository). With RULES_SMOKE=1 the job runs on local files named by
 MLCODEC_SAO / MLCODEC_ERA5 / MLCODEC_WESTERMO and on a small part of them: that checks the plumbing, not the numbers.
 """
@@ -399,7 +401,112 @@ def job_rates2():
         if SMOKE: break
 
 
-JOBS = {"tests": job_tests, "tables": job_tables, "rates2": job_rates2, "sao": job_sao, "era5lab": job_era5lab, "westermo": job_westermo,
+# ---------------------------------------------------------------- calibrated survey images back to whole counts
+SDSS = "https://data.sdss.org/sas/dr17/eboss/photoObj/frames/301/%d/%d/frame-%s-%06d-%d-%04d.fits.bz2"
+SDSS_FRAMES = [("r", 3918, 3, 213), ("g", 3918, 3, 213), ("i", 3918, 3, 213), ("z", 3918, 3, 213), ("r", 3918, 5, 100), ("g", 1000, 2, 150), ("i", 4263, 4, 120), ("r", 756, 1, 100),   # the study's
+               ("g", 2583, 2, 136), ("i", 4192, 4, 300), ("z", 5045, 6, 200)]                                                                                                  # new today
+GALEX = "http://galex.stsci.edu/data/GR6/pipe/%s/d/01-main/0001-img/07-try/%s-%s-%s.fits.gz"
+GALEX_TILES = [("01-vsn/03000-MISDR1_24278_0266", "MISDR1_24278_0266", "nd"), ("01-vsn/03000-MISDR1_24278_0266", "MISDR1_24278_0266", "fd"), ("01-vsn/03001-MISDR1_24279_0266", "MISDR1_24279_0266", "nd"),
+               ("02-vsn/50270-AIS_270", "AIS_270_sg01", "nd"), ("02-vsn/50100-AIS_100", "AIS_100_sg01", "nd")]
+
+
+def image_rows(tag, img, ours, side, archived, counts, extra=()):
+    """img: float32 2-D. ours: (encode, decode) closures. side: bytes of calibration counted with ours. counts: the
+    recovered whole numbers (for the reference coders that take whole numbers), or None"""
+    import gzip, bz2 as _bz2, lzma, io, zstandard
+    raw = img.nbytes; n = img.size; be = img.astype(">f4").tobytes()
+    if archived:
+        row(tag, "as archived (%s)" % archived[0], 1, raw, archived[1], n, 0, 0, True, "size only")
+    te, blob = best(ours[0]); td, back = best(lambda: ours[1](blob))
+    row(tag, "ours: whole counts through the integer coder", 1, raw, len(blob), n, te, td, bitsame(back, img), "calibration not counted: the archive holds it either way")
+    row(tag, "ours + the calibration it needs (zstd -19)", 1, raw, len(blob) + side, n, te, td, bitsame(back, img))
+    for name, enc, dec in (("gzip -9 of the image bytes", lambda: gzip.compress(be, 9), gzip.decompress), ("bzip2 -9 of the image bytes", lambda: _bz2.compress(be, 9), _bz2.decompress),
+                           ("xz -9e of the image bytes", lambda: lzma.compress(be, preset=9 | lzma.PRESET_EXTREME), lzma.decompress),
+                           ("zstd -19 of the image bytes", lambda: zstandard.ZstdCompressor(level=19).compress(be), lambda b: zstandard.ZstdDecompressor().decompress(b, max_output_size=len(be)))):
+        run(tag, name, 1, raw, n, enc, dec, lambda o: o == be, reps=1)
+    flat = [np.ascontiguousarray(img).ravel()]
+    pcodec(tag, flat, raw, n, "pcodec on the floats (auto, level 8)", threads_list=(1,))
+    run(tag, "ours: rules.encode on the floats (no calibration given)", 1, raw, n, lambda: rules.encode(img, threads=1), lambda b: rules.decode(b, threads=1), lambda o: bitsame(o, img), reps=1)
+    try:
+        from astropy.io import fits
+        def gz2():
+            b = io.BytesIO(); fits.HDUList([fits.PrimaryHDU(), fits.CompImageHDU(img, compression_type="GZIP_2", quantize_level=0)]).writeto(b); return b.getvalue()
+        t0 = time.perf_counter(); z = gz2(); te = time.perf_counter() - t0
+        t0 = time.perf_counter(); back = np.asarray(fits.open(io.BytesIO(z))[1].data); td = time.perf_counter() - t0
+        row(tag, "FITS tile compression GZIP_2 on the floats", 1, raw, len(z), n, te, td, back.astype(np.float32).tobytes() == img.tobytes(), "whole HDU bytes")
+        if counts is not None and counts.min() >= 0 and counts.max() < 65536:
+            u16 = counts.astype(np.uint16)
+            def rice():
+                b = io.BytesIO(); fits.HDUList([fits.PrimaryHDU(), fits.CompImageHDU(u16, compression_type="RICE_1")]).writeto(b); return b.getvalue()
+            t0 = time.perf_counter(); z = rice(); te = time.perf_counter() - t0
+            t0 = time.perf_counter(); back = np.asarray(fits.open(io.BytesIO(z))[1].data); td = time.perf_counter() - t0
+            row(tag, "FITS RICE_1 (fpack's coder) on OUR recovered counts", 1, raw, len(z) + side, n, te, td, np.array_equal(back, u16), "needs our transform; + calibration")
+    except ImportError:
+        say("SKIP | %s | FITS tile compression: astropy missing" % tag)
+    from shutil import which
+    if counts is not None and counts.min() >= 0 and counts.max() < 65536 and which("cjxl") and which("djxl"):
+        p = os.path.join(WORK, "c.pgm"); o = os.path.join(WORK, "c.jxl"); b = os.path.join(WORK, "cb.pgm"); H, W = counts.shape
+        open(p, "wb").write(b"P5\n%d %d\n65535\n" % (W, H) + counts.astype(">u2").tobytes())
+        t0 = time.perf_counter(); r = subprocess.run(["cjxl", p, o, "-d", "0", "-e", "7", "--quiet"], capture_output=True); te = time.perf_counter() - t0
+        t0 = time.perf_counter(); r2 = subprocess.run(["djxl", o, b, "--quiet"], capture_output=True); td = time.perf_counter() - t0
+        if r.returncode == 0 and r2.returncode == 0:
+            row(tag, "JPEG-XL lossless e7 on OUR recovered counts", 1, raw, os.path.getsize(o) + side, n, te, td, open(b, "rb").read()[-H * W * 2:] == counts.astype(">u2").tobytes(), "needs our transform; + calibration")
+        else:
+            say("   cjxl failed: " + (r.stderr + r2.stderr).decode()[:160])
+    pcodec(tag, [np.ascontiguousarray(counts).ravel()] if counts is not None else [], raw, n, "pcodec on OUR recovered counts", threads_list=(1,)) if counts is not None else None
+
+
+def job_calib():
+    import io, gzip, zstandard
+    from astropy.io import fits
+    say("Calibrated survey images as the whole detector counts they were computed from; bits are per pixel (32 = raw float32)")
+    zs = lambda b: len(zstandard.ZstdCompressor(level=19).compress(b))
+    frames = SDSS_FRAMES[:1] if SMOKE else SDSS_FRAMES
+    for band, run_, camcol, field in frames:
+        name = "frame-%s-%06d-%d-%04d" % (band, run_, camcol, field)
+        p = os.environ["MLCODEC_SDSS"] if SMOKE else fetch(SDSS % (run_, camcol, band, run_, camcol, field), WORK + "/sdss/%s.fits.bz2" % name)
+        arch = os.path.getsize(p); h = fits.open(io.BytesIO(bz2.open(p).read()))
+        img = np.ascontiguousarray(h[0].data, np.float32); calib = np.asarray(h[1].data, np.float32); sk = h[2].data
+        allsky = np.asarray(sk["ALLSKY"][0], np.float32); xi = np.asarray(sk["XINTERP"][0], np.float32); yi = np.asarray(sk["YINTERP"][0], np.float32)
+        sky = rules.sky_image(allsky, yi, xi); notes = []
+        blob = rules.encode_calibrated(img, calib, sky, "sdss", explain=notes)
+        say("SDSS %s: %d x %d; %s" % (name, img.shape[1], img.shape[0], notes[0]))
+        if blob is None:
+            say("FAIL | SDSS %s | the calibration does not reproduce the image" % name); continue
+        counts, _ = _fdlr.cal_fwd(img, calib, sky, 0, _fdlr.cal_drop(img))
+        image_rows("SDSS " + name, img, (lambda: rules.encode_calibrated(img, calib, sky, "sdss"), lambda b: rules.decode_calibrated(b, calib, sky)),
+                   zs(calib.tobytes() + allsky.tobytes() + xi.tobytes() + yi.tobytes()), ("bzip2, the whole FITS file with its calibration", arch), counts)
+    for path, tile, band in ([] if SMOKE else GALEX_TILES):
+        d = {}
+        for k in ("int", "cnt", "rrhr"):
+            p = fetch(GALEX % (path, tile, band, k), WORK + "/galex/%s-%s-%s.fits.gz" % (tile, band, k)); d[k + "_gz"] = os.path.getsize(p)
+            d[k] = np.ascontiguousarray(np.asarray(fits.open(gzip.open(p))[0].data).astype(np.float32))
+        tag = "GALEX %s %s" % (tile, band); notes = []
+        blob = rules.encode_calibrated(d["int"], d["rrhr"], None, "ratio", explain=notes)
+        say("%s: %d x %d; intensity = counts / exposure: %s; archive gzip: int %d, cnt %d, rrhr %d bytes" % (tag, d["int"].shape[1], d["int"].shape[0], notes[0], d["int_gz"], d["cnt_gz"], d["rrhr_gz"]))
+        if blob is None:
+            say("FAIL | %s | counts / exposure does not reproduce the intensity map" % tag); continue
+        counts, _ = _fdlr.cal_fwd(d["int"], d["rrhr"], None, 1, 0)
+        say("   recovered counts equal the archive's count map on %.4f of the pixels with exposure (%.4f of all)" % (float(np.mean(counts[d["rrhr"] > 0] == d["cnt"][d["rrhr"] > 0])), float(np.mean(counts == d["cnt"]))))
+        image_rows(tag + " intensity map", d["int"], (lambda: rules.encode_calibrated(d["int"], d["rrhr"], None, "ratio"), lambda b: rules.decode_calibrated(b, d["rrhr"])), 0, ("gzip", d["int_gz"]), counts)
+        for k, nm in (("cnt", "count map"), ("rrhr", "exposure map")):                       # the two maps the intensity is made from, through the general coder
+            a = d[k]; raw = a.nbytes
+            row(tag + " " + nm, "as archived (gzip)", 1, raw, d[k + "_gz"], a.size, 0, 0, True, "size only")
+            run(tag + " " + nm, "ours: rules.encode (%s)" % rules.explain(a)[:60], 1, raw, a.size, lambda: rules.encode(a, threads=1), lambda b: rules.decode(b, threads=1), lambda o: bitsame(o, a), reps=1)
+            pcodec(tag + " " + nm, [a.ravel()], raw, a.size, "pcodec on the floats (auto, level 8)", threads_list=(1,))
+            run(tag + " " + nm, "xz -9e of the image bytes", 1, raw, a.size, lambda: __import__("lzma").compress(a.tobytes(), preset=9 | 0x80000000), __import__("lzma").decompress, lambda o: o == a.tobytes(), reps=1)
+        for k in ("int", "cnt", "rrhr"): os.remove(WORK + "/galex/%s-%s-%s.fits.gz" % (tile, band, k))
+    if not SMOKE:                                    # another survey, calibrated floats with no calibration at hand: is there anything to find?
+        p = fetch("https://mast.stsci.edu/api/v0.1/Download/file?uri=mast:HST/product/j97c22uuq_flt.fits", WORK + "/hst_flt.fits")
+        a = np.ascontiguousarray(fits.open(p)[1].data, np.float32)
+        say("HST ACS/WFC calibrated frame j97c22uuq_flt, chip 1: %d x %d; %s" % (a.shape[1], a.shape[0], rules.explain(a)))
+        raw = a.nbytes; be = a.astype(">f4").tobytes()
+        run("HST ACS flt (no calibration at hand)", "ours: rules.encode on the floats", 1, raw, a.size, lambda: rules.encode(a, threads=1), lambda b: rules.decode(b, threads=1), lambda o: bitsame(o, a), reps=1)
+        run("HST ACS flt (no calibration at hand)", "gzip -9 of the image bytes", 1, raw, a.size, lambda: gzip.compress(be, 9), gzip.decompress, lambda o: o == be, reps=1)
+        pcodec("HST ACS flt (no calibration at hand)", [a.ravel()], raw, a.size, "pcodec on the floats (auto, level 8)", threads_list=(1,))
+
+
+JOBS = {"tests": job_tests, "tables": job_tables, "rates2": job_rates2, "calib": job_calib, "sao": job_sao, "era5lab": job_era5lab, "westermo": job_westermo,
         "era5new": lambda: era5_survey("ERA5 surface, other years", ERA5_VARS[:4] if SMOKE else ERA5_VARS, [1000000] if SMOKE else ERA5_HOURS, False),
         "era5lev": lambda: era5_survey("ERA5 pressure levels, other years", ["temperature"] if SMOKE else ERA5_LEV_VARS, [1000000] if SMOKE else ERA5_LEV_HOURS, True)}
 

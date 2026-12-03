@@ -4,7 +4,7 @@
 # It checks the launcher, the packing, the file names the workflow collects and the end markers - not the numbers.
 # usage: smoke.sh <repo root> <scratch folder> [ids...]      needs MLCODEC_SAO, MLCODEC_ERA5, MLCODEC_WESTERMO
 set -u
-ROOT=$1; S=$2; shift 2; IDS=${*:-0 1 2 3 4 5 6 7 8 9 99}
+ROOT=$1; S=$2; shift 2; IDS=${*:-0 1 2 3 4 5 6 7 8 9 10 99}
 rm -rf "$S"; mkdir -p "$S"; cd "$S" || exit 1
 bash "$ROOT/research/rules_c/runner/pack.sh" "$ROOT" "$S/payload" > pack.log 2>&1 || { echo "SMOKE FAIL: pack"; cat pack.log; exit 1; }
 export KEY=smoke0123456789

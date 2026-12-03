@@ -481,3 +481,94 @@ def _decode_records(b, threads):
         raise ValueError("record stream: trailing bytes")
     _pool(jobs, t)
     return head + rec.tobytes() + tailb
+
+
+# ---------------------------------------------------------------- calibrated images back to whole counts
+CAL_MAGIC = b"FDLRCAL1"
+CAL_FORMS = {"sdss": 0, "ratio": 1}
+
+
+def _cal_args(img, gain, back):
+    a = np.asarray(img)
+    if a.dtype != np.float32 or a.ndim != 2:
+        raise TypeError("encode_calibrated takes a float32 image (rows, columns); got %s %s" % (a.dtype, a.shape))
+    g = np.ascontiguousarray(gain, np.float32)
+    if g.shape not in ((a.shape[1],), a.shape):
+        raise ValueError("gain must hold one value a column or one a pixel; got %s for an image %s" % (g.shape, a.shape))
+    b = None if back is None else np.ascontiguousarray(back, np.float32)
+    if b is not None and b.shape != a.shape:
+        raise ValueError("back must have the image's shape")
+    return np.ascontiguousarray(a), g, b
+
+
+def encode_calibrated(img, gain, back=None, form="sdss", level=1, threads=None, effort=1, explain=None):
+    """A calibrated float32 image as the whole detector counts it was computed from -> bytes, or None when under 97 %
+    of the pixels are reproduced. The calibration is NOT stored: decode_calibrated takes the same `gain` and `back`
+    (survey archives ship them next to the image).
+
+    form "sdss":  pixel = round_k(float32((float32(n) - back) * gain)); gain one value a column (the frame's calibration
+                  vector), back the sky image (`rules.sky_image`), k found from the image (SDSS keeps 9 mantissa bits).
+    form "ratio": pixel = float32(float32(n) / gain), 0 where gain <= 0; gain one value a pixel (GALEX: intensity =
+                  counts / exposure).
+    Pixels that no count reproduces are kept as they are (position + bits)."""
+    _need_c()
+    R = _rules()
+    a, g, b = _cal_args(img, gain, back)
+    f = CAL_FORMS[form]
+    if a.size == 0:
+        return None
+    drop = _fdlr.cal_drop(a) if f == 0 else 0
+    n, esc = _fdlr.cal_fwd(a, g, b, f, drop)
+    k = int(esc.sum())
+    if explain is not None:
+        explain.append("form %s, %d low mantissa bits dropped, counts %d..%d, %d of %d pixels kept as they are" % (form, drop, n.min(), n.max(), k, a.size))
+    if k > MAX_EXC * a.size:
+        return None
+    idx = np.flatnonzero(esc.ravel())
+    body = _put(n.ravel(), level, _threads(threads), effort, stride=a.shape[1])
+    exc = struct.pack("<Q", k) + (_put(np.diff(idx, prepend=0), level, 1, effort) + _put(R._ordi(a.ravel()[idx]), level, 1, effort) if k else b"")
+    return (CAL_MAGIC + struct.pack("<BBBBQQ", 1, f, drop, int(g.ndim == 2) | (2 if b is not None else 0), a.shape[0], a.shape[1]) + body + exc
+            + struct.pack("<I", zlib.crc32(a.tobytes()) & 0xFFFFFFFF))
+
+
+def decode_calibrated(blob, gain, back=None, threads=None):
+    """bytes from encode_calibrated() and the same calibration -> the float32 image, bit for bit. ValueError on a damaged
+    stream, and on a calibration that is not the one used to write it (the checksum of the image fails)."""
+    _need_c()
+    R = _rules()
+    bm = memoryview(blob)
+    if len(bm) < 8 + 20 + 4 or bytes(bm[:8]) != CAL_MAGIC:
+        raise ValueError("not an mlcodec calibrated-image stream")
+    try:
+        rd = _Reader(bm[:-4], "calibrated image"); rd.take(8)
+        ver, f, drop, flags, H, W = rd.unpack("<BBBBQQ")
+        if ver != 1 or f not in (0, 1) or drop > 23 or H * W > 1 << 36:
+            raise ValueError("calibrated image: damaged header")
+        g = np.ascontiguousarray(gain, np.float32); b = None if back is None else np.ascontiguousarray(back, np.float32)
+        if g.shape != ((H, W) if flags & 1 else (W,)) or (b is None) != (not flags & 2) or (b is not None and b.shape != (H, W)):
+            raise ValueError("calibrated image: the calibration given does not have the shape the stream was written with")
+        n = rd.stream(H * W, _threads(threads))()
+        k, = rd.unpack("<Q")
+        if k > H * W:
+            raise ValueError("calibrated image: damaged exception count")
+        out = _fdlr.cal_inv(n.reshape(H, W), g, b, f, drop).reshape(-1) if H * W else np.zeros(0, np.float32)
+        if k:
+            idx = np.cumsum(rd.stream(k)()); raw = R._unordi(rd.stream(k)(), np.float32)
+            if idx.min() < 0 or idx.max() >= H * W:
+                raise ValueError("calibrated image: an exception points outside the image")
+            out[idx] = raw
+        if rd.p != len(rd.b):
+            raise ValueError("calibrated image: trailing bytes")
+    except ValueError:
+        raise
+    except Exception as e:
+        raise ValueError("calibrated image: damaged data (%s)" % type(e).__name__)
+    if zlib.crc32(out.tobytes()) & 0xFFFFFFFF != struct.unpack("<I", bytes(bm[-4:]))[0]:
+        raise ValueError("calibrated image: checksum mismatch (damaged stream, or another calibration than the one it was written with)")
+    return out.reshape(H, W)
+
+
+def sky_image(grid, yinterp, xinterp):
+    """the sky image of an SDSS frame from its ALLSKY grid and the YINTERP / XINTERP positions (linear, edges held)"""
+    _need_c()
+    return _fdlr.bilinear(grid, yinterp, xinterp)

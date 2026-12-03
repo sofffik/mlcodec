@@ -855,4 +855,5 @@ def explain(a, noise=NOISE):
             % (form, n.min(), n.max(), bits, 8 * v.dtype.itemsize, "one per level" if r["levels"] else "one per value", 100 * nz))
 
 
-from ._tables import encode_table, decode_table, encode_records, decode_records, TABLE_MAGIC, RECORD_MAGIC   # noqa: E402
+from ._tables import (encode_table, decode_table, encode_records, decode_records, encode_calibrated, decode_calibrated, sky_image,   # noqa: E402
+                      TABLE_MAGIC, RECORD_MAGIC, CAL_MAGIC)
