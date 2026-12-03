@@ -1,0 +1,2729 @@
+{
+"listed": "2026-12-03 11:11",
+"repos": [
+{
+"repo": "audio-cpp/audio.cpp-gguf",
+"downloads": 10227666,
+"author": "audio-cpp",
+"bases": [
+"ACE-Music/Ace-Step1.5"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-to-speech",
+"created": "2026-07-14"
+},
+{
+"repo": "unsloth/Qwen3.8-27B-GGUF",
+"downloads": 8653791,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-08-13"
+},
+{
+"repo": "ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF",
+"downloads": 8116701,
+"author": "ISTA-DASLab",
+"bases": [
+"Qwen/Qwen3.8-Flash-Next"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-09-07"
+},
+{
+"repo": "unsloth/Qwen3.8-Flash-Next-GGUF",
+"downloads": 5841918,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen3.8-Flash-Next"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-08-26"
+},
+{
+"repo": "unsloth/gemma-4-26B-A4B-it-GGUF",
+"downloads": 5280111,
+"author": "unsloth",
+"bases": [
+"google/gemma-4-26B-A4B-it"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-04-01"
+},
+{
+"repo": "ornith-ai/Ornith-1.5-9B-GGUF",
+"downloads": 4900175,
+"author": "ornith-ai",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-08-19"
+},
+{
+"repo": "unsloth/Inkling-2-Mini-GGUF",
+"downloads": 4862336,
+"author": "unsloth",
+"bases": [
+"thinkingmachines/Inkling-2-Mini"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-11-20"
+},
+{
+"repo": "huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF",
+"downloads": 4673144,
+"author": "huihui-ai",
+"bases": [
+"Qwen/Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-08-16"
+},
+{
+"repo": "SC117/Qwen3.8-Flash-Next-GSQ-RCO-abliterated-GGUF",
+"downloads": 4157054,
+"author": "SC117",
+"bases": [
+"ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-10-02"
+},
+{
+"repo": "handy-computer/Qwen3-ASR-1.7B-gguf",
+"downloads": 4061233,
+"author": "handy-computer",
+"bases": [
+"Qwen/Qwen3-ASR-1.7B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "automatic-speech-recognition",
+"created": "2026-04-20"
+},
+{
+"repo": "handy-computer/parakeet-ultra-gguf",
+"downloads": 3871218,
+"author": "handy-computer",
+"bases": [
+"moondream/parakeet-ultra"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "automatic-speech-recognition",
+"created": "2026-10-05"
+},
+{
+"repo": "unsloth/MiniMax-H3-GGUF",
+"downloads": 3761703,
+"author": "unsloth",
+"bases": [
+"MiniMaxAI/MiniMax-H3"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-video",
+"created": "2026-08-07"
+},
+{
+"repo": "ornith-ai/Ornith-1.5-35B-A3B-GGUF",
+"downloads": 3683195,
+"author": "ornith-ai",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-08-18"
+},
+{
+"repo": "Serveurperso/YuE2-GGUF",
+"downloads": 3428933,
+"author": "Serveurperso",
+"bases": [
+"Mothersuperior/yue2-mothersuperior-realaudio-tokenizer-v4"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-09-12"
+},
+{
+"repo": "unsloth/Qwen3.6-35B-A3B-MTP-GGUF",
+"downloads": 3265770,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen3.6-35B-A3B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-05-11"
+},
+{
+"repo": "agentionai/Qwen3.8-Flash-Next-Gyro-GGUF",
+"downloads": 3214759,
+"author": "agentionai",
+"bases": [
+"Qwen/Qwen3.8-Flash-Next"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-09-30"
+},
+{
+"repo": "cdiamond/Qwen3.8-27B-iMatrix-NVFP4-MTP-GGUF",
+"downloads": 3130884,
+"author": "cdiamond",
+"bases": [
+"Qwen/Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-08-17"
+},
+{
+"repo": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+"downloads": 2900805,
+"author": "Qwen",
+"bases": [
+"Qwen/Qwen3-VL-8B-Instruct"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2025-10-31"
+},
+{
+"repo": "huihui-ai/Huihui-Qwen3.6-35B-A3B-abliterated-MTP-GGUF",
+"downloads": 2782267,
+"author": "huihui-ai",
+"bases": [
+"Qwen/Qwen3.6-35B-A3B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-05-19"
+},
+{
+"repo": "ISTA-DASLab/DeepSeek-V4.1-Flash-1017-GSQ-RCO-GGUF",
+"downloads": 2774878,
+"author": "ISTA-DASLab",
+"bases": [
+"deepseek-ai/DeepSeek-V4.1-Flash-1017"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-23"
+},
+{
+"repo": "unsloth/Qwen3.5-9B-GGUF",
+"downloads": 2674454,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen3.5-9B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-02-28"
+},
+{
+"repo": "pnnbao-ump/VieNeu-TTS-v3-Turbo",
+"downloads": 2385911,
+"author": "pnnbao-ump",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": "text-to-speech",
+"created": "2026-06-05"
+},
+{
+"repo": "byteshape/Qwen3.8-27B-GGUF",
+"downloads": 2350261,
+"author": "byteshape",
+"bases": [
+"Qwen/Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-08-18"
+},
+{
+"repo": "unsloth/Qwen-Image-2.1-Turbo-GGUF",
+"downloads": 2310622,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen-Image-2.1-Turbo"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-to-image",
+"created": "2026-10-10"
+},
+{
+"repo": "prism-ml/Ternary-Bonsai-2-9B-gguf",
+"downloads": 2194892,
+"author": "prism-ml",
+"bases": [
+"Qwen/Qwen3.5-9B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-09-23"
+},
+{
+"repo": "unsloth/gemma-4-12b-it-GGUF",
+"downloads": 2170318,
+"author": "unsloth",
+"bases": [
+"google/gemma-4-12B-it"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-05-29"
+},
+{
+"repo": "handy-computer/parakeet-unified-en-0.6b-gguf",
+"downloads": 2130569,
+"author": "handy-computer",
+"bases": [
+"nvidia/parakeet-unified-en-0.6b"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "automatic-speech-recognition",
+"created": "2026-05-10"
+},
+{
+"repo": "turintech/gemma-4-E2B-it-Artemis-GGUF",
+"downloads": 2121200,
+"author": "turintech",
+"bases": [
+"google/gemma-4-E2B-it-qat-q4_0-unquantized"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-10-12"
+},
+{
+"repo": "peasantsmith/GLM-5.3-Flash-Maya-GGUF",
+"downloads": 2079557,
+"author": "peasantsmith",
+"bases": [
+"zai-org/GLM-5.3-Flash"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-07"
+},
+{
+"repo": "ukisai/Swift-1.5-Qwen3.8-Flash-Next-GSQ-RCO-GGUF",
+"downloads": 2072049,
+"author": "ukisai",
+"bases": [
+"ukisai/Swift1.5-Qwen3.8-Flash-Next"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-09-24"
+},
+{
+"repo": "prism-ml/Ternary-Bonsai-2-2B-gguf",
+"downloads": 2063747,
+"author": "prism-ml",
+"bases": [
+"Qwen/Qwen3.5-2B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-09-23"
+},
+{
+"repo": "DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF",
+"downloads": 2031010,
+"author": "DavidAU",
+"bases": [
+"DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NM-DAU"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-09-01"
+},
+{
+"repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+"downloads": 2025033,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen3.6-35B-A3B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-04-16"
+},
+{
+"repo": "DavidAU/Qwen3.5-9B-The-Defiant-Fable-Uncensored-Heretic-NEO-IMATRIX-MAX-MTP-GGUF",
+"downloads": 1996571,
+"author": "DavidAU",
+"bases": [
+"DavidAU/Qwen3.5-9B-The-Defiant-Fable-Uncensored-Heretic-NEO-IMATRIX-MAX-MTP"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-07-19"
+},
+{
+"repo": "farbodtavakkoli/OTel-2.0-Decision-26B-A4B-4bit",
+"downloads": 1971219,
+"author": "farbodtavakkoli",
+"bases": [
+"google/gemma-4-26B-A4B-it"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-06"
+},
+{
+"repo": "peculiar-ragdoll/Tiel-Coder-35B-A3B-GGUF-MTP",
+"downloads": 1965079,
+"author": "peculiar-ragdoll",
+"bases": [
+"ornith-ai/Ornith-1.5-35B-A3B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-08-24"
+},
+{
+"repo": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+"downloads": 1903528,
+"author": "AtomicChat",
+"bases": [
+"thinkingmachines/Inkling-2-Mini"
+],
+"relations": [
+"adapter"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-11-20"
+},
+{
+"repo": "JonathanColetti/Qwen3.8-27B-Uncensored-GGUF",
+"downloads": 1881835,
+"author": "JonathanColetti",
+"bases": [
+"Qwen/Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-08-14"
+},
+{
+"repo": "mixedbread-ai/mxbai-embed-large-v1",
+"downloads": 1879667,
+"author": "mixedbread-ai",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": "feature-extraction",
+"created": "2024-03-07"
+},
+{
+"repo": "mradermacher/Ornith-1.5-9B-uncensored-GGUF",
+"downloads": 1797210,
+"author": "mradermacher",
+"bases": [
+"junafinity/Ornith-1.5-9B-uncensored"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-08-20"
+},
+{
+"repo": "Serveurperso/Qwen3-TTS-GGUF",
+"downloads": 1797039,
+"author": "Serveurperso",
+"bases": [
+"Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-to-speech",
+"created": "2026-05-11"
+},
+{
+"repo": "DeepBeepMeep/MiniMax-H3",
+"downloads": 1777043,
+"author": "DeepBeepMeep",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": null,
+"created": "2026-08-02"
+},
+{
+"repo": "ornith-ai/Ornith-1.0-9B-GGUF",
+"downloads": 1747245,
+"author": "ornith-ai",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-06-25"
+},
+{
+"repo": "migtissera/Tess-4.5-27B-GGUF",
+"downloads": 1733124,
+"author": "migtissera",
+"bases": [
+"migtissera/Tess-4.5-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-10-18"
+},
+{
+"repo": "unsloth/Qwen3.5-4B-GGUF",
+"downloads": 1732934,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen3.5-4B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-03-02"
+},
+{
+"repo": "ukisai/Swift-1.5-Qwen3.8-27B-GSQ-RCO-GGUF",
+"downloads": 1727720,
+"author": "ukisai",
+"bases": [
+"ukisai/Swift-1.5-Qwen3.8-27b"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-09-24"
+},
+{
+"repo": "Serveurperso/ACE-Step-1.5-GGUF",
+"downloads": 1677790,
+"author": "Serveurperso",
+"bases": [
+"ACE-Music/Ace-Step1.5"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-02-20"
+},
+{
+"repo": "turintech/gemma-4-E4B-it-Artemis-GGUF",
+"downloads": 1649275,
+"author": "turintech",
+"bases": [
+"google/gemma-4-E4B-it-qat-q4_0-unquantized"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-10-12"
+},
+{
+"repo": "agentionai/Qwen3.8-Flash-Next-Gyro-abliterated-Huihui-GGUF",
+"downloads": 1572605,
+"author": "agentionai",
+"bases": [
+"huihui-ai/Huihui-Qwen3.8-Flash-Next-abliterated"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-10-01"
+},
+{
+"repo": "peculiar-ragdoll/Dirk-Qwen3.8-27B-GGUF",
+"downloads": 1518279,
+"author": "peculiar-ragdoll",
+"bases": [
+"Qwen/Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-08-14"
+},
+{
+"repo": "city96/umt5-xxl-encoder-gguf",
+"downloads": 1478767,
+"author": "city96",
+"bases": [
+"google/umt5-xxl"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2025-03-04"
+},
+{
+"repo": "turintech/Qwen3.5-4B-Artemis-GGUF",
+"downloads": 1410944,
+"author": "turintech",
+"bases": [
+"Qwen/Qwen3.5-4B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-10-14"
+},
+{
+"repo": "turintech/Qwen3.5-9B-Artemis-GGUF",
+"downloads": 1402006,
+"author": "turintech",
+"bases": [
+"Qwen/Qwen3.5-9B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-10-15"
+},
+{
+"repo": "mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF",
+"downloads": 1401489,
+"author": "mradermacher",
+"bases": [
+"xtools-at/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-11-12"
+},
+{
+"repo": "HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive",
+"downloads": 1396225,
+"author": "HauhauCS",
+"bases": [
+"Qwen/Qwen3.6-35B-A3B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-04-17"
+},
+{
+"repo": "OsaurusAI/Diplodocus-preview-GGUF",
+"downloads": 1371135,
+"author": "OsaurusAI",
+"bases": [
+"IFM/K2-Horizon-7B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-15"
+},
+{
+"repo": "0bserverx/Qwen3.8-27B-Heretic-Abliterated-Uncensored-GGUF",
+"downloads": 1366067,
+"author": "0bserverx",
+"bases": [
+"Qwen/Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-08-14"
+},
+{
+"repo": "unsloth/Qwen-Image-2.1-GGUF",
+"downloads": 1343367,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen-Image-2.1"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-to-image",
+"created": "2026-09-21"
+},
+{
+"repo": "ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF",
+"downloads": 1320871,
+"author": "ISTA-DASLab",
+"bases": [
+"Qwen/Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-08-28"
+},
+{
+"repo": "jegreene/Swift-1.5-Qwen3.8-27B-heretic-GSQ-RCO-GGUF",
+"downloads": 1316560,
+"author": "jegreene",
+"bases": [
+"ukisai/Swift-1.5-Qwen3.8-27b"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-09-29"
+},
+{
+"repo": "HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF",
+"downloads": 1316454,
+"author": "HauhauCS",
+"bases": [
+"Qwen/Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-08-17"
+},
+{
+"repo": "QuantStack/Wan2.2-I2V-A14B-GGUF",
+"downloads": 1312444,
+"author": "QuantStack",
+"bases": [
+"Wan-AI/Wan2.2-I2V-A14B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-to-video",
+"created": "2025-07-28"
+},
+{
+"repo": "DeepBeepMeep/Wan2.1",
+"downloads": 1307966,
+"author": "DeepBeepMeep",
+"bases": [
+"Wan-AI/Wan2.1-T2V-1.3B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2025-02-28"
+},
+{
+"repo": "huihui-ai/Huihui-Qwen3.8-Flash-Next-abliterated-v2-GGUF",
+"downloads": 1303007,
+"author": "huihui-ai",
+"bases": [
+"Qwen/Qwen3.8-Flash-Next"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-10-11"
+},
+{
+"repo": "tencent/Hy-MT2-7B-GGUF",
+"downloads": 1292789,
+"author": "tencent",
+"bases": [
+"tencent/Hy-MT2-7B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-05-20"
+},
+{
+"repo": "handy-computer/whisper-large-v3-gguf",
+"downloads": 1261278,
+"author": "handy-computer",
+"bases": [
+"openai/whisper-large-v3"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "automatic-speech-recognition",
+"created": "2026-04-27"
+},
+{
+"repo": "unsloth/DeepSeek-V4.1-Flash-1017-GGUF",
+"downloads": 1258958,
+"author": "unsloth",
+"bases": [
+"deepseek-ai/DeepSeek-V4.1-Flash-1017"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-10-17"
+},
+{
+"repo": "prism-ml/Ternary-Bonsai-2-27B-gguf",
+"downloads": 1247762,
+"author": "prism-ml",
+"bases": [
+"Qwen/Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-09-16"
+},
+{
+"repo": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+"downloads": 1225834,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen3-4B-Instruct-2507"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2025-08-06"
+},
+{
+"repo": "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+"downloads": 1225804,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen3-Coder-30B-A3B-Instruct"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2025-07-31"
+},
+{
+"repo": "AtomicChat/LFM2.5-24B-A2B-Uncensored-GGUF",
+"downloads": 1205904,
+"author": "AtomicChat",
+"bases": [
+"LiquidAI/LFM2.5-24B-A2B"
+],
+"relations": [
+"finetune"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-09"
+},
+{
+"repo": "google/gemma-4-12B-it-qat-q4_0-gguf",
+"downloads": 1183489,
+"author": "google",
+"bases": [
+"google/gemma-4-12B-it-qat-q4_0-unquantized"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "any-to-any",
+"created": "2026-06-05"
+},
+{
+"repo": "DavidAU/LFM2.5-24B-A2B-Turbo-Brilliance-50X-NEO-MAX-Imatrix-GGUF",
+"downloads": 1130848,
+"author": "DavidAU",
+"bases": [
+"LiquidAI/LFM2.5-24B-A2B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-13"
+},
+{
+"repo": "ornith-ai/Ornith-1.5-397B-GGUF",
+"downloads": 1125027,
+"author": "ornith-ai",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-08-18"
+},
+{
+"repo": "unsloth/Ornith-1.5-122B-GGUF",
+"downloads": 1120712,
+"author": "unsloth",
+"bases": [
+"ornith-ai/Ornith-1.5-122B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-20"
+},
+{
+"repo": "VideoRebirthAI/hyperflow-h3-flash",
+"downloads": 1107991,
+"author": "VideoRebirthAI",
+"bases": [
+"MiniMaxAI/MiniMax-H3"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-video",
+"created": "2026-11-04"
+},
+{
+"repo": "unsloth/Z-Image-Turbo-GGUF",
+"downloads": 1094674,
+"author": "unsloth",
+"bases": [
+"Tongyi-MAI/Z-Image-Turbo"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-to-image",
+"created": "2025-12-21"
+},
+{
+"repo": "ggml-org/Qwen3.8-27B-GGUF",
+"downloads": 1086424,
+"author": "ggml-org",
+"bases": [
+"Qwen/Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-08-14"
+},
+{
+"repo": "handy-computer/parakeet-tdt-0.6b-v3-gguf",
+"downloads": 1085775,
+"author": "handy-computer",
+"bases": [
+"nvidia/parakeet-tdt-0.6b-v3"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "automatic-speech-recognition",
+"created": "2026-04-15"
+},
+{
+"repo": "rippertnt/HyperCLOVAX-SEED-Text-Instruct-1.5B-Q4_K_M-GGUF",
+"downloads": 1072365,
+"author": "rippertnt",
+"bases": [
+"naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2025-04-24"
+},
+{
+"repo": "unsloth/Qwen-Image-Edit-2511-GGUF",
+"downloads": 1066524,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen-Image-Edit-2511"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-to-image",
+"created": "2025-12-20"
+},
+{
+"repo": "ornith-ai/Ornith-1.0-35B-GGUF",
+"downloads": 1064345,
+"author": "ornith-ai",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-06-25"
+},
+{
+"repo": "bartowski/MiMo-V2.6-Distill-Qwen-9B-GGUF",
+"downloads": 1062943,
+"author": "bartowski",
+"bases": [
+"XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-09-21"
+},
+{
+"repo": "peculiar-ragdoll/Cyber-Tiel-Coder-35B-A3B-GGUF-MTP",
+"downloads": 1053630,
+"author": "peculiar-ragdoll",
+"bases": [
+"huihui-ai/Huihui-Ornith-1.5-35B-A3B-abliterated"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-08-31"
+},
+{
+"repo": "drbaph/Higgs-Audio-v3-Studio",
+"downloads": 1034982,
+"author": "drbaph",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": "text-to-speech",
+"created": "2026-07-02"
+},
+{
+"repo": "DavidAU/Qwen3.8-27B-Turbo-Brilliance-50X-Reasoning-Instruct-NEO-MAX-MTP-GGUF",
+"downloads": 1031090,
+"author": "DavidAU",
+"bases": [
+"Qwen/Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-09-29"
+},
+{
+"repo": "ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF",
+"downloads": 1027826,
+"author": "ISTA-DASLab",
+"bases": [
+"Qwen/Qwen3.8-Flash-Next"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-09-26"
+},
+{
+"repo": "ttindall/Qwen3.8-27B-Defiance-Uncensored-MTP-GGUF",
+"downloads": 1020219,
+"author": "ttindall",
+"bases": [
+"DavidAU/Qwen3.8-27B-Turbo-Brilliance-50X-Reasoning-Instruct-NEO-MAX-MTP-GGUF"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-10-17"
+},
+{
+"repo": "ggml-org/Inkling-2-Mini-GGUF",
+"downloads": 1011369,
+"author": "ggml-org",
+"bases": [
+"thinkingmachines/Inkling-2-Mini"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-11-20"
+},
+{
+"repo": "empero-ai/Qwen3.8-35B-A3B-Distill-GGUF",
+"downloads": 998328,
+"author": "empero-ai",
+"bases": [
+"empero-ai/Qwen3.8-35B-A3B-Distill"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-09-16"
+},
+{
+"repo": "mradermacher/Qwen3.8-27B-Fable-5-Coding-Distilled-GGUF",
+"downloads": 989604,
+"author": "mradermacher",
+"bases": [
+"khazarai/Qwen3.8-27B-Fable-5-Coding-Distilled"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-09-16"
+},
+{
+"repo": "peculiar-ragdoll/Sharp-Spark-X2.5-4B-GGUF",
+"downloads": 975928,
+"author": "peculiar-ragdoll",
+"bases": [
+"XHToken/Spark-X2.5-4B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-09-03"
+},
+{
+"repo": "XHToken/Spark-X2.6-4B-GGUF",
+"downloads": 972852,
+"author": "XHToken",
+"bases": [
+"XHToken/Spark-X2.6-4B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-19"
+},
+{
+"repo": "bottlecapai/ThinkingCap-Qwen3.8-27B-GGUF",
+"downloads": 963297,
+"author": "bottlecapai",
+"bases": [
+"bottlecapai/ThinkingCap-Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-09-23"
+},
+{
+"repo": "turintech/Qwen3.5-2B-Artemis-GGUF",
+"downloads": 963061,
+"author": "turintech",
+"bases": [
+"Qwen/Qwen3.5-2B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-10-15"
+},
+{
+"repo": "Hearthscale/MiniMax-H3-Image-GGUF",
+"downloads": 961159,
+"author": "Hearthscale",
+"bases": [
+"MiniMaxAI/MiniMax-H3-Image"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-to-image",
+"created": "2026-11-10"
+},
+{
+"repo": "google/gemma-4-E4B-it-qat-q4_0-gguf",
+"downloads": 959605,
+"author": "google",
+"bases": [
+"google/gemma-4-E4B-it-qat-q4_0-unquantized"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "any-to-any",
+"created": "2026-05-01"
+},
+{
+"repo": "mradermacher/Simplicio-27B-GGUF",
+"downloads": 957997,
+"author": "mradermacher",
+"bases": [
+"wesleysimplicio/Simplicio-27B"
+],
+"relations": [
+"adapter"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-10-06"
+},
+{
+"repo": "nerkyor/Qwen3.8-27B-Coder390-EfficientThink-Opus5.5-GPT6Astra-Grok4.7-DSV4Pro-K3-SFT-RLOO-MTP-DFlash2",
+"downloads": 955745,
+"author": "nerkyor",
+"bases": [
+"nerkyor/Qwen3.8-27B-EfficientThink-Uncensored-K3-Opus5-Grok4.6-GPT5.6Sol-SFT-SimPO-DFlash2"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-10-04"
+},
+{
+"repo": "mradermacher/Qwen3.5-9B-Kimi-k3-Distilled-GGUF",
+"downloads": 953698,
+"author": "mradermacher",
+"bases": [
+"khazarai/Qwen3.5-9B-Kimi-k3-Distilled"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-09-16"
+},
+{
+"repo": "unsloth/gemma-4-E2B-it-GGUF",
+"downloads": 949397,
+"author": "unsloth",
+"bases": [
+"google/gemma-4-E2B-it"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-04-01"
+},
+{
+"repo": "Jackrong/Qwopus3.8-27B-Flash-V2-GGUF",
+"downloads": 942159,
+"author": "Jackrong",
+"bases": [
+"Jackrong/Qwopus3.8-27B-Flash"
+],
+"relations": [
+"finetune"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-09-19"
+},
+{
+"repo": "lmstudio-community/Qwen3.8-27B-GGUF",
+"downloads": 935119,
+"author": "lmstudio-community",
+"bases": [
+"Qwen/Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-08-14"
+},
+{
+"repo": "turintech/Qwen3.5-0.8B-Artemis-GGUF",
+"downloads": 930546,
+"author": "turintech",
+"bases": [
+"Qwen/Qwen3.5-0.8B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-10-15"
+},
+{
+"repo": "Abiray/MiniMax-H3-Pruned-GGUF",
+"downloads": 923548,
+"author": "Abiray",
+"bases": [
+"MiniMaxAI/MiniMax-H3"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-video",
+"created": "2026-08-07"
+},
+{
+"repo": "Qwen/Qwen3-4B-GGUF",
+"downloads": 919686,
+"author": "Qwen",
+"bases": [
+"Qwen/Qwen3-4B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2025-05-05"
+},
+{
+"repo": "agentionai/Qwen3.8-27B-AP-GGUF",
+"downloads": 913723,
+"author": "agentionai",
+"bases": [
+"Qwen/Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-09-22"
+},
+{
+"repo": "CompendiumLabs/bge-large-en-v1.5-gguf",
+"downloads": 913229,
+"author": "CompendiumLabs",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": null,
+"created": "2024-02-17"
+},
+{
+"repo": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+"downloads": 908949,
+"author": "Qwen",
+"bases": [
+"Qwen/Qwen2.5-1.5B-Instruct"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2024-09-17"
+},
+{
+"repo": "mradermacher/Cyber-Ornith-1.5-9B-OBLITERATED-i1-GGUF",
+"downloads": 907258,
+"author": "mradermacher",
+"bases": [
+"DuoNeural/Cyber-Ornith-1.5-9B-OBLITERATED"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-09-25"
+},
+{
+"repo": "ornith-ai/Ornith-1.5-122B-GGUF",
+"downloads": 897032,
+"author": "ornith-ai",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-20"
+},
+{
+"repo": "Maximilian228/Qwen3.8-Flash-Next-NVFP4-GPTQ-Strata",
+"downloads": 889509,
+"author": "Maximilian228",
+"bases": [
+"Qwen/Qwen3.8-Flash-Next"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-09"
+},
+{
+"repo": "prism-ml/Ternary-Bonsai-2.5-27B-GGUF",
+"downloads": 881090,
+"author": "prism-ml",
+"bases": [
+"Qwen/Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-11-24"
+},
+{
+"repo": "Qwen/Qwen3-8B-GGUF",
+"downloads": 880452,
+"author": "Qwen",
+"bases": [
+"Qwen/Qwen3-8B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2025-05-03"
+},
+{
+"repo": "CompendiumLabs/bge-small-en-v1.5-gguf",
+"downloads": 878989,
+"author": "CompendiumLabs",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": null,
+"created": "2024-02-17"
+},
+{
+"repo": "mradermacher/B1-9B-GGUF",
+"downloads": 867724,
+"author": "mradermacher",
+"bases": [
+"schneewolflabs/B1-9B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-09-06"
+},
+{
+"repo": "HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced",
+"downloads": 858847,
+"author": "HauhauCS",
+"bases": [
+"google/gemma-4-12B-it"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-06-22"
+},
+{
+"repo": "DavidAU/Qwen3.8-27B-Jumbo-Fusion-IQ-747-900-Turbo-Brilliance-50X-Reasoning-Instruct-NEO-MAX-MTP-GGUF",
+"downloads": 847864,
+"author": "DavidAU",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-10-18"
+},
+{
+"repo": "CompendiumLabs/bge-base-en-v1.5-gguf",
+"downloads": 841589,
+"author": "CompendiumLabs",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": null,
+"created": "2024-02-17"
+},
+{
+"repo": "huihui-ai/Huihui-DeepSeek-V4-Flash-abliterated-ds4-GGUF",
+"downloads": 820116,
+"author": "huihui-ai",
+"bases": [
+"deepseek-ai/DeepSeek-V4-Flash"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-05-26"
+},
+{
+"repo": "unsloth/gemma-4-E4B-it-GGUF",
+"downloads": 808674,
+"author": "unsloth",
+"bases": [
+"google/gemma-4-E4B-it"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-04-01"
+},
+{
+"repo": "mradermacher/AdaVaR-3B-GGUF",
+"downloads": 808639,
+"author": "mradermacher",
+"bases": [
+"ZejunLi/AdaVaR-3B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2025-10-18"
+},
+{
+"repo": "unsloth/GLM-5.3-Flash-GGUF",
+"downloads": 779901,
+"author": "unsloth",
+"bases": [
+"zai-org/GLM-5.3-Flash"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-08-26"
+},
+{
+"repo": "chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized",
+"downloads": 777535,
+"author": "chatrlabs",
+"bases": [
+"Qwen/Qwen-Image-2.1"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-to-image",
+"created": "2026-11-03"
+},
+{
+"repo": "openbmb/MiniCPM5-2B-GGUF",
+"downloads": 765640,
+"author": "openbmb",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-09-05"
+},
+{
+"repo": "handy-computer/whisper-large-v3-turbo-gguf",
+"downloads": 752249,
+"author": "handy-computer",
+"bases": [
+"openai/whisper-large-v3-turbo"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "automatic-speech-recognition",
+"created": "2026-04-27"
+},
+{
+"repo": "DeepBeepMeep/LTX-2",
+"downloads": 744250,
+"author": "DeepBeepMeep",
+"bases": [
+"Lightricks/LTX-2"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-01-06"
+},
+{
+"repo": "lmstudio-community/Qwen3.5-9B-GGUF",
+"downloads": 723387,
+"author": "lmstudio-community",
+"bases": [
+"Qwen/Qwen3.5-9B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-03-02"
+},
+{
+"repo": "Jmica/Drama-3-GGUF",
+"downloads": 702945,
+"author": "Jmica",
+"bases": [
+"fishaudio/drama-3"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-to-speech",
+"created": "2026-10-13"
+},
+{
+"repo": "OBLITERATUS/Qwen3.8-27B-OBLITERATED",
+"downloads": 701542,
+"author": "OBLITERATUS",
+"bases": [
+"Qwen/Qwen3.8-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-08-19"
+},
+{
+"repo": "unsloth/LFM2.5-24B-A2B-GGUF",
+"downloads": 700459,
+"author": "unsloth",
+"bases": [
+"LiquidAI/LFM2.5-24B-A2B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-13"
+},
+{
+"repo": "handy-computer/canary-1b-v2-gguf",
+"downloads": 682134,
+"author": "handy-computer",
+"bases": [
+"nvidia/canary-1b-v2"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "automatic-speech-recognition",
+"created": "2026-05-08"
+},
+{
+"repo": "ccore/Qwen3.5-4B-3D-Coder",
+"downloads": 681251,
+"author": "ccore",
+"bases": [
+"Qwen/Qwen3.5-4B"
+],
+"relations": [
+"finetune"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-10-25"
+},
+{
+"repo": "handy-computer/Qwen3-ASR-0.6B-gguf",
+"downloads": 679194,
+"author": "handy-computer",
+"bases": [
+"Qwen/Qwen3-ASR-0.6B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "automatic-speech-recognition",
+"created": "2026-04-20"
+},
+{
+"repo": "AtomicChat/Qwen3.8-Flash-Next-GGUF",
+"downloads": 669325,
+"author": "AtomicChat",
+"bases": [
+"Qwen/Qwen3.8-Flash-Next"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-08-26"
+},
+{
+"repo": "unsloth/Qwen3.5-2B-GGUF",
+"downloads": 668930,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen3.5-2B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-02-28"
+},
+{
+"repo": "InternScience/Sage-A1.5-Q8_0-GGUF",
+"downloads": 663844,
+"author": "InternScience",
+"bases": [
+"InternScience/Sage-A1.5"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-21"
+},
+{
+"repo": "unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF",
+"downloads": 658007,
+"author": "unsloth",
+"bases": [
+"nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-BF16"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-23"
+},
+{
+"repo": "Serveurperso/OmniVoice-GGUF",
+"downloads": 657633,
+"author": "Serveurperso",
+"bases": [
+"k2-fsa/OmniVoice"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-to-speech",
+"created": "2026-04-27"
+},
+{
+"repo": "AtomicChat/MiniCPM-V-4.7-35B-A3B-Uncensored-GGUF",
+"downloads": 657185,
+"author": "AtomicChat",
+"bases": [
+"openbmb/MiniCPM-V-4.7-35B-A3B"
+],
+"relations": [
+"finetune"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-10-12"
+},
+{
+"repo": "soyaakinohara/Spark-X2.5-4B-Heretic-jp-gguf",
+"downloads": 656013,
+"author": "soyaakinohara",
+"bases": [
+"XHToken/Spark-X2.5-4B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-09-04"
+},
+{
+"repo": "Maximilian228/Qwen3.8-Flash-Next-NVIDIA-NVFP4-Strata",
+"downloads": 654188,
+"author": "Maximilian228",
+"bases": [
+"nvidia/Qwen3.8-Flash-Next-NVFP4"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-09"
+},
+{
+"repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+"downloads": 653864,
+"author": "Qwen",
+"bases": [
+"Qwen/Qwen3-VL-4B-Instruct"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2025-10-31"
+},
+{
+"repo": "HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive",
+"downloads": 633608,
+"author": "HauhauCS",
+"bases": [
+"Qwen/Qwen3.5-9B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-03-04"
+},
+{
+"repo": "audio-cpp/MiniMax-Music3-GGUF",
+"downloads": 627146,
+"author": "audio-cpp",
+"bases": [
+"MiniMaxAI/MiniMax-Music3"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-to-audio",
+"created": "2026-08-14"
+},
+{
+"repo": "llmfan46/Qwen3-Coder-Next-Uncensored-Heretic-GGUF",
+"downloads": 624651,
+"author": "llmfan46",
+"bases": [
+"llmfan46/Qwen3-Coder-Next-Uncensored-Heretic"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-08-30"
+},
+{
+"repo": "ISTA-DASLab/DeepSeek-V4.1-Flash-1017-GSQ-RCO-Coder-GGUF",
+"downloads": 622145,
+"author": "ISTA-DASLab",
+"bases": [
+"deepseek-ai/DeepSeek-V4.1-Flash-1017"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-11-02"
+},
+{
+"repo": "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+"downloads": 616517,
+"author": "Qwen",
+"bases": [
+"Qwen/Qwen2.5-0.5B-Instruct"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2024-09-17"
+},
+{
+"repo": "philbert440/Qwen3.8-27B-Uncensored-Cyber-GGUF",
+"downloads": 614346,
+"author": "philbert440",
+"bases": [
+"philbert440/Qwen3.8-27B-Uncensored-Cyber"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-08-17"
+},
+{
+"repo": "scragnog/MOSS-Music-8B-Instruct-GGUF",
+"downloads": 612653,
+"author": "scragnog",
+"bases": [
+"OpenMOSS-Team/MOSS-Music-8B-Instruct"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "audio-text-to-text",
+"created": "2026-08-16"
+},
+{
+"repo": "InternScience/Sage-A1.5-Q4_K_M-GGUF",
+"downloads": 612149,
+"author": "InternScience",
+"bases": [
+"InternScience/Sage-A1.5"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-21"
+},
+{
+"repo": "Kujira/Underdog-Saluki-27B-1.0-MTP-Abliterated-GGUF",
+"downloads": 609784,
+"author": "Kujira",
+"bases": [
+"ConwayResearch/Underdog-Saluki-27B-1.0"
+],
+"relations": [
+"finetune"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-09"
+},
+{
+"repo": "QuantStack/Wan2.2-TI2V-5B-GGUF",
+"downloads": 607024,
+"author": "QuantStack",
+"bases": [
+"Wan-AI/Wan2.2-TI2V-5B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-to-video",
+"created": "2025-07-28"
+},
+{
+"repo": "unsloth/Qwen3-4B-GGUF",
+"downloads": 599652,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen3-4B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2025-04-28"
+},
+{
+"repo": "unsloth/gpt-oss-20b-GGUF",
+"downloads": 595661,
+"author": "unsloth",
+"bases": [
+"openai/gpt-oss-20b"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2025-08-05"
+},
+{
+"repo": "ggml-org/gemma-3-1b-it-GGUF",
+"downloads": 591744,
+"author": "ggml-org",
+"bases": [
+"google/gemma-3-1b-it"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2025-03-12"
+},
+{
+"repo": "ggml-org/models-moved",
+"downloads": 587776,
+"author": "ggml-org",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": null,
+"created": "2023-12-18"
+},
+{
+"repo": "lmstudio-community/gemma-4-E4B-it-GGUF",
+"downloads": 581346,
+"author": "lmstudio-community",
+"bases": [
+"google/gemma-4-E4B-it"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-04-01"
+},
+{
+"repo": "AtomicChat/Qwen-Image-2.1-Turbo-Uncensored-GGUF",
+"downloads": 577949,
+"author": "AtomicChat",
+"bases": [
+"Qwen/Qwen3-VL-8B-Instruct"
+],
+"relations": [
+"finetune"
+],
+"gated": false,
+"pipeline": "text-to-image",
+"created": "2026-10-09"
+},
+{
+"repo": "handy-computer/cohere-transcribe-03-2026-gguf",
+"downloads": 577452,
+"author": "handy-computer",
+"bases": [
+"CohereLabs/cohere-transcribe-03-2026"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "automatic-speech-recognition",
+"created": "2026-04-15"
+},
+{
+"repo": "empero-ai/Qwen3.8-4B-Distill-GGUF",
+"downloads": 572490,
+"author": "empero-ai",
+"bases": [
+"empero-ai/Qwen3.8-4B-Distill"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-08-15"
+},
+{
+"repo": "unsloth/LTX-2.3-GGUF",
+"downloads": 571633,
+"author": "unsloth",
+"bases": [
+"Lightricks/LTX-2.3"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-to-video",
+"created": "2026-03-05"
+},
+{
+"repo": "ampixa/sanoTTS",
+"downloads": 562393,
+"author": "ampixa",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": "text-to-speech",
+"created": "2026-07-13"
+},
+{
+"repo": "Serveurperso/MiniMax-Music3-GGUF",
+"downloads": 562267,
+"author": "Serveurperso",
+"bases": [
+"MiniMaxAI/MiniMax-Music3"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-08-14"
+},
+{
+"repo": "QuantStack/Wan2.2-T2V-A14B-GGUF",
+"downloads": 561210,
+"author": "QuantStack",
+"bases": [
+"Wan-AI/Wan2.2-T2V-A14B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-to-video",
+"created": "2025-07-28"
+},
+{
+"repo": "unsloth/gemma-4-31B-it-GGUF",
+"downloads": 560801,
+"author": "unsloth",
+"bases": [
+"google/gemma-4-31B-it"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-04-01"
+},
+{
+"repo": "bartowski/Qwen2.5-32B-Instruct-GGUF",
+"downloads": 560725,
+"author": "bartowski",
+"bases": [
+"Qwen/Qwen2.5-32B-Instruct"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2024-09-17"
+},
+{
+"repo": "ggml-org/gpt-oss-20b-GGUF",
+"downloads": 553926,
+"author": "ggml-org",
+"bases": [
+"openai/gpt-oss-20b"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2025-08-02"
+},
+{
+"repo": "nvidia/parakeet-tdt-0.6b-v3",
+"downloads": 552485,
+"author": "nvidia",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": "automatic-speech-recognition",
+"created": "2025-08-04"
+},
+{
+"repo": "Qwen/Qwen2.5-Coder-7B-Instruct-GGUF",
+"downloads": 547603,
+"author": "Qwen",
+"bases": [
+"Qwen/Qwen2.5-Coder-7B-Instruct"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2024-09-18"
+},
+{
+"repo": "unsloth/Qwen-Image-2512-GGUF",
+"downloads": 545590,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen-Image-2512"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-to-image",
+"created": "2025-12-30"
+},
+{
+"repo": "handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf",
+"downloads": 534652,
+"author": "handy-computer",
+"bases": [
+"nvidia/nemotron-3.5-asr-streaming-0.6b"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "automatic-speech-recognition",
+"created": "2026-06-07"
+},
+{
+"repo": "HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive",
+"downloads": 528744,
+"author": "HauhauCS",
+"bases": [],
+"relations": [],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-04-02"
+},
+{
+"repo": "unsloth/LTX-2.5-GGUF",
+"downloads": 527088,
+"author": "unsloth",
+"bases": [
+"Lightricks/LTX-2.5"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-to-video",
+"created": "2026-10-13"
+},
+{
+"repo": "HauhauCS/Gemma4-26B-A4B-QAT-Uncensored-HauhauCS-Balanced-MTP",
+"downloads": 518743,
+"author": "HauhauCS",
+"bases": [
+"google/gemma-4-26B-A4B-it"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-06-24"
+},
+{
+"repo": "empero-ai/Qwen3.8-9B-Distill-GGUF",
+"downloads": 515498,
+"author": "empero-ai",
+"bases": [
+"empero-ai/Qwen3.8-9B-Distill"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-08-15"
+},
+{
+"repo": "empero-ai/Qwen3.8-2B-Distill-GGUF",
+"downloads": 512217,
+"author": "empero-ai",
+"bases": [
+"empero-ai/Qwen3.8-2B-Distill"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-08-15"
+},
+{
+"repo": "unsloth/FLUX.2-klein-4B-GGUF",
+"downloads": 508219,
+"author": "unsloth",
+"bases": [
+"black-forest-labs/FLUX.2-klein-4B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-to-image",
+"created": "2026-01-15"
+},
+{
+"repo": "unsloth/flux-3-image-klein-GGUF",
+"downloads": 502938,
+"author": "unsloth",
+"bases": [
+"black-forest-labs/flux-3-image-klein"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-to-image",
+"created": "2026-10-16"
+},
+{
+"repo": "jialinyyzz/humanizer",
+"downloads": 501348,
+"author": "jialinyyzz",
+"bases": [
+"google/gemma-4-12B"
+],
+"relations": [
+"finetune"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-09-11"
+},
+{
+"repo": "LiquidAI/LFM2.5-Audio-1.5B-JP-GGUF",
+"downloads": 500663,
+"author": "LiquidAI",
+"bases": [
+"LiquidAI/LFM2.5-Audio-1.5B-JP"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "audio-to-audio",
+"created": "2026-05-27"
+},
+{
+"repo": "mudler/Ornith-1.5-35B-A3B-APEX-MTP-GGUF",
+"downloads": 495419,
+"author": "mudler",
+"bases": [
+"ornith-ai/Ornith-1.5-35B-A3B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-08-19"
+},
+{
+"repo": "ggml-org/gpt-oss-120b-GGUF",
+"downloads": 494775,
+"author": "ggml-org",
+"bases": [
+"openai/gpt-oss-120b"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2025-08-02"
+},
+{
+"repo": "unsloth/Ornith-1.0-9B-GGUF",
+"downloads": 490745,
+"author": "unsloth",
+"bases": [
+"ornith-ai/Ornith-1.0-9B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-07-17"
+},
+{
+"repo": "unsloth/FLUX.2-klein-9B-GGUF",
+"downloads": 479911,
+"author": "unsloth",
+"bases": [
+"black-forest-labs/FLUX.2-klein-9B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-to-image",
+"created": "2026-01-15"
+},
+{
+"repo": "FINAL-Bench/POCKET-Darwin-180B-GGUF",
+"downloads": 473229,
+"author": "FINAL-Bench",
+"bases": [
+"FINAL-Bench/Darwin-180B-RSI-R3"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-10-02"
+},
+{
+"repo": "SyndicateLabs/GLM-5.3-Flash-CYBERSECURITY-GGUF",
+"downloads": 471052,
+"author": "SyndicateLabs",
+"bases": [
+"dealignai/GLM-5.3-Flash-CYBERSECURITY-W4A16"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-09-13"
+},
+{
+"repo": "unsloth/Qwen3.5-0.8B-GGUF",
+"downloads": 465677,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen3.5-0.8B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-03-01"
+},
+{
+"repo": "unsloth/Qwen3.5-27B-GGUF",
+"downloads": 464436,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen3.5-27B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-02-24"
+},
+{
+"repo": "unsloth/Qwen3.5-35B-A3B-GGUF",
+"downloads": 460553,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen3.5-35B-A3B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-02-24"
+},
+{
+"repo": "peasantsmith/Hy4-Flash-Maya-GGUF",
+"downloads": 458043,
+"author": "peasantsmith",
+"bases": [
+"tencent/Hy4-flash"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-11-18"
+},
+{
+"repo": "DavidAU/Qwen3.8-27B-Cold-Fusion-GAIN-V1.1-NM-DAU-NEO-MAX-MTP-GGUF",
+"downloads": 457282,
+"author": "DavidAU",
+"bases": [
+"DavidAU/Qwen3.8-27B-Cold-Fusion-GAIN-V1.1"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-08-17"
+},
+{
+"repo": "LiquidAI/LFM3-Omni-2B-GGUF",
+"downloads": 456130,
+"author": "LiquidAI",
+"bases": [
+"LiquidAI/LFM3-Omni-2B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "any-to-any",
+"created": "2026-10-27"
+},
+{
+"repo": "abenzerps/Apodex-1.1-mini-GGUF",
+"downloads": 449740,
+"author": "abenzerps",
+"bases": [
+"apodex/Apodex-1.1-mini"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2026-08-24"
+},
+{
+"repo": "unsloth/Qwen3-1.7B-GGUF",
+"downloads": 446367,
+"author": "unsloth",
+"bases": [
+"Qwen/Qwen3-1.7B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "text-generation",
+"created": "2025-04-28"
+},
+{
+"repo": "mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-i1-GGUF",
+"downloads": 444315,
+"author": "mradermacher",
+"bases": [
+"xtools-at/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-11-12"
+},
+{
+"repo": "handy-computer/Voxtral-Mini-4B-Realtime-2602-gguf",
+"downloads": 439069,
+"author": "handy-computer",
+"bases": [
+"mistralai/Voxtral-Mini-4B-Realtime-2602"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "automatic-speech-recognition",
+"created": "2026-06-05"
+},
+{
+"repo": "antirez/deepseek-v4.1-flash-gguf",
+"downloads": 437932,
+"author": "antirez",
+"bases": [
+"deepseek-ai/DeepSeek-V4.1-Flash"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-09-11"
+},
+{
+"repo": "openbmb/MiniCPM-V-4.7-35B-A3B-gguf",
+"downloads": 436269,
+"author": "openbmb",
+"bases": [
+"openbmb/MiniCPM-V-4.7-35B-A3B"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": "image-text-to-text",
+"created": "2026-10-06"
+},
+{
+"repo": "mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF",
+"downloads": 432426,
+"author": "mradermacher",
+"bases": [
+"huihui-ai/Huihui-Qwen3.5-9B-abliterated"
+],
+"relations": [
+"quantized"
+],
+"gated": false,
+"pipeline": null,
+"created": "2026-03-10"
+}
+]
+}
