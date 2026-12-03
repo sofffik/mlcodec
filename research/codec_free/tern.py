@@ -68,7 +68,7 @@ files = [s.rfilename for s in HfApi().model_info(R).siblings]
 f143 = next(f for f in files if "PTQ1_0" in f); f42 = next(f for f in files if f.endswith("-Q2_0.gguf")); fp2 = next(f for f in files if f.endswith("PQ2_0.gguf"))
 H1, D1 = header(f143); H2, D2 = header(f42); H3, D3 = header(fp2)
 print("TN types:", f143, sorted({v[0] for v in H1.values()}), "|", f42, sorted({v[0] for v in H2.values()}), "|", fp2, sorted({v[0] for v in H3.values()}), flush=True)
-names = [n for n in H1 if H1[n][0] == 143 and n in H2 and H2[n][0] == 42][:6]
+names = [n for n in H1 if H1[n][0] == 143 and n in H2 and H2[n][0] == 42][:6] if __name__ == "__main__" else []
 for name in names:
     nb = 1024; a = H1[name][2] + D1; b = H2[name][2] + D2
     b1 = np.frombuffer(rng(f143, a + 4096 * 28, a + 4096 * 28 + nb * 28), np.uint8).reshape(nb, 28)

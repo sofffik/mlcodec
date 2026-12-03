@@ -916,3 +916,20 @@ OUTCOME tern.py (15:54, run 47120452116): FAILED. Best agreement 0.498-0.504 in 
 token_embd, attn_gate, attn_qkv, ffn_down, ffn_gate), the same layout pair winning everywhere - the level a guess
 reaches when about half the symbols are zero. My candidate layouts are not the fork's. Next: read the fork's source
 (block structs, dequantize functions) instead of guessing.
+OUTCOMES (16:00):
+- Qwen with two-sided scales (run 47116844072): paired 283 of 339 tensors; fp16 file 84.51 -> 5.72 % of itself;
+  repository 15.87 -> **1.57 %** (predicted 2-3.5 %: better than the range); rebuild EXACT 9 of 9, 55 MB/s.
+- ccore with its own safetensors named (run 47118477060): 62.22 % alone -> **8.98 %** (benchmark figure with the
+  card's base: 55.72 %); Q8_0 95.90 -> 11.52 % of itself, Q4_K_M 5.59 -> 6.89 % (WORSE than with the repository's own
+  Q8_0 as its seat); rebuild EXACT 3 of 3. Prediction 0.1-2 %: FAILED. Measured cause so far: only 80 % of the Q8_0
+  blocks derive from these safetensors in the plain reading; the other 20 % NOT yet explained.
+- Ternary fork source (PrismML-Eng/llama.cpp, branch prism, commit 9470eb93): Q2_0 (id 42, also in mainline) and
+  PQ2_0 (142): fp16 d first, 2-bit codes LSB first, value (q-1) d, d = absmax of the group (64 / 128); PTQ1_0 (143):
+  24 bytes of 5 trits in stages of 16 and 8 bytes (value n*16+m, then 80+n*8+m), 2 bytes of 4 trits, fp16 d LAST;
+  trit = ((byte*3^n mod 256)*3)>>8. My guessed layouts had d first and one stage: that is why they failed.
+Prediction for tern2.py (written now): with the true layouts, PQ2_0 and PTQ1_0 hold the same codes (0..2) and the
+same d in >= 99.9 % of 128-groups; Q2_0's codes equal PQ2_0's in >= 99 % of weights (its d is the absmax of 64
+instead of 128): 70 %.
+OUTCOME tern2.py (16:04, run 47122186931): HELD, fully. 202 tensors in all three files; on 12 of them (2,048
+groups of 128 each): PTQ1_0 codes = PQ2_0 codes 100.000 %, d equal 100 %; Q2_0 codes = PQ2_0 codes 100.000 %, PQ2_0's d
+= the larger of the two Q2_0 d 100 %; code 3 never used. The three files are one ternary model in three packings.
