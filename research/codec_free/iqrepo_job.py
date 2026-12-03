@@ -49,7 +49,11 @@ def main(case):
     dl = os.path.join(W, "dl"); os.makedirs(dl, exist_ok=True); paths = []
     t0 = time.time()
     for n in pick: paths.append(hf_hub_download(repo, n, local_dir=dl))
-    ext = [hf_hub_download(up, "model.safetensors", local_dir=os.path.join(W, "up"))] if up else []
+    ext = []
+    if up:                                                           # every safetensors file of the upstream repository, whatever its name
+        ups = [s_.rfilename for s_ in HfApi().model_info(up).siblings if s_.rfilename.endswith(".safetensors") and "adapter" not in s_.rfilename.lower()]
+        if not ups: raise SystemExit("no safetensors file in %s" % up)
+        ext = [hf_hub_download(up, n_, local_dir=os.path.join(W, "up")) for n_ in ups]
     imp = hf_hub_download(repo, imf, local_dir=os.path.join(W, "imx")) if imf else None; kw = {"imatrix": imp} if imp else {}; nomx = None
     tot = sum(os.path.getsize(p) for p in paths)
     where = {os.path.basename(p): p for p in paths}

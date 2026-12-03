@@ -919,7 +919,8 @@ def _h16(v):
     with np.errstate(over="ignore", invalid="ignore"): return v.astype(np.float16).astype(np.float32)
 
 
-CBX_SAMPLE = 2048                                                   # blocks that decide whether a tensor is re-quantised exactly
+CBX_FIRST = 256                                                     # blocks of the first look
+CBX_SAMPLE = 2048                                                   # blocks that decide which build re-quantises a tensor exactly
 CBX_MIN = 0.9                                                       # share of them that must come back whole
 
 
@@ -935,17 +936,21 @@ def _code_cbx(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, qwv):
     cands = ([(1, fz, gz) for fz, gz in GQ.CBX_TRY] if mat else []) + ([(2, fz, gz) for fz, gz in GQ.CBX_TRY] if ty in GQ.CBX_STATIC else [])
     if not cands: return None, None
     qw_of = lambda i0, i1: _qw_tile(qwv, ne0, i0 * wpb, i1 * wpb).reshape(-1, wpb)
-    ns = min(nblk, CBX_SAMPLE)
-    blk = np.frombuffer(mm, np.uint8, ns * bs, off).reshape(-1, bs); ref = _ref_values(rmm, rinfo, 0, ns * wpb).reshape(-1, wpb); best = None
     changed = lambda a, b: not np.array_equal(a.view(np.uint32), b.view(np.uint32))
-    rh = _h16(ref)
-    for h in ((0, 1) if changed(rh, ref) else (0,)):                 # which search, compiled how, reading which float file? a sample of the first blocks decides
-        for m, fz, gz in cands:
-            hit = int((GQ.requant(ty, rh if h else ref, qw_of(0, ns) if m == 1 else None, threads, fz, gz) == blk).all(1).sum())
-            if best is None or hit > best[0]: best = (hit, m, fz, gz, h)
-            if hit == ns: break
-        if best[0] == ns: break
-    if best[0] < CBX_MIN * ns: return None, None
+    def sample(ns, cs):                                              # blocks of the first ns that come back whole, for each (search, build, float reading) of cs
+        blk = np.frombuffer(mm, np.uint8, ns * bs, off).reshape(-1, bs); ref = _ref_values(rmm, rinfo, 0, ns * wpb).reshape(-1, wpb); rh = _h16(ref); out = []
+        for m, fz, gz, h in cs:
+            if h and not changed(rh, ref): continue
+            out.append((int((GQ.requant(ty, rh if h else ref, qw_of(0, ns) if m == 1 else None, threads, fz, gz) == blk).all(1).sum()), m, fz, gz, h))
+            if out[-1][0] == ns: break
+        return out
+    n0 = min(nblk, CBX_FIRST)                                        # a small sample first: a tensor made from another float is dropped at once
+    got = [c for c in sample(n0, [c + (h,) for h in (0, 1) for c in cands]) if c[0] >= CBX_MIN * n0]
+    if not got: return None, None
+    if nblk > n0:                                                    # which search, compiled how, reading which float file? the larger sample decides
+        ns = min(nblk, CBX_SAMPLE); got = [c for c in sample(ns, [c[1:] for c in sorted(got, key=lambda c: -c[0])]) if c[0] >= CBX_MIN * ns]
+        if not got: return None, None
+    best = max(got, key=lambda c: c[0])
     _, m, fz, gz, h16 = best; idx = []; xors = []
     for i0 in range(0, nblk, CHUNK):
         i1 = min(nblk, i0 + CHUNK)

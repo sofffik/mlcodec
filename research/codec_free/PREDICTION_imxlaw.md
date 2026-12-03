@@ -376,3 +376,15 @@ unsloth/Qwen3.5-0.8B-GGUF, 25 files, 14.08 GB, upstream Qwen/Qwen3.5-0.8B named,
 Benchmark figure with tonight's code but no matrix: 1.28 % of raw (9.32 % without upstream).
 Predictions: 1. whole repository 0.2-0.5 % of raw. 2. matrix-made tensors 0.1-0.6 % of themselves (not 0.01 %:
 the unexplained 1-2 % of blocks). 3. every file byte-identical. 4. pack 10-25 MB/s, rebuild 20-50 MB/s on 4 cores.
+
+### unsloth, one hypothesis tested and my run that failed (2026-12-03 05:12-05:14)
+Hypothesis: the miss counts on unsloth's tensors (IQ2_XXS 7, IQ3_XXS 251, IQ2_S 656) are those of a last-bit change
+(the same data type gives 7 / 228 / 629 between a fused and an unfused build), so its matrix values may have passed
+through the legacy file format (value * calls stored, / calls on reading). Tested (unlegacy.py): 8 ways of forming
+the value (through 79, 80, 81, 160 calls, reciprocal, double division, count as chunks * size) all leave 645-700 and
+245-270 blocks missed. FAILED: the cause is a last-bit difference somewhere, but not this one. Not found.
+Run 47025402449 (case 12) stopped in 5 minutes: my job asked the upstream repository for "model.safetensors"; its
+file is "model.safetensors-00001-of-00001.safetensors". I had not listed the upstream's files before the run (the
+recorded lesson, again). The job now takes every safetensors file of the upstream; checked on all five upstreams.
+Packer: a first look at 256 blocks before the 2048-block sample, so a codebook tensor made from another float costs
+about 0.05 s instead of 0.4 s to turn away.
