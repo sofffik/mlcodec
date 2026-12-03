@@ -802,3 +802,7 @@ Predictions for case 5 (mradermacher Qwen2.5-Coder-0.5B i1, 24 files, 8.57 GB; b
 container 1-3 % of raw with hints; rebuild 90-150 MB/s (2-3x: the IQ2 / IQ3 tensors take most of the rebuild time,
 the hint cuts them 4-8x); pack 10-30 % slower; 24 of 24 byte-identical both ways. Cases 6 / 7 (1.5-1.7 B) alike in
 ratio. Smallest case (14, bartowski SmolLM2-360M) runs first alone as the plumbing check.
+Plumbing run (47101567730, case 14, bartowski SmolLM2-360M, 23 files, 6.48 GB, 4 server cores): IQ2 / IQ3 tensors are
+only 1 % of this repository. Without hints 0.039 % of raw, pack 29.2 MB/s, rebuild 72.3 MB/s; with hints 0.066 %,
+pack 28.3, rebuild 78.7 MB/s (+9 %); hints 2.8 % of those tensors; 23 of 23 byte-identical both ways.
+Five cases started 14:16: 5, 6, 7 (mradermacher i1), 12 (unsloth), 13 (bartowski 0.5B).
