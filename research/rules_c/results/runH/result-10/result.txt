@@ -1,0 +1,278 @@
+mode rules job 10 | 4 cpus |  AMD EPYC 9V45 96-Core Processor | Python 3.12.16
+JOB calib | AMD EPYC 9V45 96-Core Processor, 4 logical CPUs | mlcodec 0.2.11, fdlr library True, integer coder True | numpy 2.5.5
+Calibrated survey images as the whole detector counts they were computed from; bits are per pixel (32 = raw float32)
+SDSS frame-r-003918-3-0213: 2048 x 1489; form sdss, 14 low mantissa bits dropped, counts 73..39631, 0 of 3049472 pixels kept as they are
+ROW | SDSS frame-r-003918-3-0213         | as archived (bzip2, the whole FITS file with its calibration) | 1 |      3306106 |  27.104 % |   8.673 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | SDSS frame-r-003918-3-0213         | ours: whole counts through the integer coder | 1 |      1674665 |  13.729 % |   4.393 bits | enc   256.02 MB/s | dec   809.58 MB/s | exact | calibration not counted: the archive holds it either way
+ROW | SDSS frame-r-003918-3-0213         | ours + the calibration it needs (zstd -19)   | 1 |      1763363 |  14.456 % |   4.626 bits | enc   256.02 MB/s | dec   809.58 MB/s | exact
+ROW | SDSS frame-r-003918-3-0213         | gzip -9 of the image bytes                   | 1 |      4864943 |  39.883 % |  12.763 bits | enc     2.51 MB/s | dec   381.00 MB/s | exact
+ROW | SDSS frame-r-003918-3-0213         | bzip2 -9 of the image bytes                  | 1 |      3190757 |  26.158 % |   8.371 bits | enc    20.27 MB/s | dec    48.77 MB/s | exact
+ROW | SDSS frame-r-003918-3-0213         | xz -9e of the image bytes                    | 1 |      3236140 |  26.530 % |   8.490 bits | enc     1.86 MB/s | dec   131.61 MB/s | exact
+ROW | SDSS frame-r-003918-3-0213         | zstd -19 of the image bytes                  | 1 |      3831873 |  31.414 % |  10.053 bits | enc     2.42 MB/s | dec   945.20 MB/s | exact
+ROW | SDSS frame-r-003918-3-0213         | pcodec on the floats (auto, level 8)         | 1 |      4023525 |  32.985 % |  10.555 bits | enc   269.76 MB/s | dec  3397.99 MB/s | exact
+ROW | SDSS frame-r-003918-3-0213         | ours: rules.encode on the floats (no calibration given) | 1 |      3904002 |  32.006 % |  10.242 bits | enc    16.35 MB/s | dec   365.84 MB/s | exact
+ROW | SDSS frame-r-003918-3-0213         | FITS tile compression GZIP_2 on the floats   | 1 |      5780160 |  47.387 % |  15.164 bits | enc    30.54 MB/s | dec   129.03 MB/s | exact | whole HDU bytes
+ROW | SDSS frame-r-003918-3-0213         | FITS RICE_1 (fpack's coder) on OUR recovered counts | 1 |      2024058 |  16.594 % |   5.310 bits | enc   278.54 MB/s | dec   446.20 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-r-003918-3-0213         | JPEG-XL lossless e7 on OUR recovered counts  | 1 |      1784937 |  14.633 % |   4.683 bits | enc     6.60 MB/s | dec   139.17 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-r-003918-3-0213         | pcodec on OUR recovered counts               | 1 |      1686563 |  13.827 % |   4.425 bits | enc   463.62 MB/s | dec  2150.67 MB/s | exact
+SDSS frame-g-003918-3-0213: 2048 x 1489; form sdss, 14 low mantissa bits dropped, counts 32..34548, 0 of 3049472 pixels kept as they are
+ROW | SDSS frame-g-003918-3-0213         | as archived (bzip2, the whole FITS file with its calibration) | 1 |      3114530 |  25.533 % |   8.171 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | SDSS frame-g-003918-3-0213         | ours: whole counts through the integer coder | 1 |      1564981 |  12.830 % |   4.106 bits | enc   245.07 MB/s | dec   852.00 MB/s | exact | calibration not counted: the archive holds it either way
+ROW | SDSS frame-g-003918-3-0213         | ours + the calibration it needs (zstd -19)   | 1 |      1653076 |  13.552 % |   4.337 bits | enc   245.07 MB/s | dec   852.00 MB/s | exact
+ROW | SDSS frame-g-003918-3-0213         | gzip -9 of the image bytes                   | 1 |      4824646 |  39.553 % |  12.657 bits | enc     2.38 MB/s | dec   387.01 MB/s | exact
+ROW | SDSS frame-g-003918-3-0213         | bzip2 -9 of the image bytes                  | 1 |      2992107 |  24.530 % |   7.850 bits | enc    21.77 MB/s | dec    48.22 MB/s | exact
+ROW | SDSS frame-g-003918-3-0213         | xz -9e of the image bytes                    | 1 |      3085736 |  25.297 % |   8.095 bits | enc     2.95 MB/s | dec   148.69 MB/s | exact
+ROW | SDSS frame-g-003918-3-0213         | zstd -19 of the image bytes                  | 1 |      3611701 |  29.609 % |   9.475 bits | enc     3.98 MB/s | dec  1268.00 MB/s | exact
+ROW | SDSS frame-g-003918-3-0213         | pcodec on the floats (auto, level 8)         | 1 |      4015176 |  32.917 % |  10.533 bits | enc   278.78 MB/s | dec  3482.72 MB/s | exact
+ROW | SDSS frame-g-003918-3-0213         | ours: rules.encode on the floats (no calibration given) | 1 |      3874527 |  31.764 % |  10.164 bits | enc    11.33 MB/s | dec   294.88 MB/s | exact
+ROW | SDSS frame-g-003918-3-0213         | FITS tile compression GZIP_2 on the floats   | 1 |      5771520 |  47.316 % |  15.141 bits | enc    31.71 MB/s | dec   129.68 MB/s | exact | whole HDU bytes
+ROW | SDSS frame-g-003918-3-0213         | FITS RICE_1 (fpack's coder) on OUR recovered counts | 1 |      1931295 |  15.833 % |   5.067 bits | enc   278.31 MB/s | dec   399.17 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-g-003918-3-0213         | JPEG-XL lossless e7 on OUR recovered counts  | 1 |      1688171 |  13.840 % |   4.429 bits | enc     6.94 MB/s | dec   119.74 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-g-003918-3-0213         | pcodec on OUR recovered counts               | 1 |      1579846 |  12.952 % |   4.145 bits | enc   475.86 MB/s | dec  2214.75 MB/s | exact
+SDSS frame-i-003918-3-0213: 2048 x 1489; form sdss, 14 low mantissa bits dropped, counts 100..35559, 0 of 3049472 pixels kept as they are
+ROW | SDSS frame-i-003918-3-0213         | as archived (bzip2, the whole FITS file with its calibration) | 1 |      3700757 |  30.339 % |   9.709 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | SDSS frame-i-003918-3-0213         | ours: whole counts through the integer coder | 1 |      1793909 |  14.707 % |   4.706 bits | enc   261.88 MB/s | dec   830.73 MB/s | exact | calibration not counted: the archive holds it either way
+ROW | SDSS frame-i-003918-3-0213         | ours + the calibration it needs (zstd -19)   | 1 |      1873564 |  15.360 % |   4.915 bits | enc   261.88 MB/s | dec   830.73 MB/s | exact
+ROW | SDSS frame-i-003918-3-0213         | gzip -9 of the image bytes                   | 1 |      5345119 |  43.820 % |  14.022 bits | enc     2.40 MB/s | dec   339.69 MB/s | exact
+ROW | SDSS frame-i-003918-3-0213         | bzip2 -9 of the image bytes                  | 1 |      3594503 |  29.468 % |   9.430 bits | enc    21.29 MB/s | dec    48.69 MB/s | exact
+ROW | SDSS frame-i-003918-3-0213         | xz -9e of the image bytes                    | 1 |      3537680 |  29.002 % |   9.281 bits | enc     2.73 MB/s | dec   137.39 MB/s | exact
+ROW | SDSS frame-i-003918-3-0213         | zstd -19 of the image bytes                  | 1 |      4129756 |  33.856 % |  10.834 bits | enc     3.46 MB/s | dec  1037.17 MB/s | exact
+ROW | SDSS frame-i-003918-3-0213         | pcodec on the floats (auto, level 8)         | 1 |      4337894 |  35.563 % |  11.380 bits | enc   262.57 MB/s | dec  3156.98 MB/s | exact
+ROW | SDSS frame-i-003918-3-0213         | ours: rules.encode on the floats (no calibration given) | 1 |      4189826 |  34.349 % |  10.992 bits | enc    12.78 MB/s | dec   290.87 MB/s | exact
+ROW | SDSS frame-i-003918-3-0213         | FITS tile compression GZIP_2 on the floats   | 1 |      5947200 |  48.756 % |  15.602 bits | enc    32.59 MB/s | dec   134.45 MB/s | exact | whole HDU bytes
+ROW | SDSS frame-i-003918-3-0213         | FITS RICE_1 (fpack's coder) on OUR recovered counts | 1 |      2115815 |  17.346 % |   5.551 bits | enc   285.66 MB/s | dec   472.20 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-i-003918-3-0213         | JPEG-XL lossless e7 on OUR recovered counts  | 1 |      1896416 |  15.547 % |   4.975 bits | enc     8.63 MB/s | dec   147.71 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-i-003918-3-0213         | pcodec on OUR recovered counts               | 1 |      1798903 |  14.748 % |   4.719 bits | enc   464.87 MB/s | dec  3169.05 MB/s | exact
+SDSS frame-z-003918-3-0213: 2048 x 1489; form sdss, 14 low mantissa bits dropped, counts 51..52569, 0 of 3049472 pixels kept as they are
+ROW | SDSS frame-z-003918-3-0213         | as archived (bzip2, the whole FITS file with its calibration) | 1 |      2871714 |  23.543 % |   7.534 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | SDSS frame-z-003918-3-0213         | ours: whole counts through the integer coder | 1 |      1561175 |  12.799 % |   4.096 bits | enc   257.89 MB/s | dec   890.05 MB/s | exact | calibration not counted: the archive holds it either way
+ROW | SDSS frame-z-003918-3-0213         | ours + the calibration it needs (zstd -19)   | 1 |      1634835 |  13.403 % |   4.289 bits | enc   257.89 MB/s | dec   890.05 MB/s | exact
+ROW | SDSS frame-z-003918-3-0213         | gzip -9 of the image bytes                   | 1 |      4492990 |  36.834 % |  11.787 bits | enc     2.84 MB/s | dec   413.83 MB/s | exact
+ROW | SDSS frame-z-003918-3-0213         | bzip2 -9 of the image bytes                  | 1 |      2773217 |  22.735 % |   7.275 bits | enc    21.33 MB/s | dec    42.51 MB/s | exact
+ROW | SDSS frame-z-003918-3-0213         | xz -9e of the image bytes                    | 1 |      2883244 |  23.637 % |   7.564 bits | enc     2.04 MB/s | dec   156.37 MB/s | exact
+ROW | SDSS frame-z-003918-3-0213         | zstd -19 of the image bytes                  | 1 |      3363212 |  27.572 % |   8.823 bits | enc     2.84 MB/s | dec  1020.48 MB/s | exact
+ROW | SDSS frame-z-003918-3-0213         | pcodec on the floats (auto, level 8)         | 1 |      3743729 |  30.692 % |   9.821 bits | enc   277.60 MB/s | dec  3411.71 MB/s | exact
+ROW | SDSS frame-z-003918-3-0213         | ours: rules.encode on the floats (no calibration given) | 1 |      3581751 |  29.364 % |   9.396 bits | enc    11.30 MB/s | dec   275.42 MB/s | exact
+ROW | SDSS frame-z-003918-3-0213         | FITS tile compression GZIP_2 on the floats   | 1 |      5630400 |  46.159 % |  14.771 bits | enc    32.10 MB/s | dec   132.15 MB/s | exact | whole HDU bytes
+ROW | SDSS frame-z-003918-3-0213         | FITS RICE_1 (fpack's coder) on OUR recovered counts | 1 |      1919740 |  15.738 % |   5.036 bits | enc   288.14 MB/s | dec   464.65 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-z-003918-3-0213         | JPEG-XL lossless e7 on OUR recovered counts  | 1 |      1673594 |  13.720 % |   4.391 bits | enc     6.41 MB/s | dec   123.95 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-z-003918-3-0213         | pcodec on OUR recovered counts               | 1 |      1570359 |  12.874 % |   4.120 bits | enc   479.24 MB/s | dec  3315.51 MB/s | exact
+SDSS frame-r-003918-5-0100: 2048 x 1489; form sdss, 14 low mantissa bits dropped, counts 82..12701, 0 of 3049472 pixels kept as they are
+ROW | SDSS frame-r-003918-5-0100         | as archived (bzip2, the whole FITS file with its calibration) | 1 |      3163484 |  25.935 % |   8.299 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | SDSS frame-r-003918-5-0100         | ours: whole counts through the integer coder | 1 |      1687349 |  13.833 % |   4.427 bits | enc   265.23 MB/s | dec   841.07 MB/s | exact | calibration not counted: the archive holds it either way
+ROW | SDSS frame-r-003918-5-0100         | ours + the calibration it needs (zstd -19)   | 1 |      1770711 |  14.517 % |   4.645 bits | enc   265.23 MB/s | dec   841.07 MB/s | exact
+ROW | SDSS frame-r-003918-5-0100         | gzip -9 of the image bytes                   | 1 |      4334730 |  35.537 % |  11.372 bits | enc     2.61 MB/s | dec   439.03 MB/s | exact
+ROW | SDSS frame-r-003918-5-0100         | bzip2 -9 of the image bytes                  | 1 |      3040954 |  24.930 % |   7.978 bits | enc    21.57 MB/s | dec    51.23 MB/s | exact
+ROW | SDSS frame-r-003918-5-0100         | xz -9e of the image bytes                    | 1 |      2997344 |  24.573 % |   7.863 bits | enc     2.56 MB/s | dec   136.31 MB/s | exact
+ROW | SDSS frame-r-003918-5-0100         | zstd -19 of the image bytes                  | 1 |      3605466 |  29.558 % |   9.459 bits | enc     3.67 MB/s | dec  1212.35 MB/s | exact
+ROW | SDSS frame-r-003918-5-0100         | pcodec on the floats (auto, level 8)         | 1 |      3659486 |  30.001 % |   9.600 bits | enc   265.11 MB/s | dec  3218.08 MB/s | exact
+ROW | SDSS frame-r-003918-5-0100         | ours: rules.encode on the floats (no calibration given) | 1 |      3841882 |  31.496 % |  10.079 bits | enc    10.85 MB/s | dec   404.95 MB/s | exact
+ROW | SDSS frame-r-003918-5-0100         | FITS tile compression GZIP_2 on the floats   | 1 |      5402880 |  44.294 % |  14.174 bits | enc    31.53 MB/s | dec   126.74 MB/s | exact | whole HDU bytes
+ROW | SDSS frame-r-003918-5-0100         | FITS RICE_1 (fpack's coder) on OUR recovered counts | 1 |      2027362 |  16.621 % |   5.319 bits | enc   281.58 MB/s | dec   456.24 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-r-003918-5-0100         | JPEG-XL lossless e7 on OUR recovered counts  | 1 |      1791556 |  14.687 % |   4.700 bits | enc     6.67 MB/s | dec   136.87 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-r-003918-5-0100         | pcodec on OUR recovered counts               | 1 |      1703558 |  13.966 % |   4.469 bits | enc   458.92 MB/s | dec  3214.70 MB/s | exact
+SDSS frame-g-001000-2-0150: 2048 x 1489; form sdss, 14 low mantissa bits dropped, counts 93..18345, 0 of 3049472 pixels kept as they are
+ROW | SDSS frame-g-001000-2-0150         | as archived (bzip2, the whole FITS file with its calibration) | 1 |      4299840 |  35.251 % |  11.280 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | SDSS frame-g-001000-2-0150         | ours: whole counts through the integer coder | 1 |      1785666 |  14.639 % |   4.685 bits | enc   255.78 MB/s | dec   864.64 MB/s | exact | calibration not counted: the archive holds it either way
+ROW | SDSS frame-g-001000-2-0150         | ours + the calibration it needs (zstd -19)   | 1 |      1894329 |  15.530 % |   4.970 bits | enc   255.78 MB/s | dec   864.64 MB/s | exact
+ROW | SDSS frame-g-001000-2-0150         | gzip -9 of the image bytes                   | 1 |      5204861 |  42.670 % |  13.654 bits | enc     2.15 MB/s | dec   346.88 MB/s | exact
+ROW | SDSS frame-g-001000-2-0150         | bzip2 -9 of the image bytes                  | 1 |      4134208 |  33.893 % |  10.846 bits | enc    21.18 MB/s | dec    53.45 MB/s | exact
+ROW | SDSS frame-g-001000-2-0150         | xz -9e of the image bytes                    | 1 |      3609796 |  29.594 % |   9.470 bits | enc     2.73 MB/s | dec   109.49 MB/s | exact
+ROW | SDSS frame-g-001000-2-0150         | zstd -19 of the image bytes                  | 1 |      4362308 |  35.763 % |  11.444 bits | enc     3.79 MB/s | dec   795.60 MB/s | exact
+ROW | SDSS frame-g-001000-2-0150         | pcodec on the floats (auto, level 8)         | 1 |      4014015 |  32.907 % |  10.530 bits | enc   126.78 MB/s | dec  1567.22 MB/s | exact
+ROW | SDSS frame-g-001000-2-0150         | ours: rules.encode on the floats (no calibration given) | 1 |      4783928 |  39.219 % |  12.550 bits | enc    13.38 MB/s | dec   290.38 MB/s | exact
+ROW | SDSS frame-g-001000-2-0150         | FITS tile compression GZIP_2 on the floats   | 1 |      5774400 |  47.339 % |  15.149 bits | enc    31.07 MB/s | dec   119.63 MB/s | exact | whole HDU bytes
+ROW | SDSS frame-g-001000-2-0150         | FITS RICE_1 (fpack's coder) on OUR recovered counts | 1 |      2147703 |  17.607 % |   5.634 bits | enc   273.98 MB/s | dec   448.87 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-g-001000-2-0150         | JPEG-XL lossless e7 on OUR recovered counts  | 1 |      1919614 |  15.737 % |   5.036 bits | enc     9.27 MB/s | dec   147.36 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-g-001000-2-0150         | pcodec on OUR recovered counts               | 1 |      1791920 |  14.690 % |   4.701 bits | enc   475.35 MB/s | dec  3443.22 MB/s | exact
+SDSS frame-i-004263-4-0120: 2048 x 1489; form sdss, 14 low mantissa bits dropped, counts 153..22079, 0 of 3049472 pixels kept as they are
+ROW | SDSS frame-i-004263-4-0120         | as archived (bzip2, the whole FITS file with its calibration) | 1 |      3427494 |  28.099 % |   8.992 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | SDSS frame-i-004263-4-0120         | ours: whole counts through the integer coder | 1 |      1865522 |  15.294 % |   4.894 bits | enc   273.58 MB/s | dec   853.35 MB/s | exact | calibration not counted: the archive holds it either way
+ROW | SDSS frame-i-004263-4-0120         | ours + the calibration it needs (zstd -19)   | 1 |      1944411 |  15.941 % |   5.101 bits | enc   273.58 MB/s | dec   853.35 MB/s | exact
+ROW | SDSS frame-i-004263-4-0120         | gzip -9 of the image bytes                   | 1 |      4699483 |  38.527 % |  12.329 bits | enc     2.48 MB/s | dec   403.43 MB/s | exact
+ROW | SDSS frame-i-004263-4-0120         | bzip2 -9 of the image bytes                  | 1 |      3314684 |  27.174 % |   8.696 bits | enc    22.95 MB/s | dec    50.80 MB/s | exact
+ROW | SDSS frame-i-004263-4-0120         | xz -9e of the image bytes                    | 1 |      3259220 |  26.720 % |   8.550 bits | enc     3.10 MB/s | dec   134.41 MB/s | exact
+ROW | SDSS frame-i-004263-4-0120         | zstd -19 of the image bytes                  | 1 |      3929897 |  32.218 % |  10.310 bits | enc     4.02 MB/s | dec  1144.74 MB/s | exact
+ROW | SDSS frame-i-004263-4-0120         | pcodec on the floats (auto, level 8)         | 1 |      3918922 |  32.128 % |  10.281 bits | enc   273.60 MB/s | dec  3342.37 MB/s | exact
+ROW | SDSS frame-i-004263-4-0120         | ours: rules.encode on the floats (no calibration given) | 1 |      3984486 |  32.665 % |  10.453 bits | enc    10.97 MB/s | dec   415.29 MB/s | exact
+ROW | SDSS frame-i-004263-4-0120         | FITS tile compression GZIP_2 on the floats   | 1 |      5552640 |  45.521 % |  14.567 bits | enc    31.69 MB/s | dec   135.37 MB/s | exact | whole HDU bytes
+ROW | SDSS frame-i-004263-4-0120         | FITS RICE_1 (fpack's coder) on OUR recovered counts | 1 |      2210089 |  18.119 % |   5.798 bits | enc   282.68 MB/s | dec   430.56 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-i-004263-4-0120         | JPEG-XL lossless e7 on OUR recovered counts  | 1 |      1984438 |  16.269 % |   5.206 bits | enc     9.04 MB/s | dec   148.96 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-i-004263-4-0120         | pcodec on OUR recovered counts               | 1 |      1872878 |  15.354 % |   4.913 bits | enc   474.88 MB/s | dec  3188.95 MB/s | exact
+SDSS frame-r-000756-1-0100: 2048 x 1489; form sdss, 14 low mantissa bits dropped, counts 132..47982, 0 of 3049472 pixels kept as they are
+ROW | SDSS frame-r-000756-1-0100         | as archived (bzip2, the whole FITS file with its calibration) | 1 |      3133232 |  25.687 % |   8.220 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | SDSS frame-r-000756-1-0100         | ours: whole counts through the integer coder | 1 |      1851075 |  15.175 % |   4.856 bits | enc   265.83 MB/s | dec   823.06 MB/s | exact | calibration not counted: the archive holds it either way
+ROW | SDSS frame-r-000756-1-0100         | ours + the calibration it needs (zstd -19)   | 1 |      1921729 |  15.755 % |   5.041 bits | enc   265.83 MB/s | dec   823.06 MB/s | exact
+ROW | SDSS frame-r-000756-1-0100         | gzip -9 of the image bytes                   | 1 |      4767144 |  39.082 % |  12.506 bits | enc     2.53 MB/s | dec   413.55 MB/s | exact
+ROW | SDSS frame-r-000756-1-0100         | bzip2 -9 of the image bytes                  | 1 |      3051937 |  25.020 % |   8.006 bits | enc    22.48 MB/s | dec    49.99 MB/s | exact
+ROW | SDSS frame-r-000756-1-0100         | xz -9e of the image bytes                    | 1 |      3125408 |  25.623 % |   8.199 bits | enc     1.98 MB/s | dec   141.96 MB/s | exact
+ROW | SDSS frame-r-000756-1-0100         | zstd -19 of the image bytes                  | 1 |      3636889 |  29.816 % |   9.541 bits | enc     2.32 MB/s | dec  1096.17 MB/s | exact
+ROW | SDSS frame-r-000756-1-0100         | pcodec on the floats (auto, level 8)         | 1 |      3791400 |  31.082 % |   9.946 bits | enc   274.43 MB/s | dec  3397.04 MB/s | exact
+ROW | SDSS frame-r-000756-1-0100         | ours: rules.encode on the floats (no calibration given) | 1 |      3528047 |  28.923 % |   9.255 bits | enc    13.16 MB/s | dec   288.31 MB/s | exact
+ROW | SDSS frame-r-000756-1-0100         | FITS tile compression GZIP_2 on the floats   | 1 |      5653440 |  46.348 % |  14.831 bits | enc    32.67 MB/s | dec   129.10 MB/s | exact | whole HDU bytes
+ROW | SDSS frame-r-000756-1-0100         | FITS RICE_1 (fpack's coder) on OUR recovered counts | 1 |      2167294 |  17.768 % |   5.686 bits | enc   275.74 MB/s | dec   461.74 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-r-000756-1-0100         | JPEG-XL lossless e7 on OUR recovered counts  | 1 |      1932727 |  15.845 % |   5.070 bits | enc     8.77 MB/s | dec   135.38 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-r-000756-1-0100         | pcodec on OUR recovered counts               | 1 |      1884778 |  15.452 % |   4.945 bits | enc   451.81 MB/s | dec  2011.61 MB/s | exact
+SDSS frame-g-002583-2-0136: 2048 x 1489; form sdss, 14 low mantissa bits dropped, counts 60..62847, 0 of 3049472 pixels kept as they are
+ROW | SDSS frame-g-002583-2-0136         | as archived (bzip2, the whole FITS file with its calibration) | 1 |      3197457 |  26.213 % |   8.388 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | SDSS frame-g-002583-2-0136         | ours: whole counts through the integer coder | 1 |      2032627 |  16.664 % |   5.332 bits | enc   267.07 MB/s | dec   791.56 MB/s | exact | calibration not counted: the archive holds it either way
+ROW | SDSS frame-g-002583-2-0136         | ours + the calibration it needs (zstd -19)   | 1 |      2112734 |  17.320 % |   5.543 bits | enc   267.07 MB/s | dec   791.56 MB/s | exact
+ROW | SDSS frame-g-002583-2-0136         | gzip -9 of the image bytes                   | 1 |      4771737 |  39.119 % |  12.518 bits | enc     2.73 MB/s | dec   382.03 MB/s | exact
+ROW | SDSS frame-g-002583-2-0136         | bzip2 -9 of the image bytes                  | 1 |      3096645 |  25.387 % |   8.124 bits | enc    22.75 MB/s | dec    51.68 MB/s | exact
+ROW | SDSS frame-g-002583-2-0136         | xz -9e of the image bytes                    | 1 |      3270904 |  26.815 % |   8.581 bits | enc     2.65 MB/s | dec   126.73 MB/s | exact
+ROW | SDSS frame-g-002583-2-0136         | zstd -19 of the image bytes                  | 1 |      3887729 |  31.872 % |  10.199 bits | enc     3.73 MB/s | dec  1216.44 MB/s | exact
+ROW | SDSS frame-g-002583-2-0136         | pcodec on the floats (auto, level 8)         | 1 |      4012019 |  32.891 % |  10.525 bits | enc   274.27 MB/s | dec  3427.09 MB/s | exact
+ROW | SDSS frame-g-002583-2-0136         | ours: rules.encode on the floats (no calibration given) | 1 |      3701854 |  30.348 % |   9.711 bits | enc    10.55 MB/s | dec   305.79 MB/s | exact
+ROW | SDSS frame-g-002583-2-0136         | FITS tile compression GZIP_2 on the floats   | 1 |      5512320 |  45.191 % |  14.461 bits | enc    30.04 MB/s | dec   129.17 MB/s | exact | whole HDU bytes
+ROW | SDSS frame-g-002583-2-0136         | FITS RICE_1 (fpack's coder) on OUR recovered counts | 1 |      2358187 |  19.333 % |   6.186 bits | enc   269.48 MB/s | dec   448.39 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-g-002583-2-0136         | JPEG-XL lossless e7 on OUR recovered counts  | 1 |      2014441 |  16.515 % |   5.285 bits | enc     8.50 MB/s | dec   142.90 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-g-002583-2-0136         | pcodec on OUR recovered counts               | 1 |      2395707 |  19.640 % |   6.285 bits | enc   436.40 MB/s | dec  2215.69 MB/s | exact
+SDSS frame-i-004192-4-0300: 2048 x 1489; form sdss, 14 low mantissa bits dropped, counts 162..19313, 0 of 3049472 pixels kept as they are
+ROW | SDSS frame-i-004192-4-0300         | as archived (bzip2, the whole FITS file with its calibration) | 1 |      3512011 |  28.792 % |   9.213 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | SDSS frame-i-004192-4-0300         | ours: whole counts through the integer coder | 1 |      1892418 |  15.514 % |   4.965 bits | enc   271.77 MB/s | dec   869.56 MB/s | exact | calibration not counted: the archive holds it either way
+ROW | SDSS frame-i-004192-4-0300         | ours + the calibration it needs (zstd -19)   | 1 |      1976005 |  16.200 % |   5.184 bits | enc   271.77 MB/s | dec   869.56 MB/s | exact
+ROW | SDSS frame-i-004192-4-0300         | gzip -9 of the image bytes                   | 1 |      4959041 |  40.655 % |  13.010 bits | enc     2.43 MB/s | dec   372.25 MB/s | exact
+ROW | SDSS frame-i-004192-4-0300         | bzip2 -9 of the image bytes                  | 1 |      3407712 |  27.937 % |   8.940 bits | enc    21.74 MB/s | dec    48.06 MB/s | exact
+ROW | SDSS frame-i-004192-4-0300         | xz -9e of the image bytes                    | 1 |      3442956 |  28.226 % |   9.032 bits | enc     2.93 MB/s | dec   131.50 MB/s | exact
+ROW | SDSS frame-i-004192-4-0300         | zstd -19 of the image bytes                  | 1 |      4047680 |  33.183 % |  10.619 bits | enc     3.96 MB/s | dec  1250.66 MB/s | exact
+ROW | SDSS frame-i-004192-4-0300         | pcodec on the floats (auto, level 8)         | 1 |      3954517 |  32.420 % |  10.374 bits | enc   266.23 MB/s | dec  3348.89 MB/s | exact
+ROW | SDSS frame-i-004192-4-0300         | ours: rules.encode on the floats (no calibration given) | 1 |      3890051 |  31.891 % |  10.205 bits | enc    13.77 MB/s | dec   409.75 MB/s | exact
+ROW | SDSS frame-i-004192-4-0300         | FITS tile compression GZIP_2 on the floats   | 1 |      5751360 |  47.150 % |  15.088 bits | enc    32.10 MB/s | dec   132.87 MB/s | exact | whole HDU bytes
+ROW | SDSS frame-i-004192-4-0300         | FITS RICE_1 (fpack's coder) on OUR recovered counts | 1 |      2243587 |  18.393 % |   5.886 bits | enc   259.95 MB/s | dec   409.58 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-i-004192-4-0300         | JPEG-XL lossless e7 on OUR recovered counts  | 1 |      2011902 |  16.494 % |   5.278 bits | enc     8.40 MB/s | dec   140.56 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-i-004192-4-0300         | pcodec on OUR recovered counts               | 1 |      1907823 |  15.641 % |   5.005 bits | enc   463.69 MB/s | dec  2793.75 MB/s | exact
+SDSS frame-z-005045-6-0200: 2048 x 1489; form sdss, 14 low mantissa bits dropped, counts 107..33449, 0 of 3049472 pixels kept as they are
+ROW | SDSS frame-z-005045-6-0200         | as archived (bzip2, the whole FITS file with its calibration) | 1 |      3674699 |  30.126 % |   9.640 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | SDSS frame-z-005045-6-0200         | ours: whole counts through the integer coder | 1 |      1746006 |  14.314 % |   4.580 bits | enc   272.43 MB/s | dec   863.90 MB/s | exact | calibration not counted: the archive holds it either way
+ROW | SDSS frame-z-005045-6-0200         | ours + the calibration it needs (zstd -19)   | 1 |      1827399 |  14.981 % |   4.794 bits | enc   272.43 MB/s | dec   863.90 MB/s | exact
+ROW | SDSS frame-z-005045-6-0200         | gzip -9 of the image bytes                   | 1 |      5049386 |  41.396 % |  13.247 bits | enc     2.37 MB/s | dec   328.45 MB/s | exact
+ROW | SDSS frame-z-005045-6-0200         | bzip2 -9 of the image bytes                  | 1 |      3553319 |  29.131 % |   9.322 bits | enc    21.60 MB/s | dec    47.80 MB/s | exact
+ROW | SDSS frame-z-005045-6-0200         | xz -9e of the image bytes                    | 1 |      3427424 |  28.099 % |   8.992 bits | enc     3.19 MB/s | dec   126.48 MB/s | exact
+ROW | SDSS frame-z-005045-6-0200         | zstd -19 of the image bytes                  | 1 |      4125751 |  33.823 % |  10.824 bits | enc     4.55 MB/s | dec   895.08 MB/s | exact
+ROW | SDSS frame-z-005045-6-0200         | pcodec on the floats (auto, level 8)         | 1 |      4345568 |  35.626 % |  11.400 bits | enc   255.55 MB/s | dec  3189.11 MB/s | exact
+ROW | SDSS frame-z-005045-6-0200         | ours: rules.encode on the floats (no calibration given) | 1 |      4428667 |  36.307 % |  11.618 bits | enc     6.58 MB/s | dec   231.53 MB/s | exact
+ROW | SDSS frame-z-005045-6-0200         | FITS tile compression GZIP_2 on the floats   | 1 |      5760000 |  47.221 % |  15.111 bits | enc    31.37 MB/s | dec   128.28 MB/s | exact | whole HDU bytes
+ROW | SDSS frame-z-005045-6-0200         | FITS RICE_1 (fpack's coder) on OUR recovered counts | 1 |      2085873 |  17.100 % |   5.472 bits | enc   279.64 MB/s | dec   458.27 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-z-005045-6-0200         | JPEG-XL lossless e7 on OUR recovered counts  | 1 |      1859860 |  15.247 % |   4.879 bits | enc     9.03 MB/s | dec   125.71 MB/s | exact | needs our transform; + calibration
+ROW | SDSS frame-z-005045-6-0200         | pcodec on OUR recovered counts               | 1 |      1747330 |  14.325 % |   4.584 bits | enc   460.47 MB/s | dec  3143.65 MB/s | exact
+GALEX MISDR1_24278_0266 nd: 3840 x 3840; intensity = counts / exposure: form ratio, 0 low mantissa bits dropped, counts 0..11581, 0 of 14745600 pixels kept as they are; archive gzip: int 16218489, cnt 4925630, rrhr 6942377 bytes
+   recovered counts equal the archive's count map on 1.0000 of the pixels with exposure (0.9957 of all)
+ROW | GALEX MISDR1_24278_0266 nd intensity map | as archived (gzip)                           | 1 |     16218489 |  27.497 % |   8.799 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | GALEX MISDR1_24278_0266 nd intensity map | ours: whole counts through the integer coder | 1 |      2559986 |   4.340 % |   1.389 bits | enc   323.55 MB/s | dec   717.94 MB/s | exact | calibration not counted: the archive holds it either way
+ROW | GALEX MISDR1_24278_0266 nd intensity map | ours + the calibration it needs (zstd -19)   | 1 |      2559986 |   4.340 % |   1.389 bits | enc   323.55 MB/s | dec   717.94 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 nd intensity map | gzip -9 of the image bytes                   | 1 |     16141953 |  27.367 % |   8.758 bits | enc    27.79 MB/s | dec   320.78 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 nd intensity map | bzip2 -9 of the image bytes                  | 1 |      8742233 |  14.822 % |   4.743 bits | enc    43.72 MB/s | dec    82.67 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 nd intensity map | xz -9e of the image bytes                    | 1 |      8860692 |  15.023 % |   4.807 bits | enc     3.94 MB/s | dec   181.24 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 nd intensity map | zstd -19 of the image bytes                  | 1 |     10200033 |  17.293 % |   5.534 bits | enc     5.83 MB/s | dec  1434.41 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 nd intensity map | pcodec on the floats (auto, level 8)         | 1 |     15113614 |  25.624 % |   8.200 bits | enc   189.96 MB/s | dec  1348.34 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 nd intensity map | ours: rules.encode on the floats (no calibration given) | 1 |     10747551 |  18.222 % |   5.831 bits | enc    21.95 MB/s | dec   344.64 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 nd intensity map | FITS tile compression GZIP_2 on the floats   | 1 |     20882880 |  35.405 % |  11.330 bits | enc    37.78 MB/s | dec   167.89 MB/s | exact | whole HDU bytes
+ROW | GALEX MISDR1_24278_0266 nd intensity map | FITS RICE_1 (fpack's coder) on OUR recovered counts | 1 |      3375360 |   5.723 % |   1.831 bits | enc   554.67 MB/s | dec   870.45 MB/s | exact | needs our transform; + calibration
+ROW | GALEX MISDR1_24278_0266 nd intensity map | JPEG-XL lossless e7 on OUR recovered counts  | 1 |      2623019 |   4.447 % |   1.423 bits | enc    64.84 MB/s | dec   166.19 MB/s | exact | needs our transform; + calibration
+ROW | GALEX MISDR1_24278_0266 nd intensity map | pcodec on OUR recovered counts               | 1 |      3714153 |   6.297 % |   2.015 bits | enc   636.68 MB/s | dec  1242.98 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 nd count map | as archived (gzip)                           | 1 |      4925630 |   8.351 % |   2.672 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | GALEX MISDR1_24278_0266 nd count map | ours: rules.encode (value = (0 + n * 1) / 1 exactly (a decimal grid), n in 0..11) | 1 |      2612386 |   4.429 % |   1.417 bits | enc    52.79 MB/s | dec   474.11 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 nd count map | pcodec on the floats (auto, level 8)         | 1 |      3820166 |   6.477 % |   2.073 bits | enc   583.97 MB/s | dec  1977.96 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 nd count map | xz -9e of the image bytes                    | 1 |      2983444 |   5.058 % |   1.619 bits | enc     2.95 MB/s | dec   358.22 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 nd exposure map | as archived (gzip)                           | 1 |      6942377 |  11.770 % |   3.766 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | GALEX MISDR1_24278_0266 nd exposure map | ours: rules.encode (no whole-number rule; 8944 distinct values among 14745600: c) | 1 |      1529960 |   2.594 % |   0.830 bits | enc    34.52 MB/s | dec   395.42 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 nd exposure map | pcodec on the floats (auto, level 8)         | 1 |      2901097 |   4.919 % |   1.574 bits | enc   298.68 MB/s | dec  1220.09 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 nd exposure map | xz -9e of the image bytes                    | 1 |      3086248 |   5.232 % |   1.674 bits | enc     3.86 MB/s | dec   340.23 MB/s | exact
+GALEX MISDR1_24278_0266 fd: 3840 x 3840; intensity = counts / exposure: form ratio, 0 low mantissa bits dropped, counts 0..3521, 0 of 14745600 pixels kept as they are; archive gzip: int 10804669, cnt 2699497, rrhr 10016725 bytes
+   recovered counts equal the archive's count map on 1.0000 of the pixels with exposure (0.9989 of all)
+ROW | GALEX MISDR1_24278_0266 fd intensity map | as archived (gzip)                           | 1 |     10804669 |  18.318 % |   5.862 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | GALEX MISDR1_24278_0266 fd intensity map | ours: whole counts through the integer coder | 1 |      1458495 |   2.473 % |   0.791 bits | enc   309.20 MB/s | dec   738.55 MB/s | exact | calibration not counted: the archive holds it either way
+ROW | GALEX MISDR1_24278_0266 fd intensity map | ours + the calibration it needs (zstd -19)   | 1 |      1458495 |   2.473 % |   0.791 bits | enc   309.20 MB/s | dec   738.55 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 fd intensity map | gzip -9 of the image bytes                   | 1 |     10611306 |  17.991 % |   5.757 bits | enc     5.89 MB/s | dec   376.04 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 fd intensity map | bzip2 -9 of the image bytes                  | 1 |      5568717 |   9.441 % |   3.021 bits | enc    63.86 MB/s | dec   112.61 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 fd intensity map | xz -9e of the image bytes                    | 1 |      5809008 |   9.849 % |   3.152 bits | enc     3.86 MB/s | dec   262.86 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 fd intensity map | zstd -19 of the image bytes                  | 1 |      6734652 |  11.418 % |   3.654 bits | enc     6.60 MB/s | dec  1571.88 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 fd intensity map | pcodec on the floats (auto, level 8)         | 1 |     10130339 |  17.175 % |   5.496 bits | enc   577.05 MB/s | dec  1778.33 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 fd intensity map | ours: rules.encode on the floats (no calibration given) | 1 |      5644840 |   9.570 % |   3.063 bits | enc    21.04 MB/s | dec   409.95 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 fd intensity map | FITS tile compression GZIP_2 on the floats   | 1 |     14722560 |  24.961 % |   7.987 bits | enc     6.03 MB/s | dec   149.45 MB/s | exact | whole HDU bytes
+ROW | GALEX MISDR1_24278_0266 fd intensity map | FITS RICE_1 (fpack's coder) on OUR recovered counts | 1 |      2160000 |   3.662 % |   1.172 bits | enc   632.74 MB/s | dec   993.45 MB/s | exact | needs our transform; + calibration
+ROW | GALEX MISDR1_24278_0266 fd intensity map | JPEG-XL lossless e7 on OUR recovered counts  | 1 |      1285015 |   2.179 % |   0.697 bits | enc    88.42 MB/s | dec   215.93 MB/s | exact | needs our transform; + calibration
+ROW | GALEX MISDR1_24278_0266 fd intensity map | pcodec on OUR recovered counts               | 1 |      1586540 |   2.690 % |   0.861 bits | enc   746.85 MB/s | dec  1214.27 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 fd count map | as archived (gzip)                           | 1 |      2699497 |   4.577 % |   1.465 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | GALEX MISDR1_24278_0266 fd count map | ours: rules.encode (value = (0 + n * 1) / 1 exactly (a decimal grid), n in 0..35) | 1 |      1467726 |   2.488 % |   0.796 bits | enc    53.33 MB/s | dec   473.12 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 fd count map | pcodec on the floats (auto, level 8)         | 1 |      1657243 |   2.810 % |   0.899 bits | enc   722.41 MB/s | dec  1917.42 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 fd count map | xz -9e of the image bytes                    | 1 |      1496180 |   2.537 % |   0.812 bits | enc     3.02 MB/s | dec   620.70 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 fd exposure map | as archived (gzip)                           | 1 |     10016725 |  16.983 % |   5.434 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | GALEX MISDR1_24278_0266 fd exposure map | ours: rules.encode (no whole-number rule; 9673 distinct values among 14745600: c) | 1 |      1993697 |   3.380 % |   1.082 bits | enc    33.85 MB/s | dec   392.53 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 fd exposure map | pcodec on the floats (auto, level 8)         | 1 |      3841171 |   6.512 % |   2.084 bits | enc   312.25 MB/s | dec  1268.93 MB/s | exact
+ROW | GALEX MISDR1_24278_0266 fd exposure map | xz -9e of the image bytes                    | 1 |      4630412 |   7.850 % |   2.512 bits | enc     4.23 MB/s | dec   240.20 MB/s | exact
+GALEX MISDR1_24279_0266 nd: 3840 x 3840; intensity = counts / exposure: form ratio, 0 low mantissa bits dropped, counts 0..24923, 0 of 14745600 pixels kept as they are; archive gzip: int 16053688, cnt 4934230, rrhr 6803533 bytes
+   recovered counts equal the archive's count map on 1.0000 of the pixels with exposure (0.9959 of all)
+ROW | GALEX MISDR1_24279_0266 nd intensity map | as archived (gzip)                           | 1 |     16053688 |  27.218 % |   8.710 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | GALEX MISDR1_24279_0266 nd intensity map | ours: whole counts through the integer coder | 1 |      2556350 |   4.334 % |   1.387 bits | enc   322.64 MB/s | dec   717.51 MB/s | exact | calibration not counted: the archive holds it either way
+ROW | GALEX MISDR1_24279_0266 nd intensity map | ours + the calibration it needs (zstd -19)   | 1 |      2556350 |   4.334 % |   1.387 bits | enc   322.64 MB/s | dec   717.51 MB/s | exact
+ROW | GALEX MISDR1_24279_0266 nd intensity map | gzip -9 of the image bytes                   | 1 |     15976560 |  27.087 % |   8.668 bits | enc    25.75 MB/s | dec   331.59 MB/s | exact
+ROW | GALEX MISDR1_24279_0266 nd intensity map | bzip2 -9 of the image bytes                  | 1 |      8639854 |  14.648 % |   4.687 bits | enc    43.28 MB/s | dec    84.32 MB/s | exact
+ROW | GALEX MISDR1_24279_0266 nd intensity map | xz -9e of the image bytes                    | 1 |      8790884 |  14.904 % |   4.769 bits | enc     3.45 MB/s | dec   188.78 MB/s | exact
+ROW | GALEX MISDR1_24279_0266 nd intensity map | zstd -19 of the image bytes                  | 1 |     10068616 |  17.071 % |   5.463 bits | enc     4.76 MB/s | dec  1370.66 MB/s | exact
+ROW | GALEX MISDR1_24279_0266 nd intensity map | pcodec on the floats (auto, level 8)         | 1 |     14841685 |  25.163 % |   8.052 bits | enc   182.60 MB/s | dec  1290.81 MB/s | exact
+ROW | GALEX MISDR1_24279_0266 nd intensity map | ours: rules.encode on the floats (no calibration given) | 1 |     10760237 |  18.243 % |   5.838 bits | enc    20.67 MB/s | dec   341.94 MB/s | exact
+ROW | GALEX MISDR1_24279_0266 nd intensity map | FITS tile compression GZIP_2 on the floats   | 1 |     20845440 |  35.342 % |  11.309 bits | enc    39.00 MB/s | dec   174.73 MB/s | exact | whole HDU bytes
+ROW | GALEX MISDR1_24279_0266 nd intensity map | FITS RICE_1 (fpack's coder) on OUR recovered counts | 1 |      3369600 |   5.713 % |   1.828 bits | enc   566.28 MB/s | dec   903.68 MB/s | exact | needs our transform; + calibration
+ROW | GALEX MISDR1_24279_0266 nd intensity map | JPEG-XL lossless e7 on OUR recovered counts  | 1 |      2615491 |   4.434 % |   1.419 bits | enc    65.90 MB/s | dec   175.78 MB/s | exact | needs our transform; + calibration
+ROW | GALEX MISDR1_24279_0266 nd intensity map | pcodec on OUR recovered counts               | 1 |      3715426 |   6.299 % |   2.016 bits | enc   646.03 MB/s | dec  1256.00 MB/s | exact
+ROW | GALEX MISDR1_24279_0266 nd count map | as archived (gzip)                           | 1 |      4934230 |   8.366 % |   2.677 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | GALEX MISDR1_24279_0266 nd count map | ours: rules.encode (value = (0 + n * 1) / 1 exactly (a decimal grid), n in 0..24) | 1 |      2607338 |   4.421 % |   1.415 bits | enc    51.85 MB/s | dec   456.30 MB/s | exact
+ROW | GALEX MISDR1_24279_0266 nd count map | pcodec on the floats (auto, level 8)         | 1 |      3858789 |   6.542 % |   2.094 bits | enc   549.50 MB/s | dec  1852.26 MB/s | exact
+ROW | GALEX MISDR1_24279_0266 nd count map | xz -9e of the image bytes                    | 1 |      2986100 |   5.063 % |   1.620 bits | enc     2.74 MB/s | dec   417.30 MB/s | exact
+ROW | GALEX MISDR1_24279_0266 nd exposure map | as archived (gzip)                           | 1 |      6803533 |  11.535 % |   3.691 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | GALEX MISDR1_24279_0266 nd exposure map | ours: rules.encode (no whole-number rule; 9000 distinct values among 14745600: c) | 1 |      1513797 |   2.567 % |   0.821 bits | enc    35.69 MB/s | dec   406.88 MB/s | exact
+ROW | GALEX MISDR1_24279_0266 nd exposure map | pcodec on the floats (auto, level 8)         | 1 |      2963597 |   5.025 % |   1.608 bits | enc   313.58 MB/s | dec  1246.30 MB/s | exact
+ROW | GALEX MISDR1_24279_0266 nd exposure map | xz -9e of the image bytes                    | 1 |      3051924 |   5.174 % |   1.656 bits | enc     3.86 MB/s | dec   338.72 MB/s | exact
+GALEX AIS_270_sg01 nd: 3840 x 3840; intensity = counts / exposure: form ratio, 0 low mantissa bits dropped, counts 0..2901, 0 of 14745600 pixels kept as they are; archive gzip: int 9561782, cnt 2813339, rrhr 8707572 bytes
+   recovered counts equal the archive's count map on 1.0000 of the pixels with exposure (0.9992 of all)
+ROW | GALEX AIS_270_sg01 nd intensity map | as archived (gzip)                           | 1 |      9561782 |  16.211 % |   5.188 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | GALEX AIS_270_sg01 nd intensity map | ours: whole counts through the integer coder | 1 |      1518137 |   2.574 % |   0.824 bits | enc   310.77 MB/s | dec   725.32 MB/s | exact | calibration not counted: the archive holds it either way
+ROW | GALEX AIS_270_sg01 nd intensity map | ours + the calibration it needs (zstd -19)   | 1 |      1518137 |   2.574 % |   0.824 bits | enc   310.77 MB/s | dec   725.32 MB/s | exact
+ROW | GALEX AIS_270_sg01 nd intensity map | gzip -9 of the image bytes                   | 1 |      9490909 |  16.091 % |   5.149 bits | enc     7.23 MB/s | dec   391.30 MB/s | exact
+ROW | GALEX AIS_270_sg01 nd intensity map | bzip2 -9 of the image bytes                  | 1 |      4923218 |   8.347 % |   2.671 bits | enc    62.06 MB/s | dec   119.36 MB/s | exact
+ROW | GALEX AIS_270_sg01 nd intensity map | xz -9e of the image bytes                    | 1 |      5368292 |   9.102 % |   2.912 bits | enc     3.97 MB/s | dec   295.83 MB/s | exact
+ROW | GALEX AIS_270_sg01 nd intensity map | zstd -19 of the image bytes                  | 1 |      6183476 |  10.484 % |   3.355 bits | enc     7.23 MB/s | dec  1740.08 MB/s | exact
+ROW | GALEX AIS_270_sg01 nd intensity map | pcodec on the floats (auto, level 8)         | 1 |      9834782 |  16.674 % |   5.336 bits | enc   569.71 MB/s | dec  1925.44 MB/s | exact
+ROW | GALEX AIS_270_sg01 nd intensity map | ours: rules.encode on the floats (no calibration given) | 1 |      5413540 |   9.178 % |   2.937 bits | enc    21.52 MB/s | dec   419.72 MB/s | exact
+ROW | GALEX AIS_270_sg01 nd intensity map | FITS tile compression GZIP_2 on the floats   | 1 |     14682240 |  24.893 % |   7.966 bits | enc     7.10 MB/s | dec   155.34 MB/s | exact | whole HDU bytes
+ROW | GALEX AIS_270_sg01 nd intensity map | FITS RICE_1 (fpack's coder) on OUR recovered counts | 1 |      2220480 |   3.765 % |   1.205 bits | enc   634.68 MB/s | dec   981.57 MB/s | exact | needs our transform; + calibration
+ROW | GALEX AIS_270_sg01 nd intensity map | JPEG-XL lossless e7 on OUR recovered counts  | 1 |      1346689 |   2.283 % |   0.731 bits | enc    81.21 MB/s | dec   199.26 MB/s | exact | needs our transform; + calibration
+ROW | GALEX AIS_270_sg01 nd intensity map | pcodec on OUR recovered counts               | 1 |      1683625 |   2.854 % |   0.913 bits | enc   764.24 MB/s | dec  1251.17 MB/s | exact
+ROW | GALEX AIS_270_sg01 nd count map    | as archived (gzip)                           | 1 |      2813339 |   4.770 % |   1.526 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | GALEX AIS_270_sg01 nd count map    | ours: rules.encode (value = (0 + n * 1) / 1 exactly (a decimal grid), n in 0..29) | 1 |      1524680 |   2.585 % |   0.827 bits | enc    53.35 MB/s | dec   475.33 MB/s | exact
+ROW | GALEX AIS_270_sg01 nd count map    | pcodec on the floats (auto, level 8)         | 1 |      1739622 |   2.949 % |   0.944 bits | enc   734.62 MB/s | dec  1971.76 MB/s | exact
+ROW | GALEX AIS_270_sg01 nd count map    | xz -9e of the image bytes                    | 1 |      1559488 |   2.644 % |   0.846 bits | enc     3.04 MB/s | dec   497.89 MB/s | exact
+ROW | GALEX AIS_270_sg01 nd exposure map | as archived (gzip)                           | 1 |      8707572 |  14.763 % |   4.724 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | GALEX AIS_270_sg01 nd exposure map | ours: rules.encode (no whole-number rule; 8980 distinct values among 14745600: c) | 1 |      2212926 |   3.752 % |   1.201 bits | enc    34.99 MB/s | dec   391.45 MB/s | exact
+ROW | GALEX AIS_270_sg01 nd exposure map | pcodec on the floats (auto, level 8)         | 1 |      3898924 |   6.610 % |   2.115 bits | enc   308.74 MB/s | dec  1235.28 MB/s | exact
+ROW | GALEX AIS_270_sg01 nd exposure map | xz -9e of the image bytes                    | 1 |      4283020 |   7.262 % |   2.324 bits | enc     4.02 MB/s | dec   264.45 MB/s | exact
+GALEX AIS_100_sg01 nd: 3840 x 3840; intensity = counts / exposure: form ratio, 0 low mantissa bits dropped, counts 0..8053, 0 of 14745600 pixels kept as they are; archive gzip: int 10331526, cnt 3092271, rrhr 8430518 bytes
+   recovered counts equal the archive's count map on 1.0000 of the pixels with exposure (0.9982 of all)
+ROW | GALEX AIS_100_sg01 nd intensity map | as archived (gzip)                           | 1 |     10331526 |  17.516 % |   5.605 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | GALEX AIS_100_sg01 nd intensity map | ours: whole counts through the integer coder | 1 |      1657938 |   2.811 % |   0.899 bits | enc   317.18 MB/s | dec   728.61 MB/s | exact | calibration not counted: the archive holds it either way
+ROW | GALEX AIS_100_sg01 nd intensity map | ours + the calibration it needs (zstd -19)   | 1 |      1657938 |   2.811 % |   0.899 bits | enc   317.18 MB/s | dec   728.61 MB/s | exact
+ROW | GALEX AIS_100_sg01 nd intensity map | gzip -9 of the image bytes                   | 1 |     10277921 |  17.425 % |   5.576 bits | enc     7.45 MB/s | dec   375.62 MB/s | exact
+ROW | GALEX AIS_100_sg01 nd intensity map | bzip2 -9 of the image bytes                  | 1 |      5346493 |   9.065 % |   2.901 bits | enc    57.00 MB/s | dec   109.25 MB/s | exact
+ROW | GALEX AIS_100_sg01 nd intensity map | xz -9e of the image bytes                    | 1 |      5699860 |   9.664 % |   3.092 bits | enc     3.33 MB/s | dec   242.02 MB/s | exact
+ROW | GALEX AIS_100_sg01 nd intensity map | zstd -19 of the image bytes                  | 1 |      6520146 |  11.054 % |   3.537 bits | enc     5.69 MB/s | dec  1549.51 MB/s | exact
+ROW | GALEX AIS_100_sg01 nd intensity map | pcodec on the floats (auto, level 8)         | 1 |     11388542 |  19.308 % |   6.179 bits | enc   528.01 MB/s | dec  1816.18 MB/s | exact
+ROW | GALEX AIS_100_sg01 nd intensity map | ours: rules.encode on the floats (no calibration given) | 1 |      6085371 |  10.317 % |   3.302 bits | enc    21.65 MB/s | dec   414.81 MB/s | exact
+ROW | GALEX AIS_100_sg01 nd intensity map | FITS tile compression GZIP_2 on the floats   | 1 |     15609600 |  26.465 % |   8.469 bits | enc     8.34 MB/s | dec   149.93 MB/s | exact | whole HDU bytes
+ROW | GALEX AIS_100_sg01 nd intensity map | FITS RICE_1 (fpack's coder) on OUR recovered counts | 1 |      2381760 |   4.038 % |   1.292 bits | enc   604.01 MB/s | dec   941.77 MB/s | exact | needs our transform; + calibration
+ROW | GALEX AIS_100_sg01 nd intensity map | JPEG-XL lossless e7 on OUR recovered counts  | 1 |      1484698 |   2.517 % |   0.806 bits | enc    82.60 MB/s | dec   198.91 MB/s | exact | needs our transform; + calibration
+ROW | GALEX AIS_100_sg01 nd intensity map | pcodec on OUR recovered counts               | 1 |      1888417 |   3.202 % |   1.025 bits | enc   734.06 MB/s | dec  1199.62 MB/s | exact
+ROW | GALEX AIS_100_sg01 nd count map    | as archived (gzip)                           | 1 |      3092271 |   5.243 % |   1.678 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | GALEX AIS_100_sg01 nd count map    | ours: rules.encode (value = (0 + n * 1) / 1 exactly (a decimal grid), n in 0..80) | 1 |      1672931 |   2.836 % |   0.908 bits | enc    52.24 MB/s | dec   443.17 MB/s | exact
+ROW | GALEX AIS_100_sg01 nd count map    | pcodec on the floats (auto, level 8)         | 1 |      1976490 |   3.351 % |   1.072 bits | enc   673.90 MB/s | dec  1836.92 MB/s | exact
+ROW | GALEX AIS_100_sg01 nd count map    | xz -9e of the image bytes                    | 1 |      1736848 |   2.945 % |   0.942 bits | enc     2.79 MB/s | dec   547.46 MB/s | exact
+ROW | GALEX AIS_100_sg01 nd exposure map | as archived (gzip)                           | 1 |      8430518 |  14.293 % |   4.574 bits | enc      nan MB/s | dec      nan MB/s | exact | size only
+ROW | GALEX AIS_100_sg01 nd exposure map | ours: rules.encode (no whole-number rule; 9319 distinct values among 14745600: c) | 1 |      2167190 |   3.674 % |   1.176 bits | enc    33.95 MB/s | dec   389.71 MB/s | exact
+ROW | GALEX AIS_100_sg01 nd exposure map | pcodec on the floats (auto, level 8)         | 1 |      3656181 |   6.199 % |   1.984 bits | enc   298.75 MB/s | dec  1169.68 MB/s | exact
+ROW | GALEX AIS_100_sg01 nd exposure map | xz -9e of the image bytes                    | 1 |      3977524 |   6.744 % |   2.158 bits | enc     4.41 MB/s | dec   279.85 MB/s | exact
+HST ACS/WFC calibrated frame j97c22uuq_flt, chip 1: 4096 x 2048; no whole-number rule: the values do not sit on one grid (or there are too few of them)
+ROW | HST ACS flt (no calibration at hand) | ours: rules.encode on the floats             | 1 |     25981296 |  77.430 % |  24.778 bits | enc    11.27 MB/s | dec   492.88 MB/s | exact
+ROW | HST ACS flt (no calibration at hand) | gzip -9 of the image bytes                   | 1 |     29592432 |  88.192 % |  28.222 bits | enc    33.19 MB/s | dec   228.97 MB/s | exact
+ROW | HST ACS flt (no calibration at hand) | pcodec on the floats (auto, level 8)         | 1 |     25602439 |  76.301 % |  24.416 bits | enc   261.33 MB/s | dec  1637.02 MB/s | exact
+JOB DONE calib in 1237 s
+FILES: rules_results_calib.txt 

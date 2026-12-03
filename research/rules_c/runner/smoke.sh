@@ -19,7 +19,7 @@ for id in $IDS; do
   openssl enc -aes-256-cbc -pbkdf2 -pass env:KEY -in out.tgz -out "result-$id.enc"
   mkdir out; openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY -in "result-$id.enc" | tar -xz -C out
   bad=$(grep -i -c "traceback\|syntax error\|command not found\|unexpected\|no such file\|NOT EXACT\|DOWNLOAD FAILED\|exit [1-9]" out/result.txt)
-  done_=$(grep -c "JOB DONE" out/result.txt); files=$(ls out/*results*.txt 2>/dev/null | grep -v "^out/result.txt" | wc -l); rows=$(grep -c "^ROW|^VAR|^TEST|^HASH|^SIZE|^CODER|^ALIGN" out/result.txt)\|^VAR\|^TEST\|^HASH\|^SIZE" out/result.txt)
+  done_=$(grep -c "JOB DONE" out/result.txt); files=$(ls out/*results*.txt 2>/dev/null | grep -v "^out/result.txt" | wc -l); rows=$(grep -c -E "^(ROW|VAR|TEST|HASH|SIZE|CODER|ALIGN)" out/result.txt)
   if [ "$id" = "99" ]; then
     grep -q "UNKNOWN mode/job" out/result.txt && echo "smoke id 99: refused as unknown - ok" || { echo "SMOKE FAIL id 99: an unknown job id was not refused"; fail=1; }
   elif [ "$bad" != "0" ] || [ "$done_" = "0" ] || [ "$files" = "0" ] || [ "$rows" = "0" ]; then
