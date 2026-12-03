@@ -23,19 +23,48 @@ say "--- zli list-profiles"; $Z list-profiles 2>&1 | head -60 | tee -a $R
 say "--- zli compress --help"; $Z compress --help 2>&1 | head -40 | tee -a $R
 say "--- zli train --help"; $Z train --help 2>&1 | head -40 | tee -a $R
 say "--- zli benchmark --help"; $Z benchmark --help 2>&1 | head -30 | tee -a $R
-one() { # name, compress arguments...
-  name=$1; shift
+one() { # file, name, compress arguments...
+  file=$1; name=$2; shift 2
   for rep in 1 2 3; do
-    say "RUN | $name | compress, run $rep: $($Z compress "$@" sao --output sao.zl 2>&1 | tail -2 | tr '\n' ' ')"
-    say "RUN | $name | decompress, run $rep: $($Z decompress sao.zl --output sao.back 2>&1 | tail -2 | tr '\n' ' ')"
+    say "RUN | $file | $name | compress, run $rep: $($Z compress "$@" $file --force --output $file.zl 2>&1 | tail -1 | tr '
+' ' ')"
+    say "RUN | $file | $name | decompress, run $rep: $($Z decompress $file.zl --force --output $file.back 2>&1 | tail -1 | tr '
+' ' ')"
   done
-  say "SIZE | $name | $(wc -c < sao.zl 2>/dev/null) bytes | $(cmp -s sao sao.back && echo exact || echo NOT EXACT)"; rm -f sao.zl sao.back
+  say "SIZE | $file | $name | $(wc -c < $file.zl 2>/dev/null) bytes of $(wc -c < $file) | $(cmp -s $file $file.back && echo exact || echo NOT EXACT)"; rm -f $file.zl $file.back
 }
-one "profile sao, level default" --profile sao
-one "profile sao, level 9" --profile sao --level 9
-one "profile serial (generic)" --profile serial
+one sao "profile sao, level default (6)" --profile sao
+one sao "profile sao, level 9" --profile sao --level 9
+one sao "profile serial (generic)" --profile serial
 mkdir -p train && cp sao train/
-say "--- zli train --profile sao"; T0=$(date +%s); $Z train --profile sao train/ -o trained.zli 2>&1 | tail -6 | tee -a $R; say "train: $(( $(date +%s) - T0 )) s, $(wc -c < trained.zli 2>/dev/null) bytes of compressor"
-[ -s trained.zli ] && one "trained on this file (zli train --profile sao)" --compressor trained.zli
+say "--- zli train --profile sao"; T0=$(date +%s); $Z train --profile sao train/ -o trained.zli 2>&1 | tail -4 | tee -a $R; say "train on sao: $(( $(date +%s) - T0 )) s, $(wc -c < trained.zli 2>/dev/null) bytes of compressor"
+[ -s trained.zli ] && one sao "trained on this file (zli train --profile sao)" --compressor trained.zli
+# the two other catalogues with the same 28-byte record (no number, one magnitude, proper motions), rewritten from the
+# big-endian files of the Telescope Data Center into the little-endian layout the sao profile reads
+if [ -z "$OPENZL_STUB" ]; then
+python3 -m pip install -q numpy > pipz.log 2>&1 || tail -2 pipz.log
+python3 - <<'PY' 2>&1 | tee -a $R
+import io, tarfile, urllib.request, hashlib
+import numpy as np
+B = "http://tdc-www.harvard.edu/catalogs/"
+be = np.dtype([("ra", ">f8"), ("dec", ">f8"), ("sp", "S2"), ("mag", ">i2"), ("pra", ">f4"), ("pdec", ">f4")]); le = np.dtype([(n, be[n].str.replace(">", "<")) for n in be.names])
+for out, name, member in (("ppm_le", "PPM", None), ("hipinput_le", "hipinput.tar.gz", "hipinput"), ("sao_le", "SAO", None)):
+    d = urllib.request.urlopen(B + name, timeout=600).read()
+    if member:
+        tf = tarfile.open(fileobj=io.BytesIO(d), mode="r:gz"); hit = [m for m in tf.getmembers() if m.name.split("/")[-1] == member]; assert len(hit) == 1, [m.name for m in tf.getmembers()]; d = tf.extractfile(hit[0]).read()
+    h = np.frombuffer(d[:28], ">i4"); assert h[6] == 28 and 28 + abs(int(h[2])) * 28 == len(d), (h, len(d))
+    b = h.astype("<i4").tobytes() + np.frombuffer(d[28:], be).astype(le).tobytes(); open(out, "wb").write(b)
+    print("CONVERTED | %s | %d bytes | sha256 %s%s" % (out, len(b), hashlib.sha256(b).hexdigest()[:16], " | Silesia sao: " + hashlib.sha256(open("sao", "rb").read()).hexdigest()[:16] if out == "sao_le" else ""))
+PY
+for f in ppm_le hipinput_le; do
+  [ -s $f ] || { say "MISSING $f"; continue; }
+  one $f "profile sao, level default (6)" --profile sao
+  one $f "profile sao, level 9" --profile sao --level 9
+  [ -s trained.zli ] && one $f "compressor trained on sao" --compressor trained.zli
+  rm -rf train_$f && mkdir train_$f && cp $f train_$f/
+  T0=$(date +%s); $Z train --profile sao train_$f/ -o trained_$f.zli 2>&1 | tail -2 | tee -a $R; say "train on $f: $(( $(date +%s) - T0 )) s"
+  [ -s trained_$f.zli ] && one $f "trained on this file" --compressor trained_$f.zli
+done
+fi
 say "--- threads: options with 'thread' in the help texts"; ($Z compress --help; $Z decompress --help; $Z benchmark --help) 2>&1 | grep -i thread | head -8 | tee -a $R
 say "JOB DONE openzl"

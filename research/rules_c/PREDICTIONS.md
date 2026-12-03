@@ -63,3 +63,29 @@ to 0.1, so nothing is hidden there; it is the control, like the Alibaba set of t
 | D2 | TimeTrack network throughput: 5-30 % smaller than pcodec auto (60 % that it is 10 % or more): pcodec's own search may find a unit like 1/900 in float64 where it failed on radians | under 10 %: "rate recovery" is a one-exporter result; the general rule is what transfers |
 | D3 | Exathlon: within 5 % of pcodec either way (decimal data, nothing to recover) | - |
 | D4 | xz -9e is the closest general compressor on all three tables (as on the Westermo sample: within 15 % of ours) | - |
+
+## Run D2: the monitoring exports again, after the fixes that run D called for (written 2026-12-03 13:54; job rates2)
+
+Run D failed its prediction (TimeTrack network: 33.5 % BIGGER than pcodec) and one stream did not decode (Exathlon).
+Causes measured on samples (RESULTS.md): every TimeTrack column has 7-23 nan and 0.4-1.3 % of values off its 1/900
+grid; -0.0 in rate columns. On a 6 MB sample of the network table the fixed coder gives 6.30 bits a value, pcodec 6.33.
+
+| # | prediction | decision it changes |
+|---|---|---|
+| D2.1 | TimeTrack network, whole table: within 5 % of pcodec auto either way (a tie, not a win); most columns coded as "rule with listed exceptions" or ranks | a tie means: on this export the rate recovery adds nothing over pcodec's own FloatMult search |
+| D2.2 | TimeTrack compute and disk: 15-25 % under pcodec auto (run D: 17 %); xz -9e still ahead of ours on both TimeTrack tables, by 3-15 % | xz ahead on a table: said in the summary as a loss |
+| D2.3 | Exathlon decodes exactly; within 5 % of pcodec either way | - |
+
+## Run E: OpenZL itself on two more catalogues, timings repeated (written 2026-12-03 13:54; job openzl)
+
+Run A1 measured OpenZL 0.3.0 on sao: 3,513,048 bytes with its sao profile at the default level (the published
+figure), 2,358,130 at level 9, 2,210,365 after its own training on the file (11.5 minutes) - against our 2,138,160.
+The prediction "3.45-3.60 MB trained" was wrong by 1.3 MB: the published figure is the DEFAULT level, not a trained one.
+PPM and the Hipparcos Input Catalogue have the same 28-byte record and are rewritten on the runner into the
+little-endian layout that profile reads (SAO too, as a check that the rewrite gives the Silesia bytes).
+
+| # | prediction | decision it changes |
+|---|---|---|
+| E1 | the rewritten SAO file equals Silesia sao byte for byte | if not: the catalogue rows are a different rendering of the data, said so |
+| E2 | PPM and the Input Catalogue hold no whole numbers (measured for PPM: positions are on no grid), so OpenZL, pcodec and ours land within 5 % of each other there: OpenZL level 9 and trained at 68-76 % of raw on PPM (ours 71.7 %, pcodec 70.9 %) | - |
+| E3 | a compressor trained on sao, used on PPM, is no better than level 9 untrained | - |

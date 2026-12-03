@@ -593,6 +593,12 @@ def encode(a, level=1, threads=None, noise=NOISE, effort=1, forms=("grid", "rule
         return (head + struct.pack("<BBB", 1, w, kind) + struct.pack("<ddQBQQ", r["ref"], r["step"], len(blob), cw, len(cblob), r["corr"].size)
                 + bytes([flags]) + struct.pack("<q", r["nmin"]) + blob + cblob + tail)
 
+    if effort < 1 and v.size >= 4096 and "ranks" in forms:
+        # one pass only: ranks whenever the distinct values are few enough. On 720 real ERA5 fields ranks were the
+        # shorter form on 596 and within 1 % of the rule on the rest, and they need no search for a step.
+        out = as_ranks()
+        if out is not None:
+            return out
     f = find()
     flat = v.ravel()
     def plain():                                   # body 0: the floats as ordered whole numbers
@@ -636,18 +642,7 @@ def encode(a, level=1, threads=None, noise=NOISE, effort=1, forms=("grid", "rule
     if out is not None and effort < 1:
         return out
     if out is None and f is not None and effort < 1:
-        # one pass only: ranks when a fifth or more of the rule's levels never occur (then they were the shorter form
-        # on every field measured), the rule otherwise
-        n = f[1]
-        lo = int(n.min())
-        span = int(n.max()) - lo + 1
-        if v.size >= 4096 and span <= 4 * v.size:
-            seen = np.zeros(span, bool)
-            seen[n - lo] = True
-            used = int(seen.sum())
-            if used <= 0.8 * span and used <= v.size // MAX_DICT:
-                out = as_ranks()
-        return out if out is not None else as_rule(f)
+        return as_rule(f)
     cands = [out, as_rule(f) if f is not None else None, as_ranks() if v.size >= 4096 or f is None else None]
     if f is None or out is not None:
         cands.append(plain())                      # nothing found, or found only with exceptions: the plain form competes
