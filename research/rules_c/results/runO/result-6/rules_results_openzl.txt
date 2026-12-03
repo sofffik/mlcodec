@@ -1,0 +1,983 @@
+JOB openzl |  AMD EPYC 7763 64-Core Processor | 4 logical CPUs
+OpenZL commit 32246b48faee46807f84183dac4db479089f5445 (2026-09-28), branch release
+build: exit 0 in 362 s; LD cachedObjs/7f4aac1ee3ccad29fcd8587dd339d221/zli
+sao: 7251944 bytes
+--- zli --help
+Demo CLI for OpenZL. Version 0.3.0
+NO VERSION STABILITY IS IMPLIED!!
+
+Usage: /home/runner/work/bench-runner/bench-runner/w/ozl/zli <command> [options] <args>
+
+Options can be specified with or without = sign. For example: --profile=u32 or --profile u32
+
+Global Options:
+  --help, -h
+    Display this help message.
+  --version, -V
+    Display version.
+  --verbose, -v
+    Set log level (0=NOTHING, 1=ERROR, 2=WARNING, 3=INFO, 4=VERBOSE1, 5=VERBOSE2, 6=VERBOSE3, 7=EVERYTHING). Default is INFO. Levels above INFO can be set with -v, -vv, -vvv, -vvvv
+  --recursive, -r
+    Traverse input directories recursively.
+  --profile, -p
+    Select the given profile.
+  --profile-arg
+    Pass the given value as an argument to constructing the profile.
+  --chunk-size
+    The chunk size for the input to be separated into (e.g. 20M, 500K, 1G). Supports suffixes: K/KB (10^3), M/MB (10^6), G/GB (10^9), T/TB (10^12), and binary KiB (2^10), MiB (2^20), GiB (2^30), TiB (2^40). Plain numbers are treated as bytes. When omitted, profiles use their built-in default chunk size if they segment input.
+
+Commands:
+   compress decompress train benchmark inspect list-profiles
+=====
+compress, c:
+Positionals:
+  input
+    Input file path.
+Options:
+  --output, -o
+    Output file path.
+  --force, -f
+    Overwrite output file.
+  --compressor, -c
+    Compress with the given serialized compressor file.
+  --level, -l
+    Compression level (default: 6; higher favors compression ratio).
+  --train-inline
+--- zli list-profiles
+Available profiles:
+  -| be-i16                 = Big-endian signed 16-bit data
+  -| be-i32                 = Big-endian signed 32-bit data
+  -| be-i64                 = Big-endian signed 64-bit data
+  -| be-u16                 = Big-endian unsigned 16-bit data
+  -| be-u32                 = Big-endian unsigned 32-bit data
+  -| be-u64                 = Big-endian unsigned 64-bit data
+  -| csv                    = CSV. Pass optional non-comma separator with --profile-arg <char>.
+  -| i8                     = Signed 8-bit data
+  -| le-i16                 = Little-endian signed 16-bit data
+  -| le-i32                 = Little-endian signed 32-bit data
+  -| le-i64                 = Little-endian signed 64-bit data
+  -| le-u16                 = Little-endian unsigned 16-bit data
+  -| le-u32                 = Little-endian unsigned 32-bit data
+  -| le-u64                 = Little-endian unsigned 64-bit data
+  -| lz                     = Trainable LZ compressor
+  -| numeric-ml-selector-64 = 64 bit numeric data using ml selectors (Placeholder)
+  -| parquet                = Parquet in the canonical format (no compression, plain encoding)
+  -| pytorch                = Pytorch model generated from torch.save(). Training is not supported.
+  -| sao                    = SAO format from the Silesia corpus
+  -| sddl                   = Data that can be parsed using the Simple Data Description Language. Pass a path to the data description file with --profile-arg.
+  -| sddl2                  = Data that can be parsed using Simple Data Description Language v2 (https://openzl.org/sddl/). Pass a path to the description file with --profile-arg.
+  -| serial                 = Serial data (aka raw bytes)
+  -| u8                     = Unsigned 8-bit data
+  -| zstd                   = Use this profile to train a Zstd dict
+
+--- zli compress --help
+Demo CLI for OpenZL. Version 0.3.0
+NO VERSION STABILITY IS IMPLIED!!
+
+Usage: /home/runner/work/bench-runner/bench-runner/w/ozl/zli <command> [options] <args>
+
+Options can be specified with or without = sign. For example: --profile=u32 or --profile u32
+
+Global Options:
+  --help, -h
+    Display this help message.
+  --version, -V
+    Display version.
+  --verbose, -v
+    Set log level (0=NOTHING, 1=ERROR, 2=WARNING, 3=INFO, 4=VERBOSE1, 5=VERBOSE2, 6=VERBOSE3, 7=EVERYTHING). Default is INFO. Levels above INFO can be set with -v, -vv, -vvv, -vvvv
+  --recursive, -r
+    Traverse input directories recursively.
+  --profile, -p
+    Select the given profile.
+  --profile-arg
+    Pass the given value as an argument to constructing the profile.
+  --chunk-size
+    The chunk size for the input to be separated into (e.g. 20M, 500K, 1G). Supports suffixes: K/KB (10^3), M/MB (10^6), G/GB (10^9), T/TB (10^12), and binary KiB (2^10), MiB (2^20), GiB (2^30), TiB (2^40). Plain numbers are treated as bytes. When omitted, profiles use their built-in default chunk size if they segment input.
+
+Command 'compress' Options :
+compress, c:
+Positionals:
+  input
+    Input file path.
+Options:
+  --output, -o
+    Output file path.
+  --force, -f
+    Overwrite output file.
+  --compressor, -c
+    Compress with the given serialized compressor file.
+  --level, -l
+    Compression level (default: 6; higher favors compression ratio).
+  --train-inline
+    Train the compressor on the input file before compressing.
+  --train-inline-test-limit
+--- zli train --help
+Demo CLI for OpenZL. Version 0.3.0
+NO VERSION STABILITY IS IMPLIED!!
+
+Usage: /home/runner/work/bench-runner/bench-runner/w/ozl/zli <command> [options] <args>
+
+Options can be specified with or without = sign. For example: --profile=u32 or --profile u32
+
+Global Options:
+  --help, -h
+    Display this help message.
+  --version, -V
+    Display version.
+  --verbose, -v
+    Set log level (0=NOTHING, 1=ERROR, 2=WARNING, 3=INFO, 4=VERBOSE1, 5=VERBOSE2, 6=VERBOSE3, 7=EVERYTHING). Default is INFO. Levels above INFO can be set with -v, -vv, -vvv, -vvvv
+  --recursive, -r
+    Traverse input directories recursively.
+  --profile, -p
+    Select the given profile.
+  --profile-arg
+    Pass the given value as an argument to constructing the profile.
+  --chunk-size
+    The chunk size for the input to be separated into (e.g. 20M, 500K, 1G). Supports suffixes: K/KB (10^3), M/MB (10^6), G/GB (10^9), T/TB (10^12), and binary KiB (2^10), MiB (2^20), GiB (2^30), TiB (2^40). Plain numbers are treated as bytes. When omitted, profiles use their built-in default chunk size if they segment input.
+
+Command 'train' Options :
+train, t:
+Positionals:
+  sample-dir
+    Directory containing samples to train on.
+Options:
+  --compressor, -c
+    Train with the given serialized compressor file.
+  --output, -o
+    Output file path for the trained compressor.
+  --force, -f
+    Overwrite output file.
+  --trainer, -t
+    The trainer picked to use for training(full-split|greedy|bottom-up).
+By default uses greedy as the trainer. See {algo_name}_trainer.h for
+information on when to use each trainer.
+  --threads
+--- zli benchmark --help
+Demo CLI for OpenZL. Version 0.3.0
+NO VERSION STABILITY IS IMPLIED!!
+
+Usage: /home/runner/work/bench-runner/bench-runner/w/ozl/zli <command> [options] <args>
+
+Options can be specified with or without = sign. For example: --profile=u32 or --profile u32
+
+Global Options:
+  --help, -h
+    Display this help message.
+  --version, -V
+    Display version.
+  --verbose, -v
+    Set log level (0=NOTHING, 1=ERROR, 2=WARNING, 3=INFO, 4=VERBOSE1, 5=VERBOSE2, 6=VERBOSE3, 7=EVERYTHING). Default is INFO. Levels above INFO can be set with -v, -vv, -vvv, -vvvv
+  --recursive, -r
+    Traverse input directories recursively.
+  --profile, -p
+    Select the given profile.
+  --profile-arg
+    Pass the given value as an argument to constructing the profile.
+  --chunk-size
+    The chunk size for the input to be separated into (e.g. 20M, 500K, 1G). Supports suffixes: K/KB (10^3), M/MB (10^6), G/GB (10^9), T/TB (10^12), and binary KiB (2^10), MiB (2^20), GiB (2^30), TiB (2^40). Plain numbers are treated as bytes. When omitted, profiles use their built-in default chunk size if they segment input.
+
+Command 'benchmark' Options :
+benchmark, b:
+Positionals:
+  input
+    Input directory.
+Options:
+  --output-csv
+RUN | sao | profile sao, level default (6) | compress, run 1: Compressed 7251944 -> 3513048 (2.06x) in 39.681 ms, 182.75 MB/s 
+RUN | sao | profile sao, level default (6) | decompress, run 1: Decompressed: 48.44% (3513.05 KB -> 7251.94 KB) in 15.323 ms, 473.27 MB/s 
+RUN | sao | profile sao, level default (6) | compress, run 2: Compressed 7251944 -> 3513048 (2.06x) in 39.212 ms, 184.94 MB/s 
+RUN | sao | profile sao, level default (6) | decompress, run 2: Decompressed: 48.44% (3513.05 KB -> 7251.94 KB) in 15.304 ms, 473.85 MB/s 
+RUN | sao | profile sao, level default (6) | compress, run 3: Compressed 7251944 -> 3513048 (2.06x) in 39.394 ms, 184.09 MB/s 
+RUN | sao | profile sao, level default (6) | decompress, run 3: Decompressed: 48.44% (3513.05 KB -> 7251.94 KB) in 15.281 ms, 474.59 MB/s 
+SIZE | sao | profile sao, level default (6) | 3513048 bytes of 7251944 | exact
+RUN | sao | profile sao, level 9 | compress, run 1: Compressed 7251944 -> 2358130 (3.08x) in 307.810 ms, 23.56 MB/s 
+RUN | sao | profile sao, level 9 | decompress, run 1: Decompressed: 32.52% (2358.13 KB -> 7251.94 KB) in 17.295 ms, 419.30 MB/s 
+RUN | sao | profile sao, level 9 | compress, run 2: Compressed 7251944 -> 2358130 (3.08x) in 307.317 ms, 23.60 MB/s 
+RUN | sao | profile sao, level 9 | decompress, run 2: Decompressed: 32.52% (2358.13 KB -> 7251.94 KB) in 17.547 ms, 413.29 MB/s 
+RUN | sao | profile sao, level 9 | compress, run 3: Compressed 7251944 -> 2358130 (3.08x) in 306.967 ms, 23.62 MB/s 
+RUN | sao | profile sao, level 9 | decompress, run 3: Decompressed: 32.52% (2358.13 KB -> 7251.94 KB) in 17.342 ms, 418.17 MB/s 
+SIZE | sao | profile sao, level 9 | 2358130 bytes of 7251944 | exact
+RUN | sao | profile serial (generic) | compress, run 1: Compressed 7251944 -> 5294308 (1.37x) in 114.065 ms, 63.58 MB/s 
+RUN | sao | profile serial (generic) | decompress, run 1: Decompressed: 73.01% (5294.31 KB -> 7251.94 KB) in 12.209 ms, 593.98 MB/s 
+RUN | sao | profile serial (generic) | compress, run 2: Compressed 7251944 -> 5294308 (1.37x) in 113.703 ms, 63.78 MB/s 
+RUN | sao | profile serial (generic) | decompress, run 2: Decompressed: 73.01% (5294.31 KB -> 7251.94 KB) in 12.514 ms, 579.50 MB/s 
+RUN | sao | profile serial (generic) | compress, run 3: Compressed 7251944 -> 5294308 (1.37x) in 114.615 ms, 63.27 MB/s 
+RUN | sao | profile serial (generic) | decompress, run 3: Decompressed: 73.01% (5294.31 KB -> 7251.94 KB) in 12.586 ms, 576.19 MB/s 
+SIZE | sao | profile serial (generic) | 5294308 bytes of 7251944 | exact
+--- zli train --profile sao
+Trained 1 compressors in 12.720049 minutes (wall time).
+Benchmarking trained compressor...
+1 files: 7251944 -> 2210605 (3.28),  57.48 MB/s  692.58 MB/s
+Training improved compression ratio by 58.92%
+train on sao: 765 s, 4743 bytes of compressor
+RUN | sao | trained on this file (zli train --profile sao) | compress, run 1: Compressed 7251944 -> 2210605 (3.28x) in 142.850 ms, 50.77 MB/s 
+RUN | sao | trained on this file (zli train --profile sao) | decompress, run 1: Decompressed: 30.48% (2210.61 KB -> 7251.94 KB) in 19.622 ms, 369.59 MB/s 
+RUN | sao | trained on this file (zli train --profile sao) | compress, run 2: Compressed 7251944 -> 2210605 (3.28x) in 142.256 ms, 50.98 MB/s 
+RUN | sao | trained on this file (zli train --profile sao) | decompress, run 2: Decompressed: 30.48% (2210.61 KB -> 7251.94 KB) in 19.045 ms, 380.77 MB/s 
+RUN | sao | trained on this file (zli train --profile sao) | compress, run 3: Compressed 7251944 -> 2210605 (3.28x) in 142.888 ms, 50.75 MB/s 
+RUN | sao | trained on this file (zli train --profile sao) | decompress, run 3: Decompressed: 30.48% (2210.61 KB -> 7251.94 KB) in 19.020 ms, 381.28 MB/s 
+SIZE | sao | trained on this file (zli train --profile sao) | 2210605 bytes of 7251944 | exact
+--- zli inspect --help
+Options can be specified with or without = sign. For example: --profile=u32 or --profile u32
+Global Options:
+  --help, -h
+    Display this help message.
+  --version, -V
+    Display version.
+  --verbose, -v
+    Set log level (0=NOTHING, 1=ERROR, 2=WARNING, 3=INFO, 4=VERBOSE1, 5=VERBOSE2, 6=VERBOSE3, 7=EVERYTHING). Default is INFO. Levels above INFO can be set with -v, -vv, -vvv, -vvvv
+  --recursive, -r
+    Traverse input directories recursively.
+  --profile, -p
+    Select the given profile.
+  --profile-arg
+    Pass the given value as an argument to constructing the profile.
+  --chunk-size
+    The chunk size for the input to be separated into (e.g. 20M, 500K, 1G). Supports suffixes: K/KB (10^3), M/MB (10^6), G/GB (10^9), T/TB (10^12), and binary KiB (2^10), MiB (2^20), GiB (2^30), TiB (2^40). Plain numbers are treated as bytes. When omitted, profiles use their built-in default chunk size if they segment input.
+Command 'inspect' Options :
+inspect, i:
+Positionals:
+  input
+    Serialized compressor file path.
+Options:
+  --output, -o
+    Output file path.
+<<<< NO VERSION STABILITY IS IMPLIED!! >>>>
+--- zli inspect trained.zli
+{
+  "version": 300,
+  "params": {
+    "043bc9cfe5ea05ef": {
+      "ints": {
+      },
+      "blobs": {
+        387: "CAAAAAAAAAAIAAAAAAAAAAIAAAAAAAAAAgAAAAAAAAAEAAAAAAAAAAQAAAAAAAAA"
+      }
+    },
+    "3bde5b4b327f3320": {
+      "ints": {
+        1: 16
+      },
+      "blobs": {
+      }
+    },
+    "71238f75e750a069": {
+      "ints": {
+        181: 1
+      },
+      "blobs": {
+      }
+    },
+    "743df94ee4c78a2a": {
+      "ints": {
+      },
+      "blobs": {
+      }
+    },
+    "df57f9f149cc369d": {
+      "ints": {
+        0: 1
+      },
+      "blobs": {
+      }
+    },
+    "b8e10c3fd7a875ef": {
+      "ints": {
+      },
+      "blobs": {
+        323: "HAAAAAAAAAAAAAAAAAAAAA=="
+      }
+    },
+    "9821397e209a75b4": {
+      "ints": {
+        2: 1,
+        4: 27
+      },
+      "blobs": {
+      }
+    }
+  },
+  "mparams": {
+  },
+  "nodes": {
+    "zl.tokenize_numeric#5": {
+      "base": "zl.tokenize_numeric",
+      "params": "743df94ee4c78a2a"
+    },
+    "zl.tokenize_numeric#6": {
+      "base": "zl.tokenize_numeric",
+      "params": "df57f9f149cc369d"
+    },
+    "zl.tokenize_numeric#4": {
+      "base": "zl.tokenize_numeric",
+      "params": "df57f9f149cc369d"
+    },
+    "zl.tokenize_numeric#2": {
+      "base": "zl.tokenize_numeric",
+      "params": "df57f9f149cc369d"
+    },
+    "zl.bitunpack#3": {
+      "base": "zl.bitunpack",
+      "params": "3bde5b4b327f3320"
+    },
+    "zl.private.splitN#1": {
+      "base": "zl.private.splitN",
+      "params": "b8e10c3fd7a875ef"
+    },
+    "zl.tokenize_numeric#0": {
+      "base": "zl.tokenize_numeric",
+      "params": "df57f9f149cc369d"
+    },
+    "zl.split_by_struct#8": {
+      "base": "zl.private.split_by_struct",
+      "params": "043bc9cfe5ea05ef"
+    },
+    "zl.tokenize_numeric#7": {
+      "base": "zl.tokenize_numeric",
+      "params": "df57f9f149cc369d"
+    }
+  },
+  "graphs": {
+    "#30": {
+      "type": "static",
+      "node": "zl.tokenize_numeric#0",
+      "successors": [
+        "zl.transformer_numeric",
+        "#29"
+      ],
+      "params": "743df94ee4c78a2a"
+    },
+    "#2": {
+      "type": "static",
+      "node": "zl.delta_int",
+      "successors": [
+        "#1"
+      ],
+      "params": null
+    },
+    "zl.ace#23": {
+      "type": "parameterized",
+      "base": "#7",
+      "graphs": [
+        "zl.zstd",
+        "zl.transformer_numeric"
+      ],
+      "nodes": [
+        "zl.tokenize_struct"
+      ],
+      "params": "743df94ee4c78a2a"
+    },
+    "#35": {
+      "type": "static",
+      "node": "zl.convert_struct_to_num_le",
+      "successors": [
+        "zl.transformer_numeric"
+      ],
+      "params": null
+    },
+    "#16": {
+      "type": "static",
+      "node": "zl.tokenize_numeric#2",
+      "successors": [
+        "zl.transformer_numeric",
+        "zl.entropy"
+      ],
+      "params": "743df94ee4c78a2a"
+    },
+    "#19": {
+      "type": "static",
+      "node": "zl.tokenize_numeric#7",
+      "successors": [
+        "#18",
+        "#15"
+      ],
+      "params": "743df94ee4c78a2a"
+    },
+    "#31": {
+      "type": "static",
+      "node": "zl.convert_struct_to_num_le",
+      "successors": [
+        "#30"
+      ],
+      "params": null
+    },
+    "zl.ace#38": {
+      "type": "parameterized",
+      "base": "#27",
+      "graphs": [
+        "#26",
+        "zl.transformer_numeric"
+      ],
+      "nodes": [
+        "zl.tokenize_struct"
+      ],
+      "params": "743df94ee4c78a2a"
+    },
+    "#33": {
+      "type": "static",
+      "node": "zl.zigzag",
+      "successors": [
+        "#32"
+      ],
+      "params": null
+    },
+    "#17": {
+      "type": "static",
+      "node": "zl.delta_int",
+      "successors": [
+        "#16"
+      ],
+      "params": null
+    },
+    "#13": {
+      "type": "static",
+      "node": "zl.zigzag",
+      "successors": [
+        "#12"
+      ],
+      "params": null
+    },
+    "zl.split_by_struct#39": {
+      "type": "parameterized",
+      "base": "zl.private.split_serial",
+      "graphs": [
+        "zl.ace#22",
+        "zl.ace#6",
+        "zl.ace#23",
+        "zl.ace#38",
+        "zl.ace#37",
+        "zl.ace#36"
+      ],
+      "nodes": [
+        "zl.split_by_struct#8"
+      ],
+      "params": "743df94ee4c78a2a"
+    },
+    "#28": {
+      "type": "static",
+      "node": "zl.bfloat16_deconstruct",
+      "successors": [
+        "zl.entropy",
+        "zl.entropy"
+      ],
+      "params": null
+    },
+    "#26": {
+      "type": "static",
+      "node": "zl.transpose_split",
+      "successors": [
+        "zl.entropy"
+      ],
+      "params": null
+    },
+    "#9": {
+      "type": "static",
+      "node": "zl.convert_struct_to_num_le",
+      "successors": [
+        "#8"
+      ],
+      "params": null
+    },
+    "#34": {
+      "type": "static",
+      "node": "zl.convert_struct_to_num_le",
+      "successors": [
+        "#33"
+      ],
+      "params": null
+    },
+    "#42": {
+      "type": "static",
+      "node": "zl.tokenize_struct",
+      "successors": [
+        "zl.field_lz",
+        "zl.field_lz"
+      ],
+      "params": null
+    },
+    "#4": {
+      "type": "static",
+      "node": "zl.bitsplit_top8",
+      "successors": [
+        "#3"
+      ],
+      "params": null
+    },
+    "zl.field_lz#10": {
+      "type": "parameterized",
+      "base": "zl.field_lz",
+      "graphs": [
+      ],
+      "nodes": [
+      ],
+      "params": "71238f75e750a069"
+    },
+    "#11": {
+      "type": "static",
+      "node": "zl.zigzag",
+      "successors": [
+        "zl.field_lz#10"
+      ],
+      "params": null
+    },
+    "#29": {
+      "type": "static",
+      "node": "zl.bitunpack#3",
+      "successors": [
+        "#28"
+      ],
+      "params": "743df94ee4c78a2a"
+    },
+    "#3": {
+      "type": "static",
+      "node": "zl.tokenize_numeric#6",
+      "successors": [
+        "#2",
+        "#0"
+      ],
+      "params": "743df94ee4c78a2a"
+    },
+    "#24": {
+      "type": "static",
+      "node": "zl.delta_int",
+      "successors": [
+        "zl.field_lz"
+      ],
+      "params": null
+--- zli inspect of a frame written with the trained compressor
+OpenZL Library Exception:
+	Message: Call to ZL_CompressorDeserializer_deserialize() failed.
+OpenZL error code: 12
+OpenZL error string: Corruption detected
+OpenZL error context: Code: Corruption detected
+Message: Encountered error in A1CBOR library with code "trailingData".
+Stack Trace:
+	#0 ??? (src/openzl/shared/a1cbor.c:1341): Encountered error in A1CBOR library with code "trailingData".
+	#1 A1C_Error_convert (src/openzl/common/a1cbor_helpers.c:108): Forwarding error: 
+	#2 ZL_CompressorDeserializer_decode (src/openzl/compress/compressor_serialization.c:3306): Forwarding error: Wrapping error.
+	#3 ZL_CompressorDeserializer_getDependencies (src/openzl/compress/compressor_serialization.c:3588): Forwarding error: 
+
+
+cat: frame.inspect.txt: No such file or directory
+--- zli compress --help, options about tracing
+  --verbose, -v
+    Set log level (0=NOTHING, 1=ERROR, 2=WARNING, 3=INFO, 4=VERBOSE1, 5=VERBOSE2, 6=VERBOSE3, 7=EVERYTHING). Default is INFO. Levels above INFO can be set with -v, -vv, -vvv, -vvvv
+  --recursive, -r
+    Traverse input directories recursively.
+--
+  --trace
+    Record a trace of the compression to be visualized with streamdump. Writes a CBOR file to the provided path.
+  --trace-streams-dir
+    Directory to write trace streamdump to.
+  --strict
+    Enforce strict mode compression. Fail on errors instead of falling back to generic compression.
+--
+    Omit stream preview data from the trace CBOR output. Requires --trace.
+  --store-on-expansion
+    Enable anti-inflation guard (replace expanding chunks with STORE). This is the default.
+--- trace of the trained compressor on sao: every stream and node
+{libraryVersion=300, frameVersion=27, traceVersion=1, operationType=0}
+  chunks: [1 items]
+    chunks[0]: {chunkId=0}
+      streams: [562 items]
+        streams[0]: {chunkId=0, type=1, outputIdx=0, eltWidth=1, numElts=7251944, cSize=2209069, share=99.9305167589868, contentSize=7251944, streamPreview=0000000001000000b5f30300..(32 bytes)}
+        streams[1]: {chunkId=0, type=1, outputIdx=0, eltWidth=1, numElts=28, cSize=28, share=0.0012666215809699155, contentSize=28, streamPreview=0000000001000000b5f30300..(28 bytes)}
+        streams[2]: {chunkId=0, type=1, outputIdx=1, eltWidth=1, numElts=7251916, cSize=2209041, share=99.92925013740582, contentSize=7251916, streamPreview=d4a7bb0bb74a383f6ba615da..(32 bytes)}
+        streams[3]: {chunkId=0, type=2, outputIdx=0, eltWidth=8, numElts=258997, cSize=593500, share=26.847853868058746, contentSize=2071976, streamPreview=d4a7bb0bb74a383fb74bf898..(32 bytes)}
+        streams[4]: {chunkId=0, type=2, outputIdx=1, eltWidth=8, numElts=258997, cSize=871232, share=39.411473329699334, contentSize=2071976, streamPreview=6ba615dac017f73fd4505f65..(32 bytes)}
+        streams[5]: {chunkId=0, type=2, outputIdx=2, eltWidth=2, numElts=258997, cSize=129491, share=5.857717683620548, contentSize=517994, streamPreview=413046322020202020204630..(32 bytes)}
+        streams[6]: {chunkId=0, type=2, outputIdx=3, eltWidth=2, numElts=258997, cSize=154476, share=6.987951262211024, contentSize=517994, streamPreview=d00202039803a2038e03a203..(32 bytes)}
+        streams[7]: {chunkId=0, type=2, outputIdx=4, eltWidth=4, numElts=258997, cSize=230920, share=10.446009124199032, contentSize=1035988, streamPreview=990622b569e0d035abecceb4..(32 bytes)}
+        streams[8]: {chunkId=0, type=2, outputIdx=5, eltWidth=4, numElts=258997, cSize=229422, share=10.378244869617141, contentSize=1035988, streamPreview=aa9426322524023400000000..(32 bytes)}
+        streams[9]: {chunkId=0, type=4, outputIdx=0, eltWidth=8, numElts=258997, cSize=593500, share=26.847853868058746, contentSize=2071976}
+          streamPreview: [100 items]
+            streamPreview[0]: 4555473173121574868
+            streamPreview[1]: 4559583046876548023
+            streamPreview[2]: 4568659835670064526
+            streamPreview[3]: 4568916227006902486
+            streamPreview[4]: 4570857188239014586
+            streamPreview[5]: 4571738191237621906
+            streamPreview[6]: 4573552298286399856
+            streamPreview[7]: 4574910971148878326
+            streamPreview[8]: 4576206451117288937
+            streamPreview[9]: 4576241371650903392
+            streamPreview[10]: 4577585288177448744
+            streamPreview[11]: 4578553379273197442
+            streamPreview[12]: 4578814717336285712
+            streamPreview[13]: 4578863010799339558
+            streamPreview[14]: 4580179975489811885
+            streamPreview[15]: 4580859563449504525
+            streamPreview[16]: 4580925841196976861
+            streamPreview[17]: 4581241048270502801
+            streamPreview[18]: 4581300891081708846
+            streamPreview[19]: 4581776405622871862
+            streamPreview[20]: 4581879637092290350
+            streamPreview[21]: 4582430190955385993
+            streamPreview[22]: 4584069569571864951
+            streamPreview[23]: 4584364067469393840
+            streamPreview[24]: 4584570236958368510
+            streamPreview[25]: 4584595892860615869
+            streamPreview[26]: 4584907760331632220
+            streamPreview[27]: 4585340242546558450
+            streamPreview[28]: 4585830461021893457
+            streamPreview[29]: 4585858066269654707
+            streamPreview[30]: 4586073112616964146
+            streamPreview[31]: 4586088791223893086
+            streamPreview[32]: 4586296019228442506
+            streamPreview[33]: 4586454461193383493
+            streamPreview[34]: 4586476993950667731
+            streamPreview[35]: 4587278929542237675
+            streamPreview[36]: 4587487467590815249
+            streamPreview[37]: 4587870314857602803
+            streamPreview[38]: 4588097507933141282
+            streamPreview[39]: 4588122545494607349
+            streamPreview[40]: 4588184704463655172
+            streamPreview[41]: 4588310646856345727
+            streamPreview[42]: 4588747446976388753
+            streamPreview[43]: 4588846947440415061
+            streamPreview[44]: 4589054070641442230
+            streamPreview[45]: 4589288283942645759
+            streamPreview[46]: 4589421882232636843
+            streamPreview[47]: 4589427321535441737
+            streamPreview[48]: 4589439693591243617
+            streamPreview[49]: 4589751017694270107
+            streamPreview[50]: 4589939852680664254
+            streamPreview[51]: 4590043786333681832
+            streamPreview[52]: 4590227040532516045
+            streamPreview[53]: 4590327358464015920
+            streamPreview[54]: 4590414292985724181
+            streamPreview[55]: 4590876162108289950
+            streamPreview[56]: 4590958333309911844
+            streamPreview[57]: 4591068083558414424
+            streamPreview[58]: 4591130625060318469
+            streamPreview[59]: 4591344078394089672
+            streamPreview[60]: 4591358892371960032
+            streamPreview[61]: 4591521709883955051
+            streamPreview[62]: 4591525247002831065
+            streamPreview[63]: 4591544562291982159
+            streamPreview[64]: 4591691119537499738
+            streamPreview[65]: 4591814258435970046
+            streamPreview[66]: 4591842178094298052
+            streamPreview[67]: 4591893584221962792
+            streamPreview[68]: 4591918815669945028
+            streamPreview[69]: 4592149472501893945
+            streamPreview[70]: 4592192960723452524
+            streamPreview[71]: 4592242794798283479
+            streamPreview[72]: 4592312462939700679
+            streamPreview[73]: 4592334193950039687
+            streamPreview[74]: 4592335776483225696
+            streamPreview[75]: 4592643940760056280
+            streamPreview[76]: 4592653876133965796
+            streamPreview[77]: 4592741041223423010
+            streamPreview[78]: 4592859133832296875
+            streamPreview[79]: 4592903748691719666
+            streamPreview[80]: 4593139430852560579
+            streamPreview[81]: 4593270802067703802
+            streamPreview[82]: 4593403226558245663
+            streamPreview[83]: 4593624341029493510
+            streamPreview[84]: 4593650835359918886
+            streamPreview[85]: 4593912177052857412
+            streamPreview[86]: 4593924787536672417
+            streamPreview[87]: 4593954480994614543
+            streamPreview[88]: 4593979088861639376
+            streamPreview[89]: 4593995786682822219
+            streamPreview[90]: 4593998168342865402
+            streamPreview[91]: 4594105075795826892
+            streamPreview[92]: 4594133611174848130
+            streamPreview[93]: 4594208511632113771
+            streamPreview[94]: 4594224908143170141
+            streamPreview[95]: 4594265320381350617
+            streamPreview[96]: 4594340582410768031
+            streamPreview[97]: 4594343941363656216
+            streamPreview[98]: 4594356127393206098
+            streamPreview[99]: 4594421530031267630
+        streams[10]: {chunkId=0, type=4, outputIdx=0, eltWidth=8, numElts=258996, cSize=593492, share=26.847491976178468, contentSize=2071968}
+          streamPreview: [100 items]
+            streamPreview[0]: 4109873754973155
+            streamPreview[1]: 9076788793516503
+            streamPreview[2]: 256391336837960
+            streamPreview[3]: 1940961232112100
+            streamPreview[4]: 881002998607320
+            streamPreview[5]: 1814107048777950
+            streamPreview[6]: 1358672862478470
+            streamPreview[7]: 1295479968410611
+            streamPreview[8]: 34920533614455
+            streamPreview[9]: 1343916526545352
+            streamPreview[10]: 968091095748698
+            streamPreview[11]: 261338063088270
+            streamPreview[12]: 48293463053846
+            streamPreview[13]: 1316964690472327
+            streamPreview[14]: 679587959692640
+            streamPreview[15]: 66277747472336
+            streamPreview[16]: 315207073525940
+            streamPreview[17]: 59842811206045
+            streamPreview[18]: 475514541163016
+            streamPreview[19]: 103231469418488
+            streamPreview[20]: 550553863095643
+            streamPreview[21]: 1639378616478958
+            streamPreview[22]: 294497897528889
+            streamPreview[23]: 206169488974670
+            streamPreview[24]: 25655902247359
+            streamPreview[25]: 311867471016351
+            streamPreview[26]: 432482214926230
+            streamPreview[27]: 490218475335007
+            streamPreview[28]: 27605247761250
+            streamPreview[29]: 215046347309439
+            streamPreview[30]: 15678606928940
+            streamPreview[31]: 207228004549420
+            streamPreview[32]: 158441964940987
+            streamPreview[33]: 22532757284238
+            streamPreview[34]: 801935591569944
+            streamPreview[35]: 208538048577574
+            streamPreview[36]: 382847266787554
+            streamPreview[37]: 227193075538479
+            streamPreview[38]: 25037561466067
+            streamPreview[39]: 62158969047823
+            streamPreview[40]: 125942392690555
+            streamPreview[41]: 436800120043026
+            streamPreview[42]: 99500464026308
+            streamPreview[43]: 207123201027169
+            streamPreview[44]: 234213301203529
+            streamPreview[45]: 133598289991084
+            streamPreview[46]: 5439302804894
+            streamPreview[47]: 12372055801880
+            streamPreview[48]: 311324103026490
+            streamPreview[49]: 188834986394147
+            streamPreview[50]: 103933653017578
+            streamPreview[51]: 183254198834213
+            streamPreview[52]: 100317931499875
+            streamPreview[53]: 86934521708261
+            streamPreview[54]: 461869122565769
+            streamPreview[55]: 82171201621894
+            streamPreview[56]: 109750248502580
+            streamPreview[57]: 62541501904045
+            streamPreview[58]: 213453333771203
+            streamPreview[59]: 14813977870360
+            streamPreview[60]: 162817511995019
+            streamPreview[61]: 3537118876014
+            streamPreview[62]: 19315289151094
+            streamPreview[63]: 146557245517579
+            streamPreview[64]: 123138898470308
+            streamPreview[65]: 27919658328006
+            streamPreview[66]: 51406127664740
+            streamPreview[67]: 25231447982236
+            streamPreview[68]: 230656831948917
+            streamPreview[69]: 43488221558579
+            streamPreview[70]: 49834074830955
+            streamPreview[71]: 69668141417200
+            streamPreview[72]: 21731010339008
+            streamPreview[73]: 1582533186009
+            streamPreview[74]: 308164276830584
+            streamPreview[75]: 9935373909516
+            streamPreview[76]: 87165089457214
+            streamPreview[77]: 118092608873865
+            streamPreview[78]: 44614859422791
+            streamPreview[79]: 235682160840913
+            streamPreview[80]: 131371215143223
+            streamPreview[81]: 132424490541861
+            streamPreview[82]: 221114471247847
+            streamPreview[83]: 26494330425376
+            streamPreview[84]: 261341692938526
+            streamPreview[85]: 12610483815005
+            streamPreview[86]: 29693457942126
+            streamPreview[87]: 24607867024833
+            streamPreview[88]: 16697821182843
+            streamPreview[89]: 2381660043183
+            streamPreview[90]: 106907452961490
+            streamPreview[91]: 28535379021238
+            streamPreview[92]: 74900457265641
+            streamPreview[93]: 16396511056370
+            streamPreview[94]: 40412238180476
+            streamPreview[95]: 75262029417414
+            streamPreview[96]: 3358952888185
+            streamPreview[97]: 12186029549882
+            streamPreview[98]: 65402638061532
+            streamPreview[99]: 57856784459368
+        streams[11]: {chunkId=0, type=4, outputIdx=0, eltWidth=8, numElts=112186, cSize=57817, share=2.6154378552477717, contentSize=897488}
+          streamPreview: [100 items]
+            streamPreview[0]: 0
+            streamPreview[1]: 81877748
+            streamPreview[2]: 81877749
+            streamPreview[3]: 81877750
+            streamPreview[4]: 81877751
+            streamPreview[5]: 81877752
+            streamPreview[6]: 81877753
+            streamPreview[7]: 81877754
+            streamPreview[8]: 163755501
+            streamPreview[9]: 163755502
+            streamPreview[10]: 163755503
+            streamPreview[11]: 163755504
+            streamPreview[12]: 163755505
+            streamPreview[13]: 163755506
+            streamPreview[14]: 245633254
+            streamPreview[15]: 245633255
+            streamPreview[16]: 245633256
+            streamPreview[17]: 245633257
+            streamPreview[18]: 327511004
+            streamPreview[19]: 327511005
+            streamPreview[20]: 327511006
+            streamPreview[21]: 327511007
+            streamPreview[22]: 327511008
+            streamPreview[23]: 327511009
+            streamPreview[24]: 409388757
+            streamPreview[25]: 409388758
+            streamPreview[26]: 409388759
+            streamPreview[27]: 409388761
+            streamPreview[28]: 491266509
+            streamPreview[29]: 491266510
+            streamPreview[30]: 491266511
+            streamPreview[31]: 491266512
+            streamPreview[32]: 573144260
+            streamPreview[33]: 573144261
+            streamPreview[34]: 573144262
+            streamPreview[35]: 573144263
+            streamPreview[36]: 573144264
+            streamPreview[37]: 573144265
+            streamPreview[38]: 655022011
+            streamPreview[39]: 655022012
+            streamPreview[40]: 655022013
+            streamPreview[41]: 655022014
+            streamPreview[42]: 655022015
+            streamPreview[43]: 655022016
+            streamPreview[44]: 655022017
+            streamPreview[45]: 655022018
+            streamPreview[46]: 736899765
+            streamPreview[47]: 736899766
+            streamPreview[48]: 736899767
+            streamPreview[49]: 736899769
+            streamPreview[50]: 736899770
+            streamPreview[51]: 818777514
+            streamPreview[52]: 818777515
+            streamPreview[53]: 818777516
+            streamPreview[54]: 818777517
+            streamPreview[55]: 818777518
+            streamPreview[56]: 818777519
+            streamPreview[57]: 818777520
+            streamPreview[58]: 900655267
+            streamPreview[59]: 900655268
+            streamPreview[60]: 900655269
+            streamPreview[61]: 900655270
+            streamPreview[62]: 900655271
+            streamPreview[63]: 900655272
+            streamPreview[64]: 982533020
+            streamPreview[65]: 982533021
+            streamPreview[66]: 982533022
+            streamPreview[67]: 982533023
+            streamPreview[68]: 982533024
+            streamPreview[69]: 1064410770
+            streamPreview[70]: 1064410771
+            streamPreview[71]: 1064410773
+            streamPreview[72]: 1064410774
+            streamPreview[73]: 1064410775
+            streamPreview[74]: 1146288523
+            streamPreview[75]: 1146288524
+            streamPreview[76]: 1146288525
+            streamPreview[77]: 1146288526
+            streamPreview[78]: 1146288527
+            streamPreview[79]: 1146288528
+            streamPreview[80]: 1228166275
+            streamPreview[81]: 1228166276
+            streamPreview[82]: 1228166277
+            streamPreview[83]: 1228166279
+            streamPreview[84]: 1310044025
+            streamPreview[85]: 1310044026
+            streamPreview[86]: 1310044027
+            streamPreview[87]: 1310044028
+            streamPreview[88]: 1310044029
+            streamPreview[89]: 1310044030
+            streamPreview[90]: 1310044031
+            streamPreview[91]: 1391921778
+            streamPreview[92]: 1391921779
+            streamPreview[93]: 1391921780
+            streamPreview[94]: 1391921781
+            streamPreview[95]: 1391921782
+            streamPreview[96]: 1391921783
+            streamPreview[97]: 1473799530
+            streamPreview[98]: 1473799531
+            streamPreview[99]: 1473799532
+        streams[12]: {chunkId=0, type=4, outputIdx=1, eltWidth=4, numElts=258996, cSize=535675, share=24.232054120930695, contentSize=1035984}
+          streamPreview: [100 items]
+            streamPreview[0]: 112102
+            streamPreview[1]: 112120
+            streamPreview[2]: 111676
+            streamPreview[3]: 112076
+            streamPreview[4]: 111997
+            streamPreview[5]: 112070
+            streamPreview[6]: 112050
+            streamPreview[7]: 112041
+            streamPreview[8]: 108818
+            streamPreview[9]: 112046
+            streamPreview[10]: 112007
+            streamPreview[11]: 111685
+            streamPreview[12]: 109682
+            streamPreview[13]: 112044
+            streamPreview[14]: 111964
+            streamPreview[15]: 110365
+            streamPreview[16]: 111762
+            streamPreview[17]: 110152
+            streamPreview[18]: 111892
+            streamPreview[19]: 111002
+            streamPreview[20]: 111933
+            streamPreview[21]: 112063
+            streamPreview[22]: 111731
+            streamPreview[23]: 111548
+            streamPreview[24]: 107687
+            streamPreview[25]: 111757
+            streamPreview[26]: 111875
+            streamPreview[27]: 111901
+            streamPreview[28]: 107964
+            streamPreview[29]: 111579
+            streamPreview[30]: 104990
+            streamPreview[31]: 111552
+            streamPreview[32]: 111395
+            streamPreview[33]: 107071
+            streamPreview[34]: 111985
+            streamPreview[35]: 111557
+            streamPreview[36]: 111839
+            streamPreview[37]: 111611
+            streamPreview[38]: 107590
+            streamPreview[39]: 110246
+            streamPreview[40]: 111203
+            streamPreview[41]: 111878
+            streamPreview[42]: 110962
+            streamPreview[43]: 111551
+            streamPreview[44]: 111630
+            streamPreview[45]: 111269
+            streamPreview[46]: 93388
+            streamPreview[47]: 103201
+            streamPreview[48]: 111756
+            streamPreview[49]: 111491
+            streamPreview[50]: 111013
+            streamPreview[51]: 111474
+            streamPreview[52]: 110975
+            streamPreview[53]: 110807
+            streamPreview[54]: 111884
+            streamPreview[55]: 110723
+            streamPreview[56]: 111073
+            streamPreview[57]: 110253
+            streamPreview[58]: 111574
+            streamPreview[59]: 104606
+            streamPreview[60]: 111413
+            streamPreview[61]: 85315
+            streamPreview[62]: 106261
+            streamPreview[63]: 111350
+            streamPreview[64]: 111185
+            streamPreview[65]: 108011
+            streamPreview[66]: 109826
+            streamPreview[67]: 107619
+            streamPreview[68]: 111625
+            streamPreview[69]: 109434
+            streamPreview[70]: 109755
+            streamPreview[71]: 110454
+            streamPreview[72]: 106859
+            streamPreview[73]: 64044
+            streamPreview[74]: 111750
+            streamPreview[75]: 101119
+            streamPreview[76]: 110817
+            streamPreview[77]: 111148
+            streamPreview[78]: 109485
+CONVERTED | ppm_le | 10609508 bytes | sha256 103e0113889f5d60
+CONVERTED | hipinput_le | 3309880 bytes | sha256 d2fdcdb4ae09c457
+CONVERTED | sao_le | 7251944 bytes | sha256 c2d0ea2cc59d4c21 | Silesia sao: c2d0ea2cc59d4c21
+--- threads: options with 'thread' in the help texts
+JOB DONE openzl

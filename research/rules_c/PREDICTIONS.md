@@ -269,3 +269,19 @@ levels times a non-integer gain per channel): chg on samples 8.79 bits, on ranks
 | # | prediction | decision it changes |
 |---|---|---|
 | C3 | spike band: chg on ranks within 0.5 bit of the order-0 entropy of the samples (6.6-7.1 / 5.8-6.3 / 4.6-5.1 bits), so under zstd -19 and mtscomp on all three recordings and under FLAC / WavPack by 15-30 %; LFP band: no gain (its values are dense) | holds: ranks per channel go into chg as a mode and run F is repeated in full; fails: chg stays for EEG only |
+
+Outcome of O1 (Xeon / EPYC runner, `results/runO/result-6/rules_results_openzl.txt`; training 12 min, 2,210,198 bytes,
+decode 450-454 MB/s): held, except the share. The trained graph splits the 28-byte record by `split_by_struct` into its
+six fields (8, 8, 2, 2, 4, 4 bytes) and sends each through ACE-chosen chains of `tokenize_numeric`, `delta_int`,
+`zigzag`, `bitunpack`, `bitsplit_top8`, `bfloat16_deconstruct`, `transpose_split`, `field_lz`, `zstd` and `entropy`.
+No node multiplies by a step. Compressed size by field from its trace (bits a record), OpenZL trained | ours:
+RA 18.33 | 16.67; Dec 26.91 | 24.28; pm RA **7.13** | 7.69; pm Dec **7.09** | 7.55; magnitude **4.77** | 4.90;
+spectral type **4.00** | 4.06. RA + Dec are 66 %% of its size, not 70 %% as predicted. Our whole lead (about 4.3 bits a
+record) is the step on RA and Dec; on the four other fields OpenZL is 1.3 bits ahead, all of it the integer coder.
+
+Outcome of C3 (EPYC 7763, `results/runC3/result-13/chg_results.txt`): **held, and more.** chg on per-channel ranks
+(dictionaries included, exact): spike band 7.159 / 5.843 / 4.367 bits (was 8.406 / 8.051 / 7.295); order-0 of the
+samples 6.60 / 5.75 / 4.57 (within 0.5 bit on 2 of 3, 0.56 on the first). Against the best other coder: -15.3 %% (WavPack),
+-20.1 %% (zstd -19), -16.8 %% (zstd -19). "LFP: no gain" **failed in our favour**: 3.988 bits (was 8.748), -43.1 %% under
+xz -9e (7.010). EEG unchanged (dense values). Real time on 4 threads: 0.83-1.0x encode (Python rank step included),
+1.8-2.1x decode. Decision taken: ranks per channel become a mode of chg.c, then run F is repeated in full.
