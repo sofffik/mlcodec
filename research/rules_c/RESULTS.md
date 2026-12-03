@@ -167,6 +167,110 @@ NCEP/NCAR reanalysis (float32 unpacked from packed integers by another producer;
 | air.sig995.2022 | 22,041,061 | **10,019,913** | 10,882,918 | 12,509,395 | 12,996,324 | -19.9 % |
 | slp.2023 | 19,363,980 | 9,277,158 | **8,588,888** | 9,604,425 | 12,760,584 | -10.6 % |
 
+### 3.5 `sao`: where the bits go, and what was found about the cause (local; sizes do not depend on the machine)
+
+Bits a record (258,997 records), ours | pcodec level 12 on the same whole numbers | order-0 entropy
+(`research/sao_budget/budget.py`):
+
+| stream | ours | pcodec 12 | order-0 |
+|---|---|---|---|
+| RA, differences of the whole numbers | 14.270 | 13.906 | 13.716 |
+| RA rounding correction | 2.403 | 2.473 | 2.468 |
+| Dec whole numbers (block minimum of 1024 taken out) | 21.815 | 21.781 | (uniform in a zone: 21.78) |
+| Dec rounding correction | 2.467 | | |
+| pm RA / pm Dec whole numbers | 7.494 / 7.468 | 7.125 / 6.995 | 7.093 / 6.967 |
+| pm corrections | 0.196 / 0.083 | | |
+| magnitude / spectral type | 4.898 / 4.063 | | |
+
+- The file IS sorted (RA ascending in 78 runs = declination zones, 99.97 % of steps) and that order is already used.
+  The whole numbers cost 36.76 bits a record against 37.07 for the pair as an unordered SET: there is nothing left
+  in the ordering.
+- pcodec's 1.9 % lead once it is given our step sits in three streams (RA gaps, pm RA, pm Dec), where our integer
+  coder is 0.36-0.47 bit above order-0. That is the integer coder (`fdli`, owned by the ints-speed session; the
+  streams were handed over as a test case).
+- The 4.87 bits of rounding corrections behave as Gaussian noise of sigma about 1.34 float steps, independent of the
+  hour, minute, second, magnitude and neighbours. 192 formula variants for the conversion (degree / radian / hour
+  orders, single precision steps) reproduce at most 20.7 % exactly; degree <-> radian round trips at most 20.2 %.
+  The cause of the noise was NOT found.
+- Size work done: block-minimum coding of whole numbers (`kind 2`) 2,138,160 -> 2,119,749; keeping the undivided
+  magnitude when it is shorter -> **2,112,620** (S1 predicted 2,114,000-2,120,000: held). pcodec given our step:
+  2,098,410 (0.7 % under ours). OpenZL trained on the file: 2,210,198-2,214,809 (three trainings).
+
+### 3.6 Catalogues on no grid: the published whole numbers through the inverse transform (runs T, T2)
+
+The three catalogues that had "no rule" (3.4) hold a coordinate TRANSFORM of published whole numbers. Recovering
+those numbers and storing only the residual against the forward transform gives (exact round trip, prototype in
+numpy, one thread; `research/catxf/`, `results/runT2/result-12/catxf_results.txt`, Xeon 6973P-C):
+
+| catalogue | transform found | **ours** | bits a record | ours before | pcodec 12 | OpenZL trained on the file | vs best other |
+|---|---|---|---|---|---|---|---|
+| PPM (378,910) | WCSTools fk425 back to J2000; grid 0.001 s, 0.01", 0.0001 s/yr, 0.001"/yr | **4,252,909** | 89.79 | 7,605,363 | 7,524,245 | 7,495,015 | **-43.3 %** |
+| Hipparcos Input Catalogue (118,209) | the same fk425; pm RA in 0.001"/yr | **1,479,386** | 100.12 | 2,560,973 | 2,496,407 | 2,495,205 | **-40.7 %** |
+| Hipparcos (118,218, 38-byte records) | epoch J1991.25 -> J2000 with the stored rates; 1e-8 degree, pm RA x cos Dec in 0.01 mas/yr | **1,934,224** | 130.89 | 2,720,302 | 2,751,376 | not run (its sao profile reads 28-byte records) | **-29.7 %** |
+
+Speed (prototype, numpy): PPM 7.3-10.2 MB/s encode, 36-58 MB/s decode; Input Catalogue 7.9 / 42.5; Hipparcos
+40.5 / 172. Where the bits go: PPM whole numbers 49.8, position residuals 27.8 (median 1,256 and 3,697 float steps:
+our fk425/fk524 is not the arithmetic that wrote the file, so the last 1e-12 radian stays unexplained), pm residuals
+2.8, other columns 9.4. Hipparcos: residuals only 3.7 bits (all within 3 float steps), other columns 43.5 bits (per
+field in run O). PROTOTYPE LIMIT: the forward transform uses the machine's sin / cos / atan2, so a stream decodes
+on the machine that wrote it; a format needs its own trigonometry (or the residual taken against a fixed-point
+transform). The first run found the Input Catalogue at -9.7 % only: its pm RA unit is 0.001"/yr, not 0.0001 s/yr, and
+with wrong whole numbers the fitted correction failed (residual median 1.4e8 steps). Found by a unit search, not guessed.
+
+### 3.7 Calibrated survey images back to whole counts (run H, AMD EPYC 9V45, `results/runH/rules_results_calib.txt`)
+
+`rules.encode_calibrated` (C: `fdlr_cal_fwd` / `fdlr_cal_inv`). The calibration is not stored (the archives ship it);
+the CRC refuses a wrong calibration. One thread.
+
+| data | **ours** bits a pixel | ours bytes | as archived | gzip -9 | bzip2 -9 | xz -9e | pcodec on floats | RICE_1 on our counts | JPEG-XL e7 on our counts | pcodec on our counts |
+|---|---|---|---|---|---|---|---|---|---|---|
+| SDSS, 11 frames, 7 runs, g r i z (33.5 Mpx) | **4.640** (4.859 with the calibration) | 19,455,393 | 37,401,324 (bzip2 FITS) | 53,314,080 | 36,150,043 | 35,875,852 | 43,816,251 | 23,231,003 | 20,557,656 | 19,939,665 |
+| GALEX intensity, 5 tile bands (73.7 Mpx) | **1.058** | 9,750,906 | 62,970,154 (gzip) | 62,498,649 | 33,220,515 | 34,528,736 | 61,308,962 | 13,507,200 | 9,354,912 | 12,588,161 |
+| GALEX count maps (general coder) | **1.073** | 9,885,061 | 18,464,967 | | | 10,762,060 | 13,052,310 | | | |
+| GALEX exposure maps (general coder) | **1.022** | 9,417,570 | 40,900,725 | | | 19,029,128 | 17,260,970 | | | |
+| HST ACS flt, calibration not at hand (control) | 24.778 | 25,981,296 | | 29,592,432 | | | 25,602,439 | | | |
+
+Speeds (MB/s of float32 image, one thread): SDSS ours 263 encode / 844 decode, pcodec 245 / 3024, xz 2.5 / 134,
+JPEG-XL e7 7.9 / 136; GALEX ours 317 / 726, JPEG-XL 75 / 190. 0 pixels left over on all 11 SDSS frames (3 never seen
+before) and on all 5 GALEX tile bands; GALEX counts equal the archive's own count map on every pixel with exposure.
+Losses: JPEG-XL on our counts is 4.1 % smaller on GALEX (we are 5.4 % under it on SDSS); pcodec on our counts is
+2.5 % larger on SDSS. The gain is the recovery; the coder after it is level with the good ones.
+
+### 3.8 Second row: channel-graph coder for multichannel recordings (run F, AMD EPYC 7763, `results/runF/chg_results.txt`)
+
+Bits a sample (int16), chg = 8 own taps + 4 neighbours, 4 channel groups; real-time factor = recording time / coding time.
+
+| recording | chg | chg 1 group | FLAC 12 | TTA | WavPack -hh | mtscomp | zstd -19 | xz -9e | real time, 4 threads (enc / dec) |
+|---|---|---|---|---|---|---|---|---|---|
+| Allen spike band 1 (384 ch, 30 kHz, 10 s) | 8.406 | 8.407 | 8.505 | 8.486 | 8.455 | 9.254 | 9.375 | | 1.07 / 1.20 |
+| Allen spike band 2 | 8.051 | 8.053 | 8.135 | 8.140 | 8.082 | 7.683 | **7.314** | | 1.09 / 1.26 |
+| Allen spike band 3 | 7.295 | 7.303 | 6.208 | 7.602 | 6.627 | 5.427 | **5.250** | | 1.08 / 1.32 |
+| Allen LFP band (2.5 kHz, 60 s) | 8.748 | 8.746 | 9.860 | 9.453 | 9.253 | 7.139 | 7.862 | **7.010** | 12.4 / 13.4 |
+| EEG CHB-MIT (23 ch, 1 h) | 6.412 | **5.715** | 6.888 | 6.550 | 6.503 | 9.439 | 10.048 | 8.698 | 2693 / 3109 |
+| EEG Motor Movement (64 ch) | 4.895 | **4.730** | 6.603 | 6.331 | 6.302 | 8.992 | 8.514 | 7.622 | 1645 / 1838 |
+
+EEG: 17-28 % under FLAC, 12-25 % under WavPack. Neuropixels: a tie with FLAC / WavPack on two recordings and a LOSS to
+plain zstd / xz / mtscomp on two and on the LFP band (up to 39 %). Cause: the Allen samples are 12 x level + an offset
+that moves in time; the per-channel division was refused over 10 s, and a byte compressor sees the few distinct
+values that our predictor does not. Not real time on one thread (0.5x); 1.1-1.3x on 4.
+
+### 3.9 Second row: depth-camera coder "same as neighbour" (run G, AMD EPYC 7763, `results/runG/result-11/depth_results.txt`)
+
+`research/depthpwc/pwc.c` (written by OpenCode from a spec; same bytes as the numba prototype on 12 real frames).
+120 frames of 1280 x 720 a clip; bits a pixel; JPEG-XL effort 9 on the first 24 frames only (too slow for more).
+
+| clip (Intel RealSense samples) | **ours**, groups of 8 | JPEG-XL e7 | JPEG-XL e9 (24 fr) | PNG 16 | zstd -19 | ours enc / dec Mpx/s (1 thread) |
+|---|---|---|---|---|---|---|
+| stairs (the study's clip) | **1.488** | 1.678 | 1.544 | 3.098 | 2.770 | 19.2 / 23.3 |
+| outdoors | 1.033 | 0.978 | **0.895** | 2.692 | 1.886 | 18.9 / 23.4 |
+| depth under water | 1.358 | 1.330 | **1.207** | 2.494 | 2.525 | 18.6 / 24.0 |
+| D435i walk around | 1.589 | 1.310 | **1.225** | 3.353 | 2.984 | 17.2 / 19.9 |
+| D435i walking | 1.518 | 1.266 | **1.184** | 4.006 | 2.898 | 18.0 / 20.7 |
+
+The depth coder wins on its own clip only (-3.6 % against JPEG-XL e9, -11 % against e7) and loses on the four others
+(+12 to +30 % against e9). It is 8-12x faster than JPEG-XL e7 to encode and level to decode (4 threads: 22-28 / 42-50
+Mpx/s). It stays a one-clip result.
+
 ## 4. Predictions and their outcomes
 
 | run | prediction | outcome |
@@ -188,14 +292,35 @@ NCEP/NCAR reanalysis (float32 unpacked from packed integers by another producer;
 | D | TimeTrack network 5-30 % under pcodec | **failed**: 33.5 % BIGGER; and the Exathlon stream did not decode. Causes: nan and stray values in every column, -0.0 (section 1); fixed, rerun as D2 |
 | D2 | TimeTrack network within 5 % of pcodec; compute 15-25 % under; xz ahead by 3-15 %; Exathlon exact, within 5 % of pcodec | held for the first three (-4.7 %, -22.0 %, xz ahead by 1.2 % and 11.7 %); Exathlon exact but 5.4 % behind pcodec |
 | E | rewritten SAO equals Silesia sao; OpenZL, pcodec and ours within 5 % on PPM; a compressor trained on sao no better than level 9 on PPM | held; held (OpenZL trained 1.5 % under ours on PPM, 2.6 % on the Input Catalogue); failed as worded: trained-on-sao beats level 9 by 2.5 %, but level 9 is itself 5.8 % worse than the default there |
+| S1 | block minima on Dec: 2,114,000-2,120,000 | held: 2,119,749; with the undivided magnitude 2,112,620 |
+| T1 | 90 % of PPM RA within 0.02 of the grid after fk425 | held in substance (median 0.020 / 0.016, pm on the grid), failed as worded (51 % / 66 %): fk425 is not the exact inverse |
+| T2 | PPM 90-100 bits a record, 35-43 % smaller | held: 89.79 bits, -44.1 % on today, -43.3 % on OpenZL trained |
+| T3 | the Input Catalogue aligns under fk425; Hipparcos under an epoch shift | held for both; the coder failed on the Input Catalogue (-9.7 %) until its pm RA unit was found (run T2) |
+| T4 | Hipparcos 100-130 bits, 30-45 % smaller, residual median at most 4 steps | alignment and residuals held (median 1 step); size **failed narrowly**: 130.89 bits, -28.9 %. Cause: the other columns take 43.5 bits, predicted about 15 (per field in run O) |
+| T5 | Input Catalogue 95-115 bits once pm RA is on a grid | held: 100.12 bits, -42.2 % |
+| T6 | PPM unchanged | held: 4,252,909 (+1 byte: the model byte) |
+| H1-H5 | SDSS 0.1 % left over at most, 4.2-5.0 bits, 60-68 % under gzip; GALEX reproduced, 0.5-1.6 bits; HST no rule | held: 0 left over everywhere; SDSS 4.64 bits (-63.5 % on gzip, -48.0 % on the archive's bzip2); GALEX 1.06 bits (-84.5 % on the archive); HST no rule |
+| H6 | 60-150 MB/s encode, 200-400 decode | **failed, in our favour**: 263-317 / 726-844 |
+| F1 | Allen spike band 2.0-3.5 bits, 25-45 % under FLAC | **failed**: 7.3-8.4 bits, -1 % to +17 %. Cause: the 12 x level reduction was refused on 10 s (the offset moves) |
+| F2 | 2-4x real time on 4 threads | **failed**: 1.07-1.09x encode, 1.2-1.3x decode |
+| F3 | the graph gains 2-6 % (spike), 10-30 % (LFP) | **failed**: 0.6-0.8 % and 3.9 % (15 % on Motor Movement EEG) |
+| F4 | EEG 15-22 % / 8-20 % under FLAC | held (with one group): 17.0 % and 28.4 % |
+| F5 | 5 % under the best of FLAC / TTA / WavPack on 5 of 6 | **failed**: 3 of 6 (LFP, both EEG); and general compressors beat it on 3 Neuropixels recordings |
+| G1 | stairs 1.47-1.52 bits, 10-14 % under JPEG-XL e9 | bits held (1.488); gain **failed**: 3.6 % |
+| G2 | 5 % under JPEG-XL e9 on 2 of the other 4 | **failed**: 0 of 4 (+12 to +30 %) |
+| G3 | 25-45 Mpx/s encode, 20-35 decode, about 3x on 4 threads | **failed** low: 17-19.6 / 19.8-24.2, 1.2-1.4x encode and 2x decode on 4 threads |
 
 ## 5. Losses and open points, in one place
 
-- Decode speed: 5-10 times slower than pcodec everywhere (205 against 1691 MB/s on sao). The time is in the integer
-  coder (`fdli`), not in the front end.
+- Decode speed: 5-10 times slower than pcodec everywhere (205 against 1691 MB/s on sao). On ERA5 the time is in the
+  integer coder (`fdli`, 74-80 %); on sao 54 % was in the front end (measured by the ints-speed session); first
+  front-end fixes in run S2.
 - Our coder is level with pcodec once pcodec is told the step: the contribution on tables is the step search.
 - OpenZL trained is within 3.3 % of us on sao and decodes twice as fast.
 - xz -9e is smaller than us on both TimeTrack tables and within 13 % on Westermo.
-- The `sao` result repeats on 2 of 6 other catalogues; all of them come from one converter.
+- The `sao` result repeats on 2 of 6 other catalogues; the other 3 hold transformed published numbers, recovered at
+  -29.7 to -43.3 % (3.6), but that coder is a prototype whose trigonometry is the machine's. All come from one converter.
+- The cause of the sao rounding noise (4.87 bits a record) is not found.
+- Second row: the channel-graph coder loses to byte compressors on Neuropixels; the depth coder loses on 4 of 5 clips.
 - The rate model (shared window, float counter) has one data set behind it.
 - Not done: a streaming form; a C container (the containers and the thread pools are Python around C kernels).
