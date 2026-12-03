@@ -549,3 +549,20 @@ coded against a Q6_K tensor inside the repository the older way and costs 24 % o
 mradermacher/SmolLM2-1.7B-Instruct-i1-GGUF, 24 files, 20.12 GB: before tonight 17.57 % -> **0.03 %** (predicted
 0.03-0.12 %: holds); 24 of 24 byte-identical; pack 10, rebuild 18 MB/s. The rebuild that stopped three times now
 passes: the row-order field was the cause. Largest file left: Q6_K 0.10 % of itself.
+
+## OUTCOME of the final run of the night (47028519723, code dd127c6, one build for every case; read 2026-12-03 07:15; imx_results/run_final)
+| case | repository | GB | before tonight | predicted | measured | pack / rebuild MB/s, 4 cores |
+|---|---|---|---|---|---|---|
+| 5 | mradermacher Qwen2.5-Coder-0.5B i1, upstream + matrix | 8.57 | 3.85 % | 0.04-0.05 % | **0.04 %** | 22 / 49 |
+| 6 | mradermacher Qwen2.5-Coder-1.5B i1, upstream + matrix | 19.27 | 15.66 % | 0.04-0.05 % | **0.04 %** | 7 / 13 |
+| 7 | mradermacher SmolLM2-1.7B i1, upstream + matrix | 20.12 | 17.57 % | 0.03-0.12 % | stopped here (build before the row-order fix); **0.03 %** on 8ed144b | 10 / 18 |
+| 8 | mradermacher Qwen2.5-Coder-0.5B static, nothing outside | 5.75 | 15.08 % | 14.45-14.60 % | 14.59 % | 59 / 138 |
+| 9 | bartowski Qwen2.5-1.5B, nothing outside | 25.28 | 15.32 % | 10.35-10.5 % | 10.36 % | 17 / 34 |
+| 10 | bartowski LFM3-1.7B-BR (2026-11), nothing outside | 26.59 | 14.70 % | as its own section | 8.66 % | 15 / 25 |
+| 11 | bartowski Qwen2.5-1.5B, upstream + matrix | 25.28 | 4.98 % | run 7 less 0.01-0.02 | **0.03 %** | 18 / 35 |
+| 12 | unsloth Qwen3.5-0.8B, upstream + matrix | 13.26 | 4.35 % | 0.2-0.5 % | **0.15 %** | 14 / 36 |
+| 13 | bartowski Qwen2.5-0.5B, upstream + matrix | 9.85 | 1.32 % | 0.03-0.10 % | **0.04 %** | 33 / 79 |
+| 14 | bartowski SmolLM2-360M, upstream + matrix | 6.48 | 1.30 % | 0.03-0.10 % | **0.04 %** | 23 / 66 |
+201 of 201 files byte-identical in the nine cases that ran; every prediction for this run held.
+Over the night's whole-repository runs (12 runs): 882 files rebuilt and compared by sha256, none different; three
+rebuilds refused to start (one defect of the reader's check, fixed).
