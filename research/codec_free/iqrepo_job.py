@@ -15,6 +15,7 @@ CASES = {                                                          # repository,
     7: ("mradermacher/SmolLM2-1.7B-Instruct-i1-GGUF", None, "HuggingFaceTB/SmolLM2-1.7B-Instruct", "imatrix.dat"),
     8: ("mradermacher/Qwen2.5-Coder-0.5B-Instruct-GGUF", None, None),                 # static quants, their f16 in the repository
     9: ("bartowski/Qwen2.5-1.5B-Instruct-GGUF", None, None, "Qwen2.5-1.5B-Instruct.imatrix"),   # another uploader, his f16 and his matrix in the repository
+    10: ("bartowski/fabriciocarraro_LFM3-1.7B-BR-GGUF", None, None, "fabriciocarraro_LFM3-1.7B-BR-imatrix.gguf"),   # a repository of 2026-11: GGUF-format matrix, bf16 in the repository, another architecture
 }
 W = os.environ.get("WORK", "/mnt/work")
 

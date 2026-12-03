@@ -280,3 +280,17 @@ bf16 file as the float, its GGUF matrix; four tensors a type, 32 760 blocks):
 So this uploader's current build fuses nothing and reads the float as it is: a third build, already among the three
 the packer tries. The port follows the 2024 source; the 2026 source (neighbour cache, skipped repeated candidate in
 the IQ2_XXS routine) gives the same bytes on these tensors.
+
+## A repository of 2026 as it is shipped today (written 2026-12-03 04:52, before the run; case 10, code ec21c5d)
+bartowski/fabriciocarraro_LFM3-1.7B-BR-GGUF: 23 GGUF files, 26.6 GB, architecture lfm3 (not one of the three models
+used so far), its bf16 file (3.47 GB) and its GGUF-format matrix in the repository; no outside file is named.
+File types listed before the run: IQ2_M, Q2_K, IQ3_XXS, IQ3_XS, IQ3_M, Q3_K_S/M/L, IQ4_XS, IQ4_NL, Q4_0, Q4_1,
+Q4_K_S/M/L, Q5_K_S/M, Q6_K_S, Q6_K, Q6_K_L, Q8_0, bf16.
+Predictions
+1. whole repository 10.5-12.5 % of raw, of which the bf16 file (13.0 % of the bytes, stored at 75-85 % of itself) is
+   10-11 points: every quant file together under 1.5 % of the repository.
+2. each quant file under 1 % of itself, except files with tensors whose matrix entry does not fit a row (an
+   architecture with 3-dimensional tensors) - those fall back to the plain search.
+3. the packer picks "no fused product" for this build; every file byte-identical.
+4. speed, 4 server cores: pack 15-30 MB/s, rebuild 20-45 MB/s (4 of 22 quant files are codebook files).
+If 1 fails by more than 2 points: read which type holds the bytes; that type is the next work item.
