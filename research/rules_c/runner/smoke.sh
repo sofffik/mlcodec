@@ -4,7 +4,7 @@
 # It checks the launcher, the packing, the file names the workflow collects and the end markers - not the numbers.
 # usage: smoke.sh <repo root> <scratch folder> [ids...]      needs MLCODEC_SAO, MLCODEC_ERA5, MLCODEC_WESTERMO
 set -u
-ROOT=$1; S=$2; shift 2; IDS=${*:-0 1 2 3 4 5 6 7 8 9 10 99}
+ROOT=$1; S=$2; shift 2; IDS=${*:-0 1 2 3 4 5 6 7 8 9 10 11 99}
 rm -rf "$S"; mkdir -p "$S"; cd "$S" || exit 1
 bash "$ROOT/research/rules_c/runner/pack.sh" "$ROOT" "$S/payload" > pack.log 2>&1 || { echo "SMOKE FAIL: pack"; cat pack.log; exit 1; }
 export KEY=smoke0123456789
@@ -14,7 +14,7 @@ for id in $IDS; do
   rm -rf w out out.tgz; mkdir w
   openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY -in payload_codec.enc | tar -xz -C w
   sed -i 's/\r$//' w/*.sh
-  RULES_SMOKE=1 CHG_SMOKE=1 CHG_BIN="${CHG_BIN:-./chg}" OPENZL_STUB=1 FDL4_LIB_DIR="$ROOT/mlcodec/_lib" bash w/run_codec.sh rules $id > w/result.txt 2>&1 || true
+  RULES_SMOKE=1 CHG_SMOKE=1 DEPTH_SMOKE=1 PWC_LIB="${PWC_LIB:-./libpwc.so}" CHG_BIN="${CHG_BIN:-./chg}" OPENZL_STUB=1 FDL4_LIB_DIR="$ROOT/mlcodec/_lib" bash w/run_codec.sh rules $id > w/result.txt 2>&1 || true
   tar -czf out.tgz -C w result.txt $(cd w && ls *results*.txt unpack_ab.txt *.jsonl 2>/dev/null)
   openssl enc -aes-256-cbc -pbkdf2 -pass env:KEY -in out.tgz -out "result-$id.enc"
   mkdir out; openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY -in "result-$id.enc" | tar -xz -C out
