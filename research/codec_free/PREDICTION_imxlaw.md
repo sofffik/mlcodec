@@ -818,3 +818,14 @@ At 3-10 MB/s those tensors were a minority of the rebuild time; the hint removes
 Case 13 rebuilt SLOWER with hints (157 -> 190 s): not explained by the hint (its tensors are 0.12 GB); runner noise
 suspected, not measured (one rebuild a setting). Recommendation: the option stays off by default; it pays only for
 repositories made mostly of IQ2/IQ3 files.
+
+## Builds by other compilers (written 14:43, run 47108307913 started 14:44, before any result)
+llama.cpp v1.1.0 built on four GitHub runners (ubuntu gcc, macos-14 Apple clang arm64, macos-13 Apple clang x86_64,
+windows MSVC), default CMake Release flags; bartowski's Qwen2.5-0.5B-Instruct f16 quantised to Q4_K_M, Q6_K, IQ4_XS,
+IQ3_XXS, IQ2_XS, IQ1_S with his matrix and to Q4_K_M, Q3_K_M, IQ4_XS without; builds_job.py checks up to 4 tensors a
+type against the f16 and searches the fused sites where the known masks reach under 99.9 %.
+Predictions: (1) ubuntu gcc, the control: every type >= 99.9 % with the known masks (else the job is wrong).
+(2) MSVC: does not contract by default -> the no-fusion mask, >= 99.9 % for every type except IQ1_S (another qsort
+tie order): 65 %. (3) Apple clang (both): contracts within a statement by default -> known masks under 99 % for the
+K types, and the greedy search finds a mask >= 99.9 %: 50 %; arm64 and x86_64 the same mask: 60 %.
+(4) IQ1_S: not 100 % on macOS and Windows (tie order of their qsort), 100 % on gcc: 70 %.
