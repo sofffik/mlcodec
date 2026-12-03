@@ -415,3 +415,15 @@ Measured on three tensors: no. The values are another set of weights - correlati
 half the upstream tensor (ratios 0.49-0.62) and no value is equal or within one bf16 step. Nothing exact to gain.
 (My probe's first figure, "entropy of the code difference 0.05 bits", was an artefact: I clipped the differences
 to +-64 and nearly all of them fell on the clip. The values printed next to each other showed it.)
+
+### Speed, a second attempt that gave nothing (2026-12-03 05:21-05:24; cbxprof2.py)
+Expectation: "a new lattice point costs n x 8 multiplications to build its coefficients; tables of w v^2 and w x v
+for each weight and level turn that into additions: 1.5-1.8 times faster". Measured, one thread: IQ2_XXS 1.50 -> 1.36,
+IQ2_XS 1.12 -> 1.06, IQ3_XXS 1.15 -> 1.14, IQ3_S 1.96 -> 1.88 MB/s: nothing (noise). Reverted.
+Then counted instead of guessing (per search, cycle counters, each section carries about 40 cycles of the counter
+itself): a new lattice point in only 16-23 % of searches; 8-59 neighbours a list; 1.01-1.05 neighbours left inside
+the bound (more than one in 1.3-4.6 % of searches, so the float search almost never runs); the bound, the
+coefficients and the scores each take a few tens of cycles. No part is large any more: the time is spread over the
+bound, the scores, the rounding, the table lookups (the neighbour tables are 0.3-3 MB, outside the first cache) and
+the candidate bookkeeping. Two guesses of mine about the bottleneck were wrong in a row; the counters are the
+tool. Speed left as it is: 1.1-3.0 MB/s a thread, 3-10 MB/s on 8 laptop threads.
