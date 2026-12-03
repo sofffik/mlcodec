@@ -88,10 +88,26 @@ Against the prediction:
   (+1.3..+25 %); the best per-tensor choice saves at most 1.7 % (second moments at one step, one seed), mostly
   0.00-0.03 %. Predicted "no gain beyond 5 %": held. That open shape for dense state is closed with a number.
 - Not measured in this run: ZipNN's column (its install on the runner failed silently: `zipnn no`); the Pythia part
-  of the affine test failed on a parameter name (fixed; re-run as mode `reclm`).
+  of the affine test failed on a parameter name (fixed; re-run as mode `reclm`, outcome below).
 - Data licence: CC BY-NC-SA 4.0; used for a private measurement.
 
 What it changes: the summary's "optimizer-rule prediction gives nothing on dense pretraining; not measured on
 recommender-style models" gets its measured half: on a click model with embedding tables the rules cut a dense
 Adam or AdamW checkpoint delta by 60-74 % at 1-10 steps (to 7-12 % of raw) and 31-40 % at 100 steps, at +19-69 %
 save time; nothing for SparseAdam or Adagrad, whose untouched rows do not change.
+
+## Outcome, affine predictor on a real language model (run 47110915889, AMD EPYC 7763; `results/rec_lm_affine_result.txt`)
+
+Pythia-70m (step 100000, float32) continued for 130 AdamW steps on WikiText-2 with a fresh optimizer state, checkpoints
+at s = 30 and 1 / 10 / 100 steps later; bits per value, plain delta against `a*old + b` fitted per tensor (emulated):
+
+| kind | gap 1 | gap 10 | gap 100 |
+|---|---|---|---|
+| weights, affine in total / best per tensor | -0.14 / -0.52 % | -1.24 / -1.24 % | -1.44 / -1.44 % |
+| first moments | +59 / -0.00 % | +49 / -0.00 % | +33 / 0.00 % |
+| second moments | +80 / -0.00 % | +61 / -0.01 % | +38 / -0.07 % |
+
+The only gain is on weights, 0.5-1.4 %, and it sits in the two embedding matrices (a = 0.99988-0.99999, b near 0):
+that is weight decay, which the shipped rules already model per tensor ("changed values multiplied by one number").
+On the moments the best choice per tensor is the plain delta. Predicted "no gain beyond 5 % on any kind": held.
+The open shape `a*v + b` for dense state is closed: it adds nothing the shipped rules do not already find.
