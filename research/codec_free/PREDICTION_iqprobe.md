@@ -42,7 +42,7 @@ Predictions
 Decision: rank code if it saves more than 10 % of the estimated cost; the table size K = the smallest with a loss
 under 0.05 bit an index.
 
-## Third probe: the 1-bit codebook types IQ1_S and IQ1_M (written 2026-12-03 05:15, before the run)
+## Third probe: the 1-bit codebook types IQ1_S and IQ1_M (written 2026-12-03 02:18, before the run)
 Fixtures from mradermacher/Qwen2.5-Coder-0.5B-Instruct-i1-GGUF, 8192 blocks x 4 feed-forward tensors a type; the
 reference is the Q6_K file of the same repository (no float there). Rows are signed (-1, 0, 1 for 8 weights, 2048
 rows), a shift of +-1/8 a sub-block (IQ1_S) or a group (IQ1_M), a 3-bit multiplier.
@@ -50,3 +50,5 @@ Predictions: nearest row exact 55-75 % (the quantiser of these types sorts the w
 importance weights - further from "nearest" than the 2-bit types); the stored row among the 4 nearest 90 %+;
 cost of an index as a rank 1.5-2.5 bits against 11; the shift bit guessed from the reference 60-75 %.
 Estimated cost of the type 25-40 % of its size. Decision: under 50 % and IQ1 a fifth of what remains -> build.
+
+(Clock times of the sections written after 01:45 on 2026-12-03 were first put in by guess and ran hours ahead; corrected at 02:35 from the run and commit times. The order - prediction, then run - is as written.)

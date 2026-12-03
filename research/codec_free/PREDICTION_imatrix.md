@@ -1,4 +1,4 @@
-# Can the quantiser's importance weights be recovered from the quantised tensor itself? (written 2026-12-03 06:05, before the probe)
+# Can the quantiser's importance weights be recovered from the quantised tensor itself? (written 2026-12-03 02:24, before the probe)
 
 Whose idea: mine, from tonight's numbers. Not searched in the literature yet.
 Why: 70.7 % of the surveyed Hub GGUF bytes are importance-matrix quants (48.3 % in repositories that ship the matrix
@@ -24,7 +24,7 @@ Decision: 1 and 2 hold -> worth building (sign codes and rank codes of the codeb
 scale search, which is the larger prize). If the fit does not transfer to the held-out half, the weights are not
 per column in this file or the model of the flip is wrong, and I look at the residual choices before going on.
 
-## OUTCOME of the probe (2026-12-03 06:15, laptop; unsloth/Qwen3.5-0.8B-GGUF UD-IQ2_XXS against BF16; four attention tensors, 2048 rows x 1024 columns each; fit on rows 0-1023, test on rows 1024-2047; `imx_probe.py`)
+## OUTCOME of the probe (2026-12-03 02:26, laptop; unsloth/Qwen3.5-0.8B-GGUF UD-IQ2_XXS against BF16; four attention tensors, 2048 rows x 1024 columns each; fit on rows 0-1023, test on rows 1024-2047; `imx_probe.py`)
 1. the flipped weight guessed on held-out odd groups: 92.2-93.7 % without weights -> 97.8-98.0 % with the fitted
    per-column weights (train 98.5 %). YES (predicted 91-94 -> 97-99). Whole sign patterns exact, held-out half:
    96.1-96.9 -> 98.9-99.0 %.
@@ -47,3 +47,5 @@ What it means
 Not tested: the K-type search with the shipped matrix file (the larger prize; round 63b gives its bound: 99.05-99.79 %
 of blocks identical with the uploader's release and matrix); other publishers' files; whether the fit survives a
 quantised reference.
+
+(Clock times of the sections written after 01:45 on 2026-12-03 were first put in by guess and ran hours ahead; corrected at 02:35 from the run and commit times. The order - prediction, then run - is as written.)

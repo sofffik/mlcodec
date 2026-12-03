@@ -1,4 +1,4 @@
-# Codebook quant types on whole real files: this build against the build before it (written 2026-12-03 02:35, before the run)
+# Codebook quant types on whole real files: this build against the build before it (written 2026-12-03 01:50, before the run)
 
 Built since the probe: sign codes + rank codes for IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, and IQ3_S coded the same way
 (commit 8b61668, local). Measured so far only on fixtures: 8192 blocks of four attention tensors a type, laptop.
@@ -43,7 +43,7 @@ Predictions 1-3 are therefore untested as written; 4 (speed) and 5 (every file b
 Lesson kept: the free API listing of a repository belongs in the smoke test; a tag must match exactly one file or the
 job must stop, not skip.
 
-## Second run (written 2026-12-03 03:55, before it) - final code a71f18a + integer distances (predicted law, rank codes)
+## Second run (written 2026-12-03 02:07, before it) - final code a71f18a + integer distances (predicted law, rank codes)
 Case 0 - unsloth/Qwen3.5-0.8B-GGUF with the float file this time (mmproj excluded).
 Case 1 - mradermacher/Qwen2.5-Coder-0.5B-Instruct-i1-GGUF, ALL 24 files (8.6 GB; IQ1_S ... Q6_K, no float): seat Q6_K.
 Case 2 - the same 24 files with the upstream float (Qwen/Qwen2.5-Coder-0.5B-Instruct model.safetensors) named as an
@@ -107,7 +107,7 @@ So the reference is right and the cost is in the files: these quants were made w
 the codebook choices and the K-type scales follow weights the prediction does not have (PREDICTION_imatrix.md: the
 weights are per column and can be fitted from the file for the sign choice). 6 of 6 files byte-identical.
 
-## Third run: the 1-bit types IQ1_S and IQ1_M (written 2026-12-03 07:05, before it)
+## Third run: the 1-bit types IQ1_S and IQ1_M (written 2026-12-03 02:30, before it)
 Built on the same machinery (signed rows, a shift code a sub-block or a group, rank codes with 64 candidates, the law
 against its prediction). Gate: I set "a fifth of what remains" and they are 17.0-17.6 %, under it. Built anyway, my
 call: of the well-defined items left it removes the most bytes (1.37 % of the surveyed GGUF bytes are IQ1_S / IQ1_M,
@@ -120,3 +120,5 @@ Predictions
 2. Qwen2.5-Coder with the upstream float (case 2): 2.50 -> 2.10-2.25 %; IQ1 tensors 18-25 % of themselves.
 3. Every file byte-identical; pack and rebuild speed within 15 % of the second run.
 Decision: all three -> push.
+
+(Clock times of the sections written after 01:45 on 2026-12-03 were first put in by guess and ran hours ahead; corrected at 02:35 from the run and commit times. The order - prediction, then run - is as written.)
