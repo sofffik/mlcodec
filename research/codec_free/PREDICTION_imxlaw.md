@@ -507,3 +507,14 @@ its imatrix_unsloth.gguf_file named: before tonight 4.35 % -> tonight's code wit
 Every file costs 0.10-0.25 % of itself, where bartowski's and mradermacher's cost 0.00-0.05 %: the unexplained 1-2 %
 of blocks of this uploader, kept as patches (IQ4_XS 0.7 % of itself in this build, before the whole-block path).
 241 of 320 tensors paired with the upstream file; the others use the repository's own BF16 file.
+
+## OUTCOME of the sixth run (47023911088, code 7b0813a: repacked tensors against the outside float, no IQ1 yet; read 2026-12-03 06:25; imx_results/run6)
+| | predicted | measured | pack / rebuild, 4 cores |
+|---|---|---|---|
+| case 5 (i1, 8.57 GB) | 0.13-0.20 % | 0.15 %: holds | 20 / 51 MB/s |
+| case 6 (i1, 19.27 GB) | 0.55-0.75 % | **0.61 %**: holds (15.66 before tonight) | 8 / 16 |
+| case 9 (bartowski, nothing outside, 25.28 GB) | 10.35-10.5 % | 10.37 %: holds | 16 / 34 |
+| case 11 (the same repository, upstream weights named too) | 0.1-0.4 % if his f16 is the upstream cast | **0.04 %**: better; his f16 file is 0.05 % of itself, 338 of 338 tensors paired | 16 / 34 |
+| case 7 | 0.5-0.8 % | stopped at the rebuild (the row-order check, fixed in 8ed144b) | - |
+96 of 96 files byte-identical in the four cases that ran. A repository of 24 GGUF files and 25.28 GB is a
+container of about 10 MB when the model's own safetensors file and its matrix are named.
