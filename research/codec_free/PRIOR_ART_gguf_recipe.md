@@ -30,7 +30,11 @@ Checked by reading the pages themselves on 2026-12-03 (not only a helper's summa
 - the float source is named OUTSIDE the container (upstream safetensors), 0.03-0.15 % instead of ~10 %;
 - importance-matrix codebook types (IQ1-IQ3) of mradermacher i1 repos, 2024 and 2026 builds, 882 files exact;
   causes beyond FMA (uint8 levels, F16 read, unrounded scale, sort ties);
-- weaker than theirs: slow (7-18 MB/s), unsloth 98-99.98 % of blocks, only 0.5-1.7 B models measured.
+- speed: NOT weaker (corrected 2026-12-03, measured): ggufpacker calls llama-quantize; ggml's own routine and the port
+  run at the same speed a thread on the same real blocks (port 0.64-1.96 x ggml over the seven codebook types, median
+  about 1.0; PREDICTION_imxlaw.md). My first line here compared our codebook-heavy i1 repositories (7-18 MB/s on 4
+  cores) with its K-type bartowski repository - different files.
+- weaker than theirs: unsloth 98-99.98 % of blocks, only 0.5-1.7 B models measured.
 
 ## Public size numbers (Hugging Face blog, read 2026-12-03)
 - "over 3.5PB of .gguf files, most of which are quantized versions of other models on the Hub" (2025-02-12,

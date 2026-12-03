@@ -940,11 +940,18 @@ def _code_cbx(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, qwv):
     if not cands: return None, None
     qw_of = lambda i0, i1: _qw_tile(qwv, ne0, i0 * wpb, i1 * wpb).reshape(-1, wpb)
     changed = lambda a, b: not np.array_equal(a.view(np.uint32), b.view(np.uint32))
+    memo = {}                                                        # (search, build, float reading) -> its blocks from block 0 on, already re-quantised
+    def lead(key, src, n1, qw):                                      # the first n1 blocks under key: only those not yet made are computed
+        have = memo.get(key); k0 = 0 if have is None else min(len(have), n1)      # (a block depends on its own weights only: tests/test_ggufq_c.py)
+        if k0 < n1:
+            new = GQ.requant(ty, src[k0:n1], None if qw is None else qw[k0:n1], threads, key[1], key[2])
+            have = new if k0 == 0 else np.concatenate([have[:k0], new]); memo[key] = have
+        return have[:n1]
     def sample(ns, cs):                                              # blocks of the first ns that come back whole, for each (search, build, float reading) of cs
         blk = np.frombuffer(mm, np.uint8, ns * bs, off).reshape(-1, bs); ref = _ref_values(rmm, rinfo, 0, ns * wpb).reshape(-1, wpb); rh = _h16(ref); out = []
         for m, fz, gz, h in cs:
             if h and not changed(rh, ref): continue
-            out.append((int((GQ.requant(ty, rh if h else ref, qw_of(0, ns) if m == 1 else None, threads, fz, gz) == blk).all(1).sum()), m, fz, gz, h))
+            out.append((int((lead((m, fz, gz, h), rh if h else ref, ns, qw_of(0, ns) if m == 1 else None) == blk).all(1).sum()), m, fz, gz, h))
             if out[-1][0] == ns: break
         return out
     n0 = min(nblk, CBX_FIRST)                                        # a small sample first: a tensor made from another float is dropped at once
@@ -960,10 +967,11 @@ def _code_cbx(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, qwv):
         blk = np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
         ref = _ref_values(rmm, rinfo, i0 * wpb, i1 * wpb).reshape(-1, wpb); qw = qw_of(i0, i1) if m == 1 else None
         if i0 == 0:                                                  # the F16 question once more on the whole first chunk (few weights differ, a sample can miss them)
-            rh = _h16(ref); pr = GQ.requant(ty, rh if h16 else ref, qw, threads, fz, gz)
+            rh = _h16(ref); pr = lead((m, fz, gz, h16), rh if h16 else ref, i1, qw)      # the sampled blocks are not made again
             if not (pr == blk).all() and changed(rh, ref):
-                po = GQ.requant(ty, ref if h16 else rh, qw, threads, fz, gz)
+                po = lead((m, fz, gz, 1 - h16), ref if h16 else rh, i1, qw)
                 if int((po == blk).all(1).sum()) > int((pr == blk).all(1).sum()): pr = po; h16 = 1 - h16
+            memo.clear()
         else: pr = GQ.requant(ty, _h16(ref) if h16 else ref, qw, threads, fz, gz)
         bad = np.flatnonzero((pr != blk).any(1))
         if bad.size: idx.append((bad + i0).astype("<u4")); xors.append(blk[bad] ^ pr[bad])

@@ -184,3 +184,18 @@ not "new".
 The idea "keep a recipe and a patch instead of the quantised file" is published: ggufpacker (2026-07-06) and
 arXiv 2610.19498 (2026-10-14). What is and is not different here: `research/codec_free/PRIOR_ART_gguf_recipe.md`.
 No claim of novelty for the idea may be made.
+
+## Speed of exact re-quantisation and the verifier question (measured 2026-12-03, laptop, one thread)
+
+- Against ggml's own quantiser (tag b4100 compiled here, same 4096 real blocks): the port runs at 0.64-1.96 x its
+  speed over the seven codebook types, median about 1.0 (IQ2_XS and IQ1_M faster, IQ3 slower). A tool that
+  regenerates by calling llama-quantize is therefore not faster a thread. `research/intcoder/cbx/refspeed.py`.
+- Where the time goes (cycle counters): the neighbour search 33-58 %, lattice lookup 12-26 %, sums 8-13 %, rounding
+  2-6 %. Tried and dropped: -O3 (nothing), AVX2 instruction set (+18 % on IQ3 only), a certified winner over a range
+  of scales (same bytes, no gain), lanes over the scale candidates (ceiling below 1.25 x, not built).
+- The packer no longer re-quantises its samples: N blocks of work for a tensor of N blocks instead of N + 2304.
+- LAB ONLY, a format decision: a rebuild hint (which scale candidate won, 1.8-4.8 bits a sub-block = 3-11 % of the
+  tensor) makes the rebuild of IQ2 / IQ3 tensors 2.8-9.8 x faster with the same bytes. `research/intcoder/cbx/hintlab.py`.
+- Verifier ("is this quant an exact derivation of those weights, build unknown"): evaluation, the verdict on 35 real
+  fixtures and the tamper test in `research/codec_free/VERIFIER_evaluation.md`. 29 fixtures at 100 %; honest Q4_K /
+  Q5_K of one uploader still show 2-3 unexplained blocks in 32,756; metadata is not checked. Not a product yet.

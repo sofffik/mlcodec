@@ -566,3 +566,148 @@ passes: the row-order field was the cause. Largest file left: Q6_K 0.10 % of its
 201 of 201 files byte-identical in the nine cases that ran; every prediction for this run held.
 Over the night's whole-repository runs (12 runs): 882 files rebuilt and compared by sha256, none different; three
 rebuilds refused to start (one defect of the reader's check, fixed).
+
+## Speed against ggml's own quantiser (prediction written 2026-12-03 10:25, before the measurement)
+Why: ggufpacker (PRIOR_ART_gguf_recipe.md) regenerates by calling llama-quantize, so the fair baseline for "speed" is
+ggml's routine on the same blocks, one thread, not our K-type speed. I wrote "slower than theirs" from our i1 rows
+(7-18 MB/s) against their bartowski row - different files, not a comparison.
+What is run: tag b4100 ggml-quants.c compiled with zig (-O3, native), quantize_iq2_xxs / iq2_xs / iq3_xxs / iq3_s with
+the matrix on the 4096 real blocks cbxspeed.py uses; the port on the same blocks, same thread count (1).
+Prediction: the port is 1-3 times FASTER than ggml on IQ2 / IQ3 types (its neighbour search is the coefficient form):
+65 %. Port slower than 0.7 x ggml: 15 %.
+Decision: port >= ggml -> speed is not a weakness against the published tool; more speed then only from lanes over
+the scale candidates (AVX2, same operation order in each lane), predicted 2-3 x, and only if she wants it.
+Port slower -> read what ggml does that the port does not.
+
+### Cheap levers: build flags, plain neighbour search for IQ3 (prediction written 10:43, before the runs)
+a. -O3 instead of -O2 (contraction off, no fast-math): within +-5 % on every type. 70 %.
+b. -O3 -march=x86-64-v3: +5-15 % on most types, no type above +25 % (the float sums may not be reordered, so the
+   compiler cannot vectorise them). 60 %. Bytes (crc of the output) unchanged under every flag set: 90 %.
+c. IQ3_XXS / IQ3_S run at 0.64-0.74 x ggml while the IQ2 types are at 1.0-1.8 x. Guess: the coefficient form of the
+   neighbour search costs more than it saves on the 4-weight lattices of IQ3 (short lists); the plain search (test
+   bit 62) is faster there by 20-50 %. 45 %.
+
+### Verifier on honest fixtures (prediction written 10:46, before verifier_fixture.py runs)
+Share of real blocks that are an exact derivation (law and codes re-computed, one build class a fixture):
+codebook types and IQ4 of mradermacher / bartowski: 100 % (known from the night). K types made with a matrix (Q3_K-Q6_K,
+K_ and B_ fixtures): 97-99.9 %, NOT 100 % - their tensors still cost 0.03-0.06 % of themselves. All K fixtures >= 99 %:
+50 %. unsloth 98-99.98 %. Tamper test (one bit in 5 blocks): names exactly those blocks - true by construction, it
+tests the plumbing only.
+What it decides: a type at 100 % gives a pass / fail verdict; a type below 100 % on honest files leaves blocks a
+verifier cannot tell from tampering, and Q4_K_M is the most downloaded file type.
+
+### Outcome: speed against ggml's own quantiser (measured 2026-12-03 10:27-10:43; research/intcoder/cbx/refspeed.py)
+Reference: tag b4100 ggml-quants.c, zig cc -O3 -march=native, four builds (default contraction / -ffp-contract=off,
+each with the C library's qsort and with a stable sort). One laptop thread, 4096 real blocks a type, MB/s of the quant
+file, ggml / port, and port as a multiple of ggml (range over the four runs):
+| type | ggml | port | port / ggml |
+|---|---|---|---|
+| IQ2_XXS | 1.01-1.07 | 1.19-1.29 | 1.14-1.21 |
+| IQ2_XS | 0.55-0.59 | 0.96-1.06 | 1.67-1.79 |
+| IQ2_S | 2.58-2.73 | 2.38-2.65 | 0.91-1.03 |
+| IQ3_XXS | 1.37-1.46 | 0.92-1.01 | 0.64-0.74 |
+| IQ3_S | 2.27-2.45 | 1.67-1.78 | 0.71-0.74 |
+| IQ1_S | 1.27-1.41 | 1.18-1.35 | 0.84-1.05 |
+| IQ1_M | 0.36-0.37 | 0.64-0.70 | 1.76-1.96 |
+Prediction "port 1-3 x faster on IQ2 / IQ3: 65 %": FAILED for IQ3 (0.64-0.74 x) and IQ2_S (about 1.0); it holds for
+IQ2_XXS, IQ2_XS only. Median over the seven types about 1.0. Cause of the miss: I reasoned from the neighbour search
+alone; on the 4-weight lattices of IQ3 its lists are short and ggml's plain loop is cheap (measured next).
+What follows: "slower than ggufpacker" (written in PRIOR_ART_gguf_recipe.md) was WRONG - that tool calls
+llama-quantize, which runs this same search at this same speed; the comparison I made was our i1 repositories
+(codebook files) against its bartowski repository (K files). Corrected there.
+The first run showed the port 2 x slower with no fused sites (0.55 vs 1.27 MB/s on IQ2_XXS). Measured again with the
+masks interleaved (maskspeed, 5 settings x 4 types): 1.33-1.44, 2.53-2.80, 1.00-1.06, 1.00-1.11 MB/s whatever the
+mask. It was the laptop (the first run started right after two compilations), not a slow path.
+Exactness, same runs: the port equals the reference built WITHOUT contraction on 4096 of 4096 blocks for all seven
+types once the reference sorts stably. With mingw's qsort IQ1_M differs in 80 of 4096 blocks: ggml's IQ1 routines
+sort with qsort and compare values only, so equal weights may come out in any order; glibc's merge sort keeps them in
+index order (what the port does and what the real files show, 32,756 of 32,756). HYPOTHESIS CONFIRMED by the stable
+build (ref_stable_qsort.c): 4096 of 4096. Consequence for other platforms: a file quantised on Windows or macOS
+(another qsort) may differ from a Linux file in IQ1 blocks with equal weights - not reproducible by any mask, only by
+knowing that C library's qsort. Not met on real files so far.
+With clang's own contraction (zig -O3 -march=native) and the gcc mask (FZ_GCC + GZ_ALL) every type is equal on 4096 of
+4096 except IQ1_S: 4094 - clang fuses one IQ1_S site differently from gcc. Not searched (no real clang-built file in
+hand).
+
+### Outcome of the cheap levers (measured 10:45-10:47, 2048 real blocks, one thread; MB/s base -> variant)
+a. -O3: IQ2_S 2.34-2.49 -> 2.50, IQ3_S 1.54-1.59 -> 1.68, others inside the run-to-run spread (two base runs differ
+   by up to 12 %). Nothing to take. Holds.
+b. -O3 with the AVX2 instruction set (x86_64_v3): IQ3_XXS 0.88-0.99 -> 1.06, IQ3_S 1.54-1.59 -> 1.88 (+18 %), the IQ2
+   and IQ1 types unchanged. Only IQ3 moves; "most types +5-15 %": FAILED. Bytes: crc equal under every flag set (holds).
+c. plain neighbour search on IQ3: 0.87 and 1.43 against 0.88-0.99 and 1.54-1.59 - not faster. FAILED: the coefficient
+   form is not what costs IQ3.
+Then counted instead of guessing again (cycle counters around the parts of the candidate loop, profiling copy):
+| type | k cycles a block | rounding | lattice lookup | neighbour search | compare + sums | outside the loop | candidates repeated | searches a block (cycles each) |
+|---|---|---|---|---|---|---|---|---|
+| IQ2_XXS | 185 | 2 % | 13 % | 53 % | 8 % | 24 % | 66 % | 350 (278) |
+| IQ2_XS | 277 | 4 % | 12 % | 58 % | 8 % | 17 % | 72 % | 388 (415) |
+| IQ2_S | 167 | 6 % | 21 % | 33 % | 13 % | 27 % | 68 % | 339 (164) |
+| IQ3_XXS | 408 | 2 % | 25 % | 51 % | 12 % | 10 % | 46 % | 1571 (132) |
+| IQ3_S | 294 | 2 % | 26 % | 48 % | 12 % | 12 % | 35 % | 824 (171) |
+CONSEQUENCE: lanes over the scale candidates (my "2-3 x" lever) can only touch rounding + sums = 10-19 % of the time:
+ceiling below 1.25 x. DROPPED without building it (her rule: no small gain for complexity).
+The time is the neighbour search (33-58 %), and 35-72 % of the candidates turn out to be repeats of the one before -
+found only AFTER their searches ran.
+
+### Lever L2: a certified winner over a range of scales (prediction written 10:49, before building)
+For a group's lattice point the search minimises s (s Q_j - 2 P_j) over the neighbours j. When neighbour j* wins alone
+by the margin at the current scale AND at the last scale of the candidate loop, it wins at every scale between:
+(s Q_j - 2 P_j) - (s Q_j* - 2 P_j*) - 2^-14 S(s) / s is concave in s (S(s) / s is convex), positive at both ends,
+hence positive between. So the searches of the later candidates on the same lattice point need no scan.
+Prediction: 50-70 % of the searches are answered by the certificate; speed +20-40 % on the IQ2 types, +15-30 % on
+IQ3. 55 %. Bytes unchanged (test_ggufq_c: fast against plain on 885,000 blocks; crc of cbxspeed): 90 %.
+
+### Outcome of L2 (measured 10:54): FAILED, reverted (research/intcoder/cbx/apply_l2.py keeps the change)
+Bytes unchanged (crc equal on all seven types), speed not better: IQ2_XXS 1.38 -> 1.38-1.39, IQ2_XS 1.07-1.12 ->
+1.06-1.12, IQ2_S 2.76-2.97 -> 2.29-2.37, IQ3_XXS 1.06-1.09 -> 0.94-0.95, IQ3_S 1.82-1.85 -> 1.52-1.55 MB/s.
+Cause, counted: the certificate does answer 36-53 % of the searches (predicted 50-70 %), but it is OBTAINED in only
+18-38 % of the scans that end with one winner - the winner at the current scale is usually not the winner at the far
+end of the loop - and each attempt costs about one more scan. Scans saved = scans added.
+A cheaper certificate would need the crossing scale of every neighbour (a division each): computed, that saves at
+most 20 % of the search time = 10 % of the whole. Not built.
+
+### Rebuild hint, lab (prediction written 10:54, before the measurement; mk_hintlab.py, hintlab.py)
+What: the packer stores, for every sub-block, which of the 13-31 scale candidates won; the rebuild evaluates that
+one candidate. Same bytes by construction (only the winner writes the levels and the scale).
+Hint cost measured first (4096 real blocks, order-0 entropy of the winner): IQ2_XXS 1.84 bits a sub-block = 2.8 % of
+the tensor, IQ2_XS 4.11 = 11.1 %, IQ2_S 4.18 = 10.2 %, IQ3_XXS 4.82 = 4.9 %, IQ3_S 4.16 = 3.8 %.
+Speed computed from the profile (time outside the loop + loop / candidates): 3.3, 4.7, 3.2, 7.7, 6.0 x.
+Prediction for the measurement: 2.5-6 x a type (the part outside the loop is underestimated by the counters), all
+blocks equal to the full search. 70 %.
+What it decides: a "fast rebuild" profile would put codebook tensors at 3-11 % of themselves instead of 0.01 % and
+rebuild them several times faster - a format decision for her, nothing is added to the package.
+
+### Outcome: rebuild hint, lab (measured 10:56, 4096 real blocks, one thread; hintlab.py)
+| type | full search MB/s | with the hint MB/s | times | blocks equal to the full search | hint, % of the tensor (order-0 entropy) |
+|---|---|---|---|---|---|
+| IQ2_XXS | 0.98 | 2.80 | 2.8 | 4096 of 4096 | 2.8 |
+| IQ2_XS | 1.07 | 6.38 | 6.0 | 4096 of 4096 | 11.1 |
+| IQ2_S | 2.83 | 13.92 | 4.9 | 4096 of 4096 | 10.2 |
+| IQ3_XXS | 1.07 | 10.41 | 9.8 | 4096 of 4096 | 4.9 |
+| IQ3_S | 1.86 | 9.28 | 5.0 | 4096 of 4096 | 3.8 |
+Prediction 2.5-6 x: holds for four types, IQ3_XXS is better (9.8 x; it has 31 candidates). Bytes equal: holds.
+NOT in the package: it is a format decision (a codebook tensor would cost 3-11 % of itself instead of 0.01 %, the
+rebuild of those tensors would be 3-10 times faster). IQ1 types not tried (another routine). MEASURED in the lab on
+blocks; the size and speed of a whole repository with hints are COMPUTED from these, not measured.
+
+### Outcome: the packer no longer re-quantises its samples (mlcodec/gguf_repo.py, "lead"; measured 10:58)
+A tensor's first 256 and 2048 blocks were re-quantised for the build question and then again with the whole tensor:
+N + 2304 blocks of work for N blocks (more when the first build tried is not the right one). Now N.
+Same test inputs (tests/test_gguf_repo.py, research/intcoder/cbx/packcount.py): 24,384 -> 21,056 blocks through the
+re-quantiser (-13.6 %), 197 -> 178 calls; all four test scripts pass. On a real tensor the saving is 2304 / (N + 2304):
+42 % for a 3,136-block tensor of a 0.5 B model, 4 % for a 53,760-block one. Whole-repository pack speed NOT measured
+again (needs the server).
+
+### Outcome: verifier on honest fixtures (measured 10:53-11:00; verifier_fixture.py, verifier_fixture_result.txt)
+35 fixtures checked. 29 at 100 % with no block missed. Not at 100 %: mradermacher i1 Q4_K 2 of 32,756 blocks,
+Q5_K 3 of 32,756, Q5_1 1 of 262,080; static Q3_K 95.96 %; unsloth IQ4_NL 99.912 %, IQ4_XS 99.869 %.
+Prediction "K types with a matrix 97-99.9 %, not 100 %": WRONG in the good direction for Q3_K, Q6_K (mradermacher)
+and Q3_K, Q4_K, Q5_K (bartowski): 100 %; right for Q4_K / Q5_K of mradermacher (99.99 %). "All K fixtures >= 99 %":
+FAILED on static Q3_K (95.96 % - its plain search has no fused form in the port; known limit, STATUS.md).
+Why I was wrong on the matrix K types: I read "0.03-0.06 % of the tensor" as unexplained blocks. What those bytes
+are instead was NOT measured (guess: the fixed cost of nearly empty residual streams).
+Tamper test, 24 fixtures: the blocks that lose the verdict are exactly the 5 changed ones, every time.
+My first run of the script showed Q4_0 / Q4_1 / Q5_0 / Q5_1 at 0-1 %: a defect of the SCRIPT (a partial last row in
+the fixture made the row-sigma lookup fail and the exception was swallowed, so only the plain class was scored).
+Fixed (whole rows only, failures printed): 100 %.
+Evaluation written: VERIFIER_evaluation.md.
