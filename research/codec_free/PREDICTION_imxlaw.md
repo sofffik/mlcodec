@@ -1,4 +1,4 @@
-# The K-type law of importance-matrix quants: predict it the way the quantiser made it (written 2026-12-03 02:50, before the probe)
+# The K-type law of importance-matrix quants: predict it the way the quantiser made it (written 2026-12-03 02:38, before the probe)
 
 Found tonight (run 47003051437): against the true upstream float, the K-type tensors of mradermacher i1 files still
 cost Q6_K 8.0 %, Q5_0 5.6 %, Q4_K 4.9 % of themselves. Read in ggml-quants.c (master, fetched today): with an importance
@@ -22,7 +22,7 @@ Decision: 1-2 hold with the repository's weights -> build it into the repo mode 
 reference; without it, the equal-weights path when it predicts better). If the repository's weights do NOT give 90 %+,
 the release of the quantiser differs from master in this code and I look at which constant.
 
-## OUTCOME of the probe (2026-12-03 02:55, laptop; four feed-forward tensors a type, 8192 blocks each, mradermacher/Qwen2.5-Coder-0.5B-Instruct-i1-GGUF against the upstream float; `imxlaw_probe.py`; C: `gq_lawpred_w`)
+## OUTCOME of the probe (2026-12-03 02:42, laptop; four feed-forward tensors a type, 8192 blocks each, mradermacher/Qwen2.5-Coder-0.5B-Instruct-i1-GGUF against the upstream float; `imxlaw_probe.py`; C: `gq_lawpred_w`)
                                      whole law of a block exact | d exact | scale integers exact | law, % of the tensor
 Q4_K  today                                   0.0 %            0.1 %        51.8 %            4.70
       matrix path, equal weights              0.0 %            0.1 %        52.5 %            4.67

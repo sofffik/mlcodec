@@ -122,3 +122,15 @@ Predictions
 Decision: all three -> push.
 
 (Clock times of the sections written after 01:45 on 2026-12-03 were first put in by guess and ran hours ahead; corrected at 02:35 from the run and commit times. The order - prediction, then run - is as written.)
+
+## OUTCOME of the third run (47004135468, code 1216d87: IQ1_S and IQ1_M added)
+48 of 48 files byte-identical. "Before" is still the build without any codebook type (c1cc689).
+Falcon-H1 i1, 24 files, seat Q6_K: 25.49 -> 14.66 % (second run, without the 1-bit types: 16.91 %). IQ1_M file
+  73.04 -> 19.18 %, IQ1_S file 63.63 -> 12.83 %; IQ1_M tensors 22.9 %, IQ1_S 20.2 % of themselves. Pack 24 MB/s,
+  rebuild 44 MB/s (second run: 26 / 46).
+Qwen2.5-Coder i1 with the upstream float outside: 3.85 -> 2.16 % (second run 2.50 %). IQ1_M 24.8 %, IQ1_S 21.5 % of
+  themselves. Pack 79 MB/s, rebuild 148 MB/s (second run: 72 / 178).
+Predictions: 1. IQ1_M file 17-23 %: YES (19.2); IQ1_S file 14-20 %: a little better (12.8); repository 14.3-15.2 %: YES.
+2. 2.10-2.25 %: YES (2.16); tensors 18-25 %: YES. 3. byte-identical: YES; speed within 15 %: YES except the rebuild of
+the second case, 17 % slower (the 1-bit tensors are decoded now, not copied; different machine).
+Pushed to `dev`.
