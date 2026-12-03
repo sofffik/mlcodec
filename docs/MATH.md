@@ -1656,8 +1656,8 @@ blocks a type, mradermacher's importance-matrix files of Qwen2.5-Coder-0.5B agai
    level $-1$ is read back as 255, the starting error is inflated and another starting scale wins. In the missed
    blocks the file held a candidate that the first port scored 0.05-0.7 % lower: an input of the search differed,
    not a rounding.
-2. *Fused products* of the build, as in 13.11. The routines have 13 fusable sites of their own (mask `gz`); both
-   builds met so far fuse all of them.
+2. *Fused products* of the build, as in 13.11. The routines have 13 fusable sites of their own (mask `gz`); the
+   build measured on these tensors fuses all of them.
 3. *Which float file the quantiser read.* The uploader quantised an F16 conversion of the model. A weight near
    $10^{-8}$ is $-0$ there, and $x \ge 0$ gives the sign "plus". The reference is therefore taken as
    $\mathrm{f32}(\mathrm{f16}(x))$ when that reproduces more blocks (0.02 % of the weights change).
