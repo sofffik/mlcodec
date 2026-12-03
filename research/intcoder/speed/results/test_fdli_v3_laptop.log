@@ -1,0 +1,11 @@
+round trips: 1584 streams, every one exact (8 types, 11 lengths, 6 kinds of data, 3 row lengths)
+CHECKPOINT-STYLE TENSORS, 4 M values, % of raw: fdli measured | lzma on this machine | recorded: lzma, package before
+  int64 token ids                fdli  19.62 | lzma  22.44 | recorded 22.4 32.4 | encode   459 MB/s decode  1035 MB/s | predictor 0
+  int32 token ids                fdli  39.24 | lzma  44.44 | recorded 44.4 64.0 | encode   171 MB/s decode   538 MB/s | predictor 0
+  uint16 ids                     fdli  74.91 | lzma  81.26 | recorded 80.9 82.9 | encode    80 MB/s decode   260 MB/s | predictor 0
+  int32 indices 0..255           fdli  25.01 | lzma  26.16 | recorded 26.1 50.5 | encode   253 MB/s decode   664 MB/s | predictor 0
+  0/1 mask in int32              fdli   3.13 | lzma   3.66 | recorded 3.7 15.8 | encode   333 MB/s decode   809 MB/s | predictor 0
+  int64 arange (position ids)    fdli   0.00 | lzma   3.07 | recorded - - | encode   580 MB/s decode  2819 MB/s | predictor 2
+  bool lower triangle 2048x2048  fdli   0.05 | lzma   0.07 | recorded - - | encode    32 MB/s decode   226 MB/s | predictor 4
+  int8 weights, normal sd 20     fdli  79.82 | lzma  81.12 | recorded - - | encode    43 MB/s decode   121 MB/s | predictor 0
+damaged streams: 3000 tried (bit flips, cuts, 4 overwritten bytes): 2999 refused, 1 decoded to the right values, 0 decoded to wrong values without an error; no crash
