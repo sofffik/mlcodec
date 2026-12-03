@@ -906,3 +906,13 @@ rank one is visible in some layers only, under quantisation noise everywhere. No
 the measured 7-21 % with a file of another repository; not pursued further.
 Next: ccore with its own safetensors named (stref_self.py, job 8). Prediction: 55.72 % -> 0.1-2 % (the Q4_K_M and Q8_0
 derived from them; the mmproj file stays as it is).
+
+## Ternary-Bonsai: PTQ1_0 against Q2_0 with ggml's scaled base-3 layout (written 15:52, before tern.py runs)
+Library extended (24 bytes x 5 trits + 2 x 4, the scale first or last, digit-major or byte-major; the 2-bit file
+sequential or in planes), on the same 2,048 x 64 weights of six tensors. Prediction: one layout pair gives >= 99 %
+agreement under one symbol mapping in at least 4 of 6 tensors: 40 %. If yes, the PTQ1_0 file (2.0 GB) becomes a link
+to the Q2_0 file's symbols plus its scales.
+OUTCOME tern.py (15:54, run 47120452116): FAILED. Best agreement 0.498-0.504 in all six tensors (output,
+token_embd, attn_gate, attn_qkv, ffn_down, ffn_gate), the same layout pair winning everywhere - the level a guess
+reaches when about half the symbols are zero. My candidate layouts are not the fork's. Next: read the fork's source
+(block structs, dequantize functions) instead of guessing.
