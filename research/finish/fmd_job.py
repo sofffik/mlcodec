@@ -22,7 +22,19 @@ try:
     import fmd
 except Exception as e:
     fmd = None; print("FM-Delta not available:", repr(e)[:120])
-FMD_CHUNK = 1 << 27
+FMD_CHUNK = 1 << 25                                           # FM-Delta gets large tensors in pieces of 2^25 values
+# The first run of this job (all rows in one job, pieces of 2^27, ZipNN's buffers still alive) lost its runner after
+# 67 minutes inside the BLOOM rows and with it every line. Now: five jobs, each a part of the table; buffers freed
+# before FM-Delta; memory printed after every pair; a piece is skipped when less than 3 GB is free.
+JOB = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+SMALL = JOB == 0                                              # job 0: Pythia, MultiBERTs, Amber, the three BLOOM 1k pairs
+TGTS = {1: [90000, 80000], 2: [70000, 60000], 3: [50000, 40000], 4: [30000, 20000]}.get(JOB, [])   # jobs 1-4: two targets each, a 5k and a 10k pair per target
+def mem():
+    import resource
+    try:
+        import psutil; av = psutil.virtual_memory().available / 1e9
+    except Exception: av = float("nan")
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6, av
 H = "https://huggingface.co"
 def left(): return BUDGET - (time.time() - T0)
 def get_json(url):
@@ -58,7 +70,7 @@ def zn(a, r, w, th):
 
 def pair(label, tgt, ref, cast16=False, time_one_thread=False):
     """tgt, ref: state dicts. Returns dict of ratios; prints one line."""
-    raw = 0; size = {0: 0, 1: 0}; zsize = 0; nt = 0; kinds = set(); te = {0: 0.0, 1: 0.0}; td = {0: 0.0, 1: 0.0}; zte = ztd = 0.0; zok = ZipNN is not None; fsize = 0; fte = ftd = 0.0; fraw = 0; fok = fmd is not None; fbad = 0
+    raw = 0; size = {0: 0, 1: 0}; zsize = 0; nt = 0; kinds = set(); te = {0: 0.0, 1: 0.0}; td = {0: 0.0, 1: 0.0}; zte = ztd = 0.0; zok = ZipNN is not None; fsize = 0; fte = ftd = 0.0; fraw = 0; fok = fmd is not None; fbad = 0; fskip = 0
     for k, v in tgt.items():
         if not torch.is_tensor(v) or k not in ref or not torch.is_tensor(ref[k]) or ref[k].shape != v.shape: continue
         a = bits(v); b = bits(ref[k])
@@ -80,11 +92,13 @@ def pair(label, tgt, ref, cast16=False, time_one_thread=False):
                     yb2 = bytearray(y.tobytes()); t = time.perf_counter(); d = z.decompress(c, delta_second_data=yb2); ztd += time.perf_counter() - t
             except Exception as e:
                 zok = False; print("    ZipNN failed on %s: %r" % (k, repr(e)[:90]))
+        xb = yb = yb2 = c = d = z = None                          # ZipNN's copies must be gone before FM-Delta starts
         if fok:
             try:
                 xf = x.view(np.float32 if w == 32 else np.float16); yf = y.view(np.float32 if w == 32 else np.float16)
                 for i0 in range(0, x.size, FMD_CHUNK):                # tensors above 2^27 values go in pieces: its working memory is several times the tensor
                     xc, yc = xf[i0:i0 + FMD_CHUNK], yf[i0:i0 + FMD_CHUNK]
+                    if mem()[1] < 3.0: fskip += xc.nbytes; continue
                     t = time.perf_counter(); c = fmd.compress_param(yc, xc); fte += time.perf_counter() - t
                     t = time.perf_counter(); d = fmd.decompress_param(c, yc); ftd += time.perf_counter() - t
                     assert np.asarray(d).view(x.dtype).reshape(-1).tobytes() == xc.tobytes(), "FM-Delta round trip failed"
@@ -97,6 +111,7 @@ def pair(label, tgt, ref, cast16=False, time_one_thread=False):
          "fmd": fsize / fraw if fraw else None, "fraw": fraw, "fte": fte, "ftd": ftd}
     line = "  %-22s %d tensors, %s, %.1f MB: fast %.4f  compact %.4f" % (label, nt, "+".join(sorted(kinds)), raw / 1e6, r["fast"], r["compact"]) + ("  ZipNN %.4f" % r["zipnn"] if zok else "")
     if fraw: line += "  FM-Delta %.4f (%.0f %% of the bytes; one thread %.0f / %.0f MB/s)" % (r["fmd"], 100.0 * fraw / raw, fraw / 1e6 / fte, fraw / 1e6 / ftd)
+    line += "  [peak memory %.1f GB, free now %.1f GB%s]" % (mem()[0], mem()[1], "; FM-Delta skipped %.0f MB for lack of memory" % (fskip / 1e6) if fskip else "")
     if time_one_thread:
         mb = raw / 1e6; r.update(te=te, td=td, zte=zte, ztd=ztd)
         line += "   | one thread, MB/s encode / decode: fast %.0f / %.0f, compact %.0f / %.0f" % (mb / te[0], mb / td[0], mb / te[1], mb / td[1]) + (", ZipNN %.0f / %.0f (its encode time includes copying the buffers)" % (mb / zte, mb / ztd) if zok and ztd else "")
@@ -112,12 +127,12 @@ def row(name, rs, paper):
         ("%.4f on %d pair%s, one thread %.0f / %.0f MB/s encode / decode" % (mean(fr, "fmd"), len(fr), "" if len(fr) == 1 else "s", fm / sum(r["fte"] for r in fr), fm / sum(r["ftd"] for r in fr))) if fr else "not measured",
         paper[0], paper[1], paper[2]), flush=True)
 
-print("machine: %d threads; %s" % (NP, subprocess.run("lscpu | grep -m1 'Model name' | sed 's/.*: *//'", shell=True, capture_output=True, text=True).stdout.strip()), flush=True)
+print("job %d | machine: %d threads; %s" % (JOB, NP, subprocess.run("lscpu | grep -m1 'Model name' | sed 's/.*: *//'", shell=True, capture_output=True, text=True).stdout.strip()), flush=True)
 
 print("\n######## Pythia-70m, 100k -> 101k, complete model as float16 ########", flush=True)
 try:
     from safetensors.torch import load_file
-    ok = fetch("EleutherAI/pythia-70m", "step100000", "model.safetensors", "p100.st") and fetch("EleutherAI/pythia-70m", "step101000", "model.safetensors", "p101.st")
+    ok = SMALL and fetch("EleutherAI/pythia-70m", "step100000", "model.safetensors", "p100.st") and fetch("EleutherAI/pythia-70m", "step101000", "model.safetensors", "p101.st")
     if ok: row("Pythia-70m", [pair("100k -> 101k", load_file("p101.st"), load_file("p100.st"), cast16=True, time_one_thread=True)], (0.6012, 0.6412, 0.6791))
 except Exception as e: print("  Pythia failed: %r" % (repr(e)[:160],))
 for f in ("p100.st", "p101.st"):
@@ -125,7 +140,7 @@ for f in ("p100.st", "p101.st"):
 
 print("\n######## MultiBERTs, 80k -> 100k, complete model, float32 (seed 0; the paper does not state the seed) ########", flush=True)
 try:
-    ok = fetch("google/multiberts-seed_0-step_80k", "main", "pytorch_model.bin", "mb80.bin") and fetch("google/multiberts-seed_0-step_100k", "main", "pytorch_model.bin", "mb100.bin")
+    ok = SMALL and fetch("google/multiberts-seed_0-step_80k", "main", "pytorch_model.bin", "mb80.bin") and fetch("google/multiberts-seed_0-step_100k", "main", "pytorch_model.bin", "mb100.bin")
     if ok: row("MultiBERTs", [pair("80k -> 100k", load("mb100.bin"), load("mb80.bin"), time_one_thread=True)], (0.7920, 0.8116, 0.8099))
 except Exception as e: print("  MultiBERTs failed: %r" % (repr(e)[:160],))
 for f in ("mb80.bin", "mb100.bin"):
@@ -134,7 +149,7 @@ for f in ("mb80.bin", "mb100.bin"):
 print("\n######## Amber-7B, ckpt_100 -> ckpt_101, shard 2 of 2, bfloat16 ########", flush=True)
 try:
     fn = "pytorch_model-00002-of-00002.bin"
-    ok = fetch("LLM360/Amber", "ckpt_100", fn, "a100.bin") and fetch("LLM360/Amber", "ckpt_101", fn, "a101.bin")
+    ok = SMALL and fetch("LLM360/Amber", "ckpt_100", fn, "a100.bin") and fetch("LLM360/Amber", "ckpt_101", fn, "a101.bin")
     if ok: row("Amber", [pair("ckpt_100 -> ckpt_101", load("a101.bin"), load("a100.bin"), time_one_thread=True)], (0.4167, 0.4660, 0.5152))
 except Exception as e: print("  Amber failed: %r" % (repr(e)[:160],))
 for f in ("a100.bin", "a101.bin"):
@@ -163,7 +178,7 @@ def drop(step):
     if p and os.path.exists(p): os.remove(p)
 r1k, r5k, r10k = [], [], []
 try:
-    for a, b in ((90000, 91000), (91000, 92000), (92000, 93000)):                      # the 1k row first: it is the paper's largest margin
+    for a, b in (((90000, 91000), (91000, 92000), (92000, 93000)) if SMALL else ()):                      # the 1k row first: it is the paper's largest margin
         if left() < 900: print("  time budget reached before %d -> %d" % (a, b)); break
         ra, rb = shard(a), shard(b)
         if ra is not None and rb is not None: r1k.append(pair("%dk -> %dk" % (a // 1000, b // 1000), rb, ra))
@@ -171,7 +186,7 @@ try:
         if a != 90000: drop(a)
     for s in (91000, 92000, 93000): drop(s)
     row("BLOOM 1k", r1k, (0.3255, 0.3677, 0.4483))
-    for tgt in range(90000, 10000, -10000):                                            # from late training backwards; 90k is already here
+    for tgt in TGTS:                                            # from late training backwards; 90k is already here
         if left() < 1500: print("  time budget reached before target %dk" % (tgt // 1000)); break
         t = shard(tgt)
         if t is None: continue
