@@ -16,18 +16,28 @@ from mlcodec import gguf_repo as G, _ggufq as C, imatrix as IMX
 from derive_exact import exact_blocks
 
 NET = [0]; T0 = time.time(); LIMIT = float(os.environ.get("CENSUS_HOURS", "4.6")) * 3600
+CAP = 300 << 20                                                      # no single request above 300 MB
 MAXT = int(os.environ.get("CENSUS_TENSORS", "8")); WEIGHTS = int(os.environ.get("CENSUS_WEIGHTS", str(1 << 18)))
 
 
 def fetch(repo, fn, a, b, f):
-    """bytes [a, b) of a Hub file into f at the same offset; retried when the Hub throttles; False when refused"""
+    """bytes [a, b) of a Hub file into f at the same offset; retried when the Hub throttles; False when refused.
+    The answer is streamed and never read past b - a bytes: a server that ignores the range cannot fill the memory."""
+    if b - a > CAP: return False
     for k in range(4):
-        try: r = X.S.get(hf_hub_url(repo, fn), headers={"Range": "bytes=%d-%d" % (a, b - 1)}, timeout=180, allow_redirects=True)
-        except requests.RequestException: time.sleep(6 * (k + 1)); continue
-        if r.status_code in (200, 206) and len(r.content) >= min(b - a, 1):
-            f.seek(a); f.write(r.content[:b - a]); NET[0] += b - a; return True
-        if r.status_code in (401, 403, 404, 416): return False
-        time.sleep(12 * (k + 1))
+        try:
+            with X.S.get(hf_hub_url(repo, fn), headers={"Range": "bytes=%d-%d" % (a, b - 1)}, timeout=180, allow_redirects=True, stream=True) as r:
+                if r.status_code in (401, 403, 404, 416): return False
+                if r.status_code == 200 and a > 0: return False             # the range was ignored
+                if r.status_code in (200, 206):
+                    got = bytearray()
+                    for chunk in r.iter_content(1 << 20):
+                        got += chunk
+                        if len(got) >= b - a: break
+                    if len(got) >= min(b - a, 1):
+                        f.seek(a); f.write(bytes(got[:b - a])); NET[0] += b - a; return True
+        except requests.RequestException: pass
+        time.sleep(8 * (k + 1))
     return False
 
 
@@ -93,7 +103,7 @@ def matrix_of(repo, info):
         if inf is None: continue
         for s in inf.siblings:
             fn = s.rfilename
-            if re.search(r"(?i)imatrix", fn) and re.search(r"(?i)\.(dat|imatrix|gguf|gguf_file)$", fn) and 0 < (s.size or 0) < 400e6:
+            if re.search(r"(?i)imatrix", fn) and re.search(r"(?i)\.(dat|imatrix|gguf|gguf_file)$", fn) and 0 < (s.size or 0) < 150e6 and not re.search(r"(?i)[-._](I?Q\d|F16|BF16|F32)", fn):
                 try:
                     p = hf_hub_download(r, fn, local_dir=os.path.join(X.WORK, "imx")); NET[0] += s.size
                     with open(p, "rb") as f: m = IMX.parse(f.read())
@@ -103,18 +113,41 @@ def matrix_of(repo, info):
     return None, None
 
 
-def kv_of(path):
-    """a few header strings of a GGUF file (the tensor data need not be there)"""
-    out = {}
+def kv_of(path, limit):
+    """a few header strings of a GGUF file, read from the first `limit` bytes that were fetched (no library, bounded)"""
+    import struct
+    want = ("tokenizer.chat_template", "general.architecture", "quantize.imatrix.file", "general.quantized_by"); out = {}
+    SZ = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}
     try:
-        from gguf import GGUFReader
-        rd = GGUFReader(path)
-        for key in ("tokenizer.chat_template", "general.architecture", "quantize.imatrix.file", "general.quantized_by"):
-            f = rd.fields.get(key)
-            if f is None: continue
-            try: v = f.contents()
-            except Exception: v = bytes(f.parts[f.data[0]]).decode("utf-8", "replace")
-            out[key] = v if isinstance(v, str) else str(v)
+        with open(path, "rb") as f:
+            mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+            try:
+                if mm[:4] != b"GGUF": return out
+                nkv = struct.unpack_from("<Q", mm, 16)[0]; o = 24
+                if nkv > 1 << 20: return out
+                def string(o):
+                    n = struct.unpack_from("<Q", mm, o)[0]
+                    if n > limit or o + 8 + n > limit: raise ValueError
+                    return o + 8, n
+                for _ in range(nkv):
+                    o, n = string(o); key = bytes(mm[o:o + n]).decode("utf-8", "replace"); o += n
+                    vt = struct.unpack_from("<I", mm, o)[0]; o += 4
+                    if vt == 8:
+                        o, n = string(o)
+                        if key in want: out[key] = bytes(mm[o:o + n]).decode("utf-8", "replace")
+                        o += n
+                    elif vt == 9:
+                        et, cnt = struct.unpack_from("<IQ", mm, o); o += 12
+                        if cnt > 1 << 26: raise ValueError
+                        if et in SZ: o += SZ[et] * cnt
+                        elif et == 8:
+                            for _i in range(cnt):
+                                o, n = string(o); o += n
+                        else: raise ValueError
+                    elif vt in SZ: o += SZ[vt]
+                    else: raise ValueError
+                    if o > limit: raise ValueError
+            finally: mm.close()
     except Exception as e: out["error"] = type(e).__name__
     return out
 
@@ -188,7 +221,7 @@ def check_file(repo, fn, size, st, imx):
     F = X.Remote(repo, fn, size)
     try:
         if F.tl is None: rec["status"] = "header not readable"; return rec
-        kv = kv_of(F.path); rec["arch"] = kv.get("general.architecture"); rec["imatrix_named_in_file"] = os.path.basename(kv["quantize.imatrix.file"]) if kv.get("quantize.imatrix.file") else None
+        kv = kv_of(F.path, F.got); rec["arch"] = kv.get("general.architecture"); rec["imatrix_named_in_file"] = os.path.basename(kv["quantize.imatrix.file"]) if kv.get("quantize.imatrix.file") else None
         rec["_template"] = kv.get("tokenizer.chat_template")
         pickd, share = choose(F.tl); tot = sum(t[4] for t in F.tl) or 1
         rec["bytes_after_last_tensor"] = int(size - max(t[3] + t[4] for t in F.tl)) if F.tl else None      # more than the alignment = something that is no tensor
@@ -235,6 +268,9 @@ def check_file(repo, fn, size, st, imx):
 
 
 def main(job, jobs, only=None):
+    try:
+        import resource; resource.setrlimit(resource.RLIMIT_DATA, (9 << 30, 9 << 30))      # a runaway allocation raises MemoryError here instead of killing the runner
+    except Exception: pass
     L = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "census_repos.json")))["repos"]
     todo = [(i, r) for i, r in enumerate(L) if (only and r["repo"] == only) or (not only and i % jobs == job)]
     if only and not todo: todo = [(-1, {"repo": only, "downloads": 0})]                   # a control repository outside the sample
@@ -243,6 +279,7 @@ def main(job, jobs, only=None):
     for i, r in todo:
         repo = r["repo"]; rec = {"rank": i, "repo": repo, "downloads": r["downloads"], "files": []}; t0 = time.time(); n0 = NET[0]
         if time.time() - T0 > LIMIT: rec["status"] = "not reached (time)"; out.write(json.dumps(rec) + "\n"); stat["not reached"] += 1; continue
+        out.write(json.dumps(dict(rec, status="started, not finished")) + "\n"); out.flush()      # the last record of a repository counts
         try:
             info = info_of(repo)
             if info is None: rec["status"] = "repository not reachable"
@@ -258,7 +295,7 @@ def main(job, jobs, only=None):
                 finally:
                     if st is not None: st.close()
                 rec["status"] = "no gguf file chosen" if not chosen else "done"
-        except Exception as e:
+        except (Exception, MemoryError) as e:
             rec["status"] = "error: %s %s" % (type(e).__name__, str(e)[:120]); rec["trace"] = traceback.format_exc()[-600:]
         rec["seconds"] = round(time.time() - t0, 1); rec["MB"] = round((NET[0] - n0) / 1e6, 1); out.write(json.dumps(rec) + "\n"); out.flush()
         for fr in rec["files"] or [{"status": rec.get("status"), "file": "-"}]:

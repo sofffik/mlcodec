@@ -30,3 +30,22 @@ A sample (whole rows from the middle of up to 8 tensors a file, about 2^18 weigh
 an exact derivation; it cannot prove that it is. "Exact on the sample" = a candidate for a full check.
 The census names no file as tampered: a file that does not derive is, by far most likely, a file made from other
 weights or by another tool.
+
+## Controls and smoke runs (2026-12-03 11:20-11:47)
+- Positive controls on the laptop: bartowski/Qwen2.5-0.5B-Instruct-GGUF (Q4_K_M: 30,126 of 30,126 sampled blocks,
+  IQ3_M: 26,542 of 26,542) and mradermacher/Qwen2.5-Coder-0.5B-Instruct-i1-GGUF (the same counts): "exact on the
+  sample" under one build, template equal, 0 bytes after the last tensor. As predicted.
+- Negative control: the mradermacher file against the WRONG weights (Qwen2.5-0.5B-Instruct instead of the Coder
+  model): "no tensor paired with the upstream", 0 blocks. As it must.
+- A defect of mine the first control exposed: "exact under one build" came out 99.8 % although every block was exact.
+  The count credited a build only for tensors that have a result under that very build; Q8_0 tensors (no search, no
+  build) and tensors whose values pass fp16 unchanged counted for none. Fixed: such results count for every build.
+- First runner smoke (run 47076867214): the step was killed after 8 minutes (exit 143), nothing kept. Cause NOT
+  isolated; two suspects removed at once: the gguf library's reader on a partly fetched file, and requests whose
+  answer was read whole into memory. Now: answers are streamed and cut at the bytes asked for, the header is read by
+  a bounded reader of our own, the job sets its own memory limit, a "started" record is written before each
+  repository, and the branch's workflow uploads what exists after a failed step.
+- Second runner smoke (run 47079011526, 4 repositories in 1 minute, 0.2 GB): passed. unsloth/gemma-4-E2B-it Q4_K_M
+  4,992 of 5,083 blocks (98.2 %), its template differs from the upstream one (similarity 0.99); InternScience Sage
+  3,072 of 3,072 on the paired tensors; one repository with no safetensors upstream; one audio repository not paired.
+- Full run started 11:47: run 47079501906, 8 jobs.
