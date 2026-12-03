@@ -792,3 +792,13 @@ Where the unsloth question stands now (measured, census pass 2 + fixtures):
   a constant factor on the matrix.
 - open: which last-bit difference in unsloth's matrix path decides the ties. The shipped count is 907,601 tokens,
   not 80 x 11,264 = 901,120; not followed further.
+
+## The rebuild hint in the package, on whole repositories (written 14:01, before hint_job.py runs)
+Package code 9a3337b: pack(hints=True) / --hints; off by default (the default is Sofi's decision). Measured so far on
+real blocks only (hintcheck.py, 8 laptop threads, 32,768 blocks a type, bytes equal to the full search in all five):
+IQ2_XXS 4.0x (hint 3.2 % of the tensor), IQ2_XS 5.6x (11.3 %), IQ2_S 8.3x (10.3 %), IQ3_XXS 7.8x (5.0 %), IQ3_S 7.4x (8.0 %).
+Runner job: the same repository packed and rebuilt with and without hints (upstream weights and matrix named).
+Predictions for case 5 (mradermacher Qwen2.5-Coder-0.5B i1, 24 files, 8.57 GB; before: 0.04 % of raw, rebuild 48 MB/s):
+container 1-3 % of raw with hints; rebuild 90-150 MB/s (2-3x: the IQ2 / IQ3 tensors take most of the rebuild time,
+the hint cuts them 4-8x); pack 10-30 % slower; 24 of 24 byte-identical both ways. Cases 6 / 7 (1.5-1.7 B) alike in
+ratio. Smallest case (14, bartowski SmolLM2-360M) runs first alone as the plumbing check.
