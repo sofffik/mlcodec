@@ -107,3 +107,24 @@ group (89) hardly moves (< 5 files), since the pass only runs on tensors at >= 8
 Laptop check before the run (unsloth/gemma-4-E2B-it-GGUF, 13:42): Q4_K_M 4,992 exact + 77 ties of 5,083 sampled
 blocks (98.2 -> 99.72 %), UD-IQ3_XXS 4,983 + 58 (98.0 -> 99.17 %); tampered blocks accepted 0 of 15 in each file.
 Ties explain most of the misses, not all (14 and 42 blocks left).
+
+## OUTCOME of the second pass (run 47098522335, 13:42-13:52; census_results_tie/)
+263 files with paired tensors as in pass 1 (strict counts identical in 263 of 263: the pass is reproducible).
+| outcome | strict | with ties |
+|---|---|---|
+| exact, every chosen tensor paired | 33 (16.8 %) | 34 (17.3 %) |
+| exact on the paired tensors | 37 | 37 |
+| near (>= 99.9 %) | 3 | 11 |
+| partly (90-99.9 %) | 36 | 27 |
+| not derived (< 90 %) | 88 | 88 |
+Tie pass: 2,148 blocks explained as ties; tampered blocks accepted 0 of 725.
+Predictions: (1) 25-33 of the partly files to >= 99.9 %: FAILED, 9 moved. (2) exact 50-65 files: FAILED, 34.
+(3) not-derived group unchanged: HELD. (4) 0 tampered accepted: HELD (0 of 725).
+Post-mortem of (1)-(2): I generalised from the fixtures (where 1e-6 float noise reproduced 92-100 % of misses) to
+unsloth's census files without checking which inputs their misses come from. Measured now: in unsloth's partly files
+the tensors made WITHOUT the matrix are 100 % exact and those WITH it miss 2-8 % (Q4_K 96.5 %, Q6_K 97.8 %, IQ3_XXS
+92.1 %); float noise closes about half of that gap (Q4_K 96.5 -> 98.6 %, Q6_K 97.8 -> 99.35 %), IQ3_XXS hardly
+(92.1 -> 93.4 %). Their misses are in the matrix path, which float noise does not reach well; the fixtures' unsloth
+blocks were a smaller, easier sample (1-2 % missed).
+What changes in the finding: nothing in its headline (17 % strict, 17 % with ties); the tie rule is safe (0 of 725)
+and moves only files already at 99 %.

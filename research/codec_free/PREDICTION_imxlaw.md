@@ -770,3 +770,25 @@ exactly what flips a tie. The noise test shows WHICH blocks are ties, not which 
 Rule that follows (for the verifier, not yet in the package): a block is "derived up to a tie" when the quantiser's
 output for the official weights changed by at most 1e-6 relative (8 fixed seeds) equals the file's bytes. 1e-6 is
 about 1/4000 of a bf16 step, so no other bf16 model produces it; 0 of the 120 tampered blocks passed it.
+
+### unsloth, fifth hypothesis: the matrix was used with another constant factor (written 13:58, before unscale.py runs)
+Evidence that points here (census pass 2, census_results_tie): in unsloth's files every tensor quantised WITHOUT the
+matrix is 100 % exact (Q3_K..Q6_K, 31 tensors), every tensor WITH it misses 2-8 % - so the float and the build are
+right and only the matrix path differs. The shipped file: in_sum2 and counts, one count a tensor, 907,601 everywhere
+(not 80 x 11,264 = 901,120). A constant factor on the whole matrix does not change which candidate wins in exact
+arithmetic (every comparison scales alike) but changes the last bits - which flips exactly the ties we found.
+Test: re-quantise the fixtures with the matrix = in_sum2 x k for k in {1/907601 (ours), 1/901120, 1/80, 1/11264, 1,
+1/907601 in double, (1/907601) as a float32 multiplier}. Prediction: one of them brings IQ2_S from 656 misses to under
+50 and IQ3_XXS from 251 to under 20; if none does, the factor is not the cause. 35 %.
+OUTCOME (14:00, unscale.py): FAILED. Missed blocks with each form of the matrix (best build each):
+IQ2_S ours 656 | /901120 700 | /80 687 | /11264 706 | no division 701 | double 656 | x float32(1/count) 657 | /(count/80)/80 656;
+IQ3_XXS 250 | 270 | 233 | 254 | 264 | 250 | 238 | 239; IQ3_S 222 | 220 | 221 | 227 | 231 | 222 | 225 | 223; IQ2_XXS 7 | 8 | 7 | 9 | 10 | 7 | 7 | 5.
+Every factor flips about as many ties as ours and none matches the file: the factor is not the cause.
+Where the unsloth question stands now (measured, census pass 2 + fixtures):
+- the float and the build are right: every tensor quantised without the matrix is exact (31 of 31 in the census);
+- the misses are ties of the matrix-weighted path: a per-column change of the matrix by 3e-6 reproduces 74-82 % of
+  them in IQ2_S / IQ3_XXS; float noise of 1e-6 reproduces most in IQ4_NL / IQ4_XS;
+- rejected: legacy-format matrix values, summation order of the refit, another matrix run recorded in the header,
+  a constant factor on the matrix.
+- open: which last-bit difference in unsloth's matrix path decides the ties. The shipped count is 907,601 tokens,
+  not 80 x 11,264 = 901,120; not followed further.
