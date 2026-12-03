@@ -3,7 +3,7 @@
 # The folder then holds exactly what the runner unpacks into w/: run_codec.sh, the job scripts, the package source.
 set -e
 ROOT=$1; OUT=$2; rm -rf "$OUT"; mkdir -p "$OUT"
-cp "$ROOT"/research/rules_c/runner/run_codec.sh "$ROOT"/research/rules_c/runner/openzl_job.sh "$ROOT"/research/rules_c/rules_job.py "$ROOT"/research/rules_c/bench_common.py "$OUT"/
+cp "$ROOT"/research/rules_c/runner/run_codec.sh "$ROOT"/research/rules_c/runner/openzl_job.sh "$ROOT"/research/rules_c/runner/trace_dump.py "$ROOT"/research/rules_c/rules_job.py "$ROOT"/research/rules_c/bench_common.py "$OUT"/
 cp "$ROOT"/research/chgraph/chg.c "$ROOT"/research/chgraph/dcxa_core.h "$ROOT"/research/chgraph/chg_job.py "$OUT"/
 cp "$ROOT"/research/depthpwc/pwc.c "$ROOT"/research/depthpwc/depth_job.py "$OUT"/
 cp "$ROOT"/research/catxf/catxf_job.py "$ROOT"/research/catxf/build_fk.sh "$OUT"/

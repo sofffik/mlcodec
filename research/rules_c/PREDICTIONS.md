@@ -198,3 +198,12 @@ and the closest kept per column; residuals in float steps as before, exact round
 | T4 | Hipparcos: pm RA x cos(Dec) lands on 0.01 mas/yr (95 % within 0.02); epoch coder exact, position residuals median at most 4 float steps; 100-130 bits a record = 1.48-1.92 MB against 2,720,302 today (30-45 % smaller) | holds: Hipparcos is the third catalogue family with a recovered published form; residuals large: the arithmetic order is not found, said so |
 | T5 | Input Catalogue: pm RA lands on one of the tried units (60 %); then 95-115 bits a record = 1.40-1.70 MB, 34-45 % under today | no unit: the Input Catalogue stays at -9.7 % with the cause named |
 | T6 | PPM unchanged by the new search (same unit chosen, 4,252,908 +- 0.5 %) | - |
+
+## Run O: what OpenZL's trained compressor does on sao (written 2026-12-03 15:02; job openzl)
+
+The first try printed no graph: `zli inspect` needs `-o`, and the trace is CBOR (only its key names came out). The job
+now writes inspect output to a file and prints the trace with a small CBOR reader of ours (no package).
+
+| # | prediction | decision it changes |
+|---|---|---|
+| O1 | the trained graph cuts each 28-byte record into its fields; RA and Dec go through a delta or a float split, then a numeric entropy coder; together they hold at least 70 % of the 2.21 MB; nothing in it multiplies by a step (it does not recover the whole numbers) | if it does recover a step: our method is not new on sao and the summary says so |

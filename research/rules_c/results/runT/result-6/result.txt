@@ -1,0 +1,262 @@
+mode rules job 6 | 4 cpus |  Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz | Python 3.12.16
+  --profile-arg
+    Pass the given value as an argument to constructing the profile.
+  --chunk-size
+    The chunk size for the input to be separated into (e.g. 20M, 500K, 1G). Supports suffixes: K/KB (10^3), M/MB (10^6), G/GB (10^9), T/TB (10^12), and binary KiB (2^10), MiB (2^20), GiB (2^30), TiB (2^40). Plain numbers are treated as bytes. When omitted, profiles use their built-in default chunk size if they segment input.
+
+Command 'compress' Options :
+compress, c:
+Positionals:
+  input
+    Input file path.
+Options:
+  --output, -o
+    Output file path.
+  --force, -f
+    Overwrite output file.
+  --compressor, -c
+    Compress with the given serialized compressor file.
+  --level, -l
+    Compression level (default: 6; higher favors compression ratio).
+  --train-inline
+    Train the compressor on the input file before compressing.
+  --train-inline-test-limit
+--- zli train --help
+Demo CLI for OpenZL. Version 0.3.0
+NO VERSION STABILITY IS IMPLIED!!
+
+Usage: /home/runner/work/bench-runner/bench-runner/w/ozl/zli <command> [options] <args>
+
+Options can be specified with or without = sign. For example: --profile=u32 or --profile u32
+
+Global Options:
+  --help, -h
+    Display this help message.
+  --version, -V
+    Display version.
+  --verbose, -v
+    Set log level (0=NOTHING, 1=ERROR, 2=WARNING, 3=INFO, 4=VERBOSE1, 5=VERBOSE2, 6=VERBOSE3, 7=EVERYTHING). Default is INFO. Levels above INFO can be set with -v, -vv, -vvv, -vvvv
+  --recursive, -r
+    Traverse input directories recursively.
+  --profile, -p
+    Select the given profile.
+  --profile-arg
+    Pass the given value as an argument to constructing the profile.
+  --chunk-size
+    The chunk size for the input to be separated into (e.g. 20M, 500K, 1G). Supports suffixes: K/KB (10^3), M/MB (10^6), G/GB (10^9), T/TB (10^12), and binary KiB (2^10), MiB (2^20), GiB (2^30), TiB (2^40). Plain numbers are treated as bytes. When omitted, profiles use their built-in default chunk size if they segment input.
+
+Command 'train' Options :
+train, t:
+Positionals:
+  sample-dir
+    Directory containing samples to train on.
+Options:
+  --compressor, -c
+    Train with the given serialized compressor file.
+  --output, -o
+    Output file path for the trained compressor.
+  --force, -f
+    Overwrite output file.
+  --trainer, -t
+    The trainer picked to use for training(full-split|greedy|bottom-up).
+By default uses greedy as the trainer. See {algo_name}_trainer.h for
+information on when to use each trainer.
+  --threads
+--- zli benchmark --help
+Demo CLI for OpenZL. Version 0.3.0
+NO VERSION STABILITY IS IMPLIED!!
+
+Usage: /home/runner/work/bench-runner/bench-runner/w/ozl/zli <command> [options] <args>
+
+Options can be specified with or without = sign. For example: --profile=u32 or --profile u32
+
+Global Options:
+  --help, -h
+    Display this help message.
+  --version, -V
+    Display version.
+  --verbose, -v
+    Set log level (0=NOTHING, 1=ERROR, 2=WARNING, 3=INFO, 4=VERBOSE1, 5=VERBOSE2, 6=VERBOSE3, 7=EVERYTHING). Default is INFO. Levels above INFO can be set with -v, -vv, -vvv, -vvvv
+  --recursive, -r
+    Traverse input directories recursively.
+  --profile, -p
+    Select the given profile.
+  --profile-arg
+    Pass the given value as an argument to constructing the profile.
+  --chunk-size
+    The chunk size for the input to be separated into (e.g. 20M, 500K, 1G). Supports suffixes: K/KB (10^3), M/MB (10^6), G/GB (10^9), T/TB (10^12), and binary KiB (2^10), MiB (2^20), GiB (2^30), TiB (2^40). Plain numbers are treated as bytes. When omitted, profiles use their built-in default chunk size if they segment input.
+
+Command 'benchmark' Options :
+benchmark, b:
+Positionals:
+  input
+    Input directory.
+Options:
+  --output-csv
+RUN | sao | profile sao, level default (6) | compress, run 1: Compressed 7251944 -> 3513048 (2.06x) in 33.275 ms, 217.94 MB/s 
+RUN | sao | profile sao, level default (6) | decompress, run 1: Decompressed: 48.44% (3513.05 KB -> 7251.94 KB) in 13.556 ms, 534.96 MB/s 
+RUN | sao | profile sao, level default (6) | compress, run 2: Compressed 7251944 -> 3513048 (2.06x) in 34.154 ms, 212.33 MB/s 
+RUN | sao | profile sao, level default (6) | decompress, run 2: Decompressed: 48.44% (3513.05 KB -> 7251.94 KB) in 13.211 ms, 548.93 MB/s 
+RUN | sao | profile sao, level default (6) | compress, run 3: Compressed 7251944 -> 3513048 (2.06x) in 33.222 ms, 218.29 MB/s 
+RUN | sao | profile sao, level default (6) | decompress, run 3: Decompressed: 48.44% (3513.05 KB -> 7251.94 KB) in 13.256 ms, 547.06 MB/s 
+SIZE | sao | profile sao, level default (6) | 3513048 bytes of 7251944 | exact
+RUN | sao | profile sao, level 9 | compress, run 1: Compressed 7251944 -> 2358130 (3.08x) in 276.268 ms, 26.25 MB/s 
+RUN | sao | profile sao, level 9 | decompress, run 1: Decompressed: 32.52% (2358.13 KB -> 7251.94 KB) in 15.912 ms, 455.75 MB/s 
+RUN | sao | profile sao, level 9 | compress, run 2: Compressed 7251944 -> 2358130 (3.08x) in 272.624 ms, 26.60 MB/s 
+RUN | sao | profile sao, level 9 | decompress, run 2: Decompressed: 32.52% (2358.13 KB -> 7251.94 KB) in 15.935 ms, 455.09 MB/s 
+RUN | sao | profile sao, level 9 | compress, run 3: Compressed 7251944 -> 2358130 (3.08x) in 272.227 ms, 26.64 MB/s 
+RUN | sao | profile sao, level 9 | decompress, run 3: Decompressed: 32.52% (2358.13 KB -> 7251.94 KB) in 16.032 ms, 452.34 MB/s 
+SIZE | sao | profile sao, level 9 | 2358130 bytes of 7251944 | exact
+RUN | sao | profile serial (generic) | compress, run 1: Compressed 7251944 -> 5294308 (1.37x) in 112.729 ms, 64.33 MB/s 
+RUN | sao | profile serial (generic) | decompress, run 1: Decompressed: 73.01% (5294.31 KB -> 7251.94 KB) in 11.236 ms, 645.41 MB/s 
+RUN | sao | profile serial (generic) | compress, run 2: Compressed 7251944 -> 5294308 (1.37x) in 110.584 ms, 65.58 MB/s 
+RUN | sao | profile serial (generic) | decompress, run 2: Decompressed: 73.01% (5294.31 KB -> 7251.94 KB) in 11.013 ms, 658.50 MB/s 
+RUN | sao | profile serial (generic) | compress, run 3: Compressed 7251944 -> 5294308 (1.37x) in 109.912 ms, 65.98 MB/s 
+RUN | sao | profile serial (generic) | decompress, run 3: Decompressed: 73.01% (5294.31 KB -> 7251.94 KB) in 10.457 ms, 693.51 MB/s 
+SIZE | sao | profile serial (generic) | 5294308 bytes of 7251944 | exact
+--- zli train --profile sao
+Trained 1 compressors in 12.036160 minutes (wall time).
+Benchmarking trained compressor...
+1 files: 7251944 -> 2210198 (3.28),  67.64 MB/s  783.23 MB/s
+Training improved compression ratio by 58.95%
+train on sao: 724 s, 4314 bytes of compressor
+RUN | sao | trained on this file (zli train --profile sao) | compress, run 1: Compressed 7251944 -> 2210198 (3.28x) in 118.694 ms, 61.10 MB/s 
+RUN | sao | trained on this file (zli train --profile sao) | decompress, run 1: Decompressed: 30.48% (2210.20 KB -> 7251.94 KB) in 15.996 ms, 453.35 MB/s 
+RUN | sao | trained on this file (zli train --profile sao) | compress, run 2: Compressed 7251944 -> 2210198 (3.28x) in 118.706 ms, 61.09 MB/s 
+RUN | sao | trained on this file (zli train --profile sao) | decompress, run 2: Decompressed: 30.48% (2210.20 KB -> 7251.94 KB) in 15.958 ms, 454.44 MB/s 
+RUN | sao | trained on this file (zli train --profile sao) | compress, run 3: Compressed 7251944 -> 2210198 (3.28x) in 118.459 ms, 61.22 MB/s 
+RUN | sao | trained on this file (zli train --profile sao) | decompress, run 3: Decompressed: 30.48% (2210.20 KB -> 7251.94 KB) in 16.102 ms, 450.38 MB/s 
+SIZE | sao | trained on this file (zli train --profile sao) | 2210198 bytes of 7251944 | exact
+--- zli inspect --help
+Options can be specified with or without = sign. For example: --profile=u32 or --profile u32
+Global Options:
+  --help, -h
+    Display this help message.
+  --version, -V
+    Display version.
+  --verbose, -v
+    Set log level (0=NOTHING, 1=ERROR, 2=WARNING, 3=INFO, 4=VERBOSE1, 5=VERBOSE2, 6=VERBOSE3, 7=EVERYTHING). Default is INFO. Levels above INFO can be set with -v, -vv, -vvv, -vvvv
+  --recursive, -r
+    Traverse input directories recursively.
+  --profile, -p
+    Select the given profile.
+  --profile-arg
+    Pass the given value as an argument to constructing the profile.
+  --chunk-size
+    The chunk size for the input to be separated into (e.g. 20M, 500K, 1G). Supports suffixes: K/KB (10^3), M/MB (10^6), G/GB (10^9), T/TB (10^12), and binary KiB (2^10), MiB (2^20), GiB (2^30), TiB (2^40). Plain numbers are treated as bytes. When omitted, profiles use their built-in default chunk size if they segment input.
+Command 'inspect' Options :
+inspect, i:
+Positionals:
+  input
+    Serialized compressor file path.
+Options:
+  --output, -o
+    Output file path.
+<<<< NO VERSION STABILITY IS IMPLIED!! >>>>
+--- zli inspect trained.zli
+No output file specified. Please provide a path using the -o or --output flag.
+--- zli inspect of a frame written with the trained compressor
+No output file specified. Please provide a path using the -o or --output flag.
+--- zli compress --help, options about tracing
+  --verbose, -v
+    Set log level (0=NOTHING, 1=ERROR, 2=WARNING, 3=INFO, 4=VERBOSE1, 5=VERBOSE2, 6=VERBOSE3, 7=EVERYTHING). Default is INFO. Levels above INFO can be set with -v, -vv, -vvv, -vvvv
+  --recursive, -r
+    Traverse input directories recursively.
+--
+  --trace
+    Record a trace of the compression to be visualized with streamdump. Writes a CBOR file to the provided path.
+  --trace-streams-dir
+    Directory to write trace streamdump to.
+  --strict
+    Enforce strict mode compression. Fail on errors instead of falling back to generic compression.
+--
+    Omit stream preview data from the trace CBOR output. Requires --trace.
+  --store-on-expansion
+    Enable anti-inflation guard (replace expanding chunks with STORE). This is the default.
+--- trace file: 217302 bytes; first printable lines:
+nlibraryVersion
+,lframeVersion
+ltraceVersion
+moperationType
+fchunks
+gchunkId
+gstreams
+gchunkId
+ioutputIdx
+heltWidth
+gnumElts
+ecSize
+$eshare
+kcontentSize
+mstreamPreviewX 
+gchunkId
+ioutputIdx
+heltWidth
+gnumElts
+ecSize
+eshare
+*kcontentSize
+mstreamPreviewX
+gchunkId
+ioutputIdx
+heltWidth
+gnumElts
+ecSize
+eshare
+kcontentSize
+mstreamPreviewX 
+gchunkId
+ioutputIdx
+heltWidth
+gnumElts
+ecSize
+6eshare
+ukcontentSize
+mstreamPreviewX 
+gchunkId
+ioutputIdx
+heltWidth
+gnumElts
+ecSize
+S]eshare
+kcontentSize
+mstreamPreviewX k
+gchunkId
+ioutputIdx
+heltWidth
+gnumElts
+ecSize
+eshare
+kcontentSize
+jmstreamPreviewX A0F2      F0            A0K0G0  
+gchunkId
+ioutputIdx
+heltWidth
+gnumElts
+ecSize
+[leshare
+kcontentSize
+jmstreamPreviewX 
+gchunkId
+ioutputIdx
+heltWidth
+gnumElts
+ecSize
+eshare
+GkcontentSize
+mstreamPreviewX 
+gchunkId
+ioutputIdx
+heltWidth
+gnumElts
+ecSize
+.eshare
+kcontentSize
+mstreamPreviewX 
+gchunkId
+CONVERTED | ppm_le | 10609508 bytes | sha256 103e0113889f5d60
+CONVERTED | hipinput_le | 3309880 bytes | sha256 d2fdcdb4ae09c457
+CONVERTED | sao_le | 7251944 bytes | sha256 c2d0ea2cc59d4c21 | Silesia sao: c2d0ea2cc59d4c21
+--- threads: options with 'thread' in the help texts
+JOB DONE openzl
+FILES: rules_results_openzl.txt 

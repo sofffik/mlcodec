@@ -191,6 +191,9 @@ def coder(tag, data, dt, n, M):
     exact = back == data
     say("CODER | %s | %d bytes of %d = %.2f bits a record | %s | encode %.1f MB/s, decode %.1f MB/s (prototype in numpy, one thread)" % (tag, len(blob), len(data), 8 * len(blob) / n, "exact" if exact else "NOT EXACT", len(data) / 1e6 / te, len(data) / 1e6 / td))
     for k, v in parts.items(): say("   %-56s %7.2f bits a record" % (k, 8 * len(v) / n))
+    for nm in other:
+        sub = np.dtype([(nm, dt[nm])]); one = np.zeros(n, sub); one[nm] = rec[nm]
+        say("      field %-10s %-12s alone: %7.2f bits a record" % (nm, str(dt[nm]), 8 * len(rules.encode_records(one.tobytes(), sub)) / n))
     for nm, x in zip(("RA", "Dec", "pm RA", "pm Dec"), res):
         ax = np.abs(x); say("   %-6s residual in float steps: exact %.3f, median %d, 99 %% %d, max %d" % (nm, float(np.mean(x == 0)), np.median(ax), np.quantile(ax, 0.99), ax.max()))
     return len(blob), exact

@@ -6,7 +6,7 @@ R=rules_results_openzl.txt; : > $R; OPENZL_SHORT=1
 say() { echo "$@" | tee -a $R; }
 say "JOB openzl | $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2) | $(nproc) logical CPUs"
 if [ -n "$OPENZL_STUB" ]; then
-  mkdir -p ozl && printf '#!/usr/bin/env bash\necho "stub zli $*"; for a in "$@"; do last=$a; done; case "$1" in compress|train|decompress) : > /dev/null;; esac\nout=""; while [ $# -gt 0 ]; do case "$1" in -o|--output) out=$2;; esac; shift; done; [ -n "$out" ] && cp "$STUB_SRC" "$out"; exit 0\n' > ozl/zli && chmod +x ozl/zli
+  mkdir -p ozl && printf '#!/usr/bin/env bash\ncmd=$1; echo "stub zli $*"; for a in "$@"; do last=$a; done; case "$1" in compress|train|decompress) : > /dev/null;; esac\nout=""; while [ $# -gt 0 ]; do case "$1" in -o|--output) out=$2;; esac; shift; done; [ -n "$out" ] && { [ "$cmd" = inspect ] && echo "stub inspect text" > "$out" || cp "$STUB_SRC" "$out"; }; exit 0\n' > ozl/zli && chmod +x ozl/zli
   export STUB_SRC=$PWD/sao; head -c 100000 /dev/urandom > sao 2>/dev/null || echo data > sao
 else
   T0=$(date +%s)
@@ -41,11 +41,13 @@ say "--- zli train --profile sao"; T0=$(date +%s); $Z train --profile sao train/
 [ -s trained.zli ] && one sao "trained on this file (zli train --profile sao)" --compressor trained.zli
 # what the trained compressor does: every way the tool offers to show its graph
 say "--- zli inspect --help"; $Z inspect --help 2>&1 | grep -v "^ *$" | tail -25 | tee -a $R
-say "--- zli inspect trained.zli"; $Z inspect trained.zli 2>&1 | head -150 | cut -c1-300 | tee -a $R
+say "--- zli inspect trained.zli"; $Z inspect trained.zli -o trained.inspect.txt > insp.log 2>&1; cat insp.log trained.inspect.txt 2>&1 | tr -cd '	
+ -~' | head -300 | cut -c1-300 | tee -a $R
 $Z compress --compressor trained.zli sao --force --output sao.t.zl > /dev/null 2>&1
-say "--- zli inspect of a frame written with the trained compressor"; $Z inspect sao.t.zl 2>&1 | head -150 | cut -c1-300 | tee -a $R
+say "--- zli inspect of a frame written with the trained compressor"; $Z inspect sao.t.zl -o frame.inspect.txt > insp2.log 2>&1; cat insp2.log frame.inspect.txt 2>&1 | tr -cd '	
+ -~' | head -150 | cut -c1-300 | tee -a $R
 say "--- zli compress --help, options about tracing"; $Z compress --help 2>&1 | grep -i -A2 "trace\|graph\|verbose" | head -20 | tee -a $R
-$Z compress --compressor trained.zli sao --force --output sao.t.zl --trace sao.trace > trace.log 2>&1; say "--- trace file: $(ls -la sao.trace 2>/dev/null | awk '{print $5}') bytes; first printable lines:"; strings -n 6 sao.trace 2>/dev/null | head -80 | cut -c1-200 | tee -a $R
+$Z compress --compressor trained.zli sao --force --output sao.t.zl --trace sao.trace --trace-streams-dir tstreams > trace.log 2>&1; say "--- trace of the trained compressor on sao: every stream and node"; python3 trace_dump.py sao.trace 2>&1 | head -400 | cut -c1-300 | tee -a $R; ls tstreams 2>/dev/null | head -60 | tee -a $R
 # the two other catalogues with the same 28-byte record (no number, one magnitude, proper motions), rewritten from the
 # big-endian files of the Telescope Data Center into the little-endian layout the sao profile reads
 if [ -z "$OPENZL_STUB" ]; then
