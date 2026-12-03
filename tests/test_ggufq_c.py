@@ -123,5 +123,24 @@ for ty in ("Q4_K", "Q5_K", "Q2_K", "Q6_K", "Q3_K", "Q8_0", "Q4_0", "Q4_1", "Q5_0
         v = one.copy(); v[:, :nh] = (v[:, :nh] + rng.integers(0, 3, (n, nh))).astype(np.uint16)
         ok &= np.array_equal(C.lawcond(ty, ref, v.copy()), C.lawcond_sm(ty, sm, v.copy()))
     check("law with the search done once equals the two-pass law %s" % ty, ok)
+# ---- the exact re-quantiser of the codebook types: its fast neighbour search against the plain one (gz bit 62), byte for byte
+PL = 1 << 62; r5 = np.random.default_rng(5); n5 = 1500; diff = 0; blocks = 0
+sets = [(r5.standard_normal((n5, 256)) * 0.02).astype(np.float32), (r5.standard_cauchy((n5, 256)) * 0.01).astype(np.float32),
+        (r5.integers(-3, 4, (n5, 256)) * 0.0078125).astype(np.float32), (r5.standard_normal((n5, 256)) * 1e-9).astype(np.float32),
+        (r5.standard_normal((n5, 256)) * 0.02 * (r5.random((n5, 256)) < 0.1)).astype(np.float32)]
+wts = [np.exp(r5.standard_normal((n5, 256)) * 3).astype(np.float32), np.ones((n5, 256), np.float32), (np.exp(r5.standard_normal((n5, 256))) * (r5.random((n5, 256)) < 0.7)).astype(np.float32)]
+for ty in C.CBX:
+    for xr in sets:
+        for qr in wts + ([None] if ty in C.CBX_STATIC else []):
+            for fz, gz in ((C.FZ_GCC, C.GZ_ALL), (0, 0)):
+                a = C.requant(ty, xr, qr, None, fz, gz); b = C.requant(ty, xr, qr, 1, fz, gz | PL); diff += int((a != b).any(1).sum()); blocks += n5
+check("exact re-quantiser: fast and plain neighbour search give the same bytes, with any thread count (%d blocks, gaussian, heavy-tailed, tied, tiny, sparse; three kinds of weights)" % blocks, diff == 0)
+x5 = sets[0][:64]; q5 = wts[0][:64]
+def refuses(ty):
+    try: C.requant(ty, x5, None); return False
+    except ValueError: return True
+check("exact re-quantiser: every block depends on its own weights only (a block alone = the block in a batch), and a type without a no-matrix path is refused",
+      all(np.array_equal(C.requant(ty, x5, q5, None, C.FZ_GCC, C.GZ_ALL)[17], C.requant(ty, x5[17:18], q5[17:18], 1, C.FZ_GCC, C.GZ_ALL)[0]) for ty in C.CBX)
+      and refuses("IQ2_XXS") and refuses("IQ2_XS"))
 print("ggufq C tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
 sys.exit(1 if FAILS else 0)

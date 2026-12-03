@@ -247,3 +247,20 @@ files 35 %; IQ1_S and IQ1_M, not ported, are about 180 MB of the codebook part)
 Decision rule: all identical and prediction 1 holds -> exact re-quantisation stays the default of laws="predict"
 (laws="fast" does not use it) and the branch is pushed to dev; rebuild under 10 MB/s -> speed of the neighbour
 search is the next work item.
+
+## Speed of the exact re-quantiser (2026-12-03 04:25-04:32, laptop; cbxspeed.py, cbxcnt.py, cbxprof.py, cbxsame.py)
+Expectation written before the change: "the neighbour distances are the bulk (10-24 thousand a block); keeping the
+coefficients Q = sum w q^2, P = sum w q x per lattice point makes a new scale cost one multiply-add a neighbour:
+about 3 times faster". Measured, one thread, MB/s of the quant file:
+| | IQ2_XXS | IQ2_XS | IQ2_S | IQ3_XXS | IQ3_S |
+|---|---|---|---|---|---|
+| neighbours as vector lanes | 1.09 | 0.99 | 2.21 | 1.04 | 1.78 |
+| + coefficients kept, rounding of a sub-block in one loop | 1.50 | 1.12 | 2.97 | 1.15 | 1.96 |
+1.1-1.4 times, not 3: the expectation FAILED. Cause, from the cycle counters: the search is still 63-79 % of the
+time, 116 cycles a search for IQ3_XXS (8 neighbours a list) and 220 for IQ2_XXS (28); the lists are short, so the
+fixed work of a search (the bound, two scans, a new lattice point's coefficients at n x 8 operations) is as large as
+what was saved. Compiler flags (-O3, -mavx2) change nothing (checksums equal). ggml's own quantiser is this slow for
+these types; running it again cannot be much faster than it.
+Exactness of the shortcut: against the plain search (gz bit 62) 0 of 1 103 340 blocks differ (five real fixtures with
+three masks each, and 18 random or degenerate input sets a type); the comparison is now in tests/test_ggufq_c.py.
+Whole-library speed, laptop, 8 threads: IQ2_XXS 6.6, IQ2_XS 5.0, IQ2_S 10.5, IQ3_XXS 5.0, IQ3_S 8.7 MB/s.

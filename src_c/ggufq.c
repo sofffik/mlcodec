@@ -2013,7 +2013,7 @@ EXPORT int gq_unzig(const void *src, int wide, size_t n, int16_t *dst)
  *        13-14 the no-matrix weight of IQ2_S (x*x fused / 0.25*sigma2 fused)
  * make_qp_quants keeps its levels in unsigned bytes while one weight of a group can be negative after the parity
  * flip: a level of -1 is read back as 255 there. z_qp8 does the same (0.2 % of IQ2_XXS blocks depend on it). */
-typedef struct { int t, gw, ng, sb, kmax, par, s2, mode, isn, nwant; float step, eps, fudge; int bits; int8_t *g; int *map; uint16_t *nb; int8_t *nq; uint32_t *qpos; } cbx;
+typedef struct { int t, gw, ng, sb, kmax, par, s2, mode, isn, nwant; float step, eps, fudge; int bits; int8_t *g; int *map; uint16_t *nb; int8_t *nq; uint32_t *qpos; int nmax; } cbx;
 static cbx CX[] = {       /* mode 0: last pass over every group when scale > 0; 1: only groups off the grid; 2: every group when any is off */
     {T_IQ2_XXS, 8, 256, 32, 3, 1, 1, 0, 6, 2, 0.1f, 1e-15f, 1.0f, 2, 0, 0, 0},
     {T_IQ2_XS, 8, 512, 16, 3, 1, 1, 1, 9, 2, 0.1f, 1e-15f, 1.0f, 2, 0, 0, 0},
@@ -2059,7 +2059,7 @@ static int cx_prepare(cbx *c) {                      /* the quantiser's tables: 
     }
     {                                                /* the neighbours' levels once more, one weight position after another, for cx_best */
         size_t tot = 0, a = 0, at = 0; int8_t *nq; uint32_t *qpos;
-        while (a < cnt) { tot += (size_t)nb[a] * gw; a += (size_t)nb[a] + 1; }
+        while (a < cnt) { tot += (size_t)nb[a] * gw; if (nb[a] > c->nmax) c->nmax = nb[a]; a += (size_t)nb[a] + 1; }
         nq = (int8_t *)malloc(tot + 1); qpos = (uint32_t *)malloc((cnt + 1) * sizeof(uint32_t));
         if (!nq || !qpos || tot > 0xffffffffu) { free(nq); free(qpos); free(nb); free(g); free(map); free(dist); return -1; }
         for (a = 0; a < cnt; a += (size_t)nb[a] + 1) {
@@ -2121,21 +2121,67 @@ static int cx_ni(uint64_t gz, int k1, float id, float xv) {      /* nearest_int(
     float t = GB(k1) ? __builtin_fmaf(id, xv, -1.0f) : id * xv - 1.0f, val = GB(k1 + 1) ? __builtin_fmaf(0.5f, t, 12582912.0f) : 0.5f * t + 12582912.0f; int32_t i;
     memcpy(&i, &val, 4); return (int)((i & 0x007fffff) - 0x00400000);
 }
-static void cx_best(const cbx *c, uint64_t gz, int start, const float *xval, const float *w, float scale, int8_t *L) {   /* iq2/iq3_find_best_neighbour */
-    const uint16_t *nb = c->nb + start; const int8_t *q8 = c->nq + c->qpos[start]; int n = nb[0], gi = nb[1], gw = c->gw, f3 = (int)GB(3), f4 = (int)GB(4);
-    float d2[1024], best = 3.402823466e38f;          /* a list is never longer than the codebook (1024 rows at most) */
-    for (int j = 0; j < n; j++) d2[j] = 0.0f;
-    for (int i = 0; i < gw; i++) {                   /* for every neighbour: d2 += w[i] * diff * diff, i = 0, 1, ... as ggml adds them */
-        const int8_t *qi = q8 + (size_t)i * n; float xi = xval[i], wi = w[i];
-        if (f3 && f4) for (int j = 0; j < n; j++) { float diff = __builtin_fmaf(scale, (float)qi[j], -xi); d2[j] = __builtin_fmaf(wi * diff, diff, d2[j]); }
-        else if (f3) for (int j = 0; j < n; j++) { float diff = __builtin_fmaf(scale, (float)qi[j], -xi); d2[j] = wi * diff * diff + d2[j]; }
-        else if (f4) for (int j = 0; j < n; j++) { float diff = scale * (float)qi[j] - xi; d2[j] = __builtin_fmaf(wi * diff, diff, d2[j]); }
-        else for (int j = 0; j < n; j++) { float diff = scale * (float)qi[j] - xi; d2[j] = wi * diff * diff + d2[j]; }
+typedef struct { int start[8], nmax; double *Q, *P, *sc; } cxs;      /* scratch of one call: per group, the lattice point whose coefficients are held */
+static float cx_d2(const cbx *c, uint64_t gz, int row, const float *xval, const float *w, float scale) {      /* one neighbour's distance, as ggml adds it up */
+    const int8_t *pg = c->g + (size_t)row * c->gw; float d2 = 0.0f;
+    for (int i = 0; i < c->gw; i++) { float q = (float)pg[i], diff = GB(3) ? __builtin_fmaf(scale, q, -xval[i]) : scale * q - xval[i]; d2 = GA(4, w[i] * diff, diff, d2); }
+    return d2;
+}
+/* iq2/iq3_find_best_neighbour: the neighbour of smallest d2 = sum w (scale q - x)^2 in float, the first one on a tie.
+ * Fast path: d2 = scale^2 Q - 2 scale P + const with Q = sum w q^2 and P = sum w q x, which do not depend on the scale;
+ * they are kept (in double) for the group's current lattice point, so a new scale costs one multiply-add a neighbour.
+ * The float d2 of the routine differs from the exact one by at most 2^-20 S, S = sum w (scale qmax + |x|)^2 (three
+ * rounded operations a term on numbers no larger than S). Neighbours more than 2^-14 S above the smallest exact value
+ * can therefore neither win nor tie in float; if one neighbour is left it is the answer, otherwise the float search
+ * runs among those left, in list order. Outside the range where that bound holds the plain search runs. */
+static void cx_best(const cbx *c, uint64_t gz, int start, const float *xval, const float *w, float scale, int8_t *L, cxs *sx, int k) {
+    const uint16_t *nb = c->nb + start; const int8_t *q8 = c->nq + c->qpos[start]; int n = nb[0], gi = nb[1], gw = c->gw, done = 0;
+    if (sx && !GB(62)) {
+        double *Q = sx->Q + (size_t)k * sx->nmax, *P = sx->P + (size_t)k * sx->nmax, *sc = sx->sc, s = (double)scale, qm = (double)(2 * c->kmax - 1), S = 0.0;
+        for (int i = 0; i < gw; i++) { double a = s * qm + fabs((double)xval[i]); S += fabs((double)w[i]) * a * a; }
+        if (s > 1e-30 && s < 1e30 && S > 1e-18 && S < 1e30) {
+            double m = 1.7e308; int cnt = 0, jm = 0;
+            if (sx->start[k] != start) {
+                for (int j = 0; j < n; j++) { Q[j] = 0.0; P[j] = 0.0; }
+                for (int i = 0; i < gw; i++) {
+                    const int8_t *qi = q8 + (size_t)i * n; double wi = (double)w[i], wx = wi * (double)xval[i];
+                    for (int j = 0; j < n; j++) { double q = (double)qi[j]; Q[j] += wi * q * q; P[j] += wx * q; }
+                }
+                sx->start[k] = start;
+            }
+            for (int j = 0; j < n; j++) { double a = s * (s * Q[j] - 2.0 * P[j]); sc[j] = a; if (a < m) { m = a; jm = j; } }
+            m += S * 0x1p-14;
+            for (int j = 0; j < n; j++) cnt += sc[j] <= m;
+            if (cnt == 1) gi = nb[jm + 1];
+            else {
+                float best = 3.402823466e38f;
+                for (int j = 0; j < n; j++) if (sc[j] <= m) { float d2 = cx_d2(c, gz, nb[j + 1], xval, w, scale); if (d2 < best) { best = d2; gi = nb[j + 1]; } }
+            }
+            done = 1;
+        }
     }
-    for (int j = 0; j < n; j++) if (d2[j] < best) { best = d2[j]; gi = nb[j + 1]; }
+    if (!done) {
+        int f3 = (int)GB(3), f4 = (int)GB(4); float d2[1024], best = 3.402823466e38f;   /* a list is never longer than the codebook (1024 rows at most) */
+        for (int j = 0; j < n; j++) d2[j] = 0.0f;
+        for (int i = 0; i < gw; i++) {               /* for every neighbour: d2 += w[i] * diff * diff, i = 0, 1, ... as ggml adds them */
+            const int8_t *qi = q8 + (size_t)i * n; float xi = xval[i], wi = w[i];
+            if (f3 && f4) for (int j = 0; j < n; j++) { float diff = __builtin_fmaf(scale, (float)qi[j], -xi); d2[j] = __builtin_fmaf(wi * diff, diff, d2[j]); }
+            else if (f3) for (int j = 0; j < n; j++) { float diff = __builtin_fmaf(scale, (float)qi[j], -xi); d2[j] = wi * diff * diff + d2[j]; }
+            else if (f4) for (int j = 0; j < n; j++) { float diff = scale * (float)qi[j] - xi; d2[j] = __builtin_fmaf(wi * diff, diff, d2[j]); }
+            else for (int j = 0; j < n; j++) { float diff = scale * (float)qi[j] - xi; d2[j] = wi * diff * diff + d2[j]; }
+        }
+        for (int j = 0; j < n; j++) if (d2[j] < best) { best = d2[j]; gi = nb[j + 1]; }
+    }
     for (int i = 0; i < gw; i++) L[i] = (int8_t)((c->g[(size_t)gi * gw + i] - 1) / 2);
 }
-static void cx_block(const cbx *c, const float *xbl, const float *qwb, uint64_t fz, uint64_t gz, uint8_t *y) {
+static void cx_round(uint64_t gz, int k1, float id, const float *xv, int n, int top, int8_t *L) {    /* clamp(nearest_int(0.5f * (id * x - 1)), 0, top), n weights */
+    if (GB(k1) && GB(k1 + 1)) for (int i = 0; i < n; i++) {
+        float v = __builtin_fmaf(0.5f, __builtin_fmaf(id, xv[i], -1.0f), 12582912.0f); int32_t b;
+        memcpy(&b, &v, 4); b = (b & 0x007fffff) - 0x00400000; L[i] = (int8_t)(b < 0 ? 0 : (b > top ? top : b));
+    }
+    else for (int i = 0; i < n; i++) { int l = cx_ni(gz, k1, id, xv[i]); L[i] = (int8_t)(l < 0 ? 0 : (l > top ? top : l)); }
+}
+static void cx_block(const cbx *c, const float *xbl, const float *qwb, uint64_t fz, uint64_t gz, uint8_t *y, cxs *sx) {
     const int t = c->t, gw = c->gw, sb = c->sb, kmax = c->kmax, bits = c->bits, nsb = 256 / sb, ngr = sb / gw, nsg = sb / 8;
     float scales[16], weight[32], xval[32], waux[32], max_scale = 0.0f, sumx2 = 0.0f, sigma2; int8_t L[32], Laux[32], Lprev[32]; uint8_t bs[4], on[8], onaux[8], onprev[8], tmp[112];
     uint8_t *qsp, *sgp;                              /* IQ3_S: where the next sub-block's rows and signs go */
@@ -2145,6 +2191,7 @@ static void cx_block(const cbx *c, const float *xbl, const float *qwb, uint64_t 
     sigma2 = c->s2 == 2 ? 2.0f * sumx2 / 256.0f : sumx2 / 256.0f;
     for (int ib = 0; ib < nsb; ib++) {
         const float *xb = xbl + sb * ib; float max, scale, den, best = 0.0f; int noff = 0, c0 = 2 * kmax - 1;
+        if (sx) for (int k = 0; k < 8; k++) sx->start[k] = -1;       /* new weights: no coefficients held */
         if (qwb) { const float *qw = qwb + sb * ib; for (int i = 0; i < sb; i++) weight[i] = qw[i] * sqrtf(FA(1, xb[i], xb[i], sigma2)); }
         else if (t == T_IQ2_S) { float q4 = 0.25f * sigma2; for (int i = 0; i < sb; i++) weight[i] = GB(13) ? __builtin_fmaf(xb[i], xb[i], q4) : GB(14) ? __builtin_fmaf(0.25f, sigma2, xb[i] * xb[i]) : q4 + xb[i] * xb[i]; }
         else for (int i = 0; i < sb; i++) weight[i] = xb[i] * xb[i];
@@ -2167,11 +2214,12 @@ static void cx_block(const cbx *c, const float *xbl, const float *qwb, uint64_t 
         } else { scale = max / (float)c0; den = max; for (int k = 0; k < ngr; k++) on[k] = (uint8_t)(t != T_IQ3_S); }
         for (int is = -c->isn; is <= c->isn; is++) {
             float id = GA(0, (float)is, c->step, (float)c0) / den, this_scale = 1.0f / id, sumqx = 0.0f, sumq2 = 0.0f;
+            cx_round(gz, 1, id, xval, sb, kmax - 1, Laux);
             for (int k = 0; k < ngr; k++) {
                 int u = 0;
-                for (int i = 0; i < gw; i++) { int l = cx_ni(gz, 1, id, xval[gw * k + i]); l = l < 0 ? 0 : (l > kmax - 1 ? kmax - 1 : l); Laux[gw * k + i] = (int8_t)l; u |= l << (bits * i); }
+                for (int i = 0; i < gw; i++) u |= Laux[gw * k + i] << (bits * i);
                 onaux[k] = 1;
-                if (c->map[u] < 0) { onaux[k] = 0; cx_best(c, gz, -c->map[u] - 1, xval + gw * k, waux + gw * k, this_scale, Laux + gw * k); }
+                if (c->map[u] < 0) { onaux[k] = 0; cx_best(c, gz, -c->map[u] - 1, xval + gw * k, waux + gw * k, this_scale, Laux + gw * k, sx, k); }
             }
             if (is > -c->isn && !memcmp(Laux, Lprev, (size_t)sb) && !memcmp(onaux, onprev, (size_t)ngr)) continue;   /* the candidate of the step before, on and off the grid alike: same sums, same answer */
             memcpy(Lprev, Laux, (size_t)sb); memcpy(onprev, onaux, (size_t)ngr);
@@ -2184,8 +2232,9 @@ static void cx_block(const cbx *c, const float *xbl, const float *qwb, uint64_t 
             for (int k = 0; k < ngr; k++) {
                 int u = 0; int8_t l8[8];
                 if (c->mode == 1 && on[k]) continue;
-                for (int i = 0; i < gw; i++) { int l = cx_ni(gz, 7, id, xval[gw * k + i]); l = l < 0 ? 0 : (l > kmax - 1 ? kmax - 1 : l); l8[i] = (int8_t)l; u |= l << (bits * i); }
-                if (c->map[u] < 0) cx_best(c, gz, -c->map[u] - 1, xval + gw * k, waux + gw * k, scale, L + gw * k);
+                cx_round(gz, 7, id, xval + gw * k, gw, kmax - 1, l8);
+                for (int i = 0; i < gw; i++) u |= l8[i] << (bits * i);
+                if (c->map[u] < 0) cx_best(c, gz, -c->map[u] - 1, xval + gw * k, waux + gw * k, scale, L + gw * k, sx, k);
                 else memcpy(L + gw * k, l8, (size_t)gw);
             }
             for (int i = 0; i < sb; i++) { float w = weight[i], q = (float)(2 * L[i] + 1); sumqx = GA(9, w * xval[i], q, sumqx); sumq2 = GA(10, w * q, q, sumq2); }
@@ -2230,10 +2279,13 @@ static void cx_block(const cbx *c, const float *xbl, const float *qwb, uint64_t 
 }
 /* -> 0, or -1 for a type this routine does not cover (or one ggml does not quantise without a matrix). qw NULL: no matrix */
 EXPORT int gq_cbx_requant(int t, const float *ref, int64_t nblk, const float *qw, uint64_t fz, uint64_t gz, uint8_t *out) {
-    cbx *c = cx_of(t); int bsz;
+    cbx *c = cx_of(t); int bsz; cxs sx, *sp = 0; double *buf;
     if (!c || !c->map) return -1;
     if (!qw && (c->t == T_IQ2_XXS || c->t == T_IQ2_XS)) return -1;
     bsz = c->t == T_IQ2_XXS ? 66 : c->t == T_IQ2_XS ? 74 : c->t == T_IQ2_S ? 82 : c->t == T_IQ3_XXS ? 98 : 110;
-    for (int64_t b = 0; b < nblk; b++) cx_block(c, ref + b * 256, qw ? qw + b * 256 : 0, fz, gz, out + b * bsz);
+    buf = (double *)malloc((size_t)17 * (size_t)(c->nmax + 1) * sizeof(double));          /* without it the plain search runs: same bytes, slower */
+    if (buf) { sx.nmax = c->nmax + 1; sx.Q = buf; sx.P = buf + (size_t)8 * sx.nmax; sx.sc = buf + (size_t)16 * sx.nmax; sp = &sx; }
+    for (int64_t b = 0; b < nblk; b++) cx_block(c, ref + b * 256, qw ? qw + b * 256 : 0, fz, gz, out + b * bsz, sp);
+    free(buf);
     return 0;
 }
