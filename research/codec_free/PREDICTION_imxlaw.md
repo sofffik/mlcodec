@@ -532,3 +532,13 @@ A third model architecture, a build of November 2026 and the GGUF matrix format 
 Seen in the table: the matrix file is stored twice - as one of the repository's files (3.0 MB) and as the container's
 own copy (2.6 MB). 2.6 MB is a fifth of everything outside the bf16 file. Not fixed tonight (the reader would have
 to rebuild that file before the others); written into the open items.
+
+## OUTCOME of the seventh run (47024830601, code 224b184: all seven codebook types; read 2026-12-03 06:49; imx_results/run7)
+| | predicted | measured | pack / rebuild, 4 cores |
+|---|---|---|---|
+| case 5 (i1, 8.57 GB) | 0.03-0.08 % | 0.05 %: holds | 20 / 48 MB/s |
+| case 6 (i1, 19.27 GB) | 0.03-0.10 % | **0.06 %**: holds (15.66 % before tonight) | 7 / 13 (predicted 6-15 / 10-25: holds) |
+| case 11 (bartowski, upstream named, 25.28 GB) | 0.05-0.3 % | 0.04 %: a little better | 21 / 41 |
+| case 7 | 0.03-0.12 % | stopped at the rebuild (row-order check; fixed, rerun in flight) | - |
+72 of 72 files byte-identical. In case 6 the IQ1_S tensors cost 0.3 % of themselves (0.0 % in case 5): some of
+their blocks are not reproduced on the larger model. Cause not looked at yet.
