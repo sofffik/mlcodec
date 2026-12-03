@@ -54,11 +54,18 @@ the base model's own template, so a template difference by itself means little.
   a candidate for a full check. No file here is called tampered: a file that does not derive was, far more likely,
   made from other weights or by another tool.
 
-## Open
-The 0.1-2 % of blocks missed in files of the uploader that ships its matrix: the file headers record the same
-matrix run (same dataset, 80 chunks, 186 entries) as the published file, and the misses point to an input differing
-by about 1e-5 relative. Two explanations tested and rejected (the matrix passing through the legacy format; summation
-order). Separately, 2-3 of 32,756 blocks in honest Q4_K / Q5_K files of another uploader.
+## What the misses are, where the matrix is published
+The largest uploader's misses were taken apart (fixtures and a second census pass):
+- Its tensors quantised WITHOUT the matrix are 100 % exact (31 of 31 sampled), so the float weights and the build are
+  right; only the matrix-weighted path differs.
+- The missed blocks are near-ties: re-quantising with the float or the matrix changed by 1e-6 to 3e-6 (relative)
+  reproduces the file's exact bytes for 3 in 4 of them, while 0 of 725 deliberately corrupted blocks pass the same
+  test. Which last-bit difference in that uploader's matrix path decides the ties is not found: a different matrix
+  run in the header, the legacy matrix format, the summation order, and a constant factor on the matrix were each
+  tested and rejected.
+- In honest files of the other uploaders the same test explains every remaining missed block (2 of 32,756 in Q4_K,
+  3 of 32,756 in Q5_K) and 97 % of the misses of a static Q3_K file.
+- Counting such tie blocks as derived moves 9 files from 90-99.9 % to 99.9 % or more; the headline stays 17 %.
 
 Data: `census_repos.json` (the sample), `census_results/*.jsonl` (one record per repository and file),
 `census_summary.py`; job: `census_job.py`, `derive_exact.py`; predictions and controls: `PREDICTION_census.md`.
