@@ -864,3 +864,19 @@ Prediction for the benchmark repository Qwen/Qwen2.5-1.5B-Instruct-GGUF (stref j
 5-9 %. Reasoning: ffn_up is about a quarter of the fp16 file's bytes and stays coded alone; the other matrices drop
 to the 2-4 % of values that differ plus scales; the quant files were already predicted from the fp16 seat.
 Byte-identical rebuild: certain, or the code is wrong.
+OUTCOME, compiler builds (15:24; run 47110334606; raw lines in builds_results/run47110334606.txt). llama.cpp
+v1.1.0, bartowski Qwen2.5-0.5B f16 and matrix; up to 4 tensors a type, 494-16,352 blocks a line.
+- macos-14: no runner was assigned in two runs (cancelled); macos-13 (the only x86_64 Apple image) no longer served.
+  So Apple clang was measured on arm64 only (macos-15); Apple clang x86_64 NOT measured.
+| build | with the masks the package knows | after the greedy search |
+|---|---|---|
+| MSVC 14.52 (windows-latest, x86_64) | 100 % in every type and file (no fusion, fz 0) | - |
+| Apple clang (macos-15, arm64) | IQ types 100 %; Q4_K 97.6-99.3 %, Q2_K 98.2 %, Q6_K 99.1-99.3 %, Q5_1 99.85 %, IQ3_XXS 99.90 % | 100 % (Q4_K fz 1b800a804 / 8804, Q2_K 1806a844, Q5_1 a804, IQ3_XXS gz a), Q6_K 99.949 % (fz 60000000000000: 1 of 1,976 blocks left) |
+| gcc (ubuntu-latest, x86_64; the CONTROL) | IQ types 100 % but IQ4_XS without matrix 99.949 %; Q4_K 97.8-98.6 %, Q2_K 98.3 %, Q5_1 99.74 %, Q5_K 99.80-99.93 %, Q5_0 99.92-99.97 % | 100 % (Q4_K fz 8880 / 1e000ae00, Q2_K 2af44, Q5_1 28e00, Q5_K 80); Q5_0 / Q6_K / IQ4_XS left at 99.92-99.97 % (not searched: over the 99.9 % line) |
+Predictions: (1) gcc control >= 99.9 % with known masks: FAILED - a 2026 gcc build on today's runner CPU fuses other
+sites than the 2024 builds the masks came from; the masks belong to a build (version + flags + CPU), not to "gcc".
+(2) MSVC no fusion, all >= 99.9 %: HELD (100 %). (3) Apple clang: known masks under 99 % for K types (97.6-99.3 %) and
+the search reaching >= 99.9 %: HELD except Q6_K's last block. (4) IQ1_S not 100 % on macOS / Windows: FAILED - 100 %
+on all three (1,976 blocks each); the tie-order difference seen on another Windows build did not show here.
+Not done: one mask per BUILD (the search ran per type; the union of a build's per-type masks has not been checked
+across all types), and adding the new masks to the packer's list.
