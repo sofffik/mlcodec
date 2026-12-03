@@ -460,3 +460,12 @@ fused products); unsloth IQ4_XS with its matrix 43 of 32 768 missed (99.87 %). T
 0.49 -> 0.01 % of the tensor (matrix), 0.52 -> 0.01 % (static); IQ4_NL 0.07-0.09 -> 0.00 %. 41-54 MB/s on 8 threads.
 A defect of mine on the way, caught by an existing test: the new call overwrote the dictionary the older path
 writes its costs into (TypeError on any tensor the re-quantiser turned away).
+
+## Final run of the night on one code version (written 2026-12-03 05:32, before it; code dd127c6; cases 5-14)
+Everything built tonight in one build: K types, IQ4 whole blocks, 32-weight types, all seven codebook types, repacked
+tensors against the outside float, both matrix formats, the 256-block first look.
+Predictions (the earlier runs of each case are the reference)
+1. case 5: 0.04-0.05 %. cases 6, 7, 11: the seventh run's figures less 0.01-0.02 points (IQ4_XS).
+2. case 8 (static repository, 14.60 %): 14.45-14.60 % - only its IQ4_XS file moves (0.5 % of itself -> 0.01 %).
+3. case 9 (bartowski, nothing named outside): 10.35-10.5 %. cases 10, 12, 13, 14: as predicted in their own sections.
+4. every file byte-identical.
