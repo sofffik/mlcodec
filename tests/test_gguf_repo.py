@@ -431,6 +431,19 @@ with tempfile.TemporaryDirectory() as d:
           len(q32) == 5 and all(sg.get("lawp") == 4 and sg.get("cw") == 1 for sg in q32) and b32["v-q.gguf"]["pct"] < 0.3 * p32["v-q.gguf"]["pct"]
           and b32["v-q4_0_4_4.gguf"]["pct"] < 0.3 * p32["v-q4_0_4_4.gguf"]["pct"]
           and all(open(pp, "rb").read() == open(os.path.join(rb32, os.path.basename(pp)), "rb").read() for pp in (vq, vr, f32w)))
+    # a repacked file in a repository WITHOUT a float file (its seat inside is a Q8_0 quant), the float named outside:
+    # the repacked tensor must take the outside float too, or the matrix search cannot be used for it
+    import gguf as _g2
+    from gguf.constants import GGMLQuantizationType as _T2
+    uq8 = os.path.join(d, "u-q8.gguf"); write(uq8, [("q4_0.weight", _g2.quants.quantize(W2["Q4_0"], _T2.Q8_0).reshape(-1), "Q8_0", (rows, cols))])
+    ust = os.path.join(d, "up.safetensors"); write_st(ust, [("model.layers.0.q.weight", W2["Q4_0"], "F32")])
+    boxu = os.path.join(d, "u.fdlg"); ru = G.pack([uq8, vr], boxu, log=lambda s: None, external=[ust], imatrix=mp3)
+    with open(boxu, "rb") as fh: manu = G._manifest(fh)
+    su = [sg for x in manu["files"] if x["name"] == "v-q4_0_4_4.gguf" for sg in x["segs"] if sg.get("k") == "q"]
+    rbu = os.path.join(d, "rbu"); G.unpack(boxu, rbu, log=lambda s: None, external=[ust])
+    check("a repacked tensor whose repository has no float takes the outside float and the matrix search (file %.2f %% of its size), rebuilt byte-identical" % {x["file"]: x for x in ru["files"]}["v-q4_0_4_4.gguf"]["pct"],
+          len(su) == 1 and su[0].get("cw") == 1 and bool(manu["files"][su[0]["rf"]].get("ext")) and {x["file"]: x for x in ru["files"]}["v-q4_0_4_4.gguf"]["pct"] < 1.0
+          and all(open(pp, "rb").read() == open(os.path.join(rbu, os.path.basename(pp)), "rb").read() for pp in (uq8, vr)))
     mp2 = os.path.join(d, "other.dat"); matrix_file(mp2, 12)                  # the matrix of another model: must not be used, must not hurt
     box2 = os.path.join(d, "imx2.fdlg"); r2 = G.pack([wq, f32], box2, log=lambda s: None, imatrix=mp2)
     with open(box2, "rb") as fh: q2 = [sg for x in G._manifest(fh)["files"] for sg in x["segs"] if sg.get("k") == "q"]

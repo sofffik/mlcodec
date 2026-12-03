@@ -294,3 +294,38 @@ Predictions
 3. the packer picks "no fused product" for this build; every file byte-identical.
 4. speed, 4 server cores: pack 15-30 MB/s, rebuild 20-45 MB/s (4 of 22 quant files are codebook files).
 If 1 fails by more than 2 points: read which type holds the bytes; that type is the next work item.
+
+## OUTCOMES of the second and third whole-repository runs (read 2026-12-03 04:30-04:55; tables in imx_results/run2, run3)
+Second run (47009096788, code 592a41d: masks, Q3_K / Q2_K), 72 of 72 files byte-identical:
+| prediction | measured |
+|---|---|
+| 1. K-type tensors under 0.1 % of themselves | Q4_K_M 0.03, Q5_K_M 0.02, Q3_K_L 0.03, Q2_K 0.04 % of the file: holds |
+| 2. every K file under 0.5 % | holds except Q6_K: 2.32 % (FAILED for that file; third run 0.20 %, bartowski 0.02 %: the Q6_K path of that commit lacked the site of the scale integers, added after) |
+| 3. whole repository 5-25 % smaller than the first run | case 6 5.16 -> 4.52 (-12 %), case 7 5.43 -> 4.77 (-12 %): holds; case 5 2.04 -> 1.96 (-4 %): just short |
+| 4. byte-identical, speed within 15 % | identical; pack 72 / 21 / 14, rebuild 134 / 38 / 24 MB/s |
+Third run (47013804293, code fee76d3), 109 of 109 files byte-identical:
+| | predicted | measured | speed pack / rebuild MB/s |
+|---|---|---|---|
+| case 5 (i1, 8.57 GB) | - | 3.85 -> **1.29 %** | 62 / 137 |
+| case 6 (i1, 19.27 GB) | 4.2-4.6 % | **3.76 %** (better than the range) | 12 / 31 |
+| case 7 (i1, 20.12 GB) | 4.4-4.8 % | **4.03 %** (better than the range) | 16 / 35 |
+| case 8 (static, 5.75 GB) | 13-15 % (older build 14-17) | **14.60 %** (older 15.08): holds | 61 / 160 |
+| case 9 (bartowski, 25.28 GB) | 9.5-11.5 % | **11.07 %** (15.32 before): holds; his f16 file alone is 10.34 points | 21 / 51 |
+Why 6 and 7 came out better than the range: the files I had counted as unchanged moved too - Q6_K 2.32 -> 0.20 %,
+IQ4_XS 4.49 -> 0.35 %, and the repacked Q4_0 files 12.37 -> 10.00 % (codes with the quantiser's own rounding).
+First case of the fifth run (47019411788, code f979c83, exact codebook re-quantiser + 32-weight path; table in
+imx_results/run5): case 5 **0.56 %** (predicted 0.9-1.3 %: better), 24 of 24 byte-identical, pack 25, rebuild 56 MB/s
+(the third run: 62 / 137 - the quantiser runs again). Every IQ2 / IQ3 tensor group at 0.0 % of itself.
+What was left of case 5, read from its table (48 MB): the three repacked Q4_0 files, 35 MB. Cause: their reference
+was a Q8_0 or Q6_K tensor INSIDE the repository, not the outside float - the "which reference is closer" question was
+asked for plain types only, so the matrix search was never tried for them. Fixed (test: 7.59 % without the fix,
+0.27 % with it). The rest: IQ1_S / IQ1_M (not ported) 9 MB.
+
+## Sixth whole-repository run (written 2026-12-03 04:57, before it; cases 5, 6, 7, 9, 11; repacked tensors take the outside float)
+case 11 = case 9 with the upstream weights named as well (Qwen/Qwen2.5-1.5B-Instruct).
+Predictions
+1. case 5: 0.13-0.20 %; case 6: 0.55-0.75 %; case 7: 0.5-0.8 % (what is left: IQ1_S and IQ1_M at 20-25 % of
+   themselves, about 110 MB of case 6; Q6_K and IQ4_XS tensors a few MB).
+2. case 9: 10.35-10.5 % - his f16 file (stored at 84.5 % of itself) and almost nothing else.
+3. case 11: 0.1-0.4 % of 25.28 GB, if his f16 file is the upstream bf16 weights cast to fp16; if it is not, about 10 %.
+4. every file byte-identical; pack 8-20 MB/s, rebuild 12-30 MB/s for cases 6, 7.

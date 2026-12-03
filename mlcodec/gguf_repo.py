@@ -347,6 +347,13 @@ def _st_tensors(path):
     return out
 
 
+def _ilv_sample(mm, t):
+    """the first rows of a repacked tensor (Q4_0_4_4 ...) as plain blocks, once for each XOR convention -> (base type, [blocks, blocks])"""
+    name, ty, n, off, nb, ne0 = t[:6]; bty, nr, bsi = INTERLEAVED[ty]; grp = BLOCK[bty][0] * nr * (ne0 // 32)
+    raw = np.frombuffer(mm, np.uint8, min(nb, grp * 64), off)
+    return bty, [deinterleave(raw, ne0, nr, bsi, xr) for xr in (0x88, 0)]
+
+
 def _pair(GQ, mm, t, cands, threads):
     """the upstream tensor, among those with the same number of elements, that predicts tensor t best on a sample from its
     middle - or None when none does. cands: [(map, path, tensor)]. A float tensor is scored by the share of values that are
@@ -702,6 +709,11 @@ def _pack(paths, out_path, threads, level, log, external, laws, imatrix=None):
                     smp = np.frombuffer(mm, np.uint8, m * bsz, off + i0 * bsz).reshape(-1, bsz)
                     hx = _hits(GQ, ty, smp, _ref_values(mms[xs[0]], xs[1], i0 * wpb, (i0 + m) * wpb).reshape(-1, wpb), threads)[0]
                     hs = _hits(GQ, ty, smp, _ref_values(mms[sp], st_, i0 * wpb, (i0 + m) * wpb).reshape(-1, wpb), threads)[0]; smp = None
+                    if hx > hs and predicted(xs[0], xs[1], {"rf": fidx[xs[0]], "rs": xwhere[(name, n)], "rt": xs[1][1]}, "outside"): continue
+                if xs is not None and ty in INTERLEAVED and ne0 % 32 == 0 and (n // ne0) % INTERLEAVED[ty][1] == 0 and all(r[1] in FLOAT or GQ.supported(r[1]) for r in (xs[1], st_)):
+                    bty_, smps = _ilv_sample(mm, t); m32 = smps[0].shape[0] * 32   # a repacked tensor: the same question on its first rows, put back in order
+                    rx = _ref_values(mms[xs[0]], xs[1], 0, m32).reshape(-1, 32); rs_ = _ref_values(mms[sp], st_, 0, m32).reshape(-1, 32)
+                    hx = max(_hits(GQ, bty_, a_, rx, threads)[0] for a_ in smps); hs = max(_hits(GQ, bty_, a_, rs_, threads)[0] for a_ in smps); smps = rx = rs_ = None
                     if hx > hs and predicted(xs[0], xs[1], {"rf": fidx[xs[0]], "rs": xwhere[(name, n)], "rt": xs[1][1]}, "outside"): continue
                 if predicted(sp, st_, {"rf": fidx[sp], "rs": where[(name, n)], "rt": st_[1]}, "seat"): continue
                 k = o.put(zc_plain.compress(bytes(mm[off:off + nb]))); segs.append({"k": "z", "len": nb, "b": k}); add("plain " + ty, k)
