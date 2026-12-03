@@ -94,6 +94,25 @@ for cty, lawpos in CB.items():
         check("decode refuses a %s %s" % (label, cty), ok)
     one = C.encode(cty, b, v, threads=1)[0]; many = C.encode(cty, b, v, threads=4)[0]
     check("threads do not change the codes %s" % cty, np.array_equal(one, many))
+# ---- codes predicted the quantiser's own way (its unrounded scale; optionally the fused x * id + c): any block must still
+# come back, and blocks made by an independent quantiser (gguf-py) from the same values must give code 0 everywhere
+for ty in C.CQ_TYPES:
+    bs, wpb, nc = C.info(ty); n = 2048; lawn = 4 if ty.endswith("_1") else 2
+    wv = (rng.standard_normal((n, wpb)) * rng.uniform(0.002, 0.2, (n, 1))).astype(np.float32); wv[0] = 0.0; wv[1] = 1e-9; wv[2] = 3e4
+    wild = wv.copy(); wild[::9, ::5] = np.nan; wild[1::9, ::3] = np.inf
+    garb = rng.integers(0, 256, (n, bs), dtype=np.uint8)
+    ok = True
+    for cq in (0,) + C.CQ_TRY:
+        for blocks, ref in ((garb, wv), (garb, wild)):
+            res, _ = C.encode(ty, blocks, ref, cq=cq); out = np.zeros_like(blocks); out[:, :lawn] = blocks[:, :lawn]; C.decode(ty, out, ref, res, cq=cq)
+            ok &= bool(np.array_equal(out, blocks))
+    check("encode -> decode byte-identical with the quantiser's own rounding %s (garbage blocks, nan / inf reference)" % ty, ok)
+    if have_gguf:
+        from gguf import quants as _Q
+        from gguf.constants import GGMLQuantizationType as _T
+        made = np.ascontiguousarray(_Q.quantize(wv, _T[ty])).reshape(n, bs)
+        z0 = C.encode(ty, made, wv)[1]; z1 = max(C.encode(ty, made, wv, cq=c)[1] for c in C.CQ_TRY)
+        check("codes of gguf-py's own %s quantisation exact with the quantiser's rounding (%.3f %% -> %.3f %%)" % (ty, 100.0 * z0 / (n * nc), 100.0 * z1 / (n * nc)), z1 >= z0 and z1 >= 0.999 * n * nc)
 # the law prediction with the search results kept (one search a block) must give the law of the two-pass path, bit for bit
 for ty in ("Q4_K", "Q5_K", "Q2_K", "Q6_K", "Q3_K", "Q8_0", "Q4_0", "Q4_1", "Q5_0", "Q5_1"):
     if not C.supported(ty) or not C.nlaw(ty): continue

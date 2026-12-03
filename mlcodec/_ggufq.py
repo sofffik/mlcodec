@@ -24,6 +24,8 @@ def _load():
                 lib.gq_info.argtypes = [I, P]; lib.gq_info.restype = I
                 lib.gq_encode.argtypes = [I, P, L, P, P]; lib.gq_encode.restype = L
                 lib.gq_decode.argtypes = [I, P, L, P, P]; lib.gq_decode.restype = I
+                lib.gq_encode_q.argtypes = [I, P, L, P, P, ctypes.c_uint64]; lib.gq_encode_q.restype = L
+                lib.gq_decode_q.argtypes = [I, P, L, P, P, ctypes.c_uint64]; lib.gq_decode_q.restype = I
                 lib.gq_dequant.argtypes = [I, P, L, P]; lib.gq_dequant.restype = I
                 lib.gq_nlaw.argtypes = [I]; lib.gq_nlaw.restype = I
                 lib.gq_cb_prepare.argtypes = [I]; lib.gq_cb_prepare.restype = I
@@ -107,20 +109,26 @@ def _parts(n, threads):
     return [(i, min(n, i + step)) for i in range(0, n, step)]
 
 
-def encode(ty, blocks, ref, threads=None):
-    """blocks uint8 (n, block bytes), ref float32 (n, weights) -> residuals int16 (n, codes), count of zeros"""
+CQ_TYPES = ("Q8_0", "Q4_0", "Q4_1", "Q5_0", "Q5_1")     # types whose codes can be predicted with the quantiser's own unrounded scale
+CQ_TRY = (1 << 63, 1 << 63 | 1 << 62)                  # that arithmetic, without and with the fused x * id + c
+
+
+def encode(ty, blocks, ref, threads=None, cq=0):
+    """blocks uint8 (n, block bytes), ref float32 (n, weights) -> residuals int16 (n, codes), count of zeros.
+    cq (CQ_TYPES only): predict the codes as ggml's quantiser computed them where the block's law is reproduced."""
     bs, wpb, nc = info(ty); n = blocks.shape[0]
     blocks = np.ascontiguousarray(blocks, np.uint8); ref = np.ascontiguousarray(ref, np.float32)
     assert blocks.shape == (n, bs) and ref.shape == (n, wpb)
     res = np.empty((n, nc), np.int16); t = TID[ty]; L = lib()
     def run(ab):
         a, b = ab
+        if cq: return L.gq_encode_q(t, blocks[a:b].ctypes.data, b - a, ref[a:b].ctypes.data, res[a:b].ctypes.data, int(cq))
         return L.gq_encode(t, blocks[a:b].ctypes.data, b - a, ref[a:b].ctypes.data, res[a:b].ctypes.data)
     zeros = sum(_map(run, _parts(n, threads)))
     return res, int(zeros)
 
 
-def decode(ty, blocks, ref, res, threads=None):
+def decode(ty, blocks, ref, res, threads=None, cq=0):
     """blocks uint8 (n, block bytes) holding the law bytes; writes the code bytes in place"""
     bs, wpb, nc = info(ty); n = blocks.shape[0]
     assert blocks.flags.c_contiguous and blocks.dtype == np.uint8 and blocks.shape == (n, bs)
@@ -129,6 +137,7 @@ def decode(ty, blocks, ref, res, threads=None):
     t = TID[ty]; L = lib()
     def run(ab):
         a, b = ab
+        if cq: return L.gq_decode_q(t, blocks[a:b].ctypes.data, b - a, ref[a:b].ctypes.data, res[a:b].ctypes.data, int(cq))
         return L.gq_decode(t, blocks[a:b].ctypes.data, b - a, ref[a:b].ctypes.data, res[a:b].ctypes.data)
     if any(_map(run, _parts(n, threads))): raise ValueError("container: a quant code that no encoder writes")
     return blocks

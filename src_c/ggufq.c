@@ -700,6 +700,75 @@ static void iq1_dequant1(const cbk *k, const uint8_t *b, float *y) {
         y[w] = a[w] * ((float)((int)k->grid[(size_t)idx[w / 8] * 8 + (size_t)(w % 8)] - 1) + (dn[w / 8] ? -0.125f : 0.125f));
 }
 
+/* ---- codes as the quantiser itself computed them (Q8_0, Q4_0, Q4_1, Q5_0, Q5_1 without an importance matrix).
+ * ggml rounds with its UNROUNDED scale (d = max / -8 ..., id = 1 / d) and stores d as fp16; `predict` above divides by
+ * the stored fp16 value, which moves a weight across a rounding boundary now and then (measured on a static file:
+ * 0.14 % of Q5_0 and 0.29 % of Q5_1 codes). When the scale recomputed from the reference gives exactly the stored
+ * fp16 law, the block's codes are computed ggml's way; otherwise by `predict`. cq: bit 63 switches this on, bit 62
+ * says the build fused x * id + c (the other bits are unused here). */
+static uint16_t f2h(float f);
+static void predict_q(int t, const uint8_t *b, const float *ref, int16_t *p, uint64_t cq) {
+    int w;
+    if (!(cq >> 63)) { predict(t, b, ref, p); return; }
+#define QF(a, bb, c) (((cq >> 62) & 1) ? __builtin_fmaf((a), (bb), (c)) : (a) * (bb) + (c))
+    switch (t) {
+    case T_Q8_0: {
+        float amax = 0.0f, d, id;
+        for (w = 0; w < 32; w++) { float v = fabsf(ref[w]); if (v > amax) amax = v; }
+        d = amax / 127.0f; id = d != 0.0f ? 1.0f / d : 0.0f;
+        if (f2h(d) != (uint16_t)(b[0] | (b[1] << 8))) break;
+        for (w = 0; w < 32; w++) { float r = roundf(ref[w] * id); p[w] = (int16_t)(r < -128.0f ? -128 : (r > 127.0f ? 127 : (int)r)); }
+        return;
+    }
+    case T_Q4_0: case T_Q5_0: {
+        float amax = 0.0f, max = 0.0f, d, id, half = (t == T_Q4_0) ? 8.5f : 16.5f; int top = (t == T_Q4_0) ? 15 : 31;
+        for (w = 0; w < 32; w++) { float v = ref[w]; if (amax < fabsf(v)) { amax = fabsf(v); max = v; } }
+        d = max / ((t == T_Q4_0) ? -8.0f : -16.0f); id = d != 0.0f ? 1.0f / d : 0.0f;
+        if (f2h(d) != (uint16_t)(b[0] | (b[1] << 8))) break;
+        for (w = 0; w < 32; w++) {
+            float x0 = QF(ref[w], id, half); int xi = (x0 >= -128.0f && x0 < 128.0f) ? (int)(int8_t)x0 : 0;
+            p[w] = (int16_t)((xi < top ? xi : top) & top);
+        }
+        return;
+    }
+    case T_Q4_1: case T_Q5_1: {
+        float mn = 3.402823466e38f, mx = -3.402823466e38f, d, id; int top = (t == T_Q4_1) ? 15 : 31;
+        for (w = 0; w < 32; w++) { float v = ref[w]; if (v < mn) mn = v; if (v > mx) mx = v; }
+        d = (mx - mn) / (float)top; id = d != 0.0f ? 1.0f / d : 0.0f;
+        if (f2h(d) != (uint16_t)(b[0] | (b[1] << 8)) || f2h(mn) != (uint16_t)(b[2] | (b[3] << 8))) break;
+        for (w = 0; w < 32; w++) {
+            float x0 = QF(ref[w] - mn, id, 0.5f); int xi = (x0 >= 0.0f && x0 < 256.0f) ? (int)x0 : 0;
+            p[w] = (int16_t)(t == T_Q4_1 ? (xi < 15 ? xi : 15) : (xi & 31));
+        }
+        return;
+    }
+    default: break;
+    }
+#undef QF
+    predict(t, b, ref, p);
+}
+
+EXPORT int64_t gq_encode_q(int t, const uint8_t *blocks, int64_t nblk, const float *ref, int16_t *res, uint64_t cq) {
+    int bs, wpb, nc, lo, hi; int16_t q[320], p[320]; int64_t zeros = 0;
+    if (tinfo(t, &bs, &wpb, &nc, &lo, &hi) || cb_of(t)) return -1;
+    for (int64_t i = 0; i < nblk; i++) {
+        get_codes(t, blocks + i * bs, q); predict_q(t, blocks + i * bs, ref + i * wpb, p, cq);
+        for (int k = 0; k < nc; k++) { int16_t r = (int16_t)(q[k] - p[k]); res[i * nc + k] = r; zeros += (r == 0); }
+    }
+    return zeros;
+}
+
+EXPORT int gq_decode_q(int t, uint8_t *blocks, int64_t nblk, const float *ref, const int16_t *res, uint64_t cq) {
+    int bs, wpb, nc, lo, hi; int16_t q[320], p[320];
+    if (tinfo(t, &bs, &wpb, &nc, &lo, &hi) || cb_of(t)) return -1;
+    for (int64_t i = 0; i < nblk; i++) {
+        predict_q(t, blocks + i * bs, ref + i * wpb, p, cq);
+        for (int k = 0; k < nc; k++) q[k] = (int16_t)(p[k] + res[i * nc + k]);
+        put_codes(t, q, blocks + i * bs);
+    }
+    return 0;
+}
+
 EXPORT int64_t gq_encode(int t, const uint8_t *blocks, int64_t nblk, const float *ref, int16_t *res) {
     int bs, wpb, nc, lo, hi; int16_t q[320], p[320];
     if (tinfo(t, &bs, &wpb, &nc, &lo, &hi)) return -1;

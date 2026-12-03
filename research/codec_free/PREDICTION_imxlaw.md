@@ -159,3 +159,15 @@ What is left of case 6 (991 MB), from the same output: the three repacked Q4_0_4
 themselves each: they hold the Q4_0 file's blocks in another order, and are coded from the float instead of from that
 file); the codebook files (IQ1 / IQ2 / IQ3) 40 %; Q2_K 6 %, Q4_0 5 %, Q3_K_L 5 %, IQ4_XS 4 %, Q6_K 4 %.
 My mistake again was the composition: I predicted the whole from the part I had just improved.
+
+## Codes with the quantiser's own scale (2026-12-03 03:41, laptop, static file; checked as found)
+ggml rounds Q8_0 / Q4_0 / Q4_1 / Q5_0 / Q5_1 codes with its unrounded scale and stores the scale as fp16; our code
+prediction divided by the stored fp16 value. Codes exact on the static file (262 144 blocks = 8.4 million codes a type):
+  Q8_0 99.2116 % -> 100.0000 %     Q5_1 99.7066 % -> 100.0000 %     Q5_0 99.8635 % -> 99.9836 % -> 100.0000 % with the
+  fused x * id + 16.5 of that build.
+The new prediction is used block by block only where the scale recomputed from the reference gives exactly the stored
+law; the packer picks the arithmetic on a tensor's first chunk (segment field "cq").
+Through the whole container, byte-identical: Q8_0 -> 0.02 %, Q5_0 0.31 -> 0.03 %, Q5_1 0.56 -> 0.03 % of the tensor.
+Q8_0 alone is 15.7 % of the surveyed GGUF bytes (0.9 % of itself in tonight's whole-file runs).
+Not done: the same for files made WITH a matrix (there the Q4_0 / Q5_0 family takes its codes from the search), and
+for IQ4_XS (0.5 %).

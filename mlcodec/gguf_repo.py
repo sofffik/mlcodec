@@ -814,12 +814,18 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=No
     law = io.BytesIO(); rparts = []; hist = np.zeros(3, np.int64); wide = False
     nl = GQ.nlaw(bty); nh = GQ.nhead(bty); lparts = []; lhist = np.zeros(3, np.int64); lmax = 0
     cheap = not search and nh < nl                                 # a law that needs the scale search: predicted from its starting point
-    wcand = qwv is not None and ilv is None and bty in IMXLAW and qwv.size == ne0 and ne0 > 0; usew = False; wfz = 0; lkind = "p"
+    wcand = qwv is not None and ilv is None and bty in IMXLAW and qwv.size == ne0 and ne0 > 0; usew = False; wfz = 0; lkind = "p"; cq = 0
     for i0 in range(0, nblk, CHUNK):
         i1 = min(nblk, i0 + CHUNK)
         blk = src[i0:i1] if src is not None else np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
         ref = _ref_values(rmm, rinfo, i0 * wpb, i1 * wpb).reshape(-1, wpb)
-        zz, z0, z1, zmax = GQ.zig(GQ.encode(bty, blk, ref, threads)[0], threads)     # fold and count in one pass in C
+        if i0 == 0 and bty in GQ.CQ_TYPES:                          # codes rounded with the stored fp16 scale or with the quantiser's own
+            r0, zb = GQ.encode(bty, blk, ref, threads)                 # unrounded one (and was x * id + c fused)? the first chunk decides
+            for c in GQ.CQ_TRY:
+                r1, z1_ = GQ.encode(bty, blk, ref, threads, cq=c)
+                if z1_ > zb: r0, zb, cq = r1, z1_, c
+        else: r0 = GQ.encode(bty, blk, ref, threads, cq=cq)[0]
+        zz, z0, z1, zmax = GQ.zig(r0, threads); r0 = None             # fold and count in one pass in C
         wide |= zmax > 255; rparts.append(zz)
         for s in laws: law.write(np.ascontiguousarray(blk[:, s]).tobytes())
         hist += [z0, z1, zz.size]
@@ -866,6 +872,7 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=No
     if nl and lawp: parts["_lhist"] = lhist
     seg = {"k": "q", "len": nb, "ty": bty, "name": name, "law": kl, "res": kr, "wide": wide, "ilv": ilv, "ne0": ne0, "lawp": lawp, "lwide": lwide}
     if lawp in (4, 5) and wfz: seg["fz"] = format(wfz, "x")            # the fused products of the quantiser's build (hex mask, src_c/ggufq.c)
+    if cq: seg["cq"] = format(cq, "x")                                 # the codes are predicted the quantiser's own way (src_c/ggufq.c predict_q)
     if rc: seg["rc"] = 1                                               # the code residuals are an integer-coder stream, not zstd
     if lc: seg["lc"] = 1                                               # the same for the law residuals
     return seg, parts
@@ -1052,7 +1059,7 @@ def _validate(man, csize):
         names.add(nm)
         if sum(sg["len"] for sg in x["segs"]) != x["size"]: raise ValueError("container: segments of %s do not add up" % nm)
         if x.get("ext") and (man["version"] < 6 or any(sg["k"] != "ext" for sg in x["segs"])): raise ValueError("container: bad external file entry")
-        if man["version"] < 7 and any(sg.get("rc") or sg.get("lc") or sg.get("lawp") in (2, 3, 4, 5) or "pm" in sg for sg in x["segs"]): raise ValueError("container: a version-7 segment in an older container")
+        if man["version"] < 7 and any(sg.get("rc") or sg.get("lc") or sg.get("lawp") in (2, 3, 4, 5) or "pm" in sg or "cq" in sg for sg in x["segs"]): raise ValueError("container: a version-7 segment in an older container")
         if not x.get("ext") and any(sg["k"] == "ext" for sg in x["segs"]): raise ValueError("container: an external segment in a stored file")
         for si, sg in enumerate(x["segs"]):
             if sg["len"] < 0: raise ValueError("container: negative length")
@@ -1085,6 +1092,9 @@ def _validate(man, csize):
                     n = sg["len"] // BLOCK[sg["ty"]][0] * BLOCK[sg["ty"]][1]
                     if sg.get("lawp") and sg.get("lawp") != 3 and not _GQ.nlaw(sg["ty"]): raise ValueError("container: %s has no predicted law" % sg["ty"])
                     if sg.get("lawp") not in (None, 0, 1, 2, 3, 4, 5, False, True): raise ValueError("container: unknown law coding %r" % sg.get("lawp"))
+                    if "cq" in sg:
+                        cqv = sg["cq"]
+                        if sg.get("cb") or sg["ty"] not in _GQ.CQ_TYPES or not isinstance(cqv, str) or not 0 < len(cqv) <= 16 or any(c not in "0123456789abcdef" for c in cqv): raise ValueError("container: bad code-prediction field")
                     if sg.get("lawp") in (4, 5) and sg.get("lawp") is not True:
                         im = man.get("imatrix")
                         if sg["lawp"] == 4 and (sg["ty"] not in IMXLAW or sg.get("ilv") or not isinstance(im, dict) or not isinstance(sg.get("ne0"), int) or sg["ne0"] <= 0): raise ValueError("container: bad importance-matrix law")
@@ -1282,7 +1292,7 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
                         r = np.empty((m, nc), np.int16); r[:, :nsg] = sgn[i0:i1]; r[:, nsg:] = np.minimum(res[i0:i1].astype(np.int32), 32767)
                         GQ.decode(_cty(ty), blk, ref, r, threads)
                     else:
-                        GQ.decode(ty, blk, ref, GQ.unzig(res[i0 * nc:i1 * nc], threads).reshape(m, nc), threads)
+                        GQ.decode(ty, blk, ref, GQ.unzig(res[i0 * nc:i1 * nc], threads).reshape(m, nc), threads, cq=int(s.get("cq", "0"), 16))
                     if ilv: parts.append(blk)
                     else: f.write(blk.tobytes())
                 if ilv:
