@@ -398,3 +398,20 @@ times more (a scale change near 1.5e-6 relative). So an INPUT of unsloth's quant
 1e-5 relative: the matrix it used is not bit-for-bit the file it ships (a second calibration run would do that), or
 its float was not this one. Nothing in the repository can settle which. Left as: 98-99.98 % of blocks exact for
 this uploader, the rest in the patch list.
+
+## OUTCOME of the fourth run (47014912173, code e20132d: the 32-weight path; read 2026-12-03 05:18; tables in imx_results/run4)
+72 of 72 files byte-identical. case 5 0.83 %, case 6 **3.49 %** (predicted 2.4-3.0 %: FAILED), case 7 **3.73 %**
+(predicted 2.5-3.1 %: FAILED); pack 27 / 11 / 9, rebuild 66 / 28 / 21 MB/s.
+Cause, measured in the run's table: the plain Q4_0 file fell as predicted (5.51 -> 0.02 % of itself), the three
+repacked files did not move (10.00 % each, 280 MB = 1.45 points of case 6). They were coded against a quant inside
+the repository, so the matrix search never ran for them - the defect found in the fifth run's table and fixed in
+7b0813a. Without them the figures are inside the predicted ranges.
+
+## A side check that failed: is an official fp16 GGUF a finer copy of the published weights? (2026-12-03 05:18; f16_vs_bf16_probe.py)
+Qwen/Qwen2.5-1.5B-Instruct-GGUF holds 2.1 of the 21.3 GB left in the benchmark, nearly all of it its fp16 file, of
+which only 115 of 339 tensors pair with the upstream safetensors. Idea: the fp16 file was made from a finer master and
+the published bf16 weights are its rounding, so fp16 = bf16 + 3 known-position bits.
+Measured on three tensors: no. The values are another set of weights - correlation 0.99, but blk.0.ffn_down is about
+half the upstream tensor (ratios 0.49-0.62) and no value is equal or within one bf16 step. Nothing exact to gain.
+(My probe's first figure, "entropy of the code difference 0.05 bits", was an artefact: I clipped the differences
+to +-64 and nearly all of them fell on the clip. The values printed next to each other showed it.)
