@@ -35,6 +35,7 @@ def _load():
                 lib.gq_lawcond.argtypes = [I, P, L, P]; lib.gq_lawcond.restype = I
                 lib.gq_lawpred2.argtypes = [I, P, L, P, P]; lib.gq_lawpred2.restype = I
                 lib.gq_lawpred_w.argtypes = [I, P, L, P, ctypes.c_uint64, P, P]; lib.gq_lawpred_w.restype = I
+                lib.gq_lawpred_fz.argtypes = [I, P, L, ctypes.c_uint64, P, P]; lib.gq_lawpred_fz.restype = I
                 lib.gq_lawcond2.argtypes = [I, P, L, P]; lib.gq_lawcond2.restype = I
                 lib.gq_lawcheap2.argtypes = [I, P, L, P, P]; lib.gq_lawcheap2.restype = I
                 lib.gq_nhead.argtypes = [I]; lib.gq_nhead.restype = I
@@ -196,13 +197,29 @@ def lawpred(ty, ref, threads=None, keep=False, cheap=False):
 # the fused products of the build that made mradermacher's i1 files (found by search on real tensors, research/codec_free/
 # PREDICTION_imxlaw.md): with it the whole law of a block is reproduced for 99.99 % (Q4_K, Q5_K) and 100.000 % (Q6_K, Q3_K)
 # of 32 768 blocks a type, and for 100.000 % of 262 144 IQ4_NL / 32 768 IQ4_XS blocks. Sites 0-7, 9-11, 14, 15, 17-32,
-# 48-52, 55, 58-60 of src_c/ggufq.c.
-FZ_GCC = 0x1c9f0001fffeceff
+# 48-52, 55, 58-60 of src_c/ggufq.c; and sites 33-35 of the plain search: on a STATIC file of the same uploader (no matrix)
+# the whole law of a block goes from 93.4 / 69.6 / 99.8 % (Q4_K / Q5_K / Q6_K) to 100.000 % of 32 768 blocks a type.
+FZ_GCC = 0x1c9f000ffffeceff
 # a second build, one site apart (site 2, sum_x of the first loop, not fused): reproduces bartowski's Q4_K / Q5_K laws for
 # 100.000 % of 32 768 blocks a type (his files with FZ_GCC: 99.15 %; mradermacher's with this one: 99.29 %). Q6_K and Q3_K:
 # 100.000 % for both uploaders with either mask.
-FZ_GCC_B = 0x1c9f0001fffecefb
+FZ_GCC_B = 0x1c9f000ffffecefb
 FZ_TRY = (0, FZ_GCC, FZ_GCC_B)            # the builds the packer tries on a tensor's first chunk
+
+
+FZ_PLAIN = ("Q4_K", "Q5_K", "Q6_K", "Q2_K", "IQ4_NL", "IQ4_XS")   # types whose plain search has a fused form (gq_lawpred_fz)
+
+
+def lawpred_fz(ty, ref, threads=None, fz=0):
+    """the plain search (no importance matrix) as a build with fused products computes it; -> (law, sm) as lawpred(keep=True)"""
+    bs, wpb, nc = info(ty); nl = nlaw(ty); n = ref.shape[0]
+    ref = np.ascontiguousarray(ref, np.float32); assert ref.shape == (n, wpb) and ty in FZ_PLAIN
+    out = np.empty((n, nl), np.uint16); sm = np.empty((n, 32), np.float32); t = TID[ty]; L = lib()
+    def run(ab):
+        a, b = ab
+        return L.gq_lawpred_fz(t, ref[a:b].ctypes.data, b - a, int(fz), out[a:b].ctypes.data, sm[a:b].ctypes.data)
+    if any(_map(run, _parts(n, threads))): raise ValueError("no fused plain law for %s" % ty)
+    return out, (sm if nhead(ty) < nl else None)
 
 
 def lawpred_w(ty, ref, qw=None, threads=None, fz=0):

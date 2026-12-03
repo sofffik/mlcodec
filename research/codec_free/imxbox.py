@@ -16,7 +16,7 @@ for fx in sys.argv[2:]:
             w.write_header_to_file(); w.write_kv_data_to_file(); w.write_tensors_to_file(); w.close()
         fl = []; qt = []
         for k in range(len(z["names"])):
-            cols = int(z["cols"][k]); rows = z["x%d" % k].size // cols; nb = rows * cols // 256
+            cols = int(z["cols"][k]); rows = z["x%d" % k].size // cols; nb = rows * cols // G.BLOCK[ty][1]
             fl.append((str(z["names"][k]), np.ascontiguousarray(z["x%d" % k].reshape(-1)[:rows * cols].reshape(rows, cols)), None))
             qt.append((str(z["names"][k]), np.ascontiguousarray(z["b%d" % k][:nb].reshape(rows, -1)), ty))
         f = os.path.join(d, "fx-f32.gguf"); q = os.path.join(d, "fx-q.gguf"); write(f, fl); write(q, qt); sz = os.path.getsize(q); res = []

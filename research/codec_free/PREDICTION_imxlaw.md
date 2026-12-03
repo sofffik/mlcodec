@@ -119,3 +119,27 @@ So two build profiles cover the two largest importance-matrix publishers for the
 both on each tensor's first chunk (FZ_TRY in mlcodec/_ggufq.py).
 Limits: two uploaders, two models, x86 builds. Not tested: unsloth (matrix shipped in the GGUF matrix format, no
 reader yet), Apple / MSVC builds, older quantiser releases (sites 40 and 41 exist for them, never needed so far).
+
+## Static files, IQ4_NL / IQ4_XS, and an old defect (2026-12-03 03:37, laptop; checks made as the findings came, no predictions written first)
+Fixtures of a STATIC repository of the same uploader (mradermacher/Qwen2.5-Coder-0.5B-Instruct-GGUF against its own f16,
+4 tensors a type) and of the i1 repository as before.
+1. IQ4_NL / IQ4_XS (8.15 % of the surveyed GGUF bytes) never had a predicted law: the block scale was kept as it is,
+   and that was nearly all their cost (law 9.19 % / 5.37 % of the tensor). Ported ggml's search for them
+   (quantize_row_iq4_nl_impl; two more fused sites). Whole law of a block exact: with the matrix 100.000 % of
+   262 144 IQ4_NL and 32 768 IQ4_XS blocks; on the static file 99.89 / 99.93 % without fused products, 100.000 %
+   with them. My first no-matrix form (first guess only, as ggml's row test function does) reproduced 40 % of the
+   static blocks: llama-quantize always runs the 15-candidate search; fixed.
+2. Static K-types were not exact either: whole law of a block right for 93.42 % (Q4_K), 69.58 % (Q5_K), 99.79 % (Q6_K)
+   of 32 768 blocks. With the same build mask on the plain search (three more sites: 33-35): 100.000 % for all three.
+   This is the cause of the "about 1 % of blocks differ when a quant is re-made" left open since round 63b.
+3. An old defect, found on the static Q3_K file: the law difference was stored only if every difference fitted 16
+   bits; one block whose d has the other sign made the whole tensor's law fall back to raw bytes (6.2 % of the tensor
+   although 96 % of the blocks were predicted right). The difference is now taken modulo 2^16 - the reader always
+   added modulo 2^16, so the format and older readers are unchanged.
+Through the whole container, real tensors, byte-identical (before = the code pushed at 02:23):
+  static:  Q4_K 0.18 -> 0.04 %   Q5_K 0.41 -> 0.03 %   Q6_K 0.03 -> 0.03 %   Q3_K 6.24 -> 0.13 %
+           IQ4_NL 9.27 -> 0.09 %   IQ4_XS 5.89 -> 0.52 %
+  matrix:  IQ4_NL 9.26 -> 0.07 %   IQ4_XS 5.86 -> 0.49 %; and matrix files packed WITHOUT their matrix:
+           Q6_K 7.99 -> 2.81 %, Q3_K 12.43 -> 6.92 % (the defect of point 3).
+Still open: Q5_0 / Q5_1 / Q8_0 codes (0.3-0.6 % of the tensor: the quantiser rounds with its unrounded scale, we with
+the stored 16-bit one); the IQ4_XS codes for the same reason (0.5 %); Q3_K has no fused plain search (96 % exact).

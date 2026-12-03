@@ -1433,7 +1433,7 @@ static void law_cheap_sm(int t, const float *x, uint16_t *v, float *sm) {
  * 41 21 steps instead of 36 (older releases); make_qx_quants: 48 first nearest_int, 49 sumlx, 50 suml2,
  * 51 nmax+0.1*is, 52 nearest_int of a step, 53 sumlx, 54 suml2 of a step, 55 nearest_int when the integers are kept;
  * 58 nearest_int of the Q6_K scale integers; IQ4: 59 the sum of w*q*x, 60 the sum of w*q*q, 61 nearest_int of an
- * IQ4_XS scale. */
+ * IQ4_XS scale; the plain search (law_pred_fz): 33 the sum of x^2 of a sub-block, 34 / 35 nearest_int of a scale / a min. */
 #define ZB(k) ((fz >> (k)) & 1)
 #define FA(k, a, b, c) (ZB(k) ? __builtin_fmaf((a), (b), (c)) : (a) * (b) + (c))         /* a * b + c */
 #define FS(k, a, b, c) (ZB(k) ? __builtin_fmaf(-(a), (b), (c)) : (c) - (a) * (b))        /* c - a * b */
@@ -1448,7 +1448,7 @@ static float zdif(uint64_t fz, int kl, int kr, float a, float b, float c, float 
     return a * b - c * d;
 }
 
-static float z_qkx(uint64_t fz, int n, int nmax, const float *x, const float *w, float *the_min, float rmin, float rdelta, int nstep) {
+static float z_qkx(uint64_t fz, int n, int nmax, const float *x, const float *w, float *the_min, float rmin, float rdelta, int nstep, int mad_) {
     float min = x[0], max = x[0], sum_w = w[0], sum_x = w[0] * x[0], iscale, scale, best_mad = 0.0f;
     int i, is; uint8_t Laux[32], Lprev[32];
     for (i = 1; i < n; i++) {
@@ -1462,7 +1462,7 @@ static float z_qkx(uint64_t fz, int n, int nmax, const float *x, const float *w,
     for (i = 0; i < n; i++) {
         int l = zni(fz, 3, iscale, x[i] - min); float diff;
         l = l < 0 ? 0 : (l > nmax ? nmax : l);
-        diff = FA(4, scale, (float)l, min) - x[i]; diff = diff * diff; best_mad = FA(5, w[i], diff, best_mad);
+        diff = FA(4, scale, (float)l, min) - x[i]; diff = mad_ ? fabsf(diff) : diff * diff; best_mad = FA(5, w[i], diff, best_mad);
     }
     for (is = 0; is <= nstep; is++) {
         float sum_l = 0.0f, sum_l2 = 0.0f, sum_xl = 0.0f, D;
@@ -1485,7 +1485,7 @@ static float z_qkx(uint64_t fz, int n, int nmax, const float *x, const float *w,
         if (D > 0.0f) {
             float this_scale = zdif(fz, 13, 14, sum_w, sum_xl, sum_x, sum_l) / D, this_min = zdif(fz, 15, 16, sum_l2, sum_x, sum_l, sum_xl) / D, mad = 0.0f;
             if (this_min > 0.0f) { this_min = 0.0f; this_scale = sum_xl / sum_l2; }
-            for (i = 0; i < n; i++) { float diff = FA(17, this_scale, (float)Laux[i], this_min) - x[i]; diff = diff * diff; mad = FA(18, w[i], diff, mad); }
+            for (i = 0; i < n; i++) { float diff = FA(17, this_scale, (float)Laux[i], this_min) - x[i]; diff = mad_ ? fabsf(diff) : diff * diff; mad = FA(18, w[i], diff, mad); }
             if (mad < best_mad) { best_mad = mad; scale = this_scale; min = this_min; }
         }
     }
@@ -1536,14 +1536,14 @@ static float z_qp(uint64_t fz, int n, int nmax, const float *x, int *L, const fl
     return suml2 > 0.0f ? sumlx / suml2 : 0.0f;
 }
 
-static float z_qx(uint64_t fz, int n, int nmax, const float *x, const float *qw, int *L) {   /* make_qx_quants(rmse_type 1, qw) */
+static float z_qx(uint64_t fz, int n, int nmax, const float *x, const float *qw, int *L, int wx2) {   /* make_qx_quants(rmse_type 1, qw); wx2: no qw -> x^2 */
     float max = 0.0f, amax = 0.0f, iscale, sumlx = 0.0f, suml2 = 0.0f, scale, best;
     int i, is;
     for (i = 0; i < n; i++) { float ax = fabsf(x[i]); if (ax > amax) { amax = ax; max = x[i]; } }
     if (amax < 1e-15f) { if (L) for (i = 0; i < n; i++) L[i] = 0; return 0.0f; }
     iscale = -(float)nmax / max;
     for (i = 0; i < n; i++) {
-        int l = zni(fz, 48, iscale, x[i]); float ww = qw ? qw[i] : 1.0f;
+        int l = zni(fz, 48, iscale, x[i]); float ww = qw ? qw[i] : (wx2 ? x[i] * x[i] : 1.0f);
         l = l < -nmax ? -nmax : (l > nmax - 1 ? nmax - 1 : l);
         if (L) L[i] = l + nmax;
         sumlx = FA(49, ww * x[i], (float)l, sumlx); suml2 = FA(50, ww * (float)l, (float)l, suml2);
@@ -1555,7 +1555,7 @@ static float z_qx(uint64_t fz, int n, int nmax, const float *x, const float *qw,
         iscale = -FA(51, 0.1f, (float)is, (float)nmax) / max;
         sumlx = suml2 = 0.0f;
         for (i = 0; i < n; i++) {
-            int l = zni(fz, 52, iscale, x[i]); float ww = qw ? qw[i] : 1.0f;
+            int l = zni(fz, 52, iscale, x[i]); float ww = qw ? qw[i] : (wx2 ? x[i] * x[i] : 1.0f);
             l = l < -nmax ? -nmax : (l > nmax - 1 ? nmax - 1 : l);
             sumlx = FA(53, ww * x[i], (float)l, sumlx); suml2 = FA(54, ww * (float)l, (float)l, suml2);
         }
@@ -1599,10 +1599,11 @@ static float z_iq4(uint64_t fz, const float *xb, const float *w, int ntry) {
 }
 
 /* the law of an IQ4_NL block ([d]) or an IQ4_XS block ([d, 8 scales + 32]) as ggml's quantiser writes it.
- * usew 0: no importance matrix - IQ4_NL takes the first guess only (ntry -1), IQ4_XS searches with weights x^2.
+ * usew 0: no importance matrix - the same search with weights x^2 (measured on a static file: a first-guess-only
+ * form reproduced 40 % of the IQ4_NL blocks, the search 99.9 %+).
  * usew 1: weights qw * sqrt(sigma2 + x^2), sigma2 = 2 * sum(x^2) / n over the block. Site 61: nearest_int of a scale. */
 static void iq4_law(int t, const float *x, const float *qw, int usew, uint64_t fz, uint16_t *v, float *sm) {
-    int nsb = (t == T_IQ4_NL) ? 1 : 8, n = 32 * nsb, ntry = (t == T_IQ4_NL && !usew) ? -1 : 7, ib, j;
+    int nsb = (t == T_IQ4_NL) ? 1 : 8, n = 32 * nsb, ntry = 7, ib, j;   /* llama-quantize always searches (ntry 7); the first-guess-only form is ggml's row test function */
     float sigma2 = 0.0f, w[32], scales[8], max_scale = 0.0f, amax_scale = 0.0f, d, id;
     for (j = 0; j < 32; j++) sm[j] = 0.0f;
     if (usew) { for (j = 0; j < n; j++) sigma2 = FA(0, x[j], x[j], sigma2); sigma2 *= 2.0f / (float)n; }
@@ -1638,7 +1639,7 @@ static int law_pred_w(int t, const float *x, const float *qw, uint64_t fz, uint1
             for (i = 0; i < 32; i++) w[i] = (qw ? qw[32 * j + i] : 1.0f) * sqrtf(FA(1, x[32 * j + i], x[32 * j + i], sigma2));
             for (i = 0; i < 32; i++) sumw += w[i];
             sw[j] = sumw;
-            scales[j] = z_qkx(fz, 32, nmax, x + 32 * j, w, &mins[j], -0.9f, 0.05f, ZB(41) ? 21 : 36);
+            scales[j] = z_qkx(fz, 32, nmax, x + 32 * j, w, &mins[j], -0.9f, 0.05f, ZB(41) ? 21 : 36, 0);
         }
         d_block = z_qp(fz, 8, 63, scales, Ls, sw); m_block = z_qp(fz, 8, 63, mins, Lm, sw);
         v[0] = f2h(d_block); v[1] = f2h(m_block);
@@ -1647,7 +1648,7 @@ static int law_pred_w(int t, const float *x, const float *qw, uint64_t fz, uint1
     case T_Q6_K: {
         float max_scale = 0.0f, max_abs = 0.0f, iscale;
         for (j = 0; j < 16; j++) {
-            float s2 = z_qx(fz, 16, 32, x + 16 * j, qw ? qw + 16 * j : 0, 0), a = fabsf(s2);
+            float s2 = z_qx(fz, 16, 32, x + 16 * j, qw ? qw + 16 * j : 0, 0, 0), a = fabsf(s2);
             scales[j] = s2;
             if (a > max_abs) { max_abs = a; max_scale = s2; }
         }
@@ -1670,7 +1671,7 @@ static int law_pred_w(int t, const float *x, const float *qw, uint64_t fz, uint1
             for (i = 0; i < 16; i++) w[i] = (qw ? qw[16 * j + i] : 1.0f) * sqrtf(FA(1, x[16 * j + i], x[16 * j + i], sigma2));
             for (i = 0; i < 16; i++) sumw += w[i];
             sw[j] = sumw;
-            scales[j] = z_qkx(fz, 16, 3, x + 16 * j, w, &mins[j], -0.9f, 0.05f, ZB(41) ? 21 : 36);
+            scales[j] = z_qkx(fz, 16, 3, x + 16 * j, w, &mins[j], -0.9f, 0.05f, ZB(41) ? 21 : 36, 0);
         }
         dm = z_qp(fz, 16, 15, scales, Ls, sw); mm = z_qp(fz, 16, 15, mins, Lm, sw);
         v[0] = f2h(dm); v[1] = f2h(mm);
@@ -1685,14 +1686,89 @@ static int law_pred_w(int t, const float *x, const float *qw, uint64_t fz, uint1
             for (i = 0; i < 16; i++) w[i] = (qw ? qw[16 * j + i] : 1.0f) * sqrtf(FA(1, x[16 * j + i], x[16 * j + i], sigma2));
             for (i = 0; i < 16; i++) sumw += w[i];
             sw[j] = sumw;
-            scales[j] = z_qx(fz, 16, 4, x + 16 * j, w, 0);
+            scales[j] = z_qx(fz, 16, 4, x + 16 * j, w, 0, 0);
         }
-        d_block = z_qx(fz, 16, 32, scales, sw, Ls);
+        d_block = z_qx(fz, 16, 32, scales, sw, Ls, 0);
         v[0] = f2h(d_block);
         for (j = 0; j < 16; j++) v[1 + j] = (uint16_t)(Ls[j] < 0 ? 0 : (Ls[j] > 63 ? 63 : Ls[j]));
     } return 0;
     default: return -1;
     }
+}
+
+/* The plain search (no importance matrix) as a build with fused products computes it: the same routines, the same
+ * sites, plus 33 the sum of x^2 of a Q4_K / Q5_K sub-block, 34 / 35 nearest_int of a scale / a min against the block
+ * maximum. Measured on a static file (mradermacher/Qwen2.5-Coder-0.5B-Instruct-GGUF against its f16): without the
+ * fused products the whole law of a block is right for 93.4 % (Q4_K), 69.6 % (Q5_K), 99.8 % (Q6_K) of the blocks.
+ * -1: this type has no fused form here (the caller uses the plain search). */
+static int law_pred_fz(int t, const float *x, uint64_t fz, uint16_t *v, float *sm) {
+    float *scales = sm, *mins = sm + 16;
+    int i, j;
+    for (i = 0; i < 32; i++) sm[i] = 0.0f;
+    switch (t) {
+    case T_IQ4_NL: case T_IQ4_XS: iq4_law(t, x, 0, 0, fz, v, sm); return 0;
+    case T_Q4_K: case T_Q5_K: {
+        int nmax = (t == T_Q4_K) ? 15 : 31, nstep = (t == T_Q4_K) ? 20 : 15;
+        float rmin = (t == T_Q4_K) ? -1.0f : -0.5f, w[32], max_scale = 0.0f, max_min = 0.0f, inv_scale, inv_min;
+        for (j = 0; j < 8; j++) {
+            float sum_x2 = 0.0f, av_x;
+            for (i = 0; i < 32; i++) sum_x2 = FA(33, x[32 * j + i], x[32 * j + i], sum_x2);
+            av_x = sqrtf(sum_x2 / 32.0f);
+            for (i = 0; i < 32; i++) w[i] = av_x + fabsf(x[32 * j + i]);
+            scales[j] = z_qkx(fz, 32, nmax, x + 32 * j, w, &mins[j], rmin, 0.1f, nstep, 0);
+            if (scales[j] > max_scale) max_scale = scales[j];
+            if (mins[j] > max_min) max_min = mins[j];
+        }
+        inv_scale = max_scale > 0.0f ? 63.0f / max_scale : 0.0f; inv_min = max_min > 0.0f ? 63.0f / max_min : 0.0f;
+        v[0] = f2h(max_scale / 63.0f); v[1] = f2h(max_min / 63.0f);
+        for (j = 0; j < 8; j++) {
+            int a = zni(fz, 34, inv_scale, scales[j]), b2 = zni(fz, 35, inv_min, mins[j]);
+            v[2 + j] = (uint16_t)(a > 63 ? 63 : (a < 0 ? 0 : a)); v[10 + j] = (uint16_t)(b2 > 63 ? 63 : (b2 < 0 ? 0 : b2));
+        }
+    } return 0;
+    case T_Q6_K: {
+        float max_scale = 0.0f, max_abs = 0.0f, iscale;
+        for (j = 0; j < 16; j++) {
+            float s2 = z_qx(fz, 16, 32, x + 16 * j, 0, 0, 1), a = fabsf(s2);
+            scales[j] = s2;
+            if (a > max_abs) { max_abs = a; max_scale = s2; }
+        }
+        if (max_abs < 1e-15f) { v[0] = 0; for (j = 0; j < 16; j++) v[1 + j] = 128; return 0; }
+        iscale = -128.0f / max_scale;
+        v[0] = f2h(1.0f / iscale);
+        for (j = 0; j < 16; j++) {
+            int l = zni(fz, 58, iscale, scales[j]);
+            if (l > 127) l = 127;
+            if (l < -128) l = -128;
+            v[1 + j] = (uint16_t)(l + 128);
+        }
+    } return 0;
+    case T_Q2_K: {
+        float w[16], max_scale = 0.0f, max_min = 0.0f;
+        for (j = 0; j < 16; j++) {
+            for (i = 0; i < 16; i++) w[i] = fabsf(x[16 * j + i]);
+            scales[j] = z_qkx(fz, 16, 3, x + 16 * j, w, &mins[j], -0.5f, 0.1f, 15, 1);
+            if (scales[j] > max_scale) max_scale = scales[j];
+            if (mins[j] > max_min) max_min = mins[j];
+        }
+        v[0] = f2h(max_scale > 0.0f ? max_scale / 15.0f : 0.0f);
+        v[1] = f2h(max_min > 0.0f ? max_min / 15.0f : 0.0f);
+        for (j = 0; j < 16; j++) {
+            int a = max_scale > 0.0f ? zni(fz, 34, 15.0f / max_scale, scales[j]) : 0;
+            int b2 = max_min > 0.0f ? zni(fz, 35, 15.0f / max_min, mins[j]) : 0;
+            v[2 + j] = (uint16_t)(a > 15 ? 15 : (a < 0 ? 0 : a));
+            v[18 + j] = (uint16_t)(b2 > 15 ? 15 : (b2 < 0 ? 0 : b2));
+        }
+    } return 0;
+    default: return -1;
+    }
+}
+
+EXPORT int gq_lawpred_fz(int t, const float *ref, int64_t nblk, uint64_t fz, uint16_t *out, float *sm) {
+    int bs, wpb, nc, lo, hi, nl = nlaw(t); int64_t i;
+    if (tinfo(t, &bs, &wpb, &nc, &lo, &hi) || !nl) return -1;
+    for (i = 0; i < nblk; i++) if (law_pred_fz(t, ref + i * wpb, fz, out + i * nl, sm + i * 32)) return -1;
+    return 0;
 }
 
 /* fz: which products a build of ggml with contraction fused (the sites above); 0 = none */

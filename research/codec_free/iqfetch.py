@@ -27,21 +27,21 @@ def listing(repo):
 def main():
     if sys.argv[1] == "list": return listing(sys.argv[2])
     repo, ff, qf, ty, out = sys.argv[1:6]; files = dict(X.ggufs(repo)[0]); F = X.Remote(repo, ff, files[ff]); Qf = X.Remote(repo, qf, files[qf])
-    ft = {(t[0], t[2]): t for t in F.tl}; bs = BS[ty]; keep = {}; names = []
+    ft = {(t[0], t[2]): t for t in F.tl}; bs = BS[ty] if ty in BS else G.BLOCK[ty][0]; keep = {}; names = []; cols = []
     for t in sorted(Qf.tl, key=lambda t: -t[4]):
         name, tty, n, off, nb = t[:5]
         if tty != ty or (name, n) not in ft: continue
-        r = ft[(name, n)]; nblk = min(nb // bs, 8192)
-        rb = nblk * 256 * (4 if r[1] == "F32" else 2) if r[1] in G.FLOAT else nblk * 256 // G.BLOCK[r[1]][1] * G.BLOCK[r[1]][0]      # a quantised partner: whole blocks
+        r = ft[(name, n)]; wq = G.BLOCK[ty][1] if ty in G.BLOCK else 256; nblk = min(nb // bs, 8192 * 256 // wq)
+        rb = nblk * wq * (4 if r[1] == "F32" else 2) if r[1] in G.FLOAT else nblk * wq // G.BLOCK[r[1]][1] * G.BLOCK[r[1]][0]      # a quantised partner: whole blocks
         Qf.need(off, off + nblk * bs); F.need(r[3], r[3] + rb)
         with open(Qf.path, "rb") as f1, open(F.path, "rb") as f2:
             qm = mmap.mmap(f1.fileno(), 0, access=mmap.ACCESS_READ); fm = mmap.mmap(f2.fileno(), 0, access=mmap.ACCESS_READ)
-            blk = np.frombuffer(qm, np.uint8, nblk * bs, off).reshape(nblk, bs).copy(); x = G._ref_values(fm, r, 0, nblk * 256).reshape(nblk, 256).copy(); qm.close(); fm.close()
-        k = len(names); keep["b%d" % k] = blk; keep["x%d" % k] = x; names.append(name)
+            blk = np.frombuffer(qm, np.uint8, nblk * bs, off).reshape(nblk, bs).copy(); x = G._ref_values(fm, r, 0, nblk * wq).reshape(nblk, wq).copy(); qm.close(); fm.close()
+        k = len(names); keep["b%d" % k] = blk; keep["x%d" % k] = x; names.append(name); cols.append(t[5] if len(t) > 5 else 0)
         if len(names) >= 4: break
     F.close(); Qf.close()
     if not names: print("no tensor of type %s with a float partner in %s" % (ty, qf)); return
-    np.savez(out, names=np.array(names), ty=np.array(ty), ref=np.array(ft[(names[0], keep['x0'].size)][1] if (names[0], keep['x0'].size) in ft else '?'), **keep)
+    np.savez(out, names=np.array(names), ty=np.array(ty), cols=np.array(cols), ref=np.array(ft[(names[0], keep['x0'].size)][1] if (names[0], keep['x0'].size) in ft else '?'), **keep)
     print("saved %s: %s, %d tensors (%s), %.1f MB" % (out, ty, len(names), ", ".join(names), os.path.getsize(out) / 1e6))
 
 

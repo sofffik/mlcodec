@@ -28,12 +28,12 @@ def main():
         if tty != ty or not m or m.group(2) not in MAP: continue
         hn = "model.layers.%s.%s.weight" % (m.group(1), MAP[m.group(2)])
         if hn not in byname or byname[hn][1][2] != n: continue
-        p, r = byname[hn]; nblk = min(nb // bs, 8192); isz = 4 if r[1] == "F32" else 2
+        p, r = byname[hn]; wpb = G.BLOCK[ty][1]; nblk = min(nb // bs, 8192 * 256 // wpb); isz = 4 if r[1] == "F32" else 2
         Qf.need(off, off + nblk * bs)
-        if not st.need(p, r[3], r[3] + nblk * 256 * isz): continue
+        if not st.need(p, r[3], r[3] + nblk * wpb * isz): continue
         with open(Qf.path, "rb") as f1, open(p["path"], "rb") as f2:
             qm = mmap.mmap(f1.fileno(), 0, access=mmap.ACCESS_READ); fm = mmap.mmap(f2.fileno(), 0, access=mmap.ACCESS_READ)
-            blk = np.frombuffer(qm, np.uint8, nblk * bs, off).reshape(nblk, bs).copy(); x = G._ref_values(fm, r, 0, nblk * 256).reshape(nblk, 256).copy(); qm.close(); fm.close()
+            blk = np.frombuffer(qm, np.uint8, nblk * bs, off).reshape(nblk, bs).copy(); x = G._ref_values(fm, r, 0, nblk * wpb).reshape(nblk, wpb).copy(); qm.close(); fm.close()
         k = len(names); keep["b%d" % k] = blk; keep["x%d" % k] = x; names.append(name); shapes.append(t[5] if len(t) > 5 else 0)
         if len(names) >= 4: break
     Qf.close(); st.close()

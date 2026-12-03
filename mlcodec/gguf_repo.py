@@ -814,7 +814,7 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=No
     law = io.BytesIO(); rparts = []; hist = np.zeros(3, np.int64); wide = False
     nl = GQ.nlaw(bty); nh = GQ.nhead(bty); lparts = []; lhist = np.zeros(3, np.int64); lmax = 0
     cheap = not search and nh < nl                                 # a law that needs the scale search: predicted from its starting point
-    wcand = qwv is not None and ilv is None and bty in IMXLAW and qwv.size == ne0 and ne0 > 0; usew = False; wfz = 0
+    wcand = qwv is not None and ilv is None and bty in IMXLAW and qwv.size == ne0 and ne0 > 0; usew = False; wfz = 0; lkind = "p"
     for i0 in range(0, nblk, CHUNK):
         i1 = min(nblk, i0 + CHUNK)
         blk = src[i0:i1] if src is not None else np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
@@ -825,17 +825,22 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=No
         hist += [z0, z1, zz.size]
         if nl:
             act = GQ.lawget(bty, blk)
-            if wcand and i0 == 0:                                  # which of ggml's two searches made this tensor? the first chunk decides
-                pr, sm = GQ.lawpred(bty, ref, threads, keep=True, cheap=cheap); hit = int((pr == act).sum())
-                qw0 = _qw_tile(qwv, ne0, 0, ref.size).reshape(-1, wpb)
-                for fz in GQ.FZ_TRY:                               # and which build of the quantiser: its fused products are a mask
-                    p1, s1 = GQ.lawpred_w(bty, ref, qw0, threads, fz=fz); h1 = int((p1 == act).sum())
-                    if h1 > hit: pr, sm, hit, usew, wfz = p1, s1, h1, True, fz
-                qw0 = None
-            elif usew: pr, sm = GQ.lawpred_w(bty, ref, _qw_tile(qwv, ne0, i0 * wpb, i1 * wpb).reshape(-1, wpb), threads, fz=wfz)
-            else: pr, sm = GQ.lawpred(bty, ref, threads, keep=True, cheap=cheap)
+            def law_by(kind, fz):                                  # "p" the plain search, "f" the same with a build's fused products, "w" ggml's matrix search
+                if kind == "w": return GQ.lawpred_w(bty, ref, _qw_tile(qwv, ne0, i0 * wpb, i1 * wpb).reshape(-1, wpb), threads, fz=fz)
+                if kind == "f": return GQ.lawpred_fz(bty, ref, threads, fz=fz)
+                return GQ.lawpred(bty, ref, threads, keep=True, cheap=cheap)
+            if i0 == 0:                                            # which search made this tensor, compiled how? the first chunk decides
+                cands = [("p", 0)] + ([("f", fz) for fz in GQ.FZ_TRY if fz] if search and bty in GQ.FZ_PLAIN else []) + ([("w", fz) for fz in GQ.FZ_TRY] if wcand else [])
+                hit = -1
+                for kind, fz in cands:
+                    p1, s1 = law_by(kind, fz); h1 = int((p1 == act).sum())
+                    if h1 > hit: pr, sm, hit, lkind, wfz = p1, s1, h1, kind, fz
+                usew = lkind == "w"
+            else: pr, sm = law_by(lkind, wfz)
             pr = _lawfull(GQ, bty, ref, pr, act[:, :nh], nh, nl, threads, sm)
-            dl = act.astype(np.int32) - pr.astype(np.int32)
+            dl = ((act.astype(np.int32) - pr.astype(np.int32) + 32768) & 0xFFFF) - 32768    # modulo 2^16 (the reader adds modulo 2^16): one block whose d
+            # has the other sign no longer pushes the difference past 16 bits and the whole tensor's law back to raw bytes
+            # (measured on a static Q3_K file: law right for 96 % of blocks, yet stored raw at 6.2 % of the tensor)
             zl = ((dl << 1) ^ (dl >> 31)).astype(np.uint32)
             lmax = max(lmax, int(zl.max(initial=0)))
             lparts.append(zl.astype(np.uint16).T.copy())
@@ -850,7 +855,7 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=No
         lr = np.concatenate(lparts, axis=1) if lparts else np.zeros((nl, 0), np.uint16)
         lwide = lmax > 255
         lrz, lcc = _res_pack(zc_plain, np.ascontiguousarray(lr if lwide else lr.astype(np.uint8)).reshape(-1), threads, both=True)
-        if len(lrz) < len(lz): lz = lrz; lawp = 4 if usew else (2 if cheap else 1); lc = lcc    # 4: the importance-matrix search with the container's matrix
+        if len(lrz) < len(lz): lz = lrz; lawp = {"w": 4, "f": 5}.get(lkind, 2 if cheap else 1); lc = lcc    # 4: ggml's matrix search with the container's matrix; 5: the plain search of a build with fused products
     if hist[0] < 0.5 * hist[2]:
         if len(zc_plain.compress(bytes(mm[off:off + nb]))) < len(lz) + len(rzz):
             return None, None
@@ -860,7 +865,7 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=No
     parts["_hist"] = hist
     if nl and lawp: parts["_lhist"] = lhist
     seg = {"k": "q", "len": nb, "ty": bty, "name": name, "law": kl, "res": kr, "wide": wide, "ilv": ilv, "ne0": ne0, "lawp": lawp, "lwide": lwide}
-    if lawp == 4 and wfz: seg["fz"] = format(wfz, "x")                 # the fused products of the quantiser's build (hex mask, src_c/ggufq.c)
+    if lawp in (4, 5) and wfz: seg["fz"] = format(wfz, "x")            # the fused products of the quantiser's build (hex mask, src_c/ggufq.c)
     if rc: seg["rc"] = 1                                               # the code residuals are an integer-coder stream, not zstd
     if lc: seg["lc"] = 1                                               # the same for the law residuals
     return seg, parts
@@ -1047,7 +1052,7 @@ def _validate(man, csize):
         names.add(nm)
         if sum(sg["len"] for sg in x["segs"]) != x["size"]: raise ValueError("container: segments of %s do not add up" % nm)
         if x.get("ext") and (man["version"] < 6 or any(sg["k"] != "ext" for sg in x["segs"])): raise ValueError("container: bad external file entry")
-        if man["version"] < 7 and any(sg.get("rc") or sg.get("lc") or sg.get("lawp") in (2, 3, 4) or "pm" in sg for sg in x["segs"]): raise ValueError("container: a version-7 segment in an older container")
+        if man["version"] < 7 and any(sg.get("rc") or sg.get("lc") or sg.get("lawp") in (2, 3, 4, 5) or "pm" in sg for sg in x["segs"]): raise ValueError("container: a version-7 segment in an older container")
         if not x.get("ext") and any(sg["k"] == "ext" for sg in x["segs"]): raise ValueError("container: an external segment in a stored file")
         for si, sg in enumerate(x["segs"]):
             if sg["len"] < 0: raise ValueError("container: negative length")
@@ -1079,10 +1084,11 @@ def _validate(man, csize):
                     elif (sg["ty"] in CBOOK and sg["ty"] != "IQ3_S") or "sg" in sg or "ld" in sg or sg.get("lawp") == 3: raise ValueError("container: bad quant segment")
                     n = sg["len"] // BLOCK[sg["ty"]][0] * BLOCK[sg["ty"]][1]
                     if sg.get("lawp") and sg.get("lawp") != 3 and not _GQ.nlaw(sg["ty"]): raise ValueError("container: %s has no predicted law" % sg["ty"])
-                    if sg.get("lawp") not in (None, 0, 1, 2, 3, 4, False, True): raise ValueError("container: unknown law coding %r" % sg.get("lawp"))
-                    if sg.get("lawp") == 4 and sg.get("lawp") is not True:
+                    if sg.get("lawp") not in (None, 0, 1, 2, 3, 4, 5, False, True): raise ValueError("container: unknown law coding %r" % sg.get("lawp"))
+                    if sg.get("lawp") in (4, 5) and sg.get("lawp") is not True:
                         im = man.get("imatrix")
-                        if sg["ty"] not in IMXLAW or sg.get("ilv") or not isinstance(im, dict) or not isinstance(sg.get("ne0"), int) or sg["ne0"] <= 0: raise ValueError("container: bad importance-matrix law")
+                        if sg["lawp"] == 4 and (sg["ty"] not in IMXLAW or sg.get("ilv") or not isinstance(im, dict) or not isinstance(sg.get("ne0"), int) or sg["ne0"] <= 0): raise ValueError("container: bad importance-matrix law")
+                        if sg["lawp"] == 5 and sg["ty"] not in _GQ.FZ_PLAIN: raise ValueError("container: %s has no fused plain law" % sg["ty"])
                         fz = sg.get("fz", "0")
                         if not isinstance(fz, str) or not 0 < len(fz) <= 16 or any(c not in "0123456789abcdef" for c in fz): raise ValueError("container: bad fused-product mask")
                     elif "fz" in sg: raise ValueError("container: bad quant segment")
@@ -1263,6 +1269,7 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
                             qwv = imx.get(s.get("name"))
                             if qwv is None or qwv.size != s["ne0"]: raise ValueError("container: no importance weights for %s" % s.get("name"))
                             pr, sm = GQ.lawpred_w(ty, ref, _qw_tile(qwv, s["ne0"], i0 * wpb, i1 * wpb).reshape(-1, wpb), threads, fz=int(s.get("fz", "0"), 16))
+                        elif s.get("lawp") == 5 and s.get("lawp") is not True: pr, sm = GQ.lawpred_fz(ty, ref, threads, fz=int(s.get("fz", "0"), 16))
                         else: pr, sm = GQ.lawpred(ty, ref, threads, keep=True, cheap=s.get("lawp") == 2)
                         head = ((pr[:, :nh].astype(np.int32) + dl[:, :nh]) & 0xFFFF).astype(np.uint16)
                         pr = _lawfull(GQ, ty, ref, pr, head, nh, nl, threads, sm)
