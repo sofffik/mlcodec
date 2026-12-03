@@ -33,7 +33,7 @@ Rows that conflict with another document or with the raw file are flagged "see D
 | 12 | Cost of the checked decoder | "4-15 % decode" (FINDINGS); e.g. fp32 delta 997 to 953 MB/s | MEASURED | EPYC 7763, Neoverse-N2, one thread | unchecked round-12 source | `benchmarks/results/server-0.2.7/` [exists] |
 | 13 | Profile `auto` | never worse than the better profile by more than 1.9 % | MEASURED | FINDINGS.md section 1 | fast and compact | `r48`, `r51`, `r54`, `r55` mention auto [exists; figure not located] |
 | 14 | Mode 13 share of the gain | "the whole size gain since 0.2.9 (0.6-6 %)" | MEASURED | rounds 50 / 52 ablation | mode 0 | `r50`, `r52` [exists] |
-| 15 | Modes 11 / 12 in the fast profile | lr1e-5 fine-tune 0.0666 to 0.0936 (+40 %, i.e. worse) | MEASURED | rounds 50 / 52 | 0.2.9 | `r50`, `r52` [exists] |
+| 15 | Modes 11 / 12 in the fast profile | light fine-tunes: 0.0936 against 0.0701 without them (lr1e-5), 0.1163 against 0.0857 (NuExtract-1.5-tiny): +2.4-3.1 points of raw, decode 2.2-2.6x faster; heavier fine-tunes unchanged. ("0.0666 to 0.0936, +40 %" compared with version 0.2.9, whose fast profile wrote compact blocks there) | MEASURED | five real fine-tunes, free 4-core server | the same build without the byte forms; compact | `research/finish/results/m1112_result.txt` [seen]; `r53` ubuntu [seen: A / B / C / D sizes and speeds] |
 
 ## 2. Checkpoints and fine-tunes against a reference
 
@@ -53,7 +53,7 @@ Rows that conflict with another document or with the raw file are flagged "see D
 | 28 | Local checkpoints, delta | 75.6-83.5 % | MEASURED | four local `.pt` checkpoints, Linux container | zstd -3 91.9-92.6 %; ZipNN byte mode 82.8-83.4 % | `benchmarks/results/checkpoints-pt-multi.json` [exists] |
 | 29 | End-to-end load, 1.6 GB | 2.31 s, of which C decode about 0.35 s at 4 threads | MEASURED | PERFORMANCE.md "Practical importance" | - | not identified |
 | 30 | Whole checkpoints through the module, Pythia-70m, 76 tensors | single 41.9 %, against the previous step 30.3 % | MEASURED | EPYC 7763 / Xeon 8370C, 4 threads (CHANGELOG 0.2.7) | ZipNN 42.2 % / 35.1 % | `benchmarks/results/server-0.2.7/` [exists] |
-| 31 | Tied tensors stored once | 2.78 MB for a bf16 8192x256 tied pair (the documents named 2048x256, which writes 0.695 MB) | MEASURED | synthetic pair | two coded copies 5.56 MB | `research/finish/claims_server_result.txt` [seen: 2.779 and 5.557 MB]. D 1.9 closed for this row |
+| 31 | Tied tensors stored once | 2.78 MB for a bf16 8192x256 tied pair (the documents named 2048x256, which writes 0.695 MB) | MEASURED | synthetic pair | two coded copies 5.56 MB | `research/finish/results/claims_server_result.txt` [seen: 2.779 and 5.557 MB]. D 1.9 closed for this row |
 | 32 | Integer tensors coded instead of raw | int64 ids 32.4 %, int32 ids 64.0 %, uint16 ids 82.9 %, int32 indices 50.5 %, 0/1 mask 15.8 % | MEASURED | 4 M synthetic values each | lzma 22.4 / 44.4 / 80.9 / 26.1 / 3.7 % (better) | commit 2d07ab1, docstring [none]. **See D 1.9** |
 | 33 | Memory held between saves with `ref_dir` | 1.18x to 0.02x of the checkpoint | MEASURED | round 47 | old writer 2.08x; torch.save 0 | `r47` [exists; figure not located] |
 | 34 | Coded reference: sizes held | float32 ~0.77x, bfloat16 ~0.65x, 16-bit-valued float32 ~0.3x | stated in a docstring | `mlcodec/torch_ckpt.py:1193-1195` | raw copy 1.0x | `research/ckpt-pub/fork/t4job/out_mem/` [exists] |
@@ -63,7 +63,7 @@ Rows that conflict with another document or with the raw file are flagged "see D
 
 | # | Claim | Ours | Label | Data, machine | Baseline | Evidence |
 |---|---|---|---|---|---|---|
-| 36 | Exact per-step checkpoint (replay + correction) | 1.08-1.16 B/param, corrections below 0.0003, every value restored | MEASURED | ten stored GPU captures (A100, T4; torch 2.5.1 and 2.14.1; samples of every 16th / 64th value) | plain delta 6.3-7.2; raw 12 | `research/finish/replay_shipped_results.txt` [seen]. The earlier 1.31 (torch-CPU replay prototype) and 1.017 (C replay, laptop capture not kept) have no raw file. D 1.2 closed |
+| 36 | Exact per-step checkpoint (replay + correction) | 1.08-1.16 B/param, corrections below 0.0003, every value restored | MEASURED | ten stored GPU captures (A100, T4; torch 2.5.1 and 2.14.1; samples of every 16th / 64th value) | plain delta 6.3-7.2; raw 12 | `research/finish/results/replay_shipped_results.txt` [seen]. The earlier 1.31 (torch-CPU replay prototype) and 1.017 (C replay, laptop capture not kept) have no raw file. D 1.2 closed |
 | 37 | Recipes reproduce PyTorch CUDA kernels | 100.0000 % of w / m / v on 35.8 M values | MEASURED | RTX 4050, torch 2.5.1; T4 and A100 for `adamw_fused32` | torch CPU optimizer 54-89 % | `research/ckpt-pub/fork/replay/gpu_*` [exists] |
 | 38 | Replay bits identical across platforms | 4 platforms; 44 / 44 test-file runs | MEASURED | GitHub runners, fork runs 45909911058, 45910469789 | - | run ids in STATUS.md; logs not in the repository as far as I found |
 | 39 | Replay damaged files | 750 / 750 rejected, 0 harmless, 0 wrong | MEASURED | `tests/test_replay.py`; raw `research/ckpt-pub/results/f15_result-ubuntu-latest.txt` (4 platforms) | - | 750 trials (5 kinds x 150); `bad == 0` |
@@ -76,7 +76,7 @@ Rows that conflict with another document or with the raw file are flagged "see D
 |---|---|---|---|---|---|---|
 | 42 | Switch time | 7.9-9.7 ms | MEASURED | SmolLM2-360M versions, L4 | full upload 58.7 ms (STATUS: 59 ms) | `research/ckpt-pub/colab/kernel_results.txt` [seen] |
 | 43 | Whole foreign version | 36.7 ms (was 1028 ms before the kernel) | MEASURED | Qwen2.5-Math-1.5B on Qwen2.5-1.5B, T4 | full copy 253 ms (raw: 252.6) | `research/ckpt-pub/fork/t4job/out_whole/out__versions_results.txt` [seen] |
-| 44 | Size of a version | 12.6-58.4 % of a copy (FINDINGS); 12.5-78.6 %, median ~32 % (module docstring); "3.6-6.4x smaller; Instruct-type 1.7x; Qwen-7B 40.9 %" (STATUS) | MEASURED | community fine-tunes; rounds 47-48 | full copy | `research/ckpt-pub/colab/card*.txt` [seen: 40.9]. **See D 1.6** |
+| 44 | Size of a version | 12.5-78.6 % of a full copy for the 15 fine-tunes related to their base in bits, median 27.4 % (light 15.6-27.4 %, Instruct-type 58.2-58.7 %); a full copy for the four unrelated ones; all 19: median 47.0 %; 12 versions on a T4: median 32.3 %; kernel on an L4: 12.6 / 26.0 / 58.4 %; Qwen2.5-7B: 6.2-100 %, median 48.3 % | MEASURED | community fine-tunes of four bases; rounds 47, 49; T4 and L4 | full copy | `research/finish/results/versions_sizes.txt` [seen: parsed from `r47`, `r49`, `research/ckpt-pub/colab/card_T4.txt`, `card2_*.txt`, `kernel_results.txt`]. The three earlier forms were subsets of these files. D 1.6 closed |
 | 45 | Serving throughput | only 1.07-1.25x | MEASURED | same | - | `research/ckpt-pub/fork/t4job/out_whole/` [exists] |
 | 46 | GPU test suite | `test_versions.py` 9 / 9 incl. kernel == CPU fallback | MEASURED | Colab T4, 2026-12-01 | - | `research/ckpt-pub/fork/t4job/out_whole` [exists] |
 

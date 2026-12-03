@@ -62,3 +62,26 @@ about 84.4 % for such a file: 2.5 bits for the exponent and 11 raw bits.
   which coder path took the F16 tensors.
 - If ggufpacker's files do not rebuild byte-identically with the official binary: record which, and whether the
   source build changes it. Its claim is scoped to one build, so that would not contradict it.
+
+## Outcome (runs 47091517317 = shipped coder, 47093867116 = with block form 14; free 4-core runners; `results/gp_*`)
+
+| repository | ggufpacker 0.5.0 | ours, float inside, before form 14 | ours, float inside, with form 14 | ours, upstream named outside |
+|---|---|---|---|---|
+| bartowski/Llama-3.2-1B-Instruct-GGUF, 17.16 GB, b3821 | 11.26 % | 12.21 % | **9.72 %** | **0.03 %** |
+| bartowski/Qwen2.5-1.5B-Instruct-GGUF, 25.28 GB, b3772 | 9.51 % | 10.36 % | **8.25 %** | **0.03 %** |
+
+Pack / rebuild wall time on the runner: ggufpacker 809-881 / 605-715 s (Llama), 1510-1691 / 1219-1436 s (Qwen);
+ours 770-933 / 431-483 s (Llama), 1408-1773 / 715-892 s (Qwen): pack about equal, rebuild 1.4-1.7x faster.
+Every file of every tool sha256-identical (19 + 25 for ggufpacker, 18 + 24 for each of ours, in both runs).
+ggufpacker with the official binary of the uploader's release wrote EXACT plans (no correction) for every quant.
+
+Against the prediction:
+- Before form 14: ours 12.21 / 10.36 % (predicted 12.2-12.4 / 10.3-10.4): held; we lost by 0.95 / 0.85 points,
+  and the whole loss was the float file (84.4-84.6 % of itself against zstd's 76.3 %). ggufpacker 11.26 / 9.51 %
+  (predicted 11.1-11.5 / 9.6-10.0): held / slightly lower.
+- The repair, predicted from a computed format: about 9.9 / 8.1 % - measured with the built form 9.72 / 8.25 %: we
+  are 1.5 / 1.3 points below ggufpacker with the float file inside; the float file is 67.2-67.3 % of itself.
+- Upstream named outside: 0.03 % on both (predicted 0.03-0.10): held. A different contract (the reader fetches the
+  upstream file), stated as such.
+- Speed: same order, as predicted; our rebuild is faster because it re-runs ported searches in C instead of the
+  whole quantiser process per file.

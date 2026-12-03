@@ -1,0 +1,73 @@
+mode td job 0 | 2026-12-03T10:50:13Z | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+rustc 1.100.0 (0ef1bc386 2026-11-09)
+TensorDex commit: 0fe636c | licence: LICENSE
+install exit 0
+/opt/hostedtoolcache/Python/3.12.16/x64/bin/tensordex
+tensordex --help: exit 0 | commands: --help init download shards. whoami env ls info stats get (auto-decompresses). pull server. demo-transfer reconstruction. serve compress over rm gc
+
+== HuggingFaceTB/SmolLM2-360M-Instruct against HuggingFaceTB/SmolLM2-360M | fine-tune file 723.7 MB, base file 723.7 MB
+  TD pair 0 mlcodec compact: 43.75 % of the fine-tune file (316.6 MB) | encode 377 MB/s, decode 298 MB/s, 4 threads | restored file sha256-identical: True
+  TD pair 0 mlcodec fast: 46.06 % of the fine-tune file (333.3 MB) | encode 747 MB/s, decode 1094 MB/s, 4 threads | restored file sha256-identical: True
+    download base: exit 0, 8 s | Fetching 7 files: 100%|██████████| 7/7 [00:05<00:00,  1.32it/s]
+    after ingesting the base           home 726.4 MB | .cache/tensordex/blobs 723.7 MB; .cache/tensordex 2.7 MB; hf/xet/logs 0.0 MB; hf 0.0 MB
+    compress (base alone): exit 0, 3 s | done: processed=1 models, pairs ok=120 / skipped=0 / failed=0 |   overall: 153.6 MiB → 113.5 MiB (1.35x realised)
+    base alone, compressed             home 684.3 MB | .cache/tensordex/blobs 681.6 MB; .cache/tensordex 2.7 MB; hf/xet/logs 0.0 MB; hf 0.0 MB
+    download fine-tune: exit 0, 8 s | Fetching 11 files: 100%|██████████| 11/11 [00:05<00:00,  2.06it/s]
+    after ingesting the fine-tune      home 1410.7 MB | .cache/tensordex/blobs 1405.3 MB; .cache/tensordex 5.3 MB; hf/xet/logs 0.1 MB; hf 0.0 MB
+    compress (both): exit 0, 2 s | HuggingFaceTB/SmolLM2-360M-Instruct       ok=122  ratio=1.35x ━━━━━━ 2/2 0:00:00 | done: processed=2 models, pairs ok=122 / skipped=120 / failed=0 |   overall: 132.0 MiB → 97.6 MiB (1.35x realised)
+    both, compressed                   home 1374.6 MB | .cache/tensordex/blobs 1369.2 MB; .cache/tensordex 5.3 MB; hf/xet/logs 0.1 MB; hf 0.0 MB
+    info: name HuggingFaceTB/SmolLM2-360M-Instruct | status ready | tensors (mapped) 290 | tensors (unique) 290 | total_bytes 655.7 MiB | created_at 2026-12-03T10:57:16.790275341+00:00 | updated_at 2026-12-03T10:57:23.263047686+00:00
+    stats: hub path /mnt/work/td_home_0/.cache/tensordex | backend local | total_models 2 | total_tensors 580 | distinct_shapes 6 | disk_free 91.8 GiB
+    pull --verify: exit 0, 2 s | Pulled 290 tensors (690.1 MiB logical) → /mnt/work/td_out_0/model.safetensors | restored safetensors files 1, sha256-identical to the original [False]
+  TD pair 0 TensorDex: the hub grew by 690.2 MB for the fine-tune = 95.38 % of its file (ingested raw it grew by 726.3 MB) | compress 2 s = 324 MB/s, pull + verify 2 s = 359 MB/s
+
+== trantam31/smollm2-360m-e2-pilot-lr1e-5 against HuggingFaceTB/SmolLM2-360M | fine-tune file 1447.3 MB, base file 723.7 MB
+  TD pair 1 mlcodec compact: 51.71 % of the fine-tune file (748.4 MB) | encode 561 MB/s, decode 402 MB/s, 4 threads | restored file sha256-identical: True
+  TD pair 1 mlcodec fast: 52.24 % of the fine-tune file (756.1 MB) | encode 599 MB/s, decode 618 MB/s, 4 threads | restored file sha256-identical: True
+    download base: exit 0, 8 s | Fetching 7 files: 100%|██████████| 7/7 [00:05<00:00,  1.39it/s]
+    after ingesting the base           home 726.4 MB | .cache/tensordex/blobs 723.7 MB; .cache/tensordex 2.7 MB; hf/xet/logs 0.0 MB; hf 0.0 MB
+    compress (base alone): exit 0, 2 s | done: processed=1 models, pairs ok=120 / skipped=0 / failed=0 |   overall: 153.6 MiB → 113.5 MiB (1.35x realised)
+    base alone, compressed             home 684.3 MB | .cache/tensordex/blobs 681.6 MB; .cache/tensordex 2.7 MB; hf/xet/logs 0.0 MB; hf 0.0 MB
+    download fine-tune: exit 0, 138 s | Fetching 45 files: 100%|██████████| 45/45 [01:00<00:00,  1.35s/it]
+    after ingesting the fine-tune      home 9384.1 MB | .cache/tensordex/blobs 9365.7 MB; .cache/tensordex 18.0 MB; hf/xet/logs 0.5 MB; hf 0.0 MB
+    compress (both): exit 0, 14 s | trantam31/smollm2-360m-e2-pilot-lr1e-5    ok=284  ratio=1.15x ━━━━━━ 2/2 0:00:08 | done: processed=2 models, pairs ok=284 / skipped=120 / failed=0 |   overall: 1.1 GiB → 1023.7 MiB (1.15x realised)
+    both, compressed                   home 9223.6 MB | .cache/tensordex/blobs 9205.1 MB; .cache/tensordex 18.0 MB; hf/xet/logs 0.5 MB; hf 0.0 MB
+    info: name trantam31/smollm2-360m-e2-pilot-lr1e-5 | status ready | tensors (mapped) 290 | tensors (unique) 290 | total_bytes 1.2 GiB | created_at 2026-12-03T10:58:06.919053407+00:00 | updated_at 2026-12-03T11:00:20.260045819+00:00
+    stats: hub path /mnt/work/td_home_1/.cache/tensordex | backend local | total_models 2 | total_tensors 2030 | distinct_shapes 6 | disk_free 83.8 GiB
+    pull --verify: exit 0, 3 s | Pulled 290 tensors (1.3 GiB logical) → /mnt/work/td_out_1/model.safetensors | restored safetensors files 1, sha256-identical to the original [False]
+  TD pair 1 TensorDex: the hub grew by 8538.9 MB for the fine-tune = 589.98 % of its file (ingested raw it grew by 8699.4 MB) | compress 14 s = 104 MB/s, pull + verify 3 s = 417 MB/s
+
+== ShadyAdham0/smol-sft-test against HuggingFaceTB/SmolLM2-360M | fine-tune file 723.7 MB, base file 723.7 MB
+  TD pair 2 mlcodec compact: 36.87 % of the fine-tune file (266.9 MB) | encode 164 MB/s, decode 238 MB/s, 4 threads | restored file sha256-identical: True
+  TD pair 2 mlcodec fast: 37.43 % of the fine-tune file (270.8 MB) | encode 330 MB/s, decode 390 MB/s, 4 threads | restored file sha256-identical: True
+    download base: exit 0, 8 s | Fetching 7 files: 100%|██████████| 7/7 [00:05<00:00,  1.37it/s]
+    after ingesting the base           home 726.4 MB | .cache/tensordex/blobs 723.7 MB; .cache/tensordex 2.7 MB; hf/xet/logs 0.0 MB; hf 0.0 MB
+    compress (base alone): exit 0, 2 s | done: processed=1 models, pairs ok=120 / skipped=0 / failed=0 |   overall: 153.6 MiB → 113.5 MiB (1.35x realised)
+    base alone, compressed             home 684.3 MB | .cache/tensordex/blobs 681.6 MB; .cache/tensordex 2.7 MB; hf/xet/logs 0.0 MB; hf 0.0 MB
+    download fine-tune: exit 0, 9 s | Fetching 5 files: 100%|██████████| 5/5 [00:06<00:00,  1.24s/it]
+    after ingesting the fine-tune      home 1410.7 MB | .cache/tensordex/blobs 1405.3 MB; .cache/tensordex 5.3 MB; hf/xet/logs 0.1 MB; hf 0.0 MB
+    compress (both): exit 0, 4 s | ShadyAdham0/smol-sft-test                 ok=284  ratio=1.12x ━━━━━━ 2/2 0:00:02 | done: processed=2 models, pairs ok=284 / skipped=120 / failed=0 |   overall: 588.4 MiB → 526.6 MiB (1.12x realised)
+    both, compressed                   home 1345.9 MB | .cache/tensordex/blobs 1340.4 MB; .cache/tensordex 5.4 MB; hf/xet/logs 0.1 MB; hf 0.0 MB
+    info: name ShadyAdham0/smol-sft-test | status ready | tensors (mapped) 290 | tensors (unique) 290 | total_bytes 628.3 MiB | created_at 2026-12-03T11:01:21.051397082+00:00 | updated_at 2026-12-03T11:01:28.389636787+00:00
+    stats: hub path /mnt/work/td_home_2/.cache/tensordex | backend local | total_models 2 | total_tensors 580 | distinct_shapes 6 | disk_free 91.8 GiB
+    pull --verify: exit 0, 2 s | Pulled 290 tensors (690.1 MiB logical) → /mnt/work/td_out_2/model.safetensors | restored safetensors files 1, sha256-identical to the original [False]
+  TD pair 2 TensorDex: the hub grew by 661.5 MB for the fine-tune = 91.41 % of its file (ingested raw it grew by 726.3 MB) | compress 4 s = 176 MB/s, pull + verify 2 s = 296 MB/s
+
+== Qwen/Qwen2.5-0.5B-Instruct against Qwen/Qwen2.5-0.5B | fine-tune file 988.1 MB, base file 988.1 MB
+  TD pair 3 mlcodec compact: 44.58 % of the fine-tune file (440.5 MB) | encode 411 MB/s, decode 491 MB/s, 4 threads | restored file sha256-identical: True
+  TD pair 3 mlcodec fast: 47.05 % of the fine-tune file (464.9 MB) | encode 856 MB/s, decode 1102 MB/s, 4 threads | restored file sha256-identical: True
+    download base: exit 0, 10 s | Fetching 6 files: 100%|██████████| 6/6 [00:07<00:00,  1.17s/it]
+    after ingesting the base           home 991.0 MB | .cache/tensordex/blobs 988.1 MB; .cache/tensordex 2.7 MB; hf/xet/logs 0.2 MB; hf 0.0 MB
+    compress (base alone): exit 0, 3 s | done: processed=1 models, pairs ok=189 / skipped=0 / failed=0 |   overall: 311.8 MiB → 229.8 MiB (1.36x realised)
+    base alone, compressed             home 905.0 MB | .cache/tensordex/blobs 902.1 MB; .cache/tensordex 2.7 MB; hf/xet/logs 0.2 MB; hf 0.0 MB
+    download fine-tune: exit 0, 10 s | Fetching 6 files: 100%|██████████| 6/6 [00:06<00:00,  1.13s/it]
+    after ingesting the fine-tune      home 1895.8 MB | .cache/tensordex/blobs 1890.2 MB; .cache/tensordex 5.3 MB; hf/xet/logs 0.3 MB; hf 0.0 MB
+    compress (both): exit 0, 4 s | Qwen/Qwen2.5-0.5B-Instruct                ok=226  ratio=1.36x ━━━━━━ 2/2 0:00:02 | done: processed=2 models, pairs ok=226 / skipped=189 / failed=0 |   overall: 500.8 MiB → 369.0 MiB (1.36x realised)
+    both, compressed                   home 1757.6 MB | .cache/tensordex/blobs 1752.0 MB; .cache/tensordex 5.3 MB; hf/xet/logs 0.3 MB; hf 0.0 MB
+    info: name Qwen/Qwen2.5-0.5B-Instruct | status ready | tensors (mapped) 290 | tensors (unique) 290 | total_bytes 810.5 MiB | created_at 2026-12-03T11:02:07.800055729+00:00 | updated_at 2026-12-03T11:02:16.183059865+00:00
+    stats: hub path /mnt/work/td_home_3/.cache/tensordex | backend local | total_models 2 | total_tensors 580 | distinct_shapes 7 | disk_free 90.9 GiB
+    pull --verify: exit 0, 3 s | Pulled 290 tensors (942.3 MiB logical) → /mnt/work/td_out_3/model.safetensors | restored safetensors files 1, sha256-identical to the original [False]
+  TD pair 3 TensorDex: the hub grew by 852.5 MB for the fine-tune = 86.28 % of its file (ingested raw it grew by 990.7 MB) | compress 4 s = 249 MB/s, pull + verify 3 s = 376 MB/s
+ALL DONE
+FILES: result.txt 

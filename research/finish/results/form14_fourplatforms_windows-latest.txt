@@ -1,0 +1,24 @@
+system: MINGW64_NT-10.0-26100 x86_64 | Python 3.12.10
+mlcodec 0.2.11
+XPLAT digest 1895f43b1dba48bd | Windows AMD64 | half holding bfloat16 L0 1454761; half holding bfloat16 L1 1454761; true half L0 1873671; true half L1 1863077; with zeros L0 1377604; with zeros L1 1377604; four mantissa bits L0 1035068; four mantissa bits L1 1035068; delta of small steps L0 382887; delta of small steps L1 326040; 32-bit words, zero low halves L0 1454763; 32-bit words, zero low halves L1 1454763
+test_auto_profile.py: exit 0 | auto profile tests passed
+test_checkpoint_parts.py: exit 0 | checkpoint-part tests passed
+test_coded_ref.py: exit 0 | coded reference tests passed
+test_distributed_resharded.py: exit 1 | ModuleNotFoundError: No module named 'torch'
+test_gguf_fuzz.py: exit 0 | gguf fuzz tests passed
+test_gguf_law.py: exit 0 | gguf law tests passed
+test_gguf_repo.py: exit 0 | gguf repo tests passed
+test_ggufq_c.py: exit 0 | ggufq C tests passed
+test_hooks.py: exit 0 | hook tests passed
+test_integrations.py: exit 0 | integrations tests passed
+test_ints.py: exit 0 | integer coder tests passed
+test_low_plane.py: exit 0 | low-plane tests passed
+test_reference_blocks.py: exit 0 | reference-block tests passed
+test_replay.py: exit 0 | [PASS] test_torch_recorder_restores_exactly
+test_robustness.py: exit 0 | PASS: 126   BUG/FAIL: 0   WARN: 0
+test_roundtrip.py: exit 0 | all tests passed
+test_rules.py: exit 0 | rule front-end tests passed
+test_streaming.py: exit 0 | streaming tests passed: 30 checks
+test_torch_ckpt.py: exit 0 | torch checkpoint tests passed
+test_versions.py: exit 0 | [PASS] test_kernel_matches_fallback
+ALL DONE

@@ -1,0 +1,46 @@
+mode fmd job 0 | 2026-12-03T11:58:41Z | 4 cpus |  AMD EPYC 9V45 96-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+numpy 1.26.4 cython 0.29.37 torch 2.15.0+cu132 mlcodec 0.2.11
+cython exit 0
+build exit 0
+        calls to avoid build errors in the future.
+g++ -fno-strict-overflow -Wsign-compare -DNDEBUG -g -O3 -Wall -fPIC -Ipackage/include -I/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/numpy/core/include -I/home/runner
+g++ -fno-strict-overflow -Wsign-compare -DNDEBUG -g -O3 -Wall -shared -Wl,--rpath=/opt/hostedtoolcache/Python/3.12.16/x64/lib -Wl,--rpath=/opt/hostedtoolcache/Python/3.12.16/x64/lib build/temp.linux-x
+fmd.cpython-312-x86_64-linux-gnu.so
+FM-Delta commit: 23b2d42
+FM-Delta import ok 34 True
+FM-Delta not available: ModuleNotFoundError("No module named 'fmd'")
+job 0 | machine: 4 threads; AMD EPYC 9V45 96-Core Processor
+
+######## Pythia-70m, 100k -> 101k, complete model as float16 ########
+    downloaded EleutherAI/pythia-70m@step100000: 0.28 GB in 2 s
+    downloaded EleutherAI/pythia-70m@step101000: 0.28 GB in 1 s
+  100k -> 101k           76 tensors, float16 (cast), 140.9 MB: fast 0.6080  compact 0.5994  ZipNN 0.6756  [peak memory 1.8 GB, free now 15.0 GB]   | one thread, MB/s encode / decode: fast 727 / 1262, compact 347 / 504, ZipNN 316 / 857 (its encode time includes copying the buffers)
+== Pythia-70m (1 pair): mlcodec fast 0.6080, compact 0.5994, ZipNN here 0.6756, FM-Delta here not measured   | paper: ULPack 0.6012, FM-Delta 0.6412, ZipNN 0.6791
+
+######## MultiBERTs, 80k -> 100k, complete model, float32 (seed 0; the paper does not state the seed) ########
+    downloaded google/multiberts-seed_0-step_80k@main: 0.44 GB in 1 s
+    downloaded google/multiberts-seed_0-step_100k@main: 0.44 GB in 3 s
+  80k -> 100k            208 tensors, float32, 534.3 MB: fast 0.8003  compact 0.7820  ZipNN 0.8099  [peak memory 2.6 GB, free now 14.5 GB]   | one thread, MB/s encode / decode: fast 561 / 1166, compact 594 / 1017, ZipNN 358 / 1419 (its encode time includes copying the buffers)
+== MultiBERTs (1 pair): mlcodec fast 0.8003, compact 0.7820, ZipNN here 0.8099, FM-Delta here not measured   | paper: ULPack 0.7920, FM-Delta 0.8116, ZipNN 0.8099
+
+######## Amber-7B, ckpt_100 -> ckpt_101, shard 2 of 2, bfloat16 ########
+    downloaded LLM360/Amber@ckpt_100: 3.50 GB in 19 s
+    downloaded LLM360/Amber@ckpt_101: 3.50 GB in 20 s
+  ckpt_100 -> ckpt_101   82 tensors, bfloat16+float32, 3500.3 MB: fast 0.4351  compact 0.4095  ZipNN 0.5152  [peak memory 9.9 GB, free now 14.4 GB]   | one thread, MB/s encode / decode: fast 535 / 985, compact 382 / 546, ZipNN 245 / 742 (its encode time includes copying the buffers)
+== Amber (1 pair): mlcodec fast 0.4351, compact 0.4095, ZipNN here 0.5152, FM-Delta here not measured   | paper: ULPack 0.4167, FM-Delta 0.4660, ZipNN 0.5152
+
+######## BLOOM, bigscience/bloom-intermediate, shard 36 of 72, bfloat16 ########
+  22 revisions listed; steps recognised: [5000, 10000, 15000, 20000, 25000, 30000, 35000, 40000, 45000, 50000, 55000, 60000, 65000, 70000, 75000, 80000, 85000, 90000, 91000, 92000, 93000]
+    downloaded bigscience/bloom-intermediate@global_step90000: 4.93 GB in 14 s
+    downloaded bigscience/bloom-intermediate@global_step91000: 4.93 GB in 28 s
+  90k -> 91k             12 tensors, bfloat16, 4932.9 MB: fast 0.3388  compact 0.3259  ZipNN 0.4515  [peak memory 15.6 GB, free now 15.0 GB]
+    downloaded bigscience/bloom-intermediate@global_step92000: 4.93 GB in 27 s
+  91k -> 92k             12 tensors, bfloat16, 4932.9 MB: fast 0.3339  compact 0.3220  ZipNN 0.4482  [peak memory 15.6 GB, free now 15.5 GB]
+    downloaded bigscience/bloom-intermediate@global_step93000: 4.93 GB in 27 s
+  92k -> 93k             12 tensors, bfloat16, 4932.9 MB: fast 0.3296  compact 0.3182  ZipNN 0.4451  [peak memory 15.6 GB, free now 15.2 GB]
+== BLOOM 1k (3 pairs): mlcodec fast 0.3341, compact 0.3221, ZipNN here 0.4483, FM-Delta here not measured   | paper: ULPack 0.3255, FM-Delta 0.3677, ZipNN 0.4483
+== BLOOM 5k: nothing measured
+== BLOOM 10k: nothing measured
+total time 7 min
+FILES: result.txt 

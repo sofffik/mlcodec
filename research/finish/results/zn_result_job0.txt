@@ -1,0 +1,239 @@
+mode zn job 0 | 2026-12-03T13:00:54Z | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+  warnings.warn(
+ZN machine | AMD EPYC 9V74 80-Core Processor | 4 cores | python 3.12.16 | numpy 2.5.5 | mlcodec 0.2.11 | zipnn <function ZipNN.__version__ at 0x7581c822a700>
+ZN data | bf16 | 290 tensors | 988.0655 MB | bfloat16
+ZN row | bf16 | tensors | 1 thr | mlcodec fast | 66.616 % | enc 1120 | dec 3217
+ZN row | bf16 | tensors | 1 thr | mlcodec compact | 65.975 % | enc 537 | dec 852
+ZN row | bf16 | tensors | 1 thr | mlcodec auto | 66.616 % | enc 402 | dec 3898
+ZN row | bf16 | tensors | 1 thr | ZipNN | 66.608 % | enc 1184 | dec 2278
+ZN verdict | bf16 | tensors | 1 thr | fast vs ZipNN | size +0.008 | enc x0.95 | dec x1.41 | LOSS
+ZN verdict | bf16 | tensors | 1 thr | compact vs ZipNN | size -0.633 | enc x0.45 | dec x0.37 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | bf16 | tensors | 1 thr | auto vs ZipNN | size +0.008 | enc x0.34 | dec x1.71 | LOSS
+ZN row | bf16 | module | 1 thr | mlcodec fast | 66.620 % | enc 1178 | dec 3271
+ZN row | bf16 | module | 1 thr | mlcodec compact | 65.980 % | enc 467 | dec 787
+ZN row | bf16 | module | 1 thr | mlcodec auto | 66.620 % | enc 346 | dec 3311
+ZN row | bf16 | module | 1 thr | ZipNN | 66.608 % | enc 1184 | dec 2278 | same as tensors
+ZN verdict | bf16 | module | 1 thr | fast vs ZipNN | size +0.012 | enc x0.99 | dec x1.44 | LOSS
+ZN verdict | bf16 | module | 1 thr | compact vs ZipNN | size -0.628 | enc x0.39 | dec x0.35 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | bf16 | module | 1 thr | auto vs ZipNN | size +0.012 | enc x0.29 | dec x1.45 | LOSS
+ZN row | bf16 | tensors | 4 thr | mlcodec fast | 66.616 % | enc 2652 | dec 7704
+ZN row | bf16 | tensors | 4 thr | mlcodec compact | 65.975 % | enc 997 | dec 1654
+ZN row | bf16 | tensors | 4 thr | mlcodec auto | 66.616 % | enc 762 | dec 7701
+ZN row | bf16 | tensors | 4 thr | ZipNN | 66.608 % | enc 2219 | dec 4889
+ZN verdict | bf16 | tensors | 4 thr | fast vs ZipNN | size +0.008 | enc x1.20 | dec x1.58 | TRADE | smaller=ZipNN | behind=none
+ZN verdict | bf16 | tensors | 4 thr | compact vs ZipNN | size -0.633 | enc x0.45 | dec x0.34 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | bf16 | tensors | 4 thr | auto vs ZipNN | size +0.008 | enc x0.34 | dec x1.58 | LOSS
+ZN row | bf16 | module | 4 thr | mlcodec fast | 66.620 % | enc 1510 | dec 4599
+ZN row | bf16 | module | 4 thr | mlcodec compact | 65.980 % | enc 776 | dec 1435
+ZN row | bf16 | module | 4 thr | mlcodec auto | 66.620 % | enc 629 | dec 4635
+ZN row | bf16 | module | 4 thr | ZipNN | 66.608 % | enc 2219 | dec 4889 | same as tensors
+ZN verdict | bf16 | module | 4 thr | fast vs ZipNN | size +0.012 | enc x0.68 | dec x0.94 | LOSS
+ZN verdict | bf16 | module | 4 thr | compact vs ZipNN | size -0.628 | enc x0.35 | dec x0.29 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | bf16 | module | 4 thr | auto vs ZipNN | size +0.012 | enc x0.28 | dec x0.95 | LOSS
+ZN data | f16 | 290 tensors | 723.6422 MB | float16
+ZN row | f16 | tensors | 1 thr | mlcodec fast | 84.852 % | enc 1498 | dec 2636
+ZN row | f16 | tensors | 1 thr | mlcodec compact | 84.752 % | enc 504 | dec 1104
+ZN row | f16 | tensors | 1 thr | mlcodec auto | 84.852 % | enc 387 | dec 2627
+ZN row | f16 | tensors | 1 thr | ZipNN | 84.875 % | enc 1230 | dec 2611
+ZN verdict | f16 | tensors | 1 thr | fast vs ZipNN | size -0.023 | enc x1.22 | dec x1.01 | WIN
+ZN verdict | f16 | tensors | 1 thr | compact vs ZipNN | size -0.123 | enc x0.41 | dec x0.42 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f16 | tensors | 1 thr | auto vs ZipNN | size -0.023 | enc x0.31 | dec x1.01 | TRADE | smaller=ours | behind=enc
+ZN row | f16 | module | 1 thr | mlcodec fast | 84.858 % | enc 975 | dec 2120
+ZN row | f16 | module | 1 thr | mlcodec compact | 84.758 % | enc 422 | dec 1146
+ZN row | f16 | module | 1 thr | mlcodec auto | 84.858 % | enc 336 | dec 2061
+ZN row | f16 | module | 1 thr | ZipNN | 84.875 % | enc 1230 | dec 2611 | same as tensors
+ZN verdict | f16 | module | 1 thr | fast vs ZipNN | size -0.017 | enc x0.79 | dec x0.81 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f16 | module | 1 thr | compact vs ZipNN | size -0.117 | enc x0.34 | dec x0.44 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f16 | module | 1 thr | auto vs ZipNN | size -0.017 | enc x0.27 | dec x0.79 | TRADE | smaller=ours | behind=enc+dec
+ZN row | f16 | tensors | 4 thr | mlcodec fast | 84.852 % | enc 2061 | dec 4313
+ZN row | f16 | tensors | 4 thr | mlcodec compact | 84.752 % | enc 751 | dec 2188
+ZN row | f16 | tensors | 4 thr | mlcodec auto | 84.852 % | enc 602 | dec 4372
+ZN row | f16 | tensors | 4 thr | ZipNN | 84.875 % | enc 2218 | dec 4669
+ZN verdict | f16 | tensors | 4 thr | fast vs ZipNN | size -0.023 | enc x0.93 | dec x0.92 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f16 | tensors | 4 thr | compact vs ZipNN | size -0.123 | enc x0.34 | dec x0.47 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f16 | tensors | 4 thr | auto vs ZipNN | size -0.023 | enc x0.27 | dec x0.94 | TRADE | smaller=ours | behind=enc+dec
+ZN row | f16 | module | 4 thr | mlcodec fast | 84.858 % | enc 1173 | dec 2912
+ZN row | f16 | module | 4 thr | mlcodec compact | 84.758 % | enc 589 | dec 1732
+ZN row | f16 | module | 4 thr | mlcodec auto | 84.858 % | enc 481 | dec 2918
+ZN row | f16 | module | 4 thr | ZipNN | 84.875 % | enc 2218 | dec 4669 | same as tensors
+ZN verdict | f16 | module | 4 thr | fast vs ZipNN | size -0.017 | enc x0.53 | dec x0.62 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f16 | module | 4 thr | compact vs ZipNN | size -0.117 | enc x0.27 | dec x0.37 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f16 | module | 4 thr | auto vs ZipNN | size -0.017 | enc x0.22 | dec x0.62 | TRADE | smaller=ours | behind=enc+dec
+ZN data | f32 | 160 tensors | 548.0909 MB | float32
+ZN row | f32 | tensors | 1 thr | mlcodec fast | 75.713 % | enc 1035 | dec 2415
+ZN row | f32 | tensors | 1 thr | mlcodec compact | 75.591 % | enc 975 | dec 1936
+ZN row | f32 | tensors | 1 thr | mlcodec auto | 75.711 % | enc 520 | dec 2415
+ZN row | f32 | tensors | 1 thr | ZipNN | 75.946 % | enc 879 | dec 4469
+ZN verdict | f32 | tensors | 1 thr | fast vs ZipNN | size -0.232 | enc x1.18 | dec x0.54 | TRADE | smaller=ours | behind=dec
+ZN verdict | f32 | tensors | 1 thr | compact vs ZipNN | size -0.355 | enc x1.11 | dec x0.43 | TRADE | smaller=ours | behind=dec
+ZN verdict | f32 | tensors | 1 thr | auto vs ZipNN | size -0.234 | enc x0.59 | dec x0.54 | TRADE | smaller=ours | behind=enc+dec
+ZN row | f32 | module | 1 thr | mlcodec fast | 75.717 % | enc 768 | dec 1929
+ZN row | f32 | module | 1 thr | mlcodec compact | 75.595 % | enc 736 | dec 1647
+ZN row | f32 | module | 1 thr | mlcodec auto | 75.715 % | enc 443 | dec 1947
+ZN row | f32 | module | 1 thr | ZipNN | 75.946 % | enc 879 | dec 4469 | same as tensors
+ZN verdict | f32 | module | 1 thr | fast vs ZipNN | size -0.228 | enc x0.87 | dec x0.43 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f32 | module | 1 thr | compact vs ZipNN | size -0.351 | enc x0.84 | dec x0.37 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f32 | module | 1 thr | auto vs ZipNN | size -0.230 | enc x0.50 | dec x0.44 | TRADE | smaller=ours | behind=enc+dec
+ZN row | f32 | tensors | 4 thr | mlcodec fast | 75.713 % | enc 1458 | dec 4024
+ZN row | f32 | tensors | 4 thr | mlcodec compact | 75.591 % | enc 1504 | dec 3256
+ZN row | f32 | tensors | 4 thr | mlcodec auto | 75.711 % | enc 796 | dec 4033
+ZN row | f32 | tensors | 4 thr | ZipNN | 75.946 % | enc 1789 | dec 7328
+ZN verdict | f32 | tensors | 4 thr | fast vs ZipNN | size -0.232 | enc x0.81 | dec x0.55 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f32 | tensors | 4 thr | compact vs ZipNN | size -0.355 | enc x0.84 | dec x0.44 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f32 | tensors | 4 thr | auto vs ZipNN | size -0.234 | enc x0.44 | dec x0.55 | TRADE | smaller=ours | behind=enc+dec
+ZN row | f32 | module | 4 thr | mlcodec fast | 75.717 % | enc 989 | dec 2787
+ZN row | f32 | module | 4 thr | mlcodec compact | 75.595 % | enc 980 | dec 2354
+ZN row | f32 | module | 4 thr | mlcodec auto | 75.715 % | enc 606 | dec 2867
+ZN row | f32 | module | 4 thr | ZipNN | 75.946 % | enc 1789 | dec 7328 | same as tensors
+ZN verdict | f32 | module | 4 thr | fast vs ZipNN | size -0.228 | enc x0.55 | dec x0.38 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f32 | module | 4 thr | compact vs ZipNN | size -0.351 | enc x0.55 | dec x0.32 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f32 | module | 4 thr | auto vs ZipNN | size -0.230 | enc x0.34 | dec x0.39 | TRADE | smaller=ours | behind=enc+dec
+ZN data | f32as16 | 76 tensors | 281.7065 MB | float32
+ZN row | f32as16 | tensors | 1 thr | mlcodec fast | 41.871 % | enc 1299 | dec 2025
+ZN row | f32as16 | tensors | 1 thr | mlcodec compact | 41.795 % | enc 698 | dec 1445
+ZN row | f32as16 | tensors | 1 thr | mlcodec auto | 41.871 % | enc 466 | dec 2020
+ZN row | f32as16 | tensors | 1 thr | ZipNN | 42.159 % | enc 745 | dec 2893
+ZN verdict | f32as16 | tensors | 1 thr | fast vs ZipNN | size -0.288 | enc x1.74 | dec x0.70 | TRADE | smaller=ours | behind=dec
+ZN verdict | f32as16 | tensors | 1 thr | compact vs ZipNN | size -0.363 | enc x0.94 | dec x0.50 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f32as16 | tensors | 1 thr | auto vs ZipNN | size -0.288 | enc x0.63 | dec x0.70 | TRADE | smaller=ours | behind=enc+dec
+ZN row | f32as16 | module | 1 thr | mlcodec fast | 41.875 % | enc 1042 | dec 1783
+ZN row | f32as16 | module | 1 thr | mlcodec compact | 41.800 % | enc 622 | dec 1337
+ZN row | f32as16 | module | 1 thr | mlcodec auto | 41.875 % | enc 431 | dec 1806
+ZN row | f32as16 | module | 1 thr | ZipNN | 42.159 % | enc 745 | dec 2893 | same as tensors
+ZN verdict | f32as16 | module | 1 thr | fast vs ZipNN | size -0.284 | enc x1.40 | dec x0.62 | TRADE | smaller=ours | behind=dec
+ZN verdict | f32as16 | module | 1 thr | compact vs ZipNN | size -0.359 | enc x0.83 | dec x0.46 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f32as16 | module | 1 thr | auto vs ZipNN | size -0.284 | enc x0.58 | dec x0.62 | TRADE | smaller=ours | behind=enc+dec
+ZN row | f32as16 | tensors | 4 thr | mlcodec fast | 41.871 % | enc 2438 | dec 4063
+ZN row | f32as16 | tensors | 4 thr | mlcodec compact | 41.795 % | enc 1357 | dec 2898
+ZN row | f32as16 | tensors | 4 thr | mlcodec auto | 41.871 % | enc 954 | dec 4107
+ZN row | f32as16 | tensors | 4 thr | ZipNN | 42.159 % | enc 1615 | dec 5565
+ZN verdict | f32as16 | tensors | 4 thr | fast vs ZipNN | size -0.288 | enc x1.51 | dec x0.73 | TRADE | smaller=ours | behind=dec
+ZN verdict | f32as16 | tensors | 4 thr | compact vs ZipNN | size -0.363 | enc x0.84 | dec x0.52 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f32as16 | tensors | 4 thr | auto vs ZipNN | size -0.288 | enc x0.59 | dec x0.74 | TRADE | smaller=ours | behind=enc+dec
+ZN row | f32as16 | module | 4 thr | mlcodec fast | 41.875 % | enc 1654 | dec 3206
+ZN row | f32as16 | module | 4 thr | mlcodec compact | 41.800 % | enc 1089 | dec 2393
+ZN row | f32as16 | module | 4 thr | mlcodec auto | 41.875 % | enc 794 | dec 3113
+ZN row | f32as16 | module | 4 thr | ZipNN | 42.159 % | enc 1615 | dec 5565 | same as tensors
+ZN verdict | f32as16 | module | 4 thr | fast vs ZipNN | size -0.284 | enc x1.02 | dec x0.58 | TRADE | smaller=ours | behind=dec
+ZN verdict | f32as16 | module | 4 thr | compact vs ZipNN | size -0.359 | enc x0.67 | dec x0.43 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | f32as16 | module | 4 thr | auto vs ZipNN | size -0.284 | enc x0.49 | dec x0.56 | TRADE | smaller=ours | behind=enc+dec
+ZN data | d-bf16 | 290 tensors | 723.6422 MB | bfloat16
+ZN row | d-bf16 | tensors | 1 thr | mlcodec fast | 46.048 % | enc 594 | dec 893
+ZN row | d-bf16 | tensors | 1 thr | mlcodec compact | 43.741 % | enc 274 | dec 405
+ZN row | d-bf16 | tensors | 1 thr | mlcodec auto | 46.004 % | enc 189 | dec 905
+ZN row | d-bf16 | tensors | 1 thr | ZipNN | 53.248 % | enc 775 | dec 1129
+ZN verdict | d-bf16 | tensors | 1 thr | fast vs ZipNN | size -7.200 | enc x0.77 | dec x0.79 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-bf16 | tensors | 1 thr | compact vs ZipNN | size -9.506 | enc x0.35 | dec x0.36 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-bf16 | tensors | 1 thr | auto vs ZipNN | size -7.244 | enc x0.24 | dec x0.80 | TRADE | smaller=ours | behind=enc+dec
+ZN row | d-bf16 | module | 1 thr | mlcodec fast | 46.054 % | enc 542 | dec 837
+ZN row | d-bf16 | module | 1 thr | mlcodec compact | 43.748 % | enc 260 | dec 387
+ZN row | d-bf16 | module | 1 thr | mlcodec auto | 46.010 % | enc 183 | dec 820
+ZN row | d-bf16 | module | 1 thr | ZipNN | 53.248 % | enc 775 | dec 1129 | same as tensors
+ZN verdict | d-bf16 | module | 1 thr | fast vs ZipNN | size -7.194 | enc x0.70 | dec x0.74 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-bf16 | module | 1 thr | compact vs ZipNN | size -9.500 | enc x0.34 | dec x0.34 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-bf16 | module | 1 thr | auto vs ZipNN | size -7.237 | enc x0.24 | dec x0.73 | TRADE | smaller=ours | behind=enc+dec
+ZN row | d-bf16 | tensors | 4 thr | mlcodec fast | 46.048 % | enc 929 | dec 1579
+ZN row | d-bf16 | tensors | 4 thr | mlcodec compact | 43.741 % | enc 417 | dec 703
+ZN row | d-bf16 | tensors | 4 thr | mlcodec auto | 46.004 % | enc 301 | dec 1580
+ZN row | d-bf16 | tensors | 4 thr | ZipNN | 53.248 % | enc 1371 | dec 2012
+ZN verdict | d-bf16 | tensors | 4 thr | fast vs ZipNN | size -7.200 | enc x0.68 | dec x0.78 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-bf16 | tensors | 4 thr | compact vs ZipNN | size -9.506 | enc x0.30 | dec x0.35 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-bf16 | tensors | 4 thr | auto vs ZipNN | size -7.244 | enc x0.22 | dec x0.79 | TRADE | smaller=ours | behind=enc+dec
+ZN row | d-bf16 | module | 4 thr | mlcodec fast | 46.054 % | enc 775 | dec 1357
+ZN row | d-bf16 | module | 4 thr | mlcodec compact | 43.748 % | enc 381 | dec 652
+ZN row | d-bf16 | module | 4 thr | mlcodec auto | 46.010 % | enc 281 | dec 1383
+ZN row | d-bf16 | module | 4 thr | ZipNN | 53.248 % | enc 1371 | dec 2012 | same as tensors
+ZN verdict | d-bf16 | module | 4 thr | fast vs ZipNN | size -7.194 | enc x0.57 | dec x0.67 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-bf16 | module | 4 thr | compact vs ZipNN | size -9.500 | enc x0.28 | dec x0.32 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-bf16 | module | 4 thr | auto vs ZipNN | size -7.237 | enc x0.20 | dec x0.69 | TRADE | smaller=ours | behind=enc+dec
+ZN data | d-pythia | 76 tensors | 281.7065 MB | float32
+ZN row | d-pythia | tensors | 1 thr | mlcodec fast | 30.401 % | enc 605 | dec 847
+ZN row | d-pythia | tensors | 1 thr | mlcodec compact | 29.972 % | enc 347 | dec 495
+ZN row | d-pythia | tensors | 1 thr | mlcodec auto | 30.400 % | enc 222 | dec 847
+ZN row | d-pythia | tensors | 1 thr | ZipNN | 35.095 % | enc 588 | dec 1482
+ZN verdict | d-pythia | tensors | 1 thr | fast vs ZipNN | size -4.694 | enc x1.03 | dec x0.57 | TRADE | smaller=ours | behind=dec
+ZN verdict | d-pythia | tensors | 1 thr | compact vs ZipNN | size -5.123 | enc x0.59 | dec x0.33 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-pythia | tensors | 1 thr | auto vs ZipNN | size -4.694 | enc x0.38 | dec x0.57 | TRADE | smaller=ours | behind=enc+dec
+ZN row | d-pythia | module | 1 thr | mlcodec fast | 30.405 % | enc 556 | dec 814
+ZN row | d-pythia | module | 1 thr | mlcodec compact | 29.976 % | enc 329 | dec 484
+ZN row | d-pythia | module | 1 thr | mlcodec auto | 30.405 % | enc 215 | dec 813
+ZN row | d-pythia | module | 1 thr | ZipNN | 35.095 % | enc 588 | dec 1482 | same as tensors
+ZN verdict | d-pythia | module | 1 thr | fast vs ZipNN | size -4.690 | enc x0.95 | dec x0.55 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-pythia | module | 1 thr | compact vs ZipNN | size -5.119 | enc x0.56 | dec x0.33 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-pythia | module | 1 thr | auto vs ZipNN | size -4.690 | enc x0.37 | dec x0.55 | TRADE | smaller=ours | behind=enc+dec
+ZN row | d-pythia | tensors | 4 thr | mlcodec fast | 30.401 % | enc 1249 | dec 1753
+ZN row | d-pythia | tensors | 4 thr | mlcodec compact | 29.972 % | enc 669 | dec 1034
+ZN row | d-pythia | tensors | 4 thr | mlcodec auto | 30.400 % | enc 465 | dec 1714
+ZN row | d-pythia | tensors | 4 thr | ZipNN | 35.095 % | enc 1153 | dec 2500
+ZN verdict | d-pythia | tensors | 4 thr | fast vs ZipNN | size -4.694 | enc x1.08 | dec x0.70 | TRADE | smaller=ours | behind=dec
+ZN verdict | d-pythia | tensors | 4 thr | compact vs ZipNN | size -5.123 | enc x0.58 | dec x0.41 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-pythia | tensors | 4 thr | auto vs ZipNN | size -4.694 | enc x0.40 | dec x0.69 | TRADE | smaller=ours | behind=enc+dec
+ZN row | d-pythia | module | 4 thr | mlcodec fast | 30.405 % | enc 1031 | dec 1588
+ZN row | d-pythia | module | 4 thr | mlcodec compact | 29.976 % | enc 606 | dec 963
+ZN row | d-pythia | module | 4 thr | mlcodec auto | 30.405 % | enc 412 | dec 1593
+ZN row | d-pythia | module | 4 thr | ZipNN | 35.095 % | enc 1153 | dec 2500 | same as tensors
+ZN verdict | d-pythia | module | 4 thr | fast vs ZipNN | size -4.690 | enc x0.89 | dec x0.64 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-pythia | module | 4 thr | compact vs ZipNN | size -5.119 | enc x0.53 | dec x0.39 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-pythia | module | 4 thr | auto vs ZipNN | size -4.690 | enc x0.36 | dec x0.64 | TRADE | smaller=ours | behind=enc+dec
+ZN data | d-pythia16 | 76 tensors | 140.8532 MB | float16
+ZN row | d-pythia16 | tensors | 1 thr | mlcodec fast | 60.802 % | enc 653 | dec 985
+ZN row | d-pythia16 | tensors | 1 thr | mlcodec compact | 59.936 % | enc 253 | dec 373
+ZN row | d-pythia16 | tensors | 1 thr | mlcodec auto | 60.798 % | enc 185 | dec 988
+ZN row | d-pythia16 | tensors | 1 thr | ZipNN | 67.914 % | enc 733 | dec 2121
+ZN verdict | d-pythia16 | tensors | 1 thr | fast vs ZipNN | size -7.112 | enc x0.89 | dec x0.46 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-pythia16 | tensors | 1 thr | compact vs ZipNN | size -7.978 | enc x0.35 | dec x0.18 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-pythia16 | tensors | 1 thr | auto vs ZipNN | size -7.115 | enc x0.25 | dec x0.47 | TRADE | smaller=ours | behind=enc+dec
+ZN row | d-pythia16 | module | 1 thr | mlcodec fast | 60.810 % | enc 552 | dec 905
+ZN row | d-pythia16 | module | 1 thr | mlcodec compact | 59.944 % | enc 236 | dec 362
+ZN row | d-pythia16 | module | 1 thr | mlcodec auto | 60.807 % | enc 176 | dec 908
+ZN row | d-pythia16 | module | 1 thr | ZipNN | 67.914 % | enc 733 | dec 2121 | same as tensors
+ZN verdict | d-pythia16 | module | 1 thr | fast vs ZipNN | size -7.104 | enc x0.75 | dec x0.43 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-pythia16 | module | 1 thr | compact vs ZipNN | size -7.970 | enc x0.32 | dec x0.17 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-pythia16 | module | 1 thr | auto vs ZipNN | size -7.107 | enc x0.24 | dec x0.43 | TRADE | smaller=ours | behind=enc+dec
+ZN row | d-pythia16 | tensors | 4 thr | mlcodec fast | 60.802 % | enc 1393 | dec 2091
+ZN row | d-pythia16 | tensors | 4 thr | mlcodec compact | 59.936 % | enc 500 | dec 759
+ZN row | d-pythia16 | tensors | 4 thr | mlcodec auto | 60.798 % | enc 382 | dec 2093
+ZN row | d-pythia16 | tensors | 4 thr | ZipNN | 67.914 % | enc 1391 | dec 2817
+ZN verdict | d-pythia16 | tensors | 4 thr | fast vs ZipNN | size -7.112 | enc x1.00 | dec x0.74 | TRADE | smaller=ours | behind=dec
+ZN verdict | d-pythia16 | tensors | 4 thr | compact vs ZipNN | size -7.978 | enc x0.36 | dec x0.27 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-pythia16 | tensors | 4 thr | auto vs ZipNN | size -7.115 | enc x0.27 | dec x0.74 | TRADE | smaller=ours | behind=enc+dec
+ZN row | d-pythia16 | module | 4 thr | mlcodec fast | 60.810 % | enc 993 | dec 1742
+ZN row | d-pythia16 | module | 4 thr | mlcodec compact | 59.944 % | enc 443 | dec 712
+ZN row | d-pythia16 | module | 4 thr | mlcodec auto | 60.807 % | enc 339 | dec 1752
+ZN row | d-pythia16 | module | 4 thr | ZipNN | 67.914 % | enc 1391 | dec 2817 | same as tensors
+ZN verdict | d-pythia16 | module | 4 thr | fast vs ZipNN | size -7.104 | enc x0.71 | dec x0.62 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-pythia16 | module | 4 thr | compact vs ZipNN | size -7.970 | enc x0.32 | dec x0.25 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-pythia16 | module | 4 thr | auto vs ZipNN | size -7.107 | enc x0.24 | dec x0.62 | TRADE | smaller=ours | behind=enc+dec
+ZN data | d-mberts | 208 tensors | 534.3114 MB | float32
+ZN row | d-mberts | tensors | 1 thr | mlcodec fast | 80.030 % | enc 510 | dec 1069
+ZN row | d-mberts | tensors | 1 thr | mlcodec compact | 78.196 % | enc 467 | dec 798
+ZN row | d-mberts | tensors | 1 thr | mlcodec auto | 80.026 % | enc 250 | dec 1072
+ZN row | d-mberts | tensors | 1 thr | ZipNN | 80.993 % | enc 601 | dec 1767
+ZN verdict | d-mberts | tensors | 1 thr | fast vs ZipNN | size -0.963 | enc x0.85 | dec x0.60 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-mberts | tensors | 1 thr | compact vs ZipNN | size -2.797 | enc x0.78 | dec x0.45 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-mberts | tensors | 1 thr | auto vs ZipNN | size -0.966 | enc x0.42 | dec x0.61 | TRADE | smaller=ours | behind=enc+dec
+ZN row | d-mberts | module | 1 thr | mlcodec fast | 80.036 % | enc 442 | dec 956
+ZN row | d-mberts | module | 1 thr | mlcodec compact | 78.202 % | enc 397 | dec 729
+ZN row | d-mberts | module | 1 thr | mlcodec auto | 80.033 % | enc 228 | dec 957
+ZN row | d-mberts | module | 1 thr | ZipNN | 80.993 % | enc 601 | dec 1767 | same as tensors
+ZN verdict | d-mberts | module | 1 thr | fast vs ZipNN | size -0.956 | enc x0.74 | dec x0.54 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-mberts | module | 1 thr | compact vs ZipNN | size -2.790 | enc x0.66 | dec x0.41 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-mberts | module | 1 thr | auto vs ZipNN | size -0.960 | enc x0.38 | dec x0.54 | TRADE | smaller=ours | behind=enc+dec
+ZN row | d-mberts | tensors | 4 thr | mlcodec fast | 80.030 % | enc 795 | dec 2026
+ZN row | d-mberts | tensors | 4 thr | mlcodec compact | 78.196 % | enc 749 | dec 1504
+ZN row | d-mberts | tensors | 4 thr | mlcodec auto | 80.026 % | enc 401 | dec 2037
+ZN row | d-mberts | tensors | 4 thr | ZipNN | 80.993 % | enc 1285 | dec 2847
+ZN verdict | d-mberts | tensors | 4 thr | fast vs ZipNN | size -0.963 | enc x0.62 | dec x0.71 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-mberts | tensors | 4 thr | compact vs ZipNN | size -2.797 | enc x0.58 | dec x0.53 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-mberts | tensors | 4 thr | auto vs ZipNN | size -0.966 | enc x0.31 | dec x0.72 | TRADE | smaller=ours | behind=enc+dec
+ZN row | d-mberts | module | 4 thr | mlcodec fast | 80.036 % | enc 619 | dec 1654
+ZN row | d-mberts | module | 4 thr | mlcodec compact | 78.202 % | enc 595 | dec 1266
+ZN row | d-mberts | module | 4 thr | mlcodec auto | 80.033 % | enc 342 | dec 1615
+ZN row | d-mberts | module | 4 thr | ZipNN | 80.993 % | enc 1285 | dec 2847 | same as tensors
+ZN verdict | d-mberts | module | 4 thr | fast vs ZipNN | size -0.956 | enc x0.48 | dec x0.58 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-mberts | module | 4 thr | compact vs ZipNN | size -2.790 | enc x0.46 | dec x0.44 | TRADE | smaller=ours | behind=enc+dec
+ZN verdict | d-mberts | module | 4 thr | auto vs ZipNN | size -0.960 | enc x0.27 | dec x0.57 | TRADE | smaller=ours | behind=enc+dec
+ZN summary | rows 128 | WIN 1 | TRADE 88 | LOSS 7
+ZN losses | bf16|tensors|1 thr|fast; bf16|tensors|1 thr|auto; bf16|module|1 thr|fast; bf16|module|1 thr|auto; bf16|tensors|4 thr|auto; bf16|module|4 thr|fast; bf16|module|4 thr|auto
+FILES: result.txt 

@@ -436,6 +436,170 @@ static int dict_build(Scratch *S, const uint8_t *restrict V, size_t n, uint16_t 
     for (k = 0; (size_t)k < lim; k++) { D[k] = cand[k].val; map[cand[k].val] = (uint8_t)(k + 1); sum += cand[k].cnt; }
     *cov = sum; *ns = tot; return nd;
 }
+/* ---- 16-bit values whose low bits are not random (block form 14) ----
+   The plain coder keeps the low plane (seven mantissa bits and the sign) as one raw byte a value. That is right for trained
+   weights, whose low bits are noise, and wrong for values that were rounded to fewer bits before they were stored: an IEEE
+   half that holds a bfloat16 number has three zero bits there, and so has every half-precision file converted from
+   bfloat16 weights (the float file of most GGUF repositories). Form 14, kind 0, writes BOTH planes as byte sections with
+   prefix codes: [14][0][low plane][high plane], the planes being those of pl_split16. It is taken when a sample says the low plane
+   costs at most seven bits a value. */
+static int skew16(Scratch *S, const uint8_t *restrict V, size_t n)
+{
+    uint32_t h[NS]; uint8_t lens[NS]; size_t b, i, c = 0, st; uint64_t bits; int used = 0, k;
+    /* about 4096 values of a large block: enough to tell a five-bit plane from an eight-bit one, and under 1 % of the block's coding time
+       (64 of every 1024, as the other scans take, cost the fast profile 12-14 % of its encode speed on ordinary weights) */
+#if defined(FDL4_SKEW_DENSE)                                               /* measurement builds only */
+    st = n < SCAN_MIN ? 64 : 1024;
+#else
+    st = n < SCAN_MIN ? 64 : (n / 64 > 1024 ? (n / 64) & ~(size_t)63 : 1024);
+#endif
+    memset(h, 0, sizeof(h));
+    for (b = 0; b + 64 <= n; b += st) { for (i = b; i < b + 64; i++) { uint16_t t; memcpy(&t, V + 2 * i, 2); h[(uint8_t)((uint32_t)(t << 1) | (t >> 15))]++; } c += 64; }
+    if (!c) return 0;
+    for (k = 0; k < NS; k++) used += h[k] != 0;
+    if (used < 2) return 1;
+    bits = huff_lengths(h, NS, HMAXS, lens);
+    (void)S;
+    return bits <= 7 * (uint64_t)c;
+}
+static size_t enc_skew16(Scratch *S, const uint8_t *V, size_t n, uint8_t *out)
+{
+    size_t o = 2;
+    pl_split16(V, n, S->sym, S->tmp);                                     /* not S->ix: the dictionary wrapper keeps its indices there around this call */
+    out[0] = 14; out[1] = 0; o += put_bytes(S, S->tmp, n, out + o); o += put_bytes(S, S->sym, n, out + o);
+    memset(out + o, 0, 8); return o;
+}
+/* ---- form 14, kind 1: the top three mantissa bits coded together with the exponent (compact profile) ----
+   In trained weights the mantissa is not uniform inside an exponent bin: the density of the values falls across the bin,
+   more steeply for the large exponents. The plain coder codes the exponent byte and keeps seven mantissa bits and the
+   sign raw. Here the symbol is (exponent, top three mantissa bits) for the frequent exponents and the exponent alone for
+   the rare ones (splitting a rare exponent eight ways would waste table precision); four mantissa bits and the sign
+   stay raw, five bits a value. Measured on a real bfloat16 model before it was built: 0.065-0.078 bit a value
+   (research/codec_free/wctx_result.txt).
+   Layout: [14][1][J][P][J + P exponent bytes][u32 count of values with a rare exponent][rANS section of the symbols]
+           [three bits for each rare-exponent value, in order][five bits for every value]
+   symbol s < 8J: exponent slot s >> 3, top bits s & 7;  8J <= s < 8J + P: rare exponent s - 8J, its top bits in the side stream. */
+#define JMAXJ 24
+/* one byte plane, one static rANS table: [k u16][k x (symbol, frequency u16)][NL states][length u32][16-bit words] */
+static size_t rans_put(Scratch *S, const uint8_t *restrict sym, size_t n, const uint32_t *h, uint8_t *restrict out)
+{
+    uint16_t f[NS], k = 0; size_t o = 2, i; int s, q; uint16_t *restrict p = S->words + S->wcap; uint32_t len, x[NL]; const Enc *restrict en = S->enc[0];
+    if (!normalise(h, NS, f)) return 0;
+    build_enc(S, 0, f, NS);
+    for (s = 0; s < NS; s++) if (f[s]) { out[o++] = (uint8_t)s; memcpy(out + o, &f[s], 2); o += 2; k++; }
+    memcpy(out, &k, 2);
+    for (q = 0; q < NL; q++) x[q] = RL;
+    i = n;
+    while (i & (NL - 1)) { i--; x[i & (NL - 1)] = put16(x[i & (NL - 1)], &p, &en[sym[i]]); }
+    while (i) { i -= NL; for (q = NL; q-- > 0;) x[q] = put16(x[q], &p, &en[sym[i + q]]); }
+    memcpy(out + o, x, 4 * NL); o += 4 * NL;
+    len = (uint32_t)((S->words + S->wcap - p) * 2); memcpy(out + o, &len, 4); o += 4; memcpy(out + o, p, len); o += len;
+    return o;
+}
+static int rans_get(Scratch *S, const uint8_t *in, size_t blen, size_t *used_out, uint8_t *restrict sym, size_t n)
+{
+    uint16_t k, fq[NS]; uint32_t cum = 0, tot = 0, len, x[NL], q; size_t o = 2, i; int s, j; const uint8_t *p, *pend; uint32_t *restrict mt = S->mt;
+    if (blen < 2) return 1;
+    memcpy(&k, in, 2);
+    if (k < 1 || k > NS || blen < o + (size_t)k * 3 + 4 * NL + 4) return 1;
+    memset(fq, 0, sizeof(fq));
+    for (j = 0; j < k; j++) { s = in[o++]; memcpy(&fq[s], in + o, 2); o += 2; }
+    for (s = 0; s < NS; s++) { if (fq[s] > TOT) return 1; tot += fq[s]; }
+    if (tot != TOT) return 1;                                               /* the table must cover the whole range */
+    for (s = 0; s < NS; s++) { for (q = 0; q < fq[s]; q++) mt[cum + q] = (uint32_t)s | ((uint32_t)fq[s] << 8) | (q << 20); cum += fq[s]; }
+    memcpy(x, in + o, 4 * NL); o += 4 * NL; memcpy(&len, in + o, 4); o += 4;
+    if (len > blen - o) return 1;
+    p = in + o; pend = p + len; i = 0;
+    for (;;) { size_t g = (n - i) / NL, r2 = (size_t)(pend - p) / (2 * NL), kk; if (r2 < g) g = r2; if (g < 8) break; for (kk = 0; kk < g; kk++, i += NL) for (j = 0; j < NL; j++) x[j] = getm(x[j], &p, mt, &sym[i + j]); }
+    for (; i + NL <= n; i += NL) { for (j = 0; j < NL; j++) x[j] = getm(x[j], &p, mt, &sym[i + j]); if (p > pend) return 1; }
+    for (; i < n; i++) { if (p > pend) return 1; x[i & (NL - 1)] = getm(x[i & (NL - 1)], &p, mt, &sym[i]); }
+    if (p > pend) return 1;
+    *used_out = o + len; return 0;
+}
+static size_t enc_joint16(Scratch *S, const uint8_t *restrict V, size_t n, uint8_t *restrict out)
+{
+    uint32_t he[256], hj[2048], hx[NS], n32; uint8_t slot[256], ex[256]; int J = 0, P = 0, e, k, used = 0;
+    size_t i, o = 0, np = 0, rl, sl; uint64_t old, neu, acc = 0, sacc = 0; unsigned nb = 0, snb = 0; size_t rp = 0, sp = 0;
+    uint8_t *restrict sym = S->sym, *restrict r5 = S->tmp, *restrict side = S->tmp + (n * 5) / 8 + 16;
+    memset(he, 0, sizeof(he)); memset(hj, 0, sizeof(hj));
+    for (i = 0; i < n; i++) { uint16_t t; memcpy(&t, V + 2 * i, 2); hj[(t >> 4) & 2047u]++; }
+    for (e = 0; e < 256; e++) for (k = 0; k < 8; k++) he[e] += hj[8 * e + k];
+    memset(slot, 255, 256);
+    for (;;) {                                                              /* the frequent exponents, most frequent first: a slot of eight symbols each */
+        int best = -1;
+        for (e = 0; e < 256; e++) if (slot[e] == 255 && (uint64_t)he[e] * 256 >= n && (best < 0 || he[e] > he[best])) best = e;
+        if (best < 0 || J == JMAXJ) break;
+        slot[best] = (uint8_t)J; ex[J++] = (uint8_t)best;
+    }
+    for (e = 0; e < 256; e++) if (he[e] && slot[e] == 255) { if (8 * J + P == 256) return 0; slot[e] = (uint8_t)(JMAXJ + 1); ex[J + P] = (uint8_t)e; P++; np += he[e]; }
+    if (!J) return 0;
+    memset(hx, 0, sizeof(hx));
+    for (k = 0; k < J; k++) for (e = 0; e < 8; e++) hx[8 * k + e] = hj[8 * ex[k] + e];
+    for (k = 0; k < P; k++) hx[8 * J + k] = he[ex[J + k]];
+    for (k = 0; k < NS; k++) used += hx[k] != 0;
+    if (used < 2) return 0;
+    old = (cost_row(he, 256) >> 16) + 8 * (uint64_t)n; neu = (cost_row(hx, NS) >> 16) + 5 * (uint64_t)n + 3 * (uint64_t)np + 8 * (uint64_t)(3 * used + J + P + 64);
+    if (neu + n / 50 >= old) return 0;                                      /* less than a fiftieth of a bit a value: not worth the slower decode */
+    {   /* the rare exponents' symbol numbers: 8J + their place in the list */
+        uint8_t pidx[256]; memset(pidx, 0, 256);
+        for (k = 0; k < P; k++) pidx[ex[J + k]] = (uint8_t)(8 * J + k);
+        for (i = 0; i < n; i++) {
+            uint16_t t; unsigned m3, r; memcpy(&t, V + 2 * i, 2);
+            e = (t >> 7) & 255; m3 = (t >> 4) & 7u; r = ((t & 15u) << 1) | (t >> 15);
+            acc |= (uint64_t)r << nb; nb += 5; if (nb >= 32) { uint32_t w = (uint32_t)acc; memcpy(r5 + rp, &w, 4); rp += 4; acc >>= 32; nb -= 32; }
+            if (slot[e] <= JMAXJ - 1) sym[i] = (uint8_t)(8 * slot[e] + m3);
+            else { sym[i] = pidx[e]; sacc |= (uint64_t)m3 << snb; snb += 3; if (snb >= 32) { uint32_t w = (uint32_t)sacc; memcpy(side + sp, &w, 4); sp += 4; sacc >>= 32; snb -= 32; } }
+        }
+        memcpy(r5 + rp, &acc, 8); memcpy(side + sp, &sacc, 8);
+    }
+    rl = (n * 5 + 7) / 8; sl = (np * 3 + 7) / 8;
+    out[o++] = 14; out[o++] = 1; out[o++] = (uint8_t)J; out[o++] = (uint8_t)P; memcpy(out + o, ex, (size_t)(J + P)); o += (size_t)(J + P);
+    n32 = (uint32_t)np; memcpy(out + o, &n32, 4); o += 4;
+    { size_t a = rans_put(S, sym, n, hx, out + o); if (!a) return 0; o += a; }
+    memcpy(out + o, side, sl); o += sl; memcpy(out + o, r5, rl); o += rl;
+    memset(out + o, 0, 8); return o;
+}
+static int dec_joint16(Scratch *S, const uint8_t *in, size_t blen, uint8_t *restrict T, size_t n)
+{
+    unsigned J, P, lim; uint32_t np; size_t o = 2, used, i, sbp = 0, rl, sl, left; const uint8_t *ex, *side, *r5; uint8_t *restrict sym = S->sym; uint16_t base[256];
+    if (blen < 4) return 1;
+    J = in[o++]; P = in[o++]; lim = 8 * J + P;
+    if (!J || J > JMAXJ || lim > 256 || blen < o + J + P + 4) return 1;
+    ex = in + o; o += J + P; memcpy(&np, in + o, 4); o += 4;
+    if (np > n) return 1;
+    if (rans_get(S, in + o, blen - o, &used, sym, n)) return 1;
+    o += used; rl = (n * 5 + 7) / 8; sl = ((size_t)np * 3 + 7) / 8;
+    if (blen - o < sl || blen - o - sl < rl) return 1;
+    side = in + o; r5 = side + sl; left = np;
+    for (i = 0; i < 8 * J; i++) base[i] = (uint16_t)(((unsigned)ex[i >> 3] << 7) | ((i & 7u) << 4));
+    for (i = 8 * J; i < 256; i++) base[i] = (uint16_t)(i < lim ? (unsigned)ex[J + i - 8 * J] << 7 : 0);
+    {   /* eight values a round: their forty raw bits are one load; a round with a rare exponent in it takes the slow path below */
+        size_t g, ng = n / 8; unsigned j8 = 8 * J;
+        for (g = 0; g < ng; g++) {
+            uint64_t w; uint16_t t8[8]; const uint8_t *restrict sy = sym + 8 * g; unsigned k, any = 0;
+            memcpy(&w, r5 + 5 * g, 8);
+            for (k = 0; k < 8; k++) { unsigned sv = sy[k], r = (unsigned)(w >> (5 * k)) & 31u; any |= sv >= j8; t8[k] = (uint16_t)(base[sv] | ((r & 1u) << 15) | (r >> 1)); }
+            if (any) for (k = 0; k < 8; k++) if (sy[k] >= j8) {              /* a rare exponent: its three bits come from the side stream */
+                uint32_t v;
+                if (sy[k] >= lim || !left) return 1;
+                memcpy(&v, side + (sbp >> 3), 4); t8[k] |= (uint16_t)(((v >> (sbp & 7)) & 7u) << 4); sbp += 3; left--;
+            }
+            memcpy(T + 16 * g, t8, 16);
+        }
+        for (i = 8 * ng; i < n; i++) {
+            unsigned sv = sym[i], r; uint64_t w; uint16_t t; size_t bp = i * 5;
+            memcpy(&w, r5 + (bp >> 3), 8); r = (unsigned)(w >> (bp & 7)) & 31u;
+            t = base[sv];
+            if (sv >= j8) {
+                uint32_t v;
+                if (sv >= lim || !left) return 1;
+                memcpy(&v, side + (sbp >> 3), 4); t |= (uint16_t)(((v >> (sbp & 7)) & 7u) << 4); sbp += 3; left--;
+            }
+            t |= (uint16_t)(((r & 1u) << 15) | (r >> 1)); memcpy(T + 2 * i, &t, 2);
+        }
+    }
+    return left != 0;
+}
 static size_t enc_vals16(Scratch *S, const uint8_t *V, size_t n, uint8_t *out, int zdone)
 {
     if (!zdone && n >= MIX_MIN && scan16(V, n)) {
@@ -448,6 +612,12 @@ static size_t enc_vals16(Scratch *S, const uint8_t *V, size_t n, uint8_t *out, i
             memset(out + o, 0, 8); return o;
         }
     }
+#if !defined(FDL4_NO_FORM14)                                               /* the switches are for measurement builds only */
+    if (n >= MIX_MIN && skew16(S, V, n)) return enc_skew16(S, V, n, out);
+#if !defined(FDL4_NO_JOINT)
+    if (S->level == 1 && n >= 4096) { size_t j = enc_joint16(S, V, n, out); if (j) return j; }
+#endif
+#endif
     return enc_block16(S, V, NULL, n, out);
 }
 static size_t enc_vals32(Scratch *S, const uint8_t *V, size_t n, uint8_t *out, int zdone)
@@ -537,6 +707,15 @@ static int dec_vals16(Scratch *S, const uint8_t *in, size_t blen, uint8_t *T, si
         o += used;
         if (n1 && dec_vals16(S, in + o, blen - o, S->mixA, n1, 1)) return 1;
         put_nz16(S->mixA, S->bmA, n, T); return 0;
+    }
+    if (blen >= 2 && in[0] == 14 && in[1] == 1) return dec_joint16(S, in, blen, T, n);
+    if (blen >= 1 && in[0] == 14) {                                         /* kind 0: both planes as byte sections */
+        size_t o = 2, used;
+        if (blen < 2 || in[1] != 0) return 1;
+        if (pl_get_codes(S, in + o, blen - o, &used, S->tmp, n)) return 1;
+        o += used;
+        if (pl_get_codes(S, in + o, blen - o, &used, S->sym, n)) return 1;
+        pl_join16(S->sym, S->tmp, n, T); return 0;
     }
     return dec_block16(S, in, blen, NULL, T, n);
 }
@@ -901,6 +1080,7 @@ static double dec_ns(const uint8_t *b, size_t len, size_t n, int W)
     case 7: case 8: return 0.8 * (double)n;                      /* 16-bit planes */
     case 2: case 3: return (W == 32 ? 2.0 : 1.2) * (double)n;    /* prefix codes */
     case 12: return 1.4 * (double)n;                             /* small steps as bytes */
+    case 14: { size_t kk = (len && (b[0] & 0x80u)) ? 2 : 1; return (len > kk && b[kk] == 1 ? 7.0 : 1.6) * (double)n; }   /* two byte planes with prefix codes; joint symbol with rANS */
     case 13: return 5.0 * (double)n;                             /* compact delta, wide symbol */
     case 0: case 1: return 6.0 * (double)n;                      /* rANS */
     case 11: { uint32_t n1 = 0; if (len >= 5) memcpy(&n1, b + 1, 4); return 0.3 * (double)n + 4.0 * (double)n1; }   /* unchanged values marked */

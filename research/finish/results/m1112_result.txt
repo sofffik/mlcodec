@@ -1,0 +1,81 @@
+mode m1112 job 0 | 2026-12-03T10:50:01Z | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+Ubuntu clang version 21.1.8 (6ubuntu1)
+built: ['N', 'P', 'S', 'T10', 'T25', 'T3', 'T50'] | AMD EPYC 7763 64-Core Processor | 4 cpus | Ubuntu clang version 21.1.8 (6ubuntu1)
+
+== trantam31/smollm2-360m-e2-pilot-lr1e-5 against HuggingFaceTB/SmolLM2-360M: 290 tensors, 724 MB as bfloat16 | values equal to the base 76.1 %, within one step 91.6 % (bit patterns) | 0 values in tensors without a partner left out
+  fast, shipped rule                 0.0936 of raw (  67.75 MB) | one thread: encode   478, decode   893 MB/s | 4 threads: encode   717, decode  1413 MB/s
+  fast, no byte forms (as 0.2.9)     0.0701 of raw (  50.74 MB) | one thread: encode   210, decode   349 MB/s | 4 threads: encode   276, decode   544 MB/s
+  fast, byte form if <= +3 %         0.0698 of raw (  50.51 MB) | one thread: encode   147, decode   349 MB/s | 4 threads: encode   205, decode   551 MB/s
+  fast, byte form if <= +10 %        0.0698 of raw (  50.54 MB) | one thread: encode   147, decode   349 MB/s | 4 threads: encode   205, decode   546 MB/s
+  fast, byte form if <= +25 %        0.0699 of raw (  50.57 MB) | one thread: encode   148, decode   348 MB/s | 4 threads: encode   206, decode   550 MB/s
+  fast, byte form if <= +50 %        0.0933 of raw (  67.55 MB) | one thread: encode   148, decode   882 MB/s | 4 threads: encode   206, decode  1377 MB/s
+  fast, byte form if smaller or rANS 0.0935 of raw (  67.69 MB) | one thread: encode   148, decode   898 MB/s | 4 threads: encode   205, decode  1412 MB/s
+  compact (shipped)                  0.0626 of raw (  45.30 MB) | one thread: encode   107, decode   337 MB/s | 4 threads: encode   157, decode   526 MB/s
+  auto for 20 MB/s storage, 1 thread 0.0926 of raw (  66.99 MB) | one thread: encode    87, decode   856 MB/s | 4 threads: encode   131, decode  1318 MB/s
+  auto for 200 MB/s storage, 1 thread 0.0936 of raw (  67.75 MB) | one thread: encode    88, decode   892 MB/s | 4 threads: encode   131, decode  1411 MB/s
+  auto for 1000 MB/s storage, 1 thread 0.0936 of raw (  67.75 MB) | one thread: encode    88, decode   895 MB/s | 4 threads: encode   130, decode  1408 MB/s
+  M1112 trantam31/smollm2-360m-e2-pilot-lr1e-5, 1 thread(s): shipped is +33.5 % in size (+2.35 points of raw) and decodes 2.56x faster; it loads sooner from any storage faster than 13 MB/s
+  M1112 trantam31/smollm2-360m-e2-pilot-lr1e-5, 4 thread(s): shipped is +33.5 % in size (+2.35 points of raw) and decodes 2.60x faster; it loads sooner from any storage faster than 21 MB/s
+
+== ShadyAdham0/smol-sft-test against HuggingFaceTB/SmolLM2-360M: 290 tensors, 724 MB as bfloat16 | values equal to the base 34.7 %, within one step 65.6 % (bit patterns) | 0 values in tensors without a partner left out
+  fast, shipped rule                 0.1934 of raw ( 139.96 MB) | one thread: encode   319, decode   897 MB/s | 4 threads: encode   458, decode  1386 MB/s
+  fast, no byte forms (as 0.2.9)     0.1934 of raw ( 139.95 MB) | one thread: encode   652, decode   893 MB/s | 4 threads: encode   879, decode  1367 MB/s
+  fast, byte form if <= +3 %         0.1934 of raw ( 139.95 MB) | one thread: encode   319, decode   898 MB/s | 4 threads: encode   443, decode  1387 MB/s
+  fast, byte form if <= +10 %        0.1934 of raw ( 139.95 MB) | one thread: encode   319, decode   898 MB/s | 4 threads: encode   454, decode  1380 MB/s
+  fast, byte form if <= +25 %        0.1934 of raw ( 139.95 MB) | one thread: encode   317, decode   895 MB/s | 4 threads: encode   449, decode  1379 MB/s
+  fast, byte form if <= +50 %        0.1934 of raw ( 139.96 MB) | one thread: encode   318, decode   895 MB/s | 4 threads: encode   454, decode  1371 MB/s
+  fast, byte form if smaller or rANS 0.1934 of raw ( 139.95 MB) | one thread: encode   318, decode   893 MB/s | 4 threads: encode   458, decode  1366 MB/s
+  compact (shipped)                  0.1827 of raw ( 132.20 MB) | one thread: encode   144, decode   337 MB/s | 4 threads: encode   203, decode   526 MB/s
+  auto for 20 MB/s storage, 1 thread 0.1934 of raw ( 139.94 MB) | one thread: encode    99, decode   892 MB/s | 4 threads: encode   143, decode  1366 MB/s
+  auto for 200 MB/s storage, 1 thread 0.1934 of raw ( 139.95 MB) | one thread: encode    99, decode   889 MB/s | 4 threads: encode   143, decode  1368 MB/s
+  auto for 1000 MB/s storage, 1 thread 0.1934 of raw ( 139.95 MB) | one thread: encode    99, decode   892 MB/s | 4 threads: encode   142, decode  1365 MB/s
+  M1112 ShadyAdham0/smol-sft-test, 1 thread(s): shipped is +0.0 % in size (+0.00 points of raw) and decodes 1.00x faster; it loads sooner from any storage faster than 1 MB/s
+  M1112 ShadyAdham0/smol-sft-test, 4 thread(s): shipped is +0.0 % in size (+0.00 points of raw) and decodes 1.01x faster; it loads sooner from any storage faster than 1 MB/s
+
+== HuggingFaceTB/SmolLM2-360M-Instruct against HuggingFaceTB/SmolLM2-360M: 290 tensors, 724 MB as bfloat16 | values equal to the base 2.6 %, within one step 7.7 % (bit patterns) | 0 values in tensors without a partner left out
+  fast, shipped rule                 0.4605 of raw ( 333.22 MB) | one thread: encode   519, decode   783 MB/s | 4 threads: encode   689, decode  1207 MB/s
+  fast, no byte forms (as 0.2.9)     0.4605 of raw ( 333.22 MB) | one thread: encode   579, decode   784 MB/s | 4 threads: encode   767, decode  1208 MB/s
+  fast, byte form if <= +3 %         0.4605 of raw ( 333.22 MB) | one thread: encode   523, decode   784 MB/s | 4 threads: encode   706, decode  1207 MB/s
+  fast, byte form if <= +10 %        0.4605 of raw ( 333.22 MB) | one thread: encode   520, decode   785 MB/s | 4 threads: encode   705, decode  1204 MB/s
+  fast, byte form if <= +25 %        0.4605 of raw ( 333.22 MB) | one thread: encode   520, decode   783 MB/s | 4 threads: encode   704, decode  1205 MB/s
+  fast, byte form if <= +50 %        0.4605 of raw ( 333.22 MB) | one thread: encode   516, decode   783 MB/s | 4 threads: encode   697, decode  1195 MB/s
+  fast, byte form if smaller or rANS 0.4605 of raw ( 333.22 MB) | one thread: encode   521, decode   784 MB/s | 4 threads: encode   706, decode  1205 MB/s
+  compact (shipped)                  0.4374 of raw ( 316.53 MB) | one thread: encode   211, decode   336 MB/s | 4 threads: encode   290, decode   522 MB/s
+  auto for 20 MB/s storage, 1 thread 0.4600 of raw ( 332.90 MB) | one thread: encode   150, decode   785 MB/s | 4 threads: encode   208, decode  1203 MB/s
+  auto for 200 MB/s storage, 1 thread 0.4600 of raw ( 332.91 MB) | one thread: encode   150, decode   787 MB/s | 4 threads: encode   210, decode  1212 MB/s
+  auto for 1000 MB/s storage, 1 thread 0.4601 of raw ( 332.92 MB) | one thread: encode   151, decode   788 MB/s | 4 threads: encode   210, decode  1213 MB/s
+  M1112 HuggingFaceTB/SmolLM2-360M-Instruct, 1 thread(s): the shipped rule is 0.00 MB larger and NOT faster to decode (1.00x): a loss
+  M1112 HuggingFaceTB/SmolLM2-360M-Instruct, 4 thread(s): the shipped rule is 0.00 MB larger and NOT faster to decode (1.00x): a loss
+
+== numind/NuExtract-1.5-tiny against Qwen/Qwen2.5-0.5B: 290 tensors, 988 MB as bfloat16 | values equal to the base 82.7 %, within one step 84.6 % (bit patterns) | 0 values in tensors without a partner left out
+  fast, shipped rule                 0.1163 of raw ( 114.87 MB) | one thread: encode   431, decode   756 MB/s | 4 threads: encode   871, decode  1484 MB/s
+  fast, no byte forms (as 0.2.9)     0.0857 of raw (  84.63 MB) | one thread: encode   203, decode   338 MB/s | 4 threads: encode   372, decode   637 MB/s
+  fast, byte form if <= +3 %         0.0848 of raw (  83.81 MB) | one thread: encode   139, decode   334 MB/s | 4 threads: encode   261, decode   625 MB/s
+  fast, byte form if <= +10 %        0.0848 of raw (  83.81 MB) | one thread: encode   139, decode   334 MB/s | 4 threads: encode   268, decode   629 MB/s
+  fast, byte form if <= +25 %        0.0854 of raw (  84.41 MB) | one thread: encode   139, decode   344 MB/s | 4 threads: encode   251, decode   643 MB/s
+  fast, byte form if <= +50 %        0.1103 of raw ( 108.98 MB) | one thread: encode   139, decode   610 MB/s | 4 threads: encode   266, decode  1179 MB/s
+  fast, byte form if smaller or rANS 0.1163 of raw ( 114.87 MB) | one thread: encode   139, decode   758 MB/s | 4 threads: encode   268, decode  1506 MB/s
+  compact (shipped)                  0.0786 of raw (  77.69 MB) | one thread: encode   143, decode   336 MB/s | 4 threads: encode   278, decode   633 MB/s
+  auto for 20 MB/s storage, 1 thread 0.0924 of raw (  91.32 MB) | one thread: encode   109, decode   457 MB/s | 4 threads: encode   217, decode   859 MB/s
+  auto for 200 MB/s storage, 1 thread 0.1163 of raw ( 114.87 MB) | one thread: encode   108, decode   757 MB/s | 4 threads: encode   215, decode  1497 MB/s
+  auto for 1000 MB/s storage, 1 thread 0.1163 of raw ( 114.87 MB) | one thread: encode   108, decode   758 MB/s | 4 threads: encode   219, decode  1509 MB/s
+  M1112 numind/NuExtract-1.5-tiny, 1 thread(s): shipped is +35.7 % in size (+3.06 points of raw) and decodes 2.24x faster; it loads sooner from any storage faster than 19 MB/s
+  M1112 numind/NuExtract-1.5-tiny, 4 thread(s): shipped is +35.7 % in size (+3.06 points of raw) and decodes 2.33x faster; it loads sooner from any storage faster than 34 MB/s
+
+== Qwen/Qwen2.5-0.5B-Instruct against Qwen/Qwen2.5-0.5B: 290 tensors, 988 MB as bfloat16 | values equal to the base 2.1 %, within one step 6.2 % (bit patterns) | 0 values in tensors without a partner left out
+  fast, shipped rule                 0.4705 of raw ( 464.85 MB) | one thread: encode   495, decode   768 MB/s | 4 threads: encode   762, decode  1457 MB/s
+  fast, no byte forms (as 0.2.9)     0.4705 of raw ( 464.85 MB) | one thread: encode   548, decode   767 MB/s | 4 threads: encode   957, decode  1453 MB/s
+  fast, byte form if <= +3 %         0.4705 of raw ( 464.84 MB) | one thread: encode   494, decode   765 MB/s | 4 threads: encode   888, decode  1458 MB/s
+  fast, byte form if <= +10 %        0.4705 of raw ( 464.84 MB) | one thread: encode   493, decode   768 MB/s | 4 threads: encode   885, decode  1456 MB/s
+  fast, byte form if <= +25 %        0.4705 of raw ( 464.84 MB) | one thread: encode   490, decode   765 MB/s | 4 threads: encode   864, decode  1441 MB/s
+  fast, byte form if <= +50 %        0.4705 of raw ( 464.85 MB) | one thread: encode   496, decode   768 MB/s | 4 threads: encode   888, decode  1458 MB/s
+  fast, byte form if smaller or rANS 0.4705 of raw ( 464.85 MB) | one thread: encode   499, decode   770 MB/s | 4 threads: encode   893, decode  1462 MB/s
+  compact (shipped)                  0.4457 of raw ( 440.39 MB) | one thread: encode   212, decode   337 MB/s | 4 threads: encode   386, decode   630 MB/s
+  auto for 20 MB/s storage, 1 thread 0.4695 of raw ( 463.91 MB) | one thread: encode   149, decode   767 MB/s | 4 threads: encode   278, decode  1464 MB/s
+  auto for 200 MB/s storage, 1 thread 0.4697 of raw ( 464.11 MB) | one thread: encode   149, decode   773 MB/s | 4 threads: encode   271, decode  1464 MB/s
+  auto for 1000 MB/s storage, 1 thread 0.4697 of raw ( 464.11 MB) | one thread: encode   148, decode   772 MB/s | 4 threads: encode   275, decode  1466 MB/s
+  M1112 Qwen/Qwen2.5-0.5B-Instruct, 1 thread(s): the shipped rule is not larger than no byte forms (-0.00 MB), decode 1.00x
+  M1112 Qwen/Qwen2.5-0.5B-Instruct, 4 thread(s): the shipped rule is not larger than no byte forms (-0.00 MB), decode 1.00x
+ALL DONE
+FILES: result.txt 

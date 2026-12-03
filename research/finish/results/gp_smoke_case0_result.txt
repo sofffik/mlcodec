@@ -1,0 +1,23 @@
+mode gp job 0 | 2026-12-03T10:31:07Z | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+ggufpacker 0.5.0 | Version: 0.5.0 License: MIT 
+case 0: bartowski/Llama-3.2-1B-Instruct-GGUF | 3 GGUF files + the matrix, 4609687258 bytes = 4.610 GB, downloaded in 34 s | 0 files differ from the Hub's sha256 (must be 0) | mlcodec 0.2.11 | 4 cpus
+llama-quantize b3821: official binary runs here (probe Q8_0 in 3 s)
+llama-quantize: official release binary llama-b3821-bin-ubuntu-x64.zip | sha256 c54bce0331d236e0
+ggufpacker stats:
+FILE                                ORIGINAL  PLAN               STORED  RECIPE
+---------------------------------  ---------  --------------  ---------  ------
+Llama-3.2-1B-Instruct-f16.gguf       2.3 GiB  blob (source)     1.8 GiB        
+Llama-3.2-1B-Instruct.imatrix        1.3 MiB  blob (imatrix)  828.7 KiB        
+Llama-3.2-1B-Instruct-Q4_K_M.gguf  770.3 MiB  exact             1.8 MiB  Q4_K_M
+Llama-3.2-1B-Instruct-Q8_0.gguf      1.2 GiB  exact             1.8 MiB  Q8_0  
+
+4 files: 4.3 GiB -> 1.8 GiB, 2.4x   (manifest 2.5 KiB)
+largest pack members: blobs/2c7f8b23f53cce3bb3b3a19fb810434838d1d89e48d9f7ae26fcdbb29319af27 1899.6 MB; blobs/dc0c19664e27eaf3878c1ae70e6fb3dc59763b97a86148491213e8a79f2877d1 1.9 MB; blobs/29c61623f2e026079d5657a6492cc532ca5f0411f9fc8993d502895965929781 1.9 MB; blobs/2d98c47d93f0f768bf23a84ea580d7af81154b381dab042e10490d0e101106a5 0.8 MB; manifest.json 0.0 MB
+GP case 0 ggufpacker ggufpacker 0.5.0: 4 files 4.610 GB -> 1.904 GB = 41.31 % | pack 76 s (60 MB/s), rebuild 63 s (73 MB/s) | sha256-identical 4 of 4
+GP case 0 mlcodec float file inside: 3 files 4.610 GB -> 2.094 GB = 45.43 % | pack 162 s (28 MB/s), rebuild 53 s (88 MB/s) | sha256-identical 3 of 3 | the matrix is inside the container (1314426 bytes of it) | float file at 84.39 % of itself
+GP case 0 mlcodec upstream safetensors named outside: 3 files 4.610 GB -> 0.004 GB = 0.08 % | pack 171 s (27 MB/s), rebuild 56 s (82 MB/s) | sha256-identical 3 of 3 | the matrix is inside the container (1314426 bytes of it) | float file at 0.08 % of itself
+GP case 0 float file F16 tensors 2.471 GB: ours as shipped 84.59 % | zstd -19 76.33 % | ours on the same values read as bfloat16 66.29 % (computed for the format; 0.0000 % of values are not bfloat16 values and are charged 6 bytes each) | low three bits zero in 99.82 % of values | compact encode 914 MB/s
+GP case 0 float file: the change would move the whole repository by 9.81 points of raw
+GP case 0 SUMMARY bartowski/Llama-3.2-1B-Instruct-GGUF, 4.610 GB: ggufpacker 41.31 % | mlcodec float inside 45.43 % | mlcodec upstream outside 0.08 %
+FILES: gp_case0.jsonl result.txt 

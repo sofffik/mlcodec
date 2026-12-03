@@ -132,7 +132,7 @@ def float_file(case, f16, tot):
         assert np.array_equal(np.asarray(back).view(np.uint16), b16)
         del a, u, b16, okv
     if not raw: print("GP case %d float file: no F16 tensors" % case); return
-    print("GP case %d float file F16 tensors %.3f GB: ours as shipped %.2f %% | zstd -19 %.2f %% | ours on the same values read as bfloat16 %.2f %% (computed for the format; %.4f %% of values are not bfloat16 values and are charged 6 bytes each) | low three bits zero in %.2f %% of values | compact encode %.0f MB/s"
+    print("GP case %d float file F16 tensors %.3f GB: ours, this build %.2f %% | zstd -19 %.2f %% | ours on the same values read as bfloat16 %.2f %% (computed for the format; %.4f %% of values are not bfloat16 values and are charged 6 bytes each) | low three bits zero in %.2f %% of values | compact encode %.0f MB/s"
           % (case, raw / 1e9, 100.0 * ours / raw, 100.0 * zs / raw, 100.0 * bf / raw, 100.0 * nbad / max(nval, 1), 100.0 * nlow3 / max(nval, 1), raw / 1e6 / te), flush=True)
     print("GP case %d float file: the change would move the whole repository by %.2f points of raw" % (case, 100.0 * (ours - bf) / tot), flush=True)
 

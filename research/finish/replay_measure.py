@@ -1,5 +1,5 @@
 """The shipped mlcodec.replay on the stored GPU captures: one raw file for the "bytes per parameter per step" claim.
-usage: python research/finish/replay_measure.py <folder with the captures> > research/finish/replay_shipped_results.txt
+usage: python research/finish/replay_measure.py <folder with the captures> > research/finish/results/replay_shipped_results.txt
 
 A capture is an .npz with the float32 state before one optimizer step (w0, m0, v0), the gradient the step used (g) and
 the state the GPU kernel produced (w1, m1, v1), all as flat arrays, plus the hyper-parameters and the step number.

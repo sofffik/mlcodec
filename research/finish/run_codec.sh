@@ -13,6 +13,29 @@ if [ "$MODE" = "gp" ]; then
 elif [ "$MODE" = "m1112" ]; then
   clang --version | head -1
   python m1112_job.py 2>&1 | grep -v Warn | cut -c1-400 | tail -300
+elif [ "$MODE" = "rec" ]; then
+  BUDGET_MIN=60 python rec_job.py 2>&1 | grep -a "^REC\|^AFF\|Traceback\|Error" | cut -c1-400 | tail -400
+elif [ "$MODE" = "reclm" ]; then
+  REC_ONLY_LM=1 BUDGET_MIN=60 python rec_job.py 2>&1 | grep -a "^REC\|^AFF\|Traceback\|Error" | cut -c1-400 | tail -200
+elif [ "$MODE" = "ulp" ]; then
+  python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu > pipu.log 2>&1 || tail -3 pipu.log
+  python -m pip install -q zipnn > /dev/null 2>&1
+  WITH_ULP=1 NO_FMD=1 NO_ZIPNN=1 BUDGET_MIN=320 python fmd_job.py "$ID" 2>&1 | grep -av "Warning\\|warn(" | cut -c1-560
+elif [ "$MODE" = "zdiag" ]; then
+  python -m pip install -q zipnn > /dev/null 2>&1
+  python zdiag_job.py 2>&1 | grep -a "^ZD\|Traceback\|Error" | cut -c1-400
+elif [ "$MODE" = "zmeth" ]; then
+  python -m pip install -q zipnn > /dev/null 2>&1
+  python zmeth_job.py 2>&1 | grep -a "^ZM\|Traceback\|Error" | cut -c1-300
+elif [ "$MODE" = "zn" ]; then
+  python -m pip install -q zipnn torch --extra-index-url https://download.pytorch.org/whl/cpu > pipz.log 2>&1 || tail -3 pipz.log
+  BUDGET_MIN=320 python zn_job.py "$ID" 2>&1 | grep -av "Warn" | cut -c1-300 | tail -400
+elif [ "$MODE" = "jx" ]; then
+  clang --version | head -1; python -m pip install -q zipnn > /dev/null 2>&1
+  python jx_job.py 2>&1 | grep -v Warn | cut -c1-520 | tail -120
+elif [ "$MODE" = "f14" ]; then
+  clang --version | head -1
+  python f14_job.py 2>&1 | grep -v Warn | cut -c1-400 | tail -60
 elif [ "$MODE" = "claims" ]; then
   cp claims_job.py pkg/ && ( cd pkg && python - <<'PYEOF'
 import sys; sys.argv = ["claims_job.py"]; sys.path.insert(0, ".")
@@ -22,7 +45,7 @@ PYEOF
 elif [ "$MODE" = "fmd" ]; then
   sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc > /dev/null 2>&1
   python -m venv env && . env/bin/activate
-  python -m pip install --quiet "numpy<2" "cython<3" setuptools wheel zstandard safetensors zipnn tqdm > /dev/null 2>&1
+  for i in 1 2 3; do python -m pip install --quiet "numpy<2" "cython<3" setuptools wheel zstandard safetensors zipnn tqdm psutil > pipf.log 2>&1 && break; echo "pip attempt $i failed: $(tail -1 pipf.log | cut -c1-160)"; sleep 20; done
   python -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu > /dev/null 2>&1
   python -m pip install -q ./pkg > pip4.log 2>&1 || tail -5 pip4.log
   python -c "import numpy, Cython, torch, mlcodec; print('numpy', numpy.__version__, 'cython', Cython.__version__, 'torch', torch.__version__, 'mlcodec', mlcodec.__version__)"
@@ -31,7 +54,7 @@ elif [ "$MODE" = "fmd" ]; then
   echo "FM-Delta commit: $(cd fmdelta && git rev-parse --short HEAD)"
   mkdir -p /mnt/work/fmd && cp fmdelta/fmd*.so /mnt/work/fmd/ 2>/dev/null
   ( cd /mnt/work/fmd && python -c "import fmd, numpy as np; b=np.arange(8,dtype=np.float16); c=fmd.compress_param(b, b+np.float16(0.5)); print('FM-Delta import ok', len(c), bool((fmd.decompress_param(c, b)==b+np.float16(0.5)).all()))" 2>&1 | tail -1
-    BUDGET_MIN=320 python "$W/fmd_job.py" 2>&1 | grep -av "Warning\|warn(" | cut -c1-520 )
+    PYTHONPATH=/mnt/work/fmd REQUIRE_FMD=1 NO_ZIPNN=1 BUDGET_MIN=320 python "$W/fmd_job.py" "$ID" 2>&1 | grep -av "Warning\|warn(" | cut -c1-520 )
 elif [ "$MODE" = "td" ]; then
   sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc > /dev/null 2>&1
   rustc --version 2>/dev/null || { curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y > /dev/null 2>&1; source "$HOME/.cargo/env"; rustc --version; }
