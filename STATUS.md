@@ -1,4 +1,4 @@
-# mlcodec - status, 2026-12-01
+# mlcodec - status, 2026-12-03
 
 One page: what the code does, what was measured, what each number means, what is closed and what is open.
 Every number is labelled **measured** (a real run, bit-exact round trip checked), **computed** (entropy or
@@ -94,6 +94,30 @@ deduplication on the Hub itself, which Xet's 81 % does not include either. Prior
 2026) stores same-format fine-tunes as XOR against the base. Exact reconstruction of GGUF files from upstream weights
 was not found in those searches (`research/codec_free/PRIOR_ART_external_refs_2026-12-02.md`).
 
+### Exact re-quantisation of GGUF quants - measured 2026-12-03 (night), laptop fixtures and free 4-core Linux runners
+A quantised tensor is a deterministic function of the float tensor, the importance matrix and the quantiser binary.
+The packer runs ggml's own search again and stores only where the file differs. Every number is byte-identical
+round trip; "blocks exact" = the whole 256-weight block re-computed bit for bit. Mathematics: `docs/MATH.md` 13.10-13.12;
+predictions written before each run and their outcomes: `research/codec_free/PREDICTION_imxlaw.md`.
+
+| What | Result | Evidence |
+|---|---|---|
+| **K types, IQ4, 32-weight types** made with an importance matrix: the law (and for Q4_0 / Q5_0 / Q4_1 / Q5_1 the codes) from ggml's matrix search | tensor through the container, % of itself: Q4_K 4.74 -> **0.04**, Q5_K 2.97 -> 0.03, Q6_K 7.99 -> 0.03, Q3_K 12.43 -> 0.06, IQ4_NL 9.26 -> 0.07, IQ4_XS 5.86 -> 0.49, Q4_0 6.33 -> 0.04, Q5_0 4.91 -> 0.03, Q5_1 7.43 -> 0.03, Q4_1 10.58 -> 0.04 | real tensors of mradermacher's i1 files vs the upstream float; **measured** |
+| **All seven codebook types** (IQ1_S, IQ1_M, IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S): the whole quantiser routine re-run, a patch list stored | **100.000 %** of 32 756 real blocks a type exact; tensor 10-23 % -> **0.01-0.02 %** of itself | `research/intcoder/cbx/`; **measured** |
+| What had to be copied before the bytes agreed | (1) which products the uploader's compiler fused (a 64-bit mask a tensor, found by search; three builds so far: mradermacher 2024, bartowski 2024, bartowski 2026 = none fused); (2) `make_qp_quants` keeps levels in unsigned bytes: -1 reads back as 255; (3) the quantiser read an F16 file: weights near 1e-8 are -0 there; (4) the quantiser's unrounded scale for the codes | each found by tracing missed blocks; **measured** |
+| **Matrix files are GGUF files now**: both formats are read | 14 of 14 matrix files in 48 recently changed repositories (bartowski, unsloth, mradermacher) are GGUF format; a 2026-11 bartowski repository (another architecture's tensors, its own bf16 file): IQ2_S, IQ3_XXS, IQ3_S **0 of 32 760 blocks missed** | `imx_format_survey.py`; **measured** |
+| Whole repositories, importance-matrix quants of mradermacher with the upstream float and their `imatrix.dat` named (24 files each) | before tonight -> with the K-type work -> with the codebook re-quantiser: 8.57 GB **3.85 -> 1.29 -> 0.56 %**; 19.27 GB 15.66 -> 3.76 %; 20.12 GB 17.57 -> 4.03 % (the last two with codebook re-quantiser: runs in flight). Every file byte-identical (253 files over six runs) | `research/codec_free/imx_results/`; **measured** |
+| bartowski Qwen2.5-1.5B, 25.28 GB, his f16 and matrix inside, nothing named outside | 15.32 -> **11.07 %**; his f16 file alone is 10.34 points, every quant file together 0.7 | run 3; **measured** |
+| The 13 benchmark repositories (109 GB), no matrix passed | with upstream weights named 22.06 -> **19.53 %**; without 41.10 -> 39.06 %; Xet 81.27 %. 20.5 of the 21.3 GB left sit in four repositories with no matching float | `stref_results3/`; **measured** |
+| A third uploader (unsloth) with its matrix | 98.0-99.98 % of codebook blocks exact; the missing 1-2 % are NOT fused products (no mask helps); cause not found - the patch list absorbs it | `unsearch.py`, `undiag.py`; **measured** |
+| **Speed** - the cost of exactness | the codebook quantiser runs again at packing and at rebuilding: 3-10 MB/s of those tensors on 8 laptop threads (older codebook coding: 14-24). Whole i1 repository of 8.57 GB on 4 server cores: pack 62 -> 25 MB/s, rebuild 137 -> 56 MB/s. `laws="fast"` keeps the fast path. Coefficient cache gave 1.1-1.4x, not the 3x expected | **measured** |
+
+Not done: the cause of unsloth's 1-2 %; IQ4_XS codes with the unrounded scale (0.5 % of those tensors); builds of
+other compilers (Apple, MSVC) need their mask found once; a quantiser linked to another C library may order ties of
+the IQ1 sort differently. Prior art, two searches: no published bit-exact rebuild of GGUF quants from float + matrix,
+nor the fused-product mask, was found (`research/codec_free/PRIOR_ART_external_refs_2026-12-02.md`) - "not found",
+not "new".
+
 ### Large, but not built (computed)
 
 | What | Number | Meaning | Source |
@@ -138,7 +162,9 @@ was not found in those searches (`research/codec_free/PRIOR_ART_external_refs_20
    code residuals are coded through it (container version 7). What remains is a real repository run to measure.
 2. GGUF: the custom types some uploaders invent accepted as opaque blocks. (A reference per TENSOR NAME instead of
    per file is done: `mlcodec/gguf_repo.py`.)
-3. Cause of the ~1 % differing blocks when re-quantising (SIMD path, threads, imatrix version).
+3. (closed 2026-12-03: the differing blocks when re-quantising were fused products, unsigned-byte levels and an F16
+   reading - see "Exact re-quantisation" above.) Open instead: the 1-2 % of blocks of unsloth's files, and the speed
+   of the codebook quantiser (3-10 MB/s).
 4. The 2-D median predictor of the whole-number front end, in C (it is what gave the study's best ERA5 numbers; its
    inverse is one pixel at a time, so Python cannot carry it).
 5. Format freeze, licence and patent decision before anything is published.
