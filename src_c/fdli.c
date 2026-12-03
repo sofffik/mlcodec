@@ -1136,3 +1136,35 @@ FDLI_API int fdli_lz_expand2(const void *lit, size_t nlit, const uint32_t *litru
     memcpy(d + pos * W, li + lp * W, (nlit - lp) * W);
     return 0;
 }
+
+/* ---- rank form (piece kind FDLR), the decoder's side in C ------------------------------------------------------------
+   vals: the nv distinct values in ascending order (width w), cnt: their counts, rk: n ranks. Rank r stands for the
+   value with the r-th largest count, ties in ascending value order (the encoder's np.lexsort((vals, -cnt))); the table
+   is built by a stable radix sort on the count (no comparison sort), then out[j] = table[rk[j]].
+   0 = done, -1 = a rank out of range, -4 = no memory. */
+FDLI_API int fdli_unrank(const void *vals, const uint32_t *cnt, size_t nv, const uint32_t *rk, size_t n, void *out, int w)
+{
+    if (!nv) return n ? -1 : 0;
+    uint32_t *a = (uint32_t *)malloc(nv * 4), *b = (uint32_t *)malloc(nv * 4);
+    uint8_t *tab = (uint8_t *)malloc(nv * (size_t)w);
+    if (!a || !b || !tab) { free(a); free(b); free(tab); return -4; }
+    for (size_t i = 0; i < nv; i++) a[i] = (uint32_t)i;
+    for (int sh = 0; sh < 32; sh += 8) {                       /* key = ~count: ascending key = descending count */
+        size_t h[257] = {0};
+        for (size_t i = 0; i < nv; i++) h[((~cnt[a[i]]) >> sh & 255) + 1]++;
+        if (h[((~cnt[a[0]]) >> sh & 255) + 1] == nv) continue;   /* every key has this digit: the pass changes nothing */
+        for (int k = 0; k < 256; k++) h[k + 1] += h[k];
+        for (size_t i = 0; i < nv; i++) b[h[(~cnt[a[i]]) >> sh & 255]++] = a[i];
+        uint32_t *t = a; a = b; b = t;
+    }
+    const uint8_t *v = (const uint8_t *)vals; size_t W = (size_t)w; int rc = 0;
+    for (size_t i = 0; i < nv; i++) memcpy(tab + i * W, v + (size_t)a[i] * W, W);
+    uint32_t bad = 0;
+    if (w == 1) { const uint8_t *T = tab; uint8_t *o = (uint8_t *)out; for (size_t j = 0; j < n; j++) { uint32_t r = rk[j]; bad |= r >= nv; o[j] = T[r < nv ? r : 0]; } }
+    else if (w == 2) { uint16_t *o = (uint16_t *)out; for (size_t j = 0; j < n; j++) { uint32_t r = rk[j]; bad |= r >= nv; memcpy(o + j, tab + (size_t)(r < nv ? r : 0) * 2, 2); } }
+    else if (w == 4) { uint32_t *o = (uint32_t *)out; for (size_t j = 0; j < n; j++) { uint32_t r = rk[j]; bad |= r >= nv; memcpy(o + j, tab + (size_t)(r < nv ? r : 0) * 4, 4); } }
+    else { uint64_t *o = (uint64_t *)out; for (size_t j = 0; j < n; j++) { uint32_t r = rk[j]; bad |= r >= nv; memcpy(o + j, tab + (size_t)(r < nv ? r : 0) * 8, 8); } }
+    if (bad) rc = -1;
+    free(a); free(b); free(tab);
+    return rc;
+}

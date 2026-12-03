@@ -54,6 +54,9 @@ def _load():
                 lib.fdli_lz_parse_opt.argtypes = lib.fdli_lz_parse.argtypes
                 lib.fdli_lz_expand.restype = ctypes.c_int
                 lib.fdli_lz_expand.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
+                if hasattr(lib, "fdli_unrank"):
+                    lib.fdli_unrank.restype = ctypes.c_int
+                    lib.fdli_unrank.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_int]
                 if hasattr(lib, "fdli_lz_parse_opt2"):
                     lib.fdli_lz_parse_opt2.restype = ctypes.c_size_t; lib.fdli_lz_parse_opt2.argtypes = lib.fdli_lz_parse.argtypes
                     lib.fdli_lz_parse_opt2d.restype = ctypes.c_size_t; lib.fdli_lz_parse_opt2d.argtypes = lib.fdli_lz_parse.argtypes + [ctypes.c_int, ctypes.c_int]
@@ -137,6 +140,8 @@ def _unrank(src, off, ln, out):
         rc = lib.fdli_decode(src.ctypes.data + p, l, arr.ctypes.data, arr.size, arr.dtype.itemsize); p += l
         if rc:
             return rc
+    if hasattr(lib, "fdli_unrank"):                  # table by a radix sort and the look-up in C: no sort and no take in Python
+        return lib.fdli_unrank(vals.ctypes.data, cnt.ctypes.data, nv, rk.ctypes.data, rk.size, out.ctypes.data, out.dtype.itemsize)
     if rk.max(initial=0) >= nv:
         return -1
     np.take(vals[np.lexsort((vals, -cnt.astype(np.int64)))], rk, out=out)

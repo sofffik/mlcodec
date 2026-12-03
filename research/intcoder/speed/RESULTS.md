@@ -49,3 +49,12 @@ GPT-2 code 2.688 / 2.669 / 2.618; GPT-2 docs 3.652 / 3.635 / 3.601; Qwen code 5.
 Qwen docs 3.993 / 3.985 / 3.905. Target "not larger than xz -9e" NOT met: +0.9 to +5.0 % at best.
 Measured reason: our four streams are at their order-0 entropy; xz's lead comes from byte-level adaptive modelling
 inside its copies (a token as two literal bytes plus ragged copies, T1); none of five token-level fixes reached 0.5 %.
+
+## After P4: rank form decoded in C (format unchanged)
+
+The rules-c session measured that `ints._unrank` cost 1.06 ms of a 15.79 ms sao decode (EPYC 9V45, run 47123841160):
+a `np.lexsort` of the dictionary and a `np.take` of the ranks on every decode. New `fdli_unrank` (C): the same order by a
+stable radix sort on the count (the dictionary is stored ascending, so lexsort((vals, -cnt)) = stable sort by
+descending count), then the look-up with a bound check. Checked against numpy on 300 cases (ties, counts up to 2^32-1,
+widths 1/2/4/8, ranks out of range refused): 0 differences. Laptop, nv 60,000 / n 259,000: 0.75 ms against
+lexsort 2.72 + take 1.80 ms (laptop timing; not yet measured on a runner).
