@@ -9,9 +9,11 @@ KEY=$(tr -d '\r\n' < /c/tmp/ckpt-pub/key.txt); export KEY                      #
 git -C "$BR" show origin/main:payload_codec.enc | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY | tar -tz > /dev/null || { echo "key does not open main's payload"; exit 1; }
 P=$(mktemp -d); trap 'rm -rf "$P"' EXIT
 ( cd "$ROOT" && git ls-files -z -- pyproject.toml setup.py build_lib.py README.md mlcodec src_c tests | tar --null -T - -czf "$P/mlcodec_src.tar.gz" )
-cp "$HERE"/run_codec.sh "$HERE"/*_job.py "$P"/
+cp "$HERE"/run_codec.sh "$HERE"/run.sh "$HERE"/xplat_digest.py "$HERE"/*_job.py "$P"/
+for f in "$P"/*.sh "$P"/*.py; do tr -d '\015' < "$f" > "$f.lf" && mv "$f.lf" "$f"; done     # no CR may reach the runners
 for f in "$HERE"/payload_extra/*; do [ -e "$f" ] && cp -r "$f" "$P"/; done
 bash -n "$P/run_codec.sh"; for f in "$P"/*.py; do python -m py_compile "$f"; done; rm -rf "$P/__pycache__"
 tar -czf - -C "$P" . | openssl enc -aes-256-cbc -pbkdf2 -pass env:KEY -out "$BR/payload_codec.enc"
 openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY -in "$BR/payload_codec.enc" | tar -tz | tr '\n' ' '; echo
+cp "$BR/payload_codec.enc" "$BR/payload.enc"                                    # the same payload for the four-platform workflow (bench.yml runs run.sh)
 echo "payload $(stat -c %s "$BR/payload_codec.enc") bytes"

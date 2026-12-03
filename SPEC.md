@@ -184,6 +184,16 @@ Blocks coded without a reference may be wrapped (from 0.2.10; a 0.2.9 reader rep
 | 10 | kind (1 = value sits in the high half, 3 = IEEE half), count uint32, bitmap (1 = 16-bit value), length uint32 of the 16-bit part, the 16-bit part as a 16-bit block, the rest as a 32-bit block | a 32-bit block of 256 values or more in which at least 1/26 of the values, but not all, are exactly 16-bit numbers |
 | 10, kind 4 (from 0.2.11) | kind byte 4, count uint32, bitmap (1 = value of this kind), dictionary size 1..255 as one byte, the dictionary as little-endian uint16 in ascending order, length uint32 of the 16-bit part, the high halves as a 16-bit block (no zero wrapper inside), one dictionary index per value coded as a byte section, then the remaining values as a 32-bit block (absent when the count equals the block's size) | the low halves of at least 1/26 of the values come from a small set, and that set covers at least 1.25 times as many values as plain 16-bit numbers do. A low half enters the dictionary when it holds at least 1/2048 of a sample of the block (and six hits); the 255 most frequent are kept. An index at or above the dictionary size is an error |
 
+A 16-bit block coded without a reference has one more form (added 2026-12-03 on branch `finish`; a reader that does
+not know it reports such a block as damaged):
+
+| first byte | layout | used when |
+|---|---|---|
+| 14 | the low plane as a byte section, then the high plane as a byte section. The planes are those of block mode 7: with v = the value rotated left by one bit, the high plane is the high byte of v (bits 7..14 of the value) and the low plane is its low byte (bits 0..6, then the sign). A byte section is prefix codes over the bytes, or "every byte is this one" | a block of 256 values or more in which a sample (64 values of every 1024) says the low plane costs at most seven bits a value with prefix codes: values that were rounded to fewer bits before they were stored, e.g. IEEE halves that hold bfloat16 numbers (three zero mantissa bits). Both profiles write the same bytes for such a block |
+
+Form 14 may sit inside a zero wrapper, inside the 16-bit part of a mixed-width wrapper and inside a narrowed 32-bit
+block. It never appears in a block coded against a reference.
+
 Wrappers apply to blocks of 256 values or more. They nest: the block inside a zero wrapper may be a mixed-width
 wrapper or a narrowed block, and the 16-bit part of a mixed-width wrapper may carry a zero wrapper of its own; a
 zero wrapper never sits inside another zero wrapper, nor a mixed-width wrapper inside another. The decoder checks

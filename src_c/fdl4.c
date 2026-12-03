@@ -436,6 +436,32 @@ static int dict_build(Scratch *S, const uint8_t *restrict V, size_t n, uint16_t 
     for (k = 0; (size_t)k < lim; k++) { D[k] = cand[k].val; map[cand[k].val] = (uint8_t)(k + 1); sum += cand[k].cnt; }
     *cov = sum; *ns = tot; return nd;
 }
+/* ---- 16-bit values whose low bits are not random (block form 14) ----
+   The plain coder keeps the low plane (seven mantissa bits and the sign) as one raw byte a value. That is right for trained
+   weights, whose low bits are noise, and wrong for values that were rounded to fewer bits before they were stored: an IEEE
+   half that holds a bfloat16 number has three zero bits there, and so has every half-precision file converted from
+   bfloat16 weights (the float file of most GGUF repositories). Form 14 writes BOTH planes as byte sections with prefix
+   codes: [14][low plane][high plane], the planes being those of pl_split16. It is taken when a sample says the low plane
+   costs at most seven bits a value. */
+static int skew16(Scratch *S, const uint8_t *restrict V, size_t n)
+{
+    uint32_t h[NS]; uint8_t lens[NS]; size_t b, i, c = 0, st = n < SCAN_MIN ? 64 : 1024; uint64_t bits; int used = 0, k;
+    memset(h, 0, sizeof(h));
+    for (b = 0; b + 64 <= n; b += st) { for (i = b; i < b + 64; i++) { uint16_t t; memcpy(&t, V + 2 * i, 2); h[(uint8_t)((uint32_t)(t << 1) | (t >> 15))]++; } c += 64; }
+    if (!c) return 0;
+    for (k = 0; k < NS; k++) used += h[k] != 0;
+    if (used < 2) return 1;
+    bits = huff_lengths(h, NS, HMAXS, lens);
+    (void)S;
+    return bits <= 7 * (uint64_t)c;
+}
+static size_t enc_skew16(Scratch *S, const uint8_t *V, size_t n, uint8_t *out)
+{
+    size_t o = 1;
+    pl_split16(V, n, S->sym, S->tmp);                                     /* not S->ix: the dictionary wrapper keeps its indices there around this call */
+    out[0] = 14; o += put_bytes(S, S->tmp, n, out + o); o += put_bytes(S, S->sym, n, out + o);
+    memset(out + o, 0, 8); return o;
+}
 static size_t enc_vals16(Scratch *S, const uint8_t *V, size_t n, uint8_t *out, int zdone)
 {
     if (!zdone && n >= MIX_MIN && scan16(V, n)) {
@@ -448,6 +474,9 @@ static size_t enc_vals16(Scratch *S, const uint8_t *V, size_t n, uint8_t *out, i
             memset(out + o, 0, 8); return o;
         }
     }
+#if !defined(FDL4_NO_FORM14)                                               /* the switch is for measurement builds only */
+    if (n >= MIX_MIN && skew16(S, V, n)) return enc_skew16(S, V, n, out);
+#endif
     return enc_block16(S, V, NULL, n, out);
 }
 static size_t enc_vals32(Scratch *S, const uint8_t *V, size_t n, uint8_t *out, int zdone)
@@ -537,6 +566,13 @@ static int dec_vals16(Scratch *S, const uint8_t *in, size_t blen, uint8_t *T, si
         o += used;
         if (n1 && dec_vals16(S, in + o, blen - o, S->mixA, n1, 1)) return 1;
         put_nz16(S->mixA, S->bmA, n, T); return 0;
+    }
+    if (blen >= 1 && in[0] == 14) {                                         /* both planes as byte sections */
+        size_t o = 1, used;
+        if (pl_get_codes(S, in + o, blen - o, &used, S->tmp, n)) return 1;
+        o += used;
+        if (pl_get_codes(S, in + o, blen - o, &used, S->sym, n)) return 1;
+        pl_join16(S->sym, S->tmp, n, T); return 0;
     }
     return dec_block16(S, in, blen, NULL, T, n);
 }
@@ -901,6 +937,7 @@ static double dec_ns(const uint8_t *b, size_t len, size_t n, int W)
     case 7: case 8: return 0.8 * (double)n;                      /* 16-bit planes */
     case 2: case 3: return (W == 32 ? 2.0 : 1.2) * (double)n;    /* prefix codes */
     case 12: return 1.4 * (double)n;                             /* small steps as bytes */
+    case 14: return 1.6 * (double)n;                             /* two byte planes with prefix codes */
     case 13: return 5.0 * (double)n;                             /* compact delta, wide symbol */
     case 0: case 1: return 6.0 * (double)n;                      /* rANS */
     case 11: { uint32_t n1 = 0; if (len >= 5) memcpy(&n1, b + 1, 4); return 0.3 * (double)n + 4.0 * (double)n1; }   /* unchanged values marked */

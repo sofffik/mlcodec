@@ -2,6 +2,28 @@
 
 All notable changes to `mlcodec` are recorded here.
 
+## Unreleased - branch `finish`, 2026-12-03
+
+- **Block form 14: 16-bit values whose low bits are not random** (`src_c/fdl4.c` `skew16`, `enc_skew16`, `dec_vals16`;
+  `SPEC.md`; `tests/test_low_plane.py`). The plain 16-bit coder keeps the low plane (seven mantissa bits and the sign)
+  as a raw byte a value. A half-precision value that holds a bfloat16 number has three zero bits there, so a
+  half-precision file converted from bfloat16 weights - the float file of most GGUF repositories - cost 84.4 % of raw
+  where zstd reaches 77 %. Form 14 writes both byte planes with prefix codes when a sample says the low plane costs at
+  most seven bits a value: 67 % of raw on such data, both profiles. Data with a random low plane (trained bfloat16
+  weights, true half-precision values) and every block coded against a reference write the same bytes as before.
+  FORMAT ADDITION: a reader built before this change reports such a block as damaged. Found by running ggufpacker on
+  the same repositories (`research/finish/PREDICTION_ggufpacker.md`).
+- **Fast profile, modes 11 and 12**: the two byte forms are now one function (`enc_bytes`); the default build writes
+  the same bytes as before (checked on blocks that take each form). Compile-time switches for measurement builds
+  only: `FDL4_FAST_NOBYTES`, `FDL4_FAST_TOL=<percent>`, `FDL4_FAST_PICK`, `FDL4_NO_FORM14`
+  (`research/finish/m1112_job.py`).
+- Licence commits of branch `licence/noncommercial` brought onto the current code; `mlcodec/imatrix.py` carries the
+  notice too. All test files pass on the laptop (`research/finish/results/tests_after_licence_laptop.txt`).
+- Documents follow raw files (`docs/DISCREPANCIES_STATUS.md` items 1.2, 1.5, 1.8, 1.9): exact replay 1.08-1.16 bytes
+  per parameter with the shipped module on the stored GPU captures; speed against ULPack's published figures 5.9x
+  encode / 8.7x decode for the compact profile; monitoring rates -27.6 % against pcodec; the tied pair of the
+  2.78 MB figure is 8192x256; checksum 19.2 GB/s on a server core.
+
 ## Unreleased - licence, 2026-12-02
 
 - Licence chosen: PolyForm Noncommercial 1.0.0; any commercial use, internal company use included, needs a written licence from Sofia Budman (`LICENSE.md`, `COMMERCIAL.md`, `AUTHORS`). Every source file of the package and of `src_c/` carries the notice; `pyproject.toml` declares it. The ggml IQ3_S table keeps its MIT notice (in `LICENSE.md`).
@@ -87,7 +109,7 @@ bit for bit, on any CPU. New files only; nothing else changes and every earlier 
   state coded as a delta of the previous one and 12 raw (35.8 M-parameter model, fused and foreach AdamW).
   [Note of 2026-12-03: the laptop capture behind 1.017 was not kept, so that figure has no raw file. The shipped module on
   the ten stored GPU captures (A100 and T4, torch 2.5.1 and 2.14.1) measures 1.08-1.16 bytes per parameter with
-  corrections below 0.0003, against 6.3-7.2 for a plain delta: `research/finish/replay_shipped_results.txt`.]
+  corrections below 0.0003, against 6.3-7.2 for a plain delta: `research/finish/results/replay_shipped_results.txt`.]
 - **Same bits everywhere**: replay bytes and correction bytes identical on Windows x86-64 (zig), Linux x86-64, Linux
   ARM64, macOS ARM64 and Windows x86-64 runners; corrections written on one machine decode bit-exact on the others
   (prototype check, GitHub run 45907035744). `tests/test_replay.py` pins the replay bits of fixed inputs
@@ -394,7 +416,7 @@ version 0 streams and all wrapper files written by earlier versions stay readabl
 - **Block checksum, fdl4 format version 1.** The index entry grows from 12 to 20 bytes and carries a
   64-bit checksum of the block's decoded values (eight lanes of 64x64->128-bit multiply-fold, about
   18 GB/s on one laptop core; measured again 2026-12-03 through `fdl4_hash64`: 19.2 GB/s on a server core and 14.2 on the
-  laptop for a 256 MB buffer, 24-40 GB/s for one block that fits the cache, `research/finish/claims_server_result.txt`).
+  laptop for a 256 MB buffer, 24-40 GB/s for one block that fits the cache, `research/finish/results/claims_server_result.txt`).
   The decoder verifies it in its own threads. It catches damaged payloads
   and a delta reference with other values. `DecodeError` (a `ValueError`) reports both.
 - **Stored blocks.** A block that would code to more than its raw size is stored as is (first byte 6):
