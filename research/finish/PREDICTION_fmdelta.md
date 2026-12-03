@@ -86,3 +86,24 @@ Two limits of this comparison, stated plainly:
   any of the four pairs (sha256 differs; its own tensor verification passes). It restores tensors, not the file.
   mlcodec restores the file byte for byte in all eight runs. Whether TensorDex's tensors are bit-equal was not
   checked here beyond its own `--verify`.
+
+## Outcome, FM-Delta (runs 47104438373 and 47110653779, five 4-core runners; `results/fmdelta_job0..4.txt`)
+
+FM-Delta commit 23b2d42, built on each runner, one thread, every output decoded and compared. ZipNN was switched off
+in these runs (memory); its columns are in `results/ulpack_rows_ours_zipnn_job*.txt` (same code, run 47101057971).
+
+| row (pairs) | FM-Delta measured | FM-Delta published | ours compact (same job) | FM-Delta MB/s enc / dec | ours compact MB/s enc / dec |
+|---|---|---|---|---|---|
+| BLOOM 10k (8) | 0.6129 | 0.6130 | 0.5504 | 52-77 / 42-64 | 182-351 / 311-547 |
+| BLOOM 5k (8) | 0.5679 | 0.5679 | 0.5126 | 53-79 / 43-66 | (same jobs) |
+| BLOOM 1k (3) | 0.3677 | 0.3677 | 0.3221 | 65 / 53 | not timed |
+| Amber (1) | 0.4660 | 0.4660 | 0.4095 | 60 / 49 | 195 / 327 |
+| MultiBERTs (1) | 0.8116 | 0.8116 | 0.7820 | 85 / 64 | 326 / 657 |
+| Pythia-70m (1) | 0.6412 | 0.6412 | 0.5994 | 58 / 45 | 181 / 310 |
+
+Against the prediction: sizes equal to the published column to four digits on all six rows (predicted within
+0.0005): held. Speed 45-85 MB/s encode, 42-66 decode (predicted 50-90 / 40-70): held. Our compact profile is 3-6x
+faster to encode and 5-10x faster to decode on the same runners, with files 3.0-6.3 points smaller. The FM-Delta
+column of the ULPack table is now measured, not copied. The first try had lost FM-Delta silently (the module sat
+in the working directory, the job ran from another; then one runner's Cython install failed): the job now stops
+when the module is required and cannot be imported, and pip retries.
