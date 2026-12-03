@@ -19,6 +19,5 @@ openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY -in payload_codec.enc | tar -t
 git add payload_codec.enc; git -c user.name=sofffik -c user.email=sofffik@users.noreply.github.com commit -q -m "payload" || true
 if [ -n "$DRY" ]; then echo "DRY: payload committed locally as $(git rev-parse --short HEAD); nothing pushed, nothing dispatched"; exit 0; fi
 git push -q origin rules-c
-gh workflow run codec.yml --repo sofffik/bench-runner --ref rules-c -f mode=rules -f jobs="$JOBS"
-for i in 1 2 3 4 5 6; do RID=$(gh run list --repo sofffik/bench-runner --workflow codec.yml --branch rules-c --limit 1 --json databaseId,createdAt,status --jq '.[0] | (.databaseId|tostring) + " " + .createdAt + " " + .status'); [ -n "$RID" ] && break; done
-echo "dispatched jobs $JOBS at $(date -u +%H:%M:%SZ): run $RID (payload from $(git -C "$ROOT" rev-parse --short HEAD))"
+URL=$(gh workflow run codec.yml --repo sofffik/bench-runner --ref rules-c -f mode=rules -f jobs="$JOBS" 2>&1 | grep -o "https://github.com/[^ ]*actions/runs/[0-9]*" | tail -1)
+echo "dispatched jobs $JOBS at $(date -u +%H:%M:%SZ): run ${URL##*/} (payload from $(git -C "$ROOT" rev-parse --short HEAD))"
