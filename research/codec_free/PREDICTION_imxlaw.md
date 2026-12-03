@@ -388,3 +388,13 @@ file is "model.safetensors-00001-of-00001.safetensors". I had not listed the ups
 recorded lesson, again). The job now takes every safetensors file of the upstream; checked on all five upstreams.
 Packer: a first look at 256 blocks before the 2048-block sample, so a codebook tensor made from another float costs
 about 0.05 s instead of 0.4 s to turn away.
+
+### unsloth, second hypothesis: the sums are added in another order (2026-12-03 05:15; unorder.py)
+In 99 IQ3_S blocks only the block scale differs, by one fp16 step. With the FILE's rows, signs and multipliers the
+refit sums were recomputed seven ways (one accumulator, 4 / 8 / 16 vector lanes with two ways of the last additions,
+double precision): the stored d comes back in 0-2 of the 99 blocks, and all 400 control blocks keep theirs.
+FAILED too, and it bounds the cause: re-ordering moves the scale by a few float steps, the stored d needs about ten
+times more (a scale change near 1.5e-6 relative). So an INPUT of unsloth's quantiser differed from ours by roughly
+1e-5 relative: the matrix it used is not bit-for-bit the file it ships (a second calibration run would do that), or
+its float was not this one. Nothing in the repository can settle which. Left as: 98-99.98 % of blocks exact for
+this uploader, the rest in the patch list.
