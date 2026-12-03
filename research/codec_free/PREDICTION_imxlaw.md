@@ -300,7 +300,7 @@ Second run (47009096788, code 592a41d: masks, Q3_K / Q2_K), 72 of 72 files byte-
 | prediction | measured |
 |---|---|
 | 1. K-type tensors under 0.1 % of themselves | Q4_K_M 0.03, Q5_K_M 0.02, Q3_K_L 0.03, Q2_K 0.04 % of the file: holds |
-| 2. every K file under 0.5 % | holds except Q6_K: 2.32 % (FAILED for that file; third run 0.20 %, bartowski 0.02 %: the Q6_K path of that commit lacked the site of the scale integers, added after) |
+| 2. every K file under 0.5 % | holds except Q6_K: 2.32 % (FAILED for that file; the cause was not measured - the later code gives 0.20 % here and 0.02 % for bartowski's file) |
 | 3. whole repository 5-25 % smaller than the first run | case 6 5.16 -> 4.52 (-12 %), case 7 5.43 -> 4.77 (-12 %): holds; case 5 2.04 -> 1.96 (-4 %): just short |
 | 4. byte-identical, speed within 15 % | identical; pack 72 / 21 / 14, rebuild 134 / 38 / 24 MB/s |
 Third run (47013804293, code fee76d3), 109 of 109 files byte-identical:
