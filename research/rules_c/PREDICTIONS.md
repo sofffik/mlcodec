@@ -344,3 +344,12 @@ step 1.06 + rules front end 4.79 ms. Scaled by the coder's own ratio between the
 end is about 7.3 ms in EPYC 7763 terms (computed, not measured): better than the 8-9.5 predicted. Tests pass on the
 runner, the 8 stream hashes did not move (no format change). Whether we beat OpenZL trained on one thread needs both in
 ONE job with the ints-speed coder: next run, after the merge into dev.
+
+## Run V: our sao decode against OpenZL trained on ONE machine (written 2026-12-03 16:20; job saovs, id 16)
+
+Tree: rules-c 0ba953b merged locally with ints-speed cc025aa (faster `fdli`, rank step in C); one docstring conflict
+(the licence line) resolved; all four test files pass on the laptop. Not pushed: this tree only measures.
+
+| # | prediction | decision it changes |
+|---|---|---|
+| V1 | same job, one thread: our sao decode 10.5-13.5 ms, OpenZL trained 13-16 ms, so ours 5-25 % faster; our size 2.09-2.12 MB, OpenZL 2.21 MB | faster: the speed target is met, reported with the machine; slower: the remaining gap is named by the split |
