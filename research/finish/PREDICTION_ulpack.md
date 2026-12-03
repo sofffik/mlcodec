@@ -46,7 +46,7 @@ Against the prediction:
 - Against it on the same runner: our compact profile is smaller on five of six rows (by 0.15-1.79 points), and
   LARGER on Pythia-70m by 0.09 points (0.5994 against 0.5985). Against the paper's published figures we were
   smaller on all six; against a faithful reimplementation that claim holds on five. Our compact profile encodes
-  1.9-4.6x and decodes 2.7-2.9x faster on the timed rows; the fast profile decodes 3.1-6.6x faster but is larger
+  1.9-4.3x and decodes 2.6-3.1x faster on the timed rows; the fast profile decodes 3.1-16x faster but is larger
   than the reimplementation on every row.
 - Not done: the Pythia row, the one place it is smaller than ours: not studied (it is float16 cast from float32;
   our mode 13 and its two refinement bits model the same thing; the 0.09 points are its per-tensor tables
