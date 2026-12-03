@@ -1,0 +1,49 @@
+mode iqrepo job 12 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+ggufq C tests passed
+case 12: unsloth/Qwen3.5-0.8B-GGUF | 22 files, 13.26 GB, downloaded in 56 s | build 0.2.11
+  upstream weights: 241 of 320 tensors paired with a tensor of model.safetensors-00001-of-00001.safetensors
+  importance matrix imatrix_unsloth.gguf_file: 186 tensors, kept in the container (0.68 MB)
+  reference of IQ2_S    tensors: outside float      78 tensors,   104.3 MB ->   0.2 % of themselves
+  reference of IQ2_XXS  tensors: outside float      95 tensors,    95.6 MB ->   0.0 % of themselves
+  reference of IQ3_S    tensors: outside float      45 tensors,    58.8 MB ->   0.0 % of themselves
+  reference of IQ3_XXS  tensors: outside float     115 tensors,   158.6 MB ->   0.1 % of themselves
+  reference of IQ4_NL   tensors: outside float, matrix law  126 tensors,   256.6 MB ->   0.1 % of themselves
+  reference of IQ4_XS   tensors: outside float, matrix law  126 tensors,   242.3 MB ->   0.7 % of themselves
+  reference of Q2_K     tensors: outside float, matrix law   55 tensors,    79.1 MB ->   0.1 % of themselves
+  reference of Q3_K     tensors: outside float, matrix law  132 tensors,   197.3 MB ->   0.1 % of themselves
+  reference of Q4_0     tensors: outside float, matrix law  129 tensors,   252.1 MB ->   0.1 % of themselves
+  reference of Q4_1     tensors: outside float, matrix law  132 tensors,   287.0 MB ->   0.1 % of themselves
+  reference of Q4_K     tensors: outside float, matrix law  148 tensors,   277.2 MB ->   0.1 % of themselves
+  reference of Q5_K     tensors: outside float       1 tensors,   174.8 MB ->   0.0 % of themselves
+  reference of Q5_K     tensors: outside float, matrix law  150 tensors,   341.7 MB ->   0.1 % of themselves
+  reference of Q6_K     tensors: outside float       1 tensors,   208.6 MB ->   0.0 % of themselves
+  reference of Q6_K     tensors: outside float, matrix law  150 tensors,   407.7 MB ->   0.0 % of themselves
+  reference of Q8_0     tensors: outside float     187 tensors,   798.9 MB ->   0.0 % of themselves
+baseline build knows the codebook coder: False (must be False)
+  Qwen3.5-0.8B-BF16.gguf                                      1516.7 MB | before   0.19 % -> without the matrix   0.19 % -> now   0.19 % | no codebook tensors
+  Qwen3.5-0.8B-IQ4_NL.gguf                                     506.9 MB | before   5.11 % -> without the matrix   2.98 % -> now   0.18 % | no codebook tensors
+  Qwen3.5-0.8B-IQ4_XS.gguf                                     492.6 MB | before   3.09 % -> without the matrix   1.75 % -> now   0.48 % | no codebook tensors
+  Qwen3.5-0.8B-Q3_K_M.gguf                                     470.2 MB | before   4.09 % -> without the matrix   2.72 % -> now   0.18 % | no codebook tensors
+  Qwen3.5-0.8B-Q3_K_S.gguf                                     440.8 MB | before   2.77 % -> without the matrix   1.47 % -> now   0.16 % | no codebook tensors
+  Qwen3.5-0.8B-Q4_0.gguf                                       507.2 MB | before   3.33 % -> without the matrix   3.33 % -> now   0.16 % | no codebook tensors
+  Qwen3.5-0.8B-Q4_1.gguf                                       535.2 MB | before   5.33 % -> without the matrix   5.30 % -> now   0.17 % | no codebook tensors
+  Qwen3.5-0.8B-Q4_K_M.gguf                                     532.5 MB | before   1.93 % -> without the matrix   1.55 % -> now   0.15 % | no codebook tensors
+  Qwen3.5-0.8B-Q4_K_S.gguf                                     508.1 MB | before   0.15 % -> without the matrix   0.15 % -> now   0.12 % | no codebook tensors
+  Qwen3.5-0.8B-Q5_K_M.gguf                                     590.1 MB | before   2.66 % -> without the matrix   1.55 % -> now   0.14 % | no codebook tensors
+  Qwen3.5-0.8B-Q5_K_S.gguf                                     568.9 MB | before   0.21 % -> without the matrix   0.21 % -> now   0.11 % | no codebook tensors
+  Qwen3.5-0.8B-Q6_K.gguf                                       639.0 MB | before   3.15 % -> without the matrix   1.03 % -> now   0.12 % | no codebook tensors
+  Qwen3.5-0.8B-Q8_0.gguf                                       811.8 MB | before   0.91 % -> without the matrix   0.10 % -> now   0.10 % | no codebook tensors
+  Qwen3.5-0.8B-UD-IQ2_M.gguf                                   371.9 MB | before  39.57 % -> without the matrix   4.16 % -> now   0.25 % | IQ2_S 29 % of the file -> 0.0 % of itself; IQ3_S 5 % of the file -> 0.0 % of itself; IQ3_XXS 9 % of the file -> 0.0 % of itself
+  Qwen3.5-0.8B-UD-IQ2_XXS.gguf                                 338.2 MB | before  28.92 % -> without the matrix   4.51 % -> now   0.19 % | IQ2_S 2 % of the file -> 0.0 % of itself; IQ2_XXS 29 % of the file -> 0.0 % of itself; IQ3_S 2 % of the file -> 0.0 % of itself; IQ3_XXS 5 % of the file -> 0.0 % of itself
+  Qwen3.5-0.8B-UD-IQ3_XXS.gguf                                 398.2 MB | before  31.15 % -> without the matrix   3.17 % -> now   0.18 % | IQ2_S 1 % of the file -> 0.0 % of itself; IQ3_S 2 % of the file -> 0.0 % of itself; IQ3_XXS 41 % of the file -> 0.0 % of itself
+  Qwen3.5-0.8B-UD-Q2_K_XL.gguf                                 417.7 MB | before   4.82 % -> without the matrix   2.85 % -> now   0.17 % | IQ2_S 3 % of the file -> 0.0 % of itself; IQ3_S 6 % of the file -> 0.0 % of itself; IQ3_XXS 5 % of the file -> 0.0 % of itself
+  Qwen3.5-0.8B-UD-Q3_K_XL.gguf                                 492.2 MB | before   1.51 % -> without the matrix   0.40 % -> now   0.13 % | IQ3_S 3 % of the file -> 0.0 % of itself
+  Qwen3.5-0.8B-UD-Q4_K_XL.gguf                                 558.8 MB | before   0.11 % -> without the matrix   0.11 % -> now   0.11 % | no codebook tensors
+  Qwen3.5-0.8B-UD-Q5_K_XL.gguf                                 606.6 MB | before   0.10 % -> without the matrix   0.10 % -> now   0.10 % | no codebook tensors
+  Qwen3.5-0.8B-UD-Q6_K_XL.gguf                                 771.1 MB | before   0.08 % -> without the matrix   0.08 % -> now   0.08 % | no codebook tensors
+  Qwen3.5-0.8B-UD-Q8_K_XL.gguf                                1186.4 MB | before   0.05 % -> without the matrix   0.05 % -> now   0.05 % | no codebook tensors
+  by type over the case: IQ2_S 0.13 GB -> 0.0 % of itself (0.0 % of the container); IQ2_XXS 0.10 GB -> 0.0 % of itself (0.0 % of the container); IQ3_S 0.07 GB -> 0.0 % of itself (0.0 % of the container); IQ3_XXS 0.23 GB -> 0.0 % of itself (0.0 % of the container)
+  the same build without the matrix: 1.35 %, pack 29 MB/s
+IQREPO case 12: 13.26 GB | before 4.35 % (pack 60 MB/s) -> now 0.16 % | pack 11 MB/s, rebuild 32 MB/s | byte-identical 22 of 22 | 4 cpus
+FILES: result.txt 

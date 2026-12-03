@@ -499,3 +499,11 @@ field is allowed), with a test that reproduces the refusal without the fix. No e
 against a row-permuted float: the fixtures all came from one model family whose rows are in place.
 The sixth, seventh and final runs were started before this fix: their case 7 will stop the same way; case 7 is run
 again on the fixed build.
+
+### OUTCOME, case 12: the unsloth benchmark repository with its matrix (run 47026146749, code a623368; read 2026-12-03 05:57)
+unsloth/Qwen3.5-0.8B-GGUF, the 22 model files (13.26 GB; the job leaves the mmproj files out), upstream weights and
+its imatrix_unsloth.gguf_file named: before tonight 4.35 % -> tonight's code without the matrix 1.35 % -> with it
+**0.16 %**. Predicted 0.2-0.5 %: a little better than the range. 22 of 22 byte-identical; pack 11, rebuild 32 MB/s.
+Every file costs 0.10-0.25 % of itself, where bartowski's and mradermacher's cost 0.00-0.05 %: the unexplained 1-2 %
+of blocks of this uploader, kept as patches (IQ4_XS 0.7 % of itself in this build, before the whole-block path).
+241 of 320 tensors paired with the upstream file; the others use the repository's own BF16 file.
