@@ -13,6 +13,9 @@ if [ "$MODE" = "gp" ]; then
 elif [ "$MODE" = "m1112" ]; then
   clang --version | head -1
   python m1112_job.py 2>&1 | grep -v Warn | cut -c1-400 | tail -300
+elif [ "$MODE" = "f14" ]; then
+  clang --version | head -1
+  python f14_job.py 2>&1 | grep -v Warn | cut -c1-400 | tail -60
 elif [ "$MODE" = "claims" ]; then
   cp claims_job.py pkg/ && ( cd pkg && python - <<'PYEOF'
 import sys; sys.argv = ["claims_job.py"]; sys.path.insert(0, ".")
