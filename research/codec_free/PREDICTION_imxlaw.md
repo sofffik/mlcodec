@@ -854,3 +854,13 @@ it to 2.1e-4 (log residual under 1e-3 for 98.7 % of the values), 72.9 % exact wi
 So Qwen's own fp16 GGUF IS the published weights with per-channel scales moved - not another checkpoint; the
 benchmark's "no matching float" for this repository was wrong. Coding it: a scale vector a tensor (one or two) plus a
 residual of 2-4 % of the values. Not built yet.
+
+## Column-scaled float references in the package (written 14:58, before the benchmark run)
+Code (gguf_repo._pair_scaled, segment keys cs / cc): a float tensor that pairs with no upstream tensor bit for bit is
+tried as upstream x one float32 factor a column (median ratio on up to 256 rows, then the best of +-8 float32
+neighbours per column); used when at least half the sampled values come back exactly. Test: a 64 x 1024 tensor with
+random factors in 0.45..2.2 costs 10.6 KB instead of 225 KB, byte-identical. ffn_up (two-sided) is NOT covered.
+Prediction for the benchmark repository Qwen/Qwen2.5-1.5B-Instruct-GGUF (stref job 6, upstream named; now 15.87 %):
+5-9 %. Reasoning: ffn_up is about a quarter of the fp16 file's bytes and stays coded alone; the other matrices drop
+to the 2-4 % of values that differ plus scales; the quant files were already predicted from the fp16 seat.
+Byte-identical rebuild: certain, or the code is wrong.
