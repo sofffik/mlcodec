@@ -1,0 +1,49 @@
+# The K-type law of importance-matrix quants: predict it the way the quantiser made it (written 2026-12-03 02:50, before the probe)
+
+Found tonight (run 47003051437): against the true upstream float, the K-type tensors of mradermacher i1 files still
+cost Q6_K 8.0 %, Q5_0 5.6 %, Q4_K 4.9 % of themselves. Read in ggml-quants.c (master, fetched today): with an importance
+matrix the quantiser does NOT run the search our prediction copies. It runs another one:
+  Q4_K / Q5_K   weights qw[column] * sqrt(sigma2 + x^2), sigma2 = 2 * sum(x^2) / 256 over the block; make_qkx3 with
+                (-0.9, 0.05, 36 steps) instead of make_qkx2 with (-1.0 / -0.5, 0.1, 20 / 15 steps); the block scale and
+                the 6-bit integers from make_qp_quants (a weighted fit) instead of max / 63.
+  Q6_K          make_qx_quants with weights qw[column] alone, instead of x^2.
+The repository ships its matrix (imatrix.dat, 0.99 MB, 168 tensors; the weights of one tensor span 5 orders of
+magnitude). Repositories holding 48.3 % of the surveyed GGUF bytes ship theirs.
+Probe: laptop, real fixtures - four feed-forward tensors a type of mradermacher/Qwen2.5-Coder-0.5B-Instruct-i1-GGUF
+(8192 blocks each) against the upstream float (Qwen/Qwen2.5-Coder-0.5B-Instruct), the matrix from the repository.
+Three predictions of the law compared: today's (the no-matrix search); the matrix path with all weights equal; the
+matrix path with the repository's weights.
+Predictions (share of the scale / min integers predicted exactly, given the block's own d)
+1. Q4_K: today's 35-60 %; matrix path, equal weights: 5-15 points more; with the repository's weights: 95 %+.
+2. Q6_K: today's 30-60 %; equal weights: 10-25 points more (x^2 against flat is a large change); repository's weights 95 %+.
+3. The law then costs under a fifth of what it costs today; the tensors fall from 4.9 % / 8.0 % towards the cost of
+   their codes alone (about 1 %).
+Decision: 1-2 hold with the repository's weights -> build it into the repo mode (the matrix file as one more outside
+reference; without it, the equal-weights path when it predicts better). If the repository's weights do NOT give 90 %+,
+the release of the quantiser differs from master in this code and I look at which constant.
+
+## OUTCOME of the probe (2026-12-03 02:55, laptop; four feed-forward tensors a type, 8192 blocks each, mradermacher/Qwen2.5-Coder-0.5B-Instruct-i1-GGUF against the upstream float; `imxlaw_probe.py`; C: `gq_lawpred_w`)
+                                     whole law of a block exact | d exact | scale integers exact | law, % of the tensor
+Q4_K  today                                   0.0 %            0.1 %        51.8 %            4.70
+      matrix path, equal weights              0.0 %            0.1 %        52.5 %            4.67
+      matrix path, the repository's matrix   95.1 %           95.4 %        99.7 %            0.14
+Q5_K  today                                   0.0 %            0.2 %        63.4 %            2.94
+      matrix path, equal weights              0.0 %            0.3 %        69.5 %            2.72
+      matrix path, the repository's matrix   94.8 %           95.1 %        99.8 %            0.11
+Q6_K  today                                   0.0 %           25.4 %        50.4 %           16.19
+      matrix path, equal weights              0.0 %           37.2 %        60.5 %           16.19
+      matrix path, the repository's matrix   99.7 %          100.0 %       100.0 %            0.01
+(the law cost here is the residual coded as the repo mode codes it; the packer keeps the raw law when that is smaller,
+so "today" in a real container is at most ~8.6 % for Q6_K)
+Predictions
+1. Q4_K today 35-60 %: YES (51.8). Equal weights 5-15 points more: NO (+0.7) - the path without the weights is worth
+   nothing. The repository's weights 95 %+: YES (99.7 %).
+2. Q6_K today 30-60 %: YES (50.4). Equal weights +10-25 points: YES (+10.1), but the cost does not move. The
+   repository's weights: YES (100.0 %).
+3. law under a fifth of today's: YES - 1/34 (Q4_K), 1/27 (Q5_K), 1/1600 (Q6_K).
+What it means: with the matrix file named, the law of an importance-matrix K-quant is nearly free; what is left of
+such a tensor is its codes. The matrix is a 1 MB file that sits in the repository itself here.
+Limits: one repository, one model (0.5 B), feed-forward tensors, one quantiser release; master's constants
+(36 steps) matched this file - an older release may not. Q2_K, Q3_K, the 4_0 / 5_0 families, IQ4 and the codebook
+types have matrix paths too: not ported. 5 % of the Q4_K / Q5_K blocks still miss d: not examined.
+Decision: build it into the repo mode - the matrix file as one more outside reference.

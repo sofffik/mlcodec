@@ -1376,6 +1376,135 @@ static void law_cheap_sm(int t, const float *x, uint16_t *v, float *sm) {
     }
 }
 
+/* ---------------------------------------------------------------- the law of an importance-matrix quant
+ * With an importance matrix ggml runs another search than the one above (ggml-quants.c, quantize_row_*_impl):
+ *   Q4_K / Q5_K  weights qw[column] * sqrt(sigma2 + x^2), sigma2 = 2 * sum(x^2) / 256 over the block; the sub-block
+ *                search make_qkx3 with (-0.9, 0.05, 36 steps); the block scale and the 6-bit integers from
+ *                make_qp_quants, a weighted fit with the sub-block weight sums.
+ *   Q6_K         make_qx_quants with the weights qw[column] alone.
+ * qw: one importance value for each weight of the block (the matrix row tiled along the tensor), or NULL = all equal.
+ * Same outputs as law_pred_sm: the canonical law integers and the sub-block scales / mins for law_cond_sm. */
+static float make_qxw(int n, int nmax, const float *x, const float *qw) {       /* make_qx_quants(rmse_type 1, qw): the scale */
+    float max = 0.0f, amax = 0.0f, iscale, sumlx = 0.0f, suml2 = 0.0f, scale, best;
+    int i, is;
+    for (i = 0; i < n; i++) { float ax = fabsf(x[i]); if (ax > amax) { amax = ax; max = x[i]; } }
+    if (amax < 1e-15f) return 0.0f;
+    iscale = -(float)nmax / max;
+    for (i = 0; i < n; i++) {
+        int l = near_int(iscale * x[i]);
+        float ww = qw ? qw[i] : 1.0f;
+        l = l < -nmax ? -nmax : (l > nmax - 1 ? nmax - 1 : l);
+        sumlx += ww * x[i] * (float)l; suml2 += ww * (float)l * (float)l;
+    }
+    scale = suml2 != 0.0f ? sumlx / suml2 : 0.0f;
+    best = scale * sumlx;
+    for (is = -9; is <= 9; is++) {
+        if (is == 0) continue;
+        iscale = -((float)nmax + 0.1f * (float)is) / max;
+        sumlx = suml2 = 0.0f;
+        for (i = 0; i < n; i++) {
+            int l = near_int(iscale * x[i]);
+            float ww = qw ? qw[i] : 1.0f;
+            l = l < -nmax ? -nmax : (l > nmax - 1 ? nmax - 1 : l);
+            sumlx += ww * x[i] * (float)l; suml2 += ww * (float)l * (float)l;
+        }
+        if (suml2 > 0.0f && sumlx * sumlx > best * suml2) { scale = sumlx / suml2; best = scale * sumlx; }
+    }
+    return scale;
+}
+
+static float make_qp(int n, int nmax, const float *x, int *L, const float *w) {  /* make_qp_quants */
+    float max = 0.0f, iscale, scale, best_mse = 0.0f, sumlx = 0.0f, suml2 = 0.0f;
+    int i, is, itry;
+    for (i = 0; i < n; i++) if (x[i] > max) max = x[i];
+    if (max < 1e-15f) { for (i = 0; i < n; i++) L[i] = 0; return 0.0f; }
+    iscale = (float)nmax / max;
+    for (i = 0; i < n; i++) L[i] = near_int(iscale * x[i]);
+    scale = 1.0f / iscale;
+    for (i = 0; i < n; i++) { float diff = x[i] - scale * (float)L[i]; best_mse += w[i] * diff * diff; }
+    for (is = -4; is <= 4; is++) {
+        float iscale_is, scale_is, mse = 0.0f;
+        if (is == 0) continue;
+        iscale_is = (0.1f * (float)is + (float)nmax) / max; scale_is = 1.0f / iscale_is;
+        for (i = 0; i < n; i++) {
+            int l = near_int(iscale_is * x[i]); float diff;
+            if (l > nmax) l = nmax;
+            diff = x[i] - scale_is * (float)l; mse += w[i] * diff * diff;
+        }
+        if (mse < best_mse) { best_mse = mse; iscale = iscale_is; }
+    }
+    for (i = 0; i < n; i++) {
+        int l = near_int(iscale * x[i]);
+        if (l > nmax) l = nmax;
+        L[i] = l; sumlx += w[i] * x[i] * (float)l; suml2 += w[i] * (float)l * (float)l;
+    }
+    for (itry = 0; itry < 5; itry++) {
+        int n_changed = 0;
+        for (i = 0; i < n; i++) {
+            float slx = sumlx - w[i] * x[i] * (float)L[i], sl2 = suml2 - w[i] * (float)L[i] * (float)L[i];
+            if (slx > 0.0f && sl2 > 0.0f) {
+                int new_l = near_int(x[i] * sl2 / slx);
+                if (new_l > nmax) new_l = nmax;
+                if (new_l != L[i]) {
+                    slx += w[i] * x[i] * (float)new_l; sl2 += w[i] * (float)new_l * (float)new_l;
+                    if (slx * slx * suml2 > sumlx * sumlx * sl2) { L[i] = new_l; sumlx = slx; suml2 = sl2; n_changed++; }
+                }
+            }
+        }
+        if (!n_changed) break;
+    }
+    return suml2 > 0.0f ? sumlx / suml2 : 0.0f;
+}
+
+static int law_pred_w(int t, const float *x, const float *qw, uint16_t *v, float *sm) {
+    float *scales = sm, *mins = sm + 16;
+    int i, j;
+    for (i = 0; i < 32; i++) sm[i] = 0.0f;
+    switch (t) {
+    case T_Q4_K: case T_Q5_K: {
+        int nmax = (t == T_Q4_K) ? 15 : 31, Ls[8], Lm[8];
+        float w[32], sw[8], sum_x2 = 0.0f, sigma2, d_block, m_block;
+        for (i = 0; i < 256; i++) sum_x2 += x[i] * x[i];
+        sigma2 = 2.0f * sum_x2 / 256.0f;
+        for (j = 0; j < 8; j++) {
+            float sumw = 0.0f;
+            for (i = 0; i < 32; i++) w[i] = (qw ? qw[32 * j + i] : 1.0f) * sqrtf(sigma2 + x[32 * j + i] * x[32 * j + i]);
+            for (i = 0; i < 32; i++) sumw += w[i];
+            sw[j] = sumw;
+            scales[j] = make_qkx2(32, nmax, x + 32 * j, w, &mins[j], -0.9f, 0.05f, 36, 0);
+        }
+        d_block = make_qp(8, 63, scales, Ls, sw); m_block = make_qp(8, 63, mins, Lm, sw);
+        v[0] = f2h(d_block); v[1] = f2h(m_block);
+        for (j = 0; j < 8; j++) { v[2 + j] = (uint16_t)(Ls[j] < 0 ? 0 : (Ls[j] > 63 ? 63 : Ls[j])); v[10 + j] = (uint16_t)(Lm[j] < 0 ? 0 : (Lm[j] > 63 ? 63 : Lm[j])); }
+    } return 0;
+    case T_Q6_K: {
+        float max_scale = 0.0f, max_abs = 0.0f, iscale;
+        for (j = 0; j < 16; j++) {
+            float s2 = make_qxw(16, 32, x + 16 * j, qw ? qw + 16 * j : 0), a = fabsf(s2);
+            scales[j] = s2;
+            if (a > max_abs) { max_abs = a; max_scale = s2; }
+        }
+        if (max_abs < 1e-15f) { v[0] = 0; for (j = 0; j < 16; j++) v[1 + j] = 128; return 0; }
+        iscale = -128.0f / max_scale;
+        v[0] = f2h(1.0f / iscale);
+        for (j = 0; j < 16; j++) {
+            int l = near_int(iscale * scales[j]);
+            if (l > 127) l = 127;
+            if (l < -128) l = -128;
+            v[1 + j] = (uint16_t)(l + 128);
+        }
+    } return 0;
+    default: return -1;
+    }
+}
+
+EXPORT int gq_lawpred_w(int t, const float *ref, int64_t nblk, const float *qw, uint16_t *out, float *sm) {
+    int bs, wpb, nc, lo, hi, nl = nlaw(t); int64_t i;
+    if (tinfo(t, &bs, &wpb, &nc, &lo, &hi) || !nl) return -1;
+    for (i = 0; i < nblk; i++) if (law_pred_w(t, ref + i * wpb, qw ? qw + i * wpb : 0, out + i * nl, sm + i * 32)) return -1;
+    return 0;
+}
+
 EXPORT int gq_lawget(int t, const uint8_t *blocks, int64_t nblk, uint16_t *out) {
     int bs, wpb, nc, lo, hi, nl = nlaw(t); int64_t i;
     if (!nl || tinfo(t, &bs, &wpb, &nc, &lo, &hi)) return -1;

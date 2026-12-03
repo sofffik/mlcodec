@@ -34,6 +34,7 @@ def _load():
                 lib.gq_lawpred.argtypes = [I, P, L, P]; lib.gq_lawpred.restype = I
                 lib.gq_lawcond.argtypes = [I, P, L, P]; lib.gq_lawcond.restype = I
                 lib.gq_lawpred2.argtypes = [I, P, L, P, P]; lib.gq_lawpred2.restype = I
+                lib.gq_lawpred_w.argtypes = [I, P, L, P, P, P]; lib.gq_lawpred_w.restype = I
                 lib.gq_lawcond2.argtypes = [I, P, L, P]; lib.gq_lawcond2.restype = I
                 lib.gq_lawcheap2.argtypes = [I, P, L, P, P]; lib.gq_lawcheap2.restype = I
                 lib.gq_nhead.argtypes = [I]; lib.gq_nhead.restype = I
@@ -190,6 +191,21 @@ def lawpred(ty, ref, threads=None, keep=False, cheap=False):
         return L.gq_lawpred(t, ref[a:b].ctypes.data, b - a, out[a:b].ctypes.data)
     if any(_map(run, _parts(n, threads))): raise ValueError("no law for %s" % ty)
     return (out, sm) if keep else out
+
+
+def lawpred_w(ty, ref, qw=None, threads=None):
+    """the law the IMPORTANCE-MATRIX path of ggml's quantiser would write (Q4_K, Q5_K, Q6_K): ref float32 (n, 256),
+    qw float32 (n, 256) = the importance of each weight's column, or None = all equal. -> (law uint16 (n, nlaw),
+    sm float32 (n, 32)) as lawpred(keep=True)."""
+    bs, wpb, nc = info(ty); nl = nlaw(ty); n = ref.shape[0]
+    ref = np.ascontiguousarray(ref, np.float32); assert ref.shape == (n, wpb)
+    if qw is not None: qw = np.ascontiguousarray(qw, np.float32); assert qw.shape == (n, wpb)
+    out = np.empty((n, nl), np.uint16); sm = np.empty((n, 32), np.float32); t = TID[ty]; L = lib()
+    def run(ab):
+        a, b = ab
+        return L.gq_lawpred_w(t, ref[a:b].ctypes.data, b - a, qw[a:b].ctypes.data if qw is not None else None, out[a:b].ctypes.data, sm[a:b].ctypes.data)
+    if any(_map(run, _parts(n, threads))): raise ValueError("no importance-matrix law for %s" % ty)
+    return out, sm
 
 
 def lawcond_sm(ty, sm, v, threads=None):
