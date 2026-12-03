@@ -72,6 +72,9 @@ def row(tag, codec, size, n, te, td, dur, note=""):
 
 
 def bench(tag, x, rate):
+    diag(tag, x)
+    if os.environ.get("CHG_DIAG_ONLY") == "1":
+        return
     """x: int16 [T][C]"""
     T, C = x.shape; n = T * C; dur = T / rate; raw = os.path.join(WORK, "x.raw"); x.tofile(raw)
     cm = os.path.join(WORK, "chmajor.raw"); np.ascontiguousarray(x.T).tofile(cm)                 # channel after channel, for the mono coders
@@ -121,6 +124,36 @@ def bench(tag, x, rate):
         t0 = time.perf_counter(); z = lzma.compress(b, preset=9 | lzma.PRESET_EXTREME); te = time.perf_counter() - t0
         t0 = time.perf_counter(); ok = lzma.decompress(z) == b; td = time.perf_counter() - t0
         row(tag, "xz -9e on the samples as they are", len(z), n, te, td, dur, "" if ok else "NOT EXACT")
+
+
+def h0(v):
+    """order-0 entropy in bits of an integer array"""
+    _, c = np.unique(v, return_counts=True); q = c / c.sum(); return float(-(q * np.log2(q)).sum())
+
+
+def diag(tag, x):
+    """why does the per-channel level reduction fail on a long stretch? measured, not coded"""
+    xi = x.astype(np.int64); T, C = xi.shape
+    g = np.gcd.reduce(np.abs(np.diff(xi, axis=0)), axis=0)
+    vals, cnt = np.unique(g, return_counts=True)
+    say("DIAG | %s | gcd of each channel's differences over %d samples: %s" % (tag, T, ", ".join("%d: %d ch" % (v, c) for v, c in zip(vals, cnt))))
+    blk = 1000; nb = T // blk
+    gb = np.gcd.reduce(np.abs(np.diff(xi[:nb * blk].reshape(nb, blk, C), axis=1)), axis=1)
+    say("DIAG | %s | gcd per block of %d samples: share of (block, channel) with gcd 12: %.3f, with 6: %.3f, 3: %.3f, 4: %.3f, 2: %.3f, 1: %.3f" % (tag, blk, *(float(np.mean(gb == k)) for k in (12, 6, 3, 4, 2, 1))))
+    for D in (12, 6, 4, 3, 2):
+        r = xi % D; ref = int(np.argmax(xi.std(axis=0)))
+        d = (r - r[:, [ref]]) % D
+        frac = np.array([np.bincount(d[:, c], minlength=D).max() / T for c in range(C)])
+        good = frac >= 0.999
+        say("DIAG | %s | mod %2d against channel %d at the same time: per-channel constant on median %.4f of the samples; channels at 99.9 %%: %d of %d" % (tag, D, ref, float(np.median(frac)), int(good.sum()), C))
+        if D == 12 and good.sum() > C // 2:
+            a = np.array([np.bincount(d[:, c], minlength=D).argmax() for c in range(C)])
+            ok = (d == a[None, :]) | ~good[None, :]
+            rt = r[:, ref]
+            L = (xi - rt[:, None] - a[None, :]) // D
+            sel = good
+            dx = np.diff(xi[:, sel], axis=0).ravel(); dl = np.diff(L[:, sel], axis=0).ravel()
+            say("DIAG | %s | common time residue mod 12: samples breaking it on the good channels %d; residue series entropy %.2f bits a time step (%.4f a sample); first differences: samples %.2f bits, levels %.2f bits (order 0)" % (tag, int((~ok).sum()), h0(rt), h0(rt) / C, h0(dx), h0(dl)))
 
 
 def main():

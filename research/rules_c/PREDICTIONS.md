@@ -221,3 +221,21 @@ hashes must not move. Laptop (loaded, noisy): 82 -> 56-64 ms a decode.
 | # | prediction | decision it changes |
 |---|---|---|
 | S2 | tests pass, 8 hashes unchanged; sao decode on one thread 260-330 MB/s (was 205 on EPYC 7763; the machine may differ, so compared with pcodec in the same job: from 0.12 to 0.15-0.20 of pcodec's speed); still under OpenZL trained (450-550 MB/s) | at or over 400 MB/s: the front end is no longer the main cost; under 250: the remaining Python passes go to one C decode path per field |
+
+Outcome of S2 (Xeon 6975P-C, `results/runS2/`): tests pass, the 8 hashes did not move. sao decode on one thread
+**266 MB/s** (274 at effort 2, 329 at effort 0), 513-571 on 4 threads; pcodec in the same job 2215. Band 260-330
+held at its low end; "0.15-0.20 of pcodec" **failed** (0.12). Same machine type as the ints-speed measurement (230):
+31.5 -> 27.3 ms a decode. Under 250 was the trigger for a C decode path per field; at 266 the remaining front end is
+worth about 2-4 ms more (int32 -> int64 copy, cumulative sums, Python per stream), against 14 ms in the integer coder:
+the one-thread target (450+) now depends on the coder, which another session owns. Not built further.
+
+## Run C1: why the channel-graph coder loses on Neuropixels (written 2026-12-03 15:15; job chgdiag, measurement only)
+
+Run F: the per-channel division by 12 was refused on the 10 s recordings, and zstd / xz / mtscomp beat chg by up to
+39 %. Hypothesis: the Allen files hold 12 x level + a per-channel constant + an offset that moves in TIME but is the
+same for every channel at a given sample (a common reference subtracted after the 10-bit to int16 stretch). Then the
+per-channel gcd is 1, yet (x[c,t] - x[ref,t]) mod 12 is constant per channel.
+
+| # | prediction | decision it changes |
+|---|---|---|
+| C1 | spike band, all 3 recordings: per-channel gcd over 10 s is 1 on most channels; mod 12 against a reference channel at the same time is constant on 99.9 % of samples for at least 90 % of the channels; first differences of the levels cost 3-3.6 bits less than of the samples (order 0) | holds: build a "common time residue" reduction in chg.c (residue series coded once per time step); fails: the 12 x level structure is gone in these files, say so and leave chg for EEG only |

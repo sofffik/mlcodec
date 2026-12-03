@@ -4,7 +4,7 @@
 # It checks the launcher, the packing, the file names the workflow collects and the end markers - not the numbers.
 # usage: smoke.sh <repo root> <scratch folder> [ids...]      needs MLCODEC_SAO, MLCODEC_ERA5, MLCODEC_WESTERMO
 set -u
-ROOT=$1; S=$2; shift 2; IDS=${*:-0 1 2 3 4 5 6 7 8 9 10 11 12 99}
+ROOT=$1; S=$2; shift 2; IDS=${*:-0 1 2 3 4 5 6 7 8 9 10 11 12 13 99}
 rm -rf "$S"; mkdir -p "$S"; cd "$S" || exit 1
 bash "$ROOT/research/rules_c/runner/pack.sh" "$ROOT" "$S/payload" > pack.log 2>&1 || { echo "SMOKE FAIL: pack"; cat pack.log; exit 1; }
 export KEY=smoke0123456789
@@ -19,7 +19,7 @@ for id in $IDS; do
   openssl enc -aes-256-cbc -pbkdf2 -pass env:KEY -in out.tgz -out "result-$id.enc"
   mkdir out; openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY -in "result-$id.enc" | tar -xz -C out
   bad=$(grep -i -c "traceback\|syntax error\|command not found\|unexpected\|no such file\|NOT EXACT\|DOWNLOAD FAILED\|exit [1-9]" out/result.txt)
-  done_=$(grep -c "JOB DONE" out/result.txt); files=$(ls out/*results*.txt 2>/dev/null | grep -v "^out/result.txt" | wc -l); rows=$(grep -c -E "^(ROW|VAR|TEST|HASH|SIZE|CODER|ALIGN)" out/result.txt)
+  done_=$(grep -c "JOB DONE" out/result.txt); files=$(ls out/*results*.txt 2>/dev/null | grep -v "^out/result.txt" | wc -l); rows=$(grep -c -E "^(ROW|VAR|TEST|HASH|SIZE|CODER|ALIGN|DIAG)" out/result.txt)
   if [ "$id" = "99" ]; then
     grep -q "UNKNOWN mode/job" out/result.txt && echo "smoke id 99: refused as unknown - ok" || { echo "SMOKE FAIL id 99: an unknown job id was not refused"; fail=1; }
   elif [ "$bad" != "0" ] || [ "$done_" = "0" ] || [ "$files" = "0" ] || [ "$rows" = "0" ]; then
