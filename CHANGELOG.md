@@ -2,6 +2,18 @@
 
 All notable changes to `mlcodec` are recorded here.
 
+## Format version 1 frozen - 2026-12-03 (tag `format-v1`)
+
+- Decided by the author on 2026-12-03 together with the merges of the branches `finish`, `rules-c` and `ints-speed`
+  into `dev`. Format version 1 = fdl4 stream version 1 with block forms 0-3, 6-14 (14: kinds 0 and 1) and narrowed
+  blocks, `FDL4STRM` 1, `FDLS0001`, `FDLT0001`, `FDLT2CKP` 2, `MLRSTEP1` 1, `MLCVERS1` 1, `FDLRULE1` 4 with
+  `FDLRSET1` / `FDLRTAB1` / `FDLRREC1` / `FDLRCAL1`, `FDLI` 3 in `FDLJ` (`FDLY`, `FDLR` pieces), `FDLGGUF1` 7.
+  `mlcodec.FORMAT_VERSION = 1`, `mlcodec.FORMAT_PARTS`; SPEC.md "Format version 1 - FROZEN".
+- `tests/test_format_frozen.py` with `tests/format_v1_cases.py` and 31 stored files in `tests/data/format_v1/`
+  (1.5 MB): one file of every fdl4 block form and of eight containers; it decodes each and re-encodes its input and
+  fails if a byte differs. A change of written bytes needs format version 2.
+- GGUF repository mode default: exact re-quantisation without rebuild hints (`laws="predict"`, `hints=False`).
+
 ## Unreleased - branch `finish`, 2026-12-03
 
 - **Block form 14: 16-bit values whose low bits are not random** (`src_c/fdl4.c` `skew16`, `enc_skew16`, `dec_vals16`;

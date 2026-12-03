@@ -1,7 +1,40 @@
-# mlcodec format specification (draft, 0.2.11)
+# mlcodec format specification (format version 1, frozen 2026-12-03; package 0.2.11)
 
 This document freezes the externally visible behaviour of the local formats. It is a draft for review,
 not a public standard. 0.2.7 adds format version 1 of the `fdl4` stream (a checksum per block); version 0 streams stay readable.
+
+## Format version 1 - FROZEN (2026-12-03, git tag `format-v1`)
+
+Decided by the author on 2026-12-03. Format version 1 is the set of container and stream versions below. From the
+tag on, a writer of format version 1 must produce exactly the bytes it produces today for the same input and
+settings, and every reader keeps reading them. `tests/test_format_frozen.py` holds one stored file of every fdl4
+block form and of the containers marked "stored": it decodes them and re-encodes their inputs, and fails if one
+byte differs. Any change of what is written - a new block form, a new kind, a changed choice between existing forms
+for the same input, a new field - needs a new version number of that container AND format version 2, written here,
+with the readers keeping version 1. Decode-only changes (speed, checks) are allowed when the frozen test still
+passes. `mlcodec.FORMAT_VERSION` = 1; `mlcodec.FORMAT_PARTS` lists the table below.
+
+| part | magic / version written in format 1 | still read | frozen test |
+|---|---|---|---|
+| fdl4 stream | `FDL4`, stream format version 1 (64-bit checksum per block) | version 0 | stored |
+| fdl4 block forms | first byte 0, 1 (rANS delta / single), 2, 3 (prefix codes delta / single), 6 (stored), 7, 8 (16-bit planes single / delta), 9 (zero wrapper), 10 kinds 1, 3, 4 (mixed widths, low-half dictionary), 11 (unchanged values marked), 12 (small steps as bytes), 13 (wide symbol), 14 kinds 0, 1 (16-bit byte planes; mantissa with exponent), 0x80 + kind (32-bit block narrowed to 16 bits) | - | stored, one file a form |
+| `FDLS0001` state dict | as described above | - | stored |
+| `FDLT0001` safetensors wrapper | as described above | - | covered by tests/test_roundtrip.py |
+| `FDLT2CKP` checkpoint | version 2 | - | covered by tests/test_torch_ckpt.py |
+| `FDL4STRM` stream file | version 1 | - | stored |
+| `MLRSTEP1` replay step | format 1 | - | stored |
+| `MLCVERS1` versions file | format 1 | - | covered by tests/test_versions.py (needs torch) |
+| `FDLRULE1` rule stream | version 4 (bodies 0-4, whole-number kinds 0-2) | 1-3 | stored |
+| `FDLRSET1`, `FDLRTAB1`, `FDLRREC1`, `FDLRCAL1` | as described below | - | stored (SET, TAB, REC); CAL by tests/test_rules_c.py |
+| `FDLI` integer stream | version 3 (four lanes) | 2 | stored (inside `FDLJ`) |
+| `FDLJ` integer wrapper, pieces `FDLY` (copy), `FDLR` (ranks) | as described below | `FDLZ` copy pieces | stored |
+| `FDLGGUF1` GGUF repository container | container version 7, trailer `FDLGGUF2`, segment kinds incl. `tc`, `fx` keys `cs` / `cc` / `rsc`, optional `hint` | 5, 6 | decode of tests/data/legacy and tests/test_gguf_repo.py; its encode uses zstd, whose bytes follow the zstd library version, so it has no stored-bytes check |
+
+GGUF default, decided 2026-12-03: `pack(..., laws="predict", hints=False)`: exact re-quantisation, no rebuild
+hints; `laws="fast"` and `hints=True` are options. Every mode rebuilds every file byte for byte.
+
+Not part of the format promise: anything under `research/` (for example `research/chgraph/chg.c`,
+`research/catxf`), lab prototypes, benchmark scripts.
 
 ## Guarantees
 
@@ -337,20 +370,20 @@ in this order): form 0 (`sdss`) `(float(n) - back) * gain`; form 1 (`ratio`, GAL
 (`((u + 2^(drop-1)) >> drop) << drop`). The k listed pixels are stored as their own bit patterns. A wrong calibration
 fails the CRC-32 and raises `ValueError`. `S(...)` as in `FDLRTAB1`.
 
-### `FDLI` version 2 — integer coder (`src_c/fdli.c`, `mlcodec.ints`)
+### `FDLI` version 3 — integer coder (`src_c/fdli.c`, `mlcodec.ints`)
 
 ```text
-"FDLI" | version u8(=2) | width u8 | signed u8 | predictor u8 | n u64 | row length u64 | minimum i64 | nblocks u32 |
+"FDLI" | version u8(=3; 2 still read) | width u8 | signed u8 | predictor u8 | n u64 | row length u64 | minimum i64 | nblocks u32 |
 0 u32 | checksum u64 of the values | block lengths (nblocks x u32) | blocks...
 ```
 
 `width` 1, 2, 4 or 8 bytes per value. One exact predictor for the stream (none, 1-L, (1-L)^2, (1-L)(1-U),
 (1-L)^2(1-U), LOCO-I median, 1-U on a grid), residuals zigzagged; per block of 2^18 values a 256-token rule, contexts
 from neighbours' bit lengths, static 12-bit tables, four rANS states in [2^15, 2^31); integer arithmetic only;
-a checksum of the values is verified on decode. `fdli_init` fills the tables once at load. Only stream version 2 is read; version-1 integer
-streams are not. In `mlcodec.ints` a stream is one piece of 2^20 values (2^22 when repeats are present); large arrays
-are pieces; each piece may be plain, `FDLZ` LITERAL/COPY (`crc` field written, not re-checked; inner streams are
-checksummed) or `FDLR` rank form; `magic` `FDLZ` / `FDLR`. The `mlcodec.ints` file wrapper `magic` is `FDLJ`.
+a checksum of the values is verified on decode. `fdli_init` fills the tables once at load. Version 3 is written (four rANS lanes over quarters of a
+context block, a four-lane checksum); version 2 is still read; version-1 integer streams are not. In `mlcodec.ints` a stream is one piece of 2^20 values (2^22 when repeats are present); large arrays
+are pieces; each piece may be plain, `FDLY` copy pieces (written; `FDLZ`, the older LITERAL/COPY kind, is still read; inner
+streams are checksummed) or `FDLR` rank form. The `mlcodec.ints` file wrapper `magic` is `FDLJ`.
 
 ### `FDLGGUF1` — GGUF repository container (`mlcodec.gguf_repo`, `src_c/ggufq.c`)
 

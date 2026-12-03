@@ -23,6 +23,9 @@ import os, json, struct, ctypes, hashlib
 import numpy as np
 
 __version__ = "0.2.11"
+FORMAT_VERSION = 1                 # frozen 2026-12-03 (SPEC.md, tag format-v1): a change of written bytes needs format version 2
+FORMAT_PARTS = {"fdl4": 1, "FDL4STRM": 1, "FDLS0001": 1, "FDLT0001": 1, "FDLT2CKP": 2, "MLRSTEP1": 1, "MLCVERS1": 1,
+                "FDLRULE1": 4, "FDLI": 3, "FDLGGUF1": 7}
 _here = os.path.dirname(os.path.abspath(__file__))
 def _load():
     names = ["fdl4.dll"] if os.name == "nt" else ["libfdl4.so", "libfdl4.dylib"]
