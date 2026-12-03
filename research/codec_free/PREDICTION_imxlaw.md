@@ -719,3 +719,31 @@ chunks, 186 tensors. NOT supported: the recorded run has the same settings. Not 
 settings on a GPU (sums in another order) would record the same keys and differ by about the measured 1e-5.
 Also seen (undiag.py, rerun): in the 1024-column tensors the first 256 columns hold twice the misses of the others
 (IQ2_S 52 / 28 / 24 / 19, IQ3_XXS 29 / 9 / 14 / 14); the 3584-column IQ3_S tensor shows no such step.
+
+### unsloth, fourth hypothesis: the misses are near-ties flipped by a ~1e-5 change of the matrix (written 13:20, before unnoise.py runs)
+Why 1e-5 is plausible: the matrix is a float32 sum over 80 x 11,264 = 901,120 tokens; summed in another order (GPU
+batches, another thread split) such a sum moves by sqrt(n) x 6e-8, about 6e-5 relative - the size the stored scales
+need. A rerun, or the sums kept in another precision before saving, would not show in the header keys.
+Predictions: (1) one noise level between 3e-6 and 3e-5 on the matrix changes about as many blocks as are observed
+missed, for all four types within a factor 3 (IQ2_XXS fewest, IQ2_S most). (2) At that level, 4 noisy runs reproduce
+the file's bytes exactly in 30-70 % of the missed blocks. (3) Tampered blocks: 0 of 5 reproduced. (4) Float noise of
+the same size changes a similar number of blocks (both are input noise) - so this test alone will NOT tell matrix
+from float; it tells "near-tie of a tiny input change" from "something else".
+What it changes: if (2) holds, the verifier can call such blocks "explained as a tie" by a stated rule, and the
+remaining unexplained share is what is left; if (2) fails, the cause is not a small input change.
+OUTCOME (13:22, unnoise.py, 4 seeds a level, 1 s a run): the misses ARE near-ties of a tiny input change.
+| type | missed | blocks changed by matrix noise 3e-6 (4 seeds) | file's misses reproduced exactly, matrix 3e-6 / 3e-5 | float 3e-5 | tampered reproduced |
+|---|---|---|---|---|---|
+| IQ2_XXS | 7 | 6-12 | 5 / 6 | 6 | 0 of 5 |
+| IQ3_XXS | 251 | 260-269 | 194 (77 %) / 205 (82 %) | 198 | 0 of 5 |
+| IQ3_S | 224 | 37-49 | 37 (17 %) / 60 (27 %) | 186 (83 %) | 0 of 5 |
+| IQ2_S | 656 | 671-684 | 488 (74 %) / 504 (77 %) | 495 | 0 of 5 |
+(1) HELD, better than predicted: the smallest noise changes nearly exactly as many blocks as unsloth's file differs
+in (IQ3_XXS 260-269 against 251, IQ2_S 671-684 against 656), and the count hardly grows with 10x more noise. So these
+blocks are TIES in our own arithmetic: any change at all flips them. (2) HELD (71-86 %) except IQ3_S matrix (17-27 %);
+IQ3_S needs float-sized noise (83 % at 3e-5) - its misses are mostly the block scale one fp16 step off, which a
+random push reproduces half the time, so that figure is weaker evidence. (3) HELD: 0 of 5 everywhere.
+(4) HELD: float noise reproduces as many; the test does not tell matrix from float.
+Meaning: unsloth's build computes some sum differently from ours in the last bits (not a fused product, the mask
+search excluded those); the blocks this decides are those where two candidates are tied. The CAUSE in unsloth's
+build is still not found; what the block bytes are is now explained for about 3 in 4 of the misses.
