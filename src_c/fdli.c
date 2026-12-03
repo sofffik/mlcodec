@@ -65,6 +65,29 @@ static uint8_t BL8[NSYM], TBR[NSYM], ZR[NSYM];   /* bit length of a byte; raw bi
 static uint64_t TBASE[NSYM], IDB[NSYM];  /* value of a token with its raw bits zero; the identity */
 static int tabs_ready;
 
+/* Phase timers of the decoder, for research/intcoder/speed/prof_job.py. Built only with -DFDLI_PROF; one thread only.
+   slots, nanoseconds: 0 work memory, 1 tables, 2 symbols of blocks without context and without raw bits, 3 without
+   context with raw bits, 4 context = previous value, 5 context = previous and upper value, 6 values from residuals,
+   7 checksum; 8..11 = the number of values behind slots 2..5 */
+#ifdef FDLI_PROF
+#ifdef _WIN32
+#include <windows.h>
+static inline uint64_t prof_now(void) { LARGE_INTEGER c, f; QueryPerformanceCounter(&c); QueryPerformanceFrequency(&f); return (uint64_t)((double)c.QuadPart * 1e9 / (double)f.QuadPart); }
+#else
+#include <time.h>
+static inline uint64_t prof_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec; }
+#endif
+static uint64_t PROF[16];
+#define PROF_T(v) uint64_t v = prof_now()
+#define PROF_ADD(k, t0) (PROF[k] += prof_now() - (t0))
+#define PROF_CNT(k, n) (PROF[k] += (uint64_t)(n))
+FDLI_API void fdli_prof(uint64_t *out, int reset) { if (out) memcpy(out, PROF, sizeof PROF); if (reset) memset(PROF, 0, sizeof PROF); }
+#else
+#define PROF_T(v) do { } while (0)
+#define PROF_ADD(k, t0) do { } while (0)
+#define PROF_CNT(k, n) do { } while (0)
+#endif
+
 static inline int bl64(uint64_t v) { return v ? 64 - __builtin_clzll(v) : 0; }
 static inline int bl32(uint32_t v) { return v ? 32 - __builtin_clz(v) : 0; }
 
@@ -321,6 +344,7 @@ static int decode_block(Wk *W, const uint8_t *in, size_t len, uint64_t *u, size_
     size_t blen = rd32(in + 3), rlen = rd32(in + 7);
     if (cfg > 7 || mode > 2 || (mode == 2 && !stride) || blen > len - 11 || rlen != len - 11 - blen || rlen < 16) return -1;
     BR2 br = {in + 11, in + len - 8, 0, 0};
+    PROF_T(pt0);
     const uint64_t *BASE = direct ? IDB : TBASE;
     const uint8_t *RB = direct ? ZR : TBR, *NB = direct ? BL8 : NBT;
     int rmax = 0;
@@ -346,6 +370,8 @@ static int decode_block(Wk *W, const uint8_t *in, size_t len, uint64_t *u, size_
     for (int j = 0; j < 4; j++) { x[j] = rd32(rp); rp += 4; }
     uint8_t *nbl = W->nbl;
     size_t i = 0;
+    PROF_ADD(1, pt0);
+    PROF_T(pt1);
     if (mode == 0 && rmax == 0 && ((W->D[0][0] >> 8) & (PT - 1)) == PT - 1) {   /* one token with the whole range: nothing was coded */
         uint64_t v = BASE[W->D[0][0] & 255];
         for (; i < m; i++) u[i] = v;
@@ -410,6 +436,7 @@ static int decode_block(Wk *W, const uint8_t *in, size_t len, uint64_t *u, size_
         u[i] = BASE[s] | br2_get(&br, RB[s]);
         nbl[i] = NB[s];
     }
+    PROF_ADD(mode ? 3 + mode : rmax ? 3 : 2, pt1); PROF_CNT(mode ? 9 + mode : rmax ? 9 : 8, m);
     if (rp != rend || x[0] != RLOW || x[1] != RLOW || x[2] != RLOW || x[3] != RLOW) return -1;
     return 0;
 }
@@ -586,7 +613,9 @@ FDLI_API int fdli_decode(const void *in, size_t inlen, void *dst, size_t n, int 
     size_t nblk = rd32(p + 32), stride = (size_t)stride64;
     if (pred >= NPRED || stride64 >= (n ? n : 1) || (NEEDS_ROWS[pred] && !stride) || nblk != (n + BLKV - 1) / BLKV) return -3;
     if ((inlen - HDR) / 4 < nblk) return -3;
+    PROF_T(pa);
     Wk *W = wk_new();
+    PROF_ADD(0, pa);
     int rc = -4;
     if (!W) goto done;
     uint64_t sb = (p[6] && w < 8) ? (uint64_t)1 << (8 * w - 1) : 0;
@@ -595,15 +624,21 @@ FDLI_API int fdli_decode(const void *in, size_t inlen, void *dst, size_t n, int 
         size_t a = b * BLKV, m = n - a < BLKV ? n - a : BLKV, l = rd32(p + HDR + 4 * b);
         if (l > inlen - pos || decode_block(W, p + pos, l, W->ublk, m, stride)) { rc = -5; goto done; }
         pos += l;
+        PROF_T(pr);
         if (w == 1) recon8(dst, W->ublk, a, m, stride, pred, sb, mn);
         else if (w == 2) recon16(dst, W->ublk, a, m, stride, pred, sb, mn);
         else if (w == 4) recon32(dst, W->ublk, a, m, stride, pred, sb, mn);
         else recon64(dst, W->ublk, a, m, stride, pred, sb, mn);
+        PROF_ADD(6, pr);
     }
     if (pos != inlen) { rc = -6; goto done; }
-    rc = hash64((const uint8_t *)dst, n * (size_t)w) == rd64(p + 40) ? 0 : -7;
+    { PROF_T(ph);
+      rc = hash64((const uint8_t *)dst, n * (size_t)w) == rd64(p + 40) ? 0 : -7;
+      PROF_ADD(7, ph); }
 done:
-    wk_free(W);
+    { PROF_T(pf);
+      wk_free(W);
+      PROF_ADD(0, pf); }
     return rc;
 }
 

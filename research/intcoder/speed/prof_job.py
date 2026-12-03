@@ -1,0 +1,247 @@
+"""Run P1: where the integer coder's decode time goes, on the real cases, next to pcodec in the same job.
+
+The package is loaded with a build of src_c/fdli.c that carries phase timers (-DFDLI_PROF; the environment variable
+FDL4_LIB_DIR points at it). Every case is decoded through the package's own entry point on ONE thread; the time is
+split three ways: inside fdli_decode (and there by phase), inside the copy expansion, and the rest (the Python front
+end). Every fdli stream the decode touched is then timed alone, with pcodec on the same whole numbers.
+All times are the best of REPS runs. PREDICTIONS.md, section P1, was written before this ran.
+usage: prof_job.py <case> ...   cases: sao era5 ckpt tok
+"""
+import bz2, ctypes, glob, os, subprocess, sys, sysconfig, time
+import numpy as np
+import mlcodec.ints as ints
+
+SMOKE = os.environ.get("INTS_SMOKE") == "1"
+WORK = os.environ.get("WORK", "work")
+REPS = 3 if SMOKE else 7
+OUT = []
+PH = ("work memory", "tables", "symbols, no context, no raw bits", "symbols, no context, raw bits", "symbols, context = previous", "symbols, context = previous + upper", "values from residuals", "checksum")
+
+
+def say(s=""):
+    print(s, flush=True); OUT.append(s)
+
+
+LIB = ints._load()
+if not hasattr(LIB, "fdli_prof"):
+    raise SystemExit("the loaded fdli library has no phase timers (FDL4_LIB_DIR does not point at the -DFDLI_PROF build)")
+LIB.fdli_prof.restype = None; LIB.fdli_prof.argtypes = [ctypes.c_void_p, ctypes.c_int]
+RAW_DEC, RAW_EXP = LIB.fdli_decode, LIB.fdli_lz_expand
+CLK = {"dec": 0, "exp": 0}
+SEEN = None                                        # a list while the streams of a decode are being recorded
+
+
+def _addr(x):
+    return int(getattr(x, "value", x) or 0)
+
+
+def _dec(src, ln, dst, n, w):
+    t = time.perf_counter_ns(); r = RAW_DEC(src, ln, dst, n, w); CLK["dec"] += time.perf_counter_ns() - t
+    if SEEN is not None and r == 0:
+        blob = ctypes.string_at(_addr(src), ln)
+        vals = np.frombuffer(ctypes.string_at(_addr(dst), n * w), {1: "u1", 2: "u2", 4: "u4", 8: "u8"}[w]).copy() if n else np.zeros(0, "u%d" % w)
+        SEEN.append((blob, n, w, vals))
+    return r
+
+
+def _exp(*a):
+    t = time.perf_counter_ns(); r = RAW_EXP(*a); CLK["exp"] += time.perf_counter_ns() - t
+    return r
+
+
+LIB.fdli_decode = _dec; LIB.fdli_lz_expand = _exp
+
+
+def prof(reset=True):
+    b = (ctypes.c_uint64 * 16)(); LIB.fdli_prof(b, int(reset)); return list(b)
+
+
+def fetch(url, path):
+    if os.path.exists(path) and os.path.getsize(path) > 0:
+        return path
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    for k in range(4):
+        r = subprocess.run(["curl", "-sL", "--fail", "--retry", "3", "-m", "900", "-o", path + ".part", url])
+        if r.returncode == 0 and os.path.getsize(path + ".part") > 0:
+            os.replace(path + ".part", path); return path
+        time.sleep(5 * (k + 1))
+    raise SystemExit("DOWNLOAD FAILED: " + url)
+
+
+def pco_pair(a, level=8):
+    """(coded bytes, best decode seconds) of pcodec on one array, or (None, None) when it does not take the type"""
+    from pcodec import ChunkConfig, standalone
+    try:
+        b = standalone.simple_compress(np.ascontiguousarray(a), ChunkConfig(compression_level=level))
+        best = 1e18
+        for _ in range(REPS):
+            t = time.perf_counter(); o = standalone.simple_decompress(b); best = min(best, time.perf_counter() - t)
+        if o.tobytes() != np.ascontiguousarray(a).tobytes():
+            raise SystemExit("pcodec round trip differs")
+        return len(b), best
+    except SystemExit:
+        raise
+    except Exception:                                # a type the binding refuses
+        return None, None
+
+
+def stream_rows(case, streams):
+    """each fdli stream alone: header facts, phases, pcodec on the same numbers. -> (ours ns, pcodec ns, pcodec bytes)"""
+    tot_o = tot_p = 0.0; pb = 0; miss = 0
+    for k, (blob, n, w, vals) in enumerate(streams):
+        signed = blob[6]; pred = blob[7]; stride = int.from_bytes(blob[16:24], "little"); nblk = int.from_bytes(blob[32:36], "little")
+        mix = {}
+        if pred != 255:
+            pos = 48 + 4 * nblk
+            for b in range(nblk):
+                c = blob[pos]; key = "m%d%s" % (c & 3, "d" if c >> 2 else ""); mix[key] = mix.get(key, 0) + 1; pos += int.from_bytes(blob[48 + 4 * b:52 + 4 * b], "little")
+        src = np.frombuffer(blob, np.uint8); dst = np.empty(max(n, 1), vals.dtype); best = 1 << 62; ph = None
+        for _ in range(REPS):
+            prof(); t = time.perf_counter_ns(); rc = RAW_DEC(src.ctypes.data, len(blob), dst.ctypes.data, n, w); dt = time.perf_counter_ns() - t
+            if rc or dst[:n].tobytes() != vals.tobytes():
+                raise SystemExit("NOT EXACT: stream %d of %s" % (k, case))
+            if dt < best:
+                best, ph = dt, prof(False)
+        typed = vals.view(("i%d" if signed else "u%d") % w)
+        pl, pt = pco_pair(typed) if n >= 16 else (None, None)
+        tot_o += best
+        if pt is None: miss += best
+        else: tot_p += pt * 1e9; pb += pl
+        nn = max(n, 1); sym = sum(ph[2:6])
+        say("STREAM | %-22s | %2d | %s%d n=%d stride=%d | pred %s | blocks %s | ours %d B %.3f bits | %.2f ns/value: memory %.2f tables %.2f symbols %.2f values %.2f checksum %.2f | pcodec %s"
+            % (case, k, "i" if signed else "u", 8 * w, n, stride, "raw" if pred == 255 else pred, " ".join("%s:%d" % kv for kv in sorted(mix.items())) or "-", len(blob), 8.0 * len(blob) / nn,
+               best / nn, ph[0] / nn, ph[1] / nn, sym / nn, ph[6] / nn, ph[7] / nn, "%d B %.3f bits, %.2f ns/value, ours takes %.1f x its time" % (pl, 8.0 * pl / nn, pt * 1e9 / nn, best / (pt * 1e9)) if pt else "does not apply"))
+    return tot_o, tot_p, pb, miss
+
+
+def case(name, raw_bytes, values, enc, dec, same, originals=None):
+    """time dec(blob) on one thread and split it; then every stream alone. originals: arrays for pcodec on the source data"""
+    global SEEN
+    t = time.perf_counter(); blob = enc(); te = time.perf_counter() - t
+    size = len(blob)
+    SEEN = []; out = dec(blob); streams = SEEN; SEEN = None
+    if not same(out):
+        raise SystemExit("NOT EXACT: " + name)
+    best = 1 << 62; keep = None
+    for _ in range(REPS):
+        CLK["dec"] = CLK["exp"] = 0; prof(); t = time.perf_counter_ns(); dec(blob); dt = time.perf_counter_ns() - t
+        if dt < best:
+            best, keep = dt, (CLK["dec"], CLK["exp"], prof(False))
+    d, e, ph = keep; mb = raw_bytes / 1e6
+    say("CASE | %s | %d bytes, %d values | ours %d bytes (%.3f bits a value) | encode %.1f MB/s (one run) | decode, ONE thread: %.2f ms = %.0f MB/s = %.2f ns a value"
+        % (name, raw_bytes, values, size, 8.0 * size / values, mb / te, best / 1e6, mb / (best / 1e9), best / values))
+    say("SPLIT | %s | inside fdli_decode %.1f %% (%d streams) | copy expansion %.1f %% | front end (everything else) %.1f %%" % (name, 100.0 * d / best, len(streams), 100.0 * e / best, 100.0 * (best - d - e) / best))
+    tot = sum(ph[:8]) or 1
+    say("PHASE | %s | of the time inside fdli_decode: %s" % (name, " | ".join("%s %.1f %%" % (PH[i], 100.0 * ph[i] / tot) for i in range(8) if ph[i])))
+    say("CLASS | %s | symbol loop, ns a value of that class: %s" % (name, " | ".join("%s: %.2f ns over %d values" % (PH[2 + i], ph[2 + i] / ph[8 + i], ph[8 + i]) for i in range(4) if ph[8 + i])))
+    so, sp, pb, miss = stream_rows(name, streams)
+    say("SAME NUMBERS | %s | the fdli streams alone %.2f ms; pcodec (level 8) on the same whole numbers %.2f ms, %d bytes against ours %d (streams pcodec does not take: %.2f ms of ours left out of its side)"
+        % (name, so / 1e6, sp / 1e6, pb, sum(len(s[0]) for s in streams), miss / 1e6))
+    if originals is not None:
+        got = [pco_pair(a) for a in originals]
+        if all(g[0] is not None for g in got):
+            pt = sum(g[1] for g in got)
+            say("SOURCE DATA | %s | pcodec (auto, level 8) on the original arrays: %d bytes, decode %.2f ms = %.0f MB/s; ours takes %.1f x its time" % (name, sum(g[0] for g in got), pt * 1e3, mb / pt, best / 1e9 / pt))
+    say()
+
+
+# ---------------------------------------------------------------- the cases
+SAO_DT = np.dtype([("ra", "<f8"), ("dec", "<f8"), ("sp", "S2"), ("mag", "<i2"), ("pra", "<f4"), ("pdec", "<f4")])
+
+
+def job_sao():
+    import mlcodec.rules as rules
+    if SMOKE:
+        r = np.random.default_rng(3); n = 30000; rec = np.zeros(n, SAO_DT)
+        rec["ra"] = np.sort(r.integers(0, 1 << 26, n)) * (2 * np.pi / (1 << 26)); rec["dec"] = r.integers(-(1 << 24), 1 << 24, n) * (np.pi / (1 << 25))
+        rec["sp"] = r.choice(np.array([b"A0", b"K0", b"G5", b"F8"], "S2"), n); rec["mag"] = r.integers(-100, 1200, n)
+        rec["pra"] = (r.integers(-900, 900, n) * 1e-4).astype("<f4"); rec["pdec"] = (r.integers(-900, 900, n) * 1e-4).astype("<f4")
+        data = bytes(28) + rec.tobytes()
+    else:
+        data = bz2.decompress(open(fetch("https://sun.aei.polsl.pl/~sdeor/corpus/sao.bz2", WORK + "/sao.bz2"), "rb").read())
+        if len(data) != 7251944:
+            raise SystemExit("sao: %d bytes, expected 7251944" % len(data))
+    rec = np.frombuffer(data[28:], SAO_DT)
+    cols = [np.ascontiguousarray(rec[f]) for f in ("ra", "dec", "mag", "pra", "pdec")] + [np.ascontiguousarray(rec["sp"]).view("<u2")]
+    if not hasattr(rules, "encode_records"):
+        say("SKIP | sao | this package has no rules.encode_records (the record front end lives on branch rules-c)"); return
+    case("sao through rules.encode_records", len(data), len(rec) * 6, lambda: rules.encode_records(data, SAO_DT, 28, threads=1), lambda b: rules.decode_records(b, threads=1), lambda o: o == data, cols)
+
+
+ERA5 = "https://storage.googleapis.com/gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3/"
+
+
+def job_era5():
+    import mlcodec.rules as rules
+    for v in ("2m_temperature", "mean_sea_level_pressure", "total_precipitation"):
+        if SMOKE:
+            r = np.random.default_rng(len(v)); y, x = np.mgrid[0:181, 0:360]
+            n = np.rint(9000 * np.sin(x / 31.0) * np.cos(y / 17.0) + r.normal(0, 5, x.shape)).astype(np.int64)
+            a = (np.float64(250.0) + n * np.float64(0.0018310546875)).astype("<f4")
+        else:
+            import numcodecs
+            p = fetch(ERA5 + "%s/1000000.0.0" % v, WORK + "/era5/%s.1000000" % v)
+            a = np.frombuffer(numcodecs.Blosc().decode(open(p, "rb").read()), "<f4").reshape(721, 1440)
+        case("ERA5 %s, hour 1000000, through rules.encode" % v, a.nbytes, a.size, lambda: rules.encode(a, threads=1), lambda b: rules.decode(b, threads=1),
+             lambda o: o.dtype == a.dtype and o.shape == a.shape and o.tobytes() == a.tobytes(), [np.ascontiguousarray(a).ravel()])
+
+
+def job_ckpt():
+    r = np.random.default_rng(5); N = 200_000 if SMOKE else 4_000_000; ids = r.zipf(1.1, N) % 151936; H, Wd = (300, 480) if SMOKE else (1500, 2400); y, x = np.mgrid[0:H, 0:Wd]
+    field = np.rint(9000 * np.sin(x / 61.0) * np.cos(y / 47.0) + 300 * np.sin(x * y / 90000.0) + r.normal(0, 6, x.shape)).astype(np.int32)
+    sets = [("int64 token ids", ids.astype(np.int64), 0), ("int32 token ids", ids.astype(np.int32), 0), ("uint16 ids", (ids % 65536).astype(np.uint16), 0), ("int32 indices 0..255", r.integers(0, 256, N, dtype=np.int32), 0),
+            ("0/1 mask in int32", r.integers(0, 2, N, dtype=np.int32), 0), ("int64 position ids", np.arange(N, dtype=np.int64), 0), ("int32 smooth field + noise", field, Wd),
+            ("int8 weights, normal sd 20", np.clip(np.rint(r.standard_normal(N) * 20), -127, 127).astype(np.int8), 0)]
+    for name, a, stride in sets:
+        case("tensor: " + name, a.nbytes, a.size, lambda: ints.encode(a, stride=stride, threads=1), lambda b: ints.decode(b, a.dtype, a.shape, threads=1), lambda o: o.tobytes() == a.tobytes(), [a.reshape(-1)])
+
+
+def corpus(kind, cap):
+    out = []; n = 0
+    pats = [os.path.join(sysconfig.get_paths()["stdlib"], "**", "*.py")] if kind == "code" else ["/usr/share/doc/**/*", "/usr/share/common-licenses/*", "/usr/share/perl5/**/*.pod", "/usr/share/man/man1/*"]
+    for pat in pats:
+        for f in sorted(glob.glob(pat, recursive=True)):
+            if n >= cap or not os.path.isfile(f): continue
+            try:
+                b = open(f, "rb").read()
+                if f.endswith(".gz"):
+                    import gzip; b = gzip.decompress(b)
+                s = b.decode("utf-8")
+            except Exception: continue
+            if len(s) > 200: out.append(s); n += len(s)
+    return out, n
+
+
+def job_tok():
+    if SMOKE:
+        r = np.random.default_rng(8); phrases = [r.zipf(1.3, int(r.integers(3, 30))) % 50257 for _ in range(400)]
+        sets = [("synthetic phrases", np.concatenate([phrases[int(i)] for i in r.zipf(1.2, 20000) % 400]).astype(np.int32))]
+    else:
+        from tokenizers import Tokenizer
+        sets = []
+        for tname, kind in (("gpt2", "code"), ("Qwen/Qwen2.5-0.5B", "docs")):
+            tok = Tokenizer.from_pretrained(tname); texts, nch = corpus(kind, 12_000_000)
+            sets.append(("%s, %s" % (tname, kind), np.array([t for e in tok.encode_batch(texts) for t in e.ids], np.int32)[:3_000_000]))
+    for name, ids in sets:
+        case("token ids: " + name, ids.nbytes, ids.size, lambda: ints.encode(ids, stride=0), lambda b: ints.decode(b, ids.dtype, ids.shape, threads=1), lambda o: o.tobytes() == ids.tobytes(), [ids])
+
+
+def machine():
+    try:
+        for ln in open("/proc/cpuinfo"):
+            if ln.startswith("model name"):
+                return ln.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    import platform
+    return platform.processor()
+
+
+if __name__ == "__main__":
+    which = sys.argv[1:] or ["sao", "era5", "ckpt", "tok"]
+    say("RUN P1 | %s | %d logical CPUs | every time is the best of %d runs on one thread | library with phase timers" % (machine(), os.cpu_count() or 1, REPS))
+    for w in which:
+        {"sao": job_sao, "era5": job_era5, "ckpt": job_ckpt, "tok": job_tok}[w]()
+    with open("ints_results_prof_%s.txt" % "_".join(which), "w") as f:
+        f.write("\n".join(OUT) + "\n")
+    print("JOB DONE", flush=True)
