@@ -4,7 +4,7 @@
 # file names the workflow collects and the end markers - not the numbers.
 # usage: smoke.sh <repo root> <scratch folder> [ids...]     SMOKE_LIBS=<folder of built libraries> skips the C build
 set -u
-ROOT=$1; S=$2; shift 2; IDS=${*:-0 1 2 3 4 99}
+ROOT=$1; S=$2; shift 2; IDS=${*:-0 1 2 3 4 5 99}
 rm -rf "$S"; mkdir -p "$S"; cd "$S" || exit 1
 bash "$ROOT/research/intcoder/speed/runner/pack.sh" "$ROOT" "$S/payload" > pack.log 2>&1 || { echo "SMOKE FAIL: pack"; cat pack.log; exit 1; }
 export KEY=smoke0123456789
@@ -19,7 +19,7 @@ for id in $IDS; do
   openssl enc -aes-256-cbc -pbkdf2 -pass env:KEY -in out.tgz -out "result-$id.enc"
   mkdir out; openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY -in "result-$id.enc" | tar -xz -C out
   bad=$(grep -i -c "traceback\|syntax error\|command not found\|unexpected\|no such file\|NOT EXACT\|DOWNLOAD FAILED\|exit [1-9]\|error:\|FAIL" out/result.txt)
-  done_=$(grep -c "JOB DONE" out/result.txt); files=$(ls out/*results*.txt 2>/dev/null | wc -l); rows=$(grep -c "^CASE\|^STREAM\|^ROW\|\[PASS\]\|^TOK\|^CAUSE" out/result.txt)
+  done_=$(grep -c "JOB DONE" out/result.txt); files=$(ls out/*results*.txt 2>/dev/null | wc -l); rows=$(grep -c "^CASE\|^STREAM\|^ROW\|\[PASS\]\|^TOK\|^CAUSE\|^OURS |\|^SAOVS" out/result.txt)
   if [ "$id" = "99" ]; then
     grep -q "UNKNOWN mode/job" out/result.txt && echo "smoke id 99: refused as unknown - ok" || { echo "SMOKE FAIL id 99: an unknown job id was not refused"; fail=1; }
   elif [ "$bad" != "0" ] || [ "$done_" = "0" ] || [ "$files" = "0" ] || [ "$rows" = "0" ]; then

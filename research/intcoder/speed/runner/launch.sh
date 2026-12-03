@@ -21,5 +21,5 @@ rm -rf "$TEMP/ints_payload"
 git add payload_codec.enc; git -c user.name=sofffik -c user.email=sofffik@users.noreply.github.com commit -q -m "payload" || true
 if [ -n "$DRY" ]; then echo "DRY: payload committed locally as $(git rev-parse --short HEAD); nothing pushed, nothing dispatched"; exit 0; fi
 git push -q origin ints-speed
-URL=$(gh workflow run codec.yml --repo sofffik/bench-runner --ref ints-speed -f mode=ints -f jobs="$JOBS" 2>&1 | grep -o "https://github.com/[^ ]*actions/runs/[0-9]*" | tail -1)
+URL=$(gh workflow run codec.yml --repo sofffik/bench-runner --ref ints-speed -f mode=ints -f jobs="$JOBS" -f runner="${RUNS_ON:-ubuntu-latest}" 2>&1 | grep -o "https://github.com/[^ ]*actions/runs/[0-9]*" | tail -1)
 echo "dispatched jobs $JOBS at $(date -u +%H:%M:%SZ): run ${URL##*/} (payload from $(git -C "$ROOT" rev-parse --short HEAD))"

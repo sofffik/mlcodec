@@ -6,7 +6,7 @@ MODE=$1; ID=$2; cd "$(dirname "$0")"; W=$PWD
 PY=${PY:-python}
 if [ -z "$INTS_SMOKE" ]; then sudo mkdir -p /mnt/work && sudo chown "$USER" /mnt/work; export WORK=/mnt/work; else export WORK=${WORK:-$W/work}; fi
 echo "mode $MODE job $ID | $(nproc) cpus | $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2) | $($PY -V 2>&1) | $(cat payload_note.txt 2>/dev/null)"
-case "$ID" in 0) J="tests";; 1) J="prof sao era5";; 2) J="prof ckpt";; 3) J="prof tok";; 4) J="tokxz";; *) J=unknown;; esac
+case "$ID" in 0) J="tests";; 1) J="prof sao era5";; 2) J="prof ckpt";; 3) J="prof tok";; 4) J="tokxz";; 5|6|7|8) J="saovs";; *) J=unknown;; esac
 if [ "$MODE" != "ints" ] || [ "$J" = "unknown" ]; then echo "UNKNOWN mode/job: $MODE $ID"; exit 0; fi
 mkdir -p pkg && tar -xzf mlcodec_src.tar.gz -C pkg
 if [ -z "$INTS_SMOKE" ]; then
@@ -23,6 +23,10 @@ echo "compiler for the timed library: $($CCX --version 2>&1 | head -1 | cut -c1-
 set -- $J
 if [ "$1" = "tests" ]; then
   $PY pkg/tests/test_ints.py 2>&1 | cut -c1-200 | tail -14 | tee ints_results_tests.txt
+  echo "JOB DONE"
+elif [ "$1" = "saovs" ]; then
+  $PY sao_vs_job.py 2>&1 | grep -v Warn | cut -c1-400 | tail -20
+  OZL_STUB=$INTS_SMOKE bash ozl_sao.sh 2>&1 | cut -c1-500 | tee ints_results_openzl.txt
   echo "JOB DONE"
 elif [ "$1" = "tokxz" ]; then
   XE=lzma_cost; [ -n "$INTS_SMOKE" ] && [ "$SO" = "fdli.dll" ] && XE=lzma_cost.exe

@@ -257,3 +257,15 @@ Predictions:
 5. HELD: 71 streams, 0 differences; version 2 bytes identical to the old library.
 Regressions seen in the same job: one-byte tensors in direct mode 0.88 x (2.48 -> 2.81 ns: the token-to-value pass
 the stepped decoder added), uint16 ids 0.95 x.
+
+## R1. sao against OpenZL trained on more machines (format-v1, dev 9b11aa9; jobs 5-8 on x86, job 5 on ARM)
+
+One measurement so far (run 47125638176, EPYC 9V45): ours 2,085,613 bytes at 647 MB/s, OpenZL trained 2,210,422 at
+583-593 MB/s. Each job now measures both on its own machine (ours without phase timers, best of 15 decodes).
+Predictions:
+1. Sizes are the same on every machine (2,085,613; OpenZL's training may vary by a few hundred bytes).
+2. x86 (Intel Xeon and AMD EPYC classes): ours faster than OpenZL trained on every job, by 5-20 %.
+3. ARM (if the runner exists for this repository): the order may flip - ours has no SIMD either way, OpenZL's
+   decoders are tuned for x86 as well as ARM; I give it even odds.
+What it decides: if 2 holds on all x86 jobs, the sao row can go on the front page as "smaller and faster to decode
+than OpenZL trained, measured on N machines"; any x86 job where OpenZL is faster turns the claim into a range.
