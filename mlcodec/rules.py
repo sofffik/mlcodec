@@ -14,8 +14,8 @@ pressure-level fields 4.7-8.9 bits a value against 14-26 stored = -56..-72 %; SD
 -27.6 % against pcodec). Until now that front end lived in the study's own scripts; this is it as part of the package.
 
 How the step is found (each of these three was a failure first):
-  * from the smallest gaps between sorted distinct values, ignoring gaps below 1e-9 of the largest value - those are
-    float noise, not steps - then by least squares over every gap that is a small multiple of the first guess. A
+  * from the smallest gaps between sorted distinct values, ignoring gaps below 1e-12 (float64) or 1e-9 (float32) of
+    the largest value - those are float noise, not steps - then by least squares over every gap that is a small multiple of the first guess. A
     one-shot fit is not enough: on `sao` the first estimate is 4.6e-8 off, far too coarse for n up to 8.6e7.
   * anchored at the MEDIAN value and refined outward, doubling the reach. Anchoring at the minimum fails whenever the
     data has a sparse tail.
@@ -57,7 +57,9 @@ VERSION = 4                                    # 2: the integer coder (stream co
                                                #    that starts at the smallest of them; the decimal grid (body code 2)
 _DT = {"float32": 1, "float64": 2}
 _DTN = {v: k for k, v in _DT.items()}
-NOISE = 1e-9                                   # gaps below this share of the largest value are float noise
+NOISE = None                                   # gaps below this share of the largest value are float noise, not steps:
+NOISE32, NOISE64 = 1e-9, 1e-12                 # the default by type (a float32 has no gap below 6e-8 of its value anyway;
+                                               # a float64 computed in a few operations is within 1e-15 of its grid)
 MAX_BITS = 40                                  # a rule whose whole numbers need more than this is not worth it
 
 
@@ -76,6 +78,10 @@ def _unordi(o, dtype):
         return u.astype(np.int64).view(np.float64)
     u = np.where(o < 0, ((-(o + 1)) | 0x80000000) - (1 << 32), o)
     return u.astype(np.int32).view(np.float32)
+
+
+def _noise(v, noise):
+    return float(noise) if noise is not None else (NOISE64 if v.dtype == np.float64 else NOISE32)
 
 
 def _polish(v, n, s0):
@@ -102,6 +108,7 @@ def detect_py(a, noise=NOISE, max_bits=MAX_BITS):
     v = np.ascontiguousarray(a)
     if v.dtype not in (np.float32, np.float64) or v.size < 16:
         return None
+    noise = _noise(v, noise)
     x = v.astype(np.float64).ravel()
     if not np.isfinite(x).all():
         return None
@@ -116,12 +123,26 @@ def detect_py(a, noise=NOISE, max_bits=MAX_BITS):
     anchor = float(u[len(u) // 2])             # the dense middle, not the minimum
     y = x - anchor
     ay = np.abs(y)
-    for k in (1, 2, 3, 4):
-        st = float(np.median(gs[:50])) / k
+    # Candidates for the step: the median of the smallest gaps over 1..4 (robust where float32 rounding leaves each gap
+    # a little off), then - for a table that is sparse on its grid - each of the 12 smallest distinct gaps over 1..8,
+    # kept only if nine tenths of the 50 smallest gaps are whole multiples of it.
+    g50 = gs[:50]
+    cands = [float(np.median(g50)) / k for k in (1, 2, 3, 4)]
+    for q in np.unique(g50)[:12]:
+        cands += [float(q) / k for k in range(1, 9)]
+    for ci, st in enumerate(cands):
         if not st > 0:
             continue
+        if ci >= 4:
+            f = g50 / st
+            q = np.rint(f)
+            if 10 * int(((q >= 1) & (np.abs(f - q) < 0.2)).sum()) < 9 * len(g50):
+                continue
         kk = np.rint(g / st)
-        use = (kk >= 1) & (kk <= 16)
+        for lim in (16, 256, 4096):                # small multiples: up to 16 steps; wider only when too few are
+            use = (kk >= 1) & (kk <= lim)
+            if use.sum() >= 4:
+                break
         if use.sum() < 4:
             continue
         st = float(g[use] @ kk[use] / (kk[use] @ kk[use]))
@@ -210,11 +231,11 @@ def detect(a, noise=NOISE, max_bits=MAX_BITS):
     if v.dtype not in (np.float32, np.float64) or v.size < 16:
         return None
     if _fdlr.available():
-        return _fdlr.detect(v, noise, max_bits)
+        return _fdlr.detect(v, _noise(v, noise), max_bits)
     return detect_py(v, noise, max_bits)
 
 
-_GRID_M = (1, 2, 4, 5, 10, 20, 40, 100, 200, 1000, 2000, 10000, 20000, 100000, 200000, 1000000)
+_GRID_M = (1, 2, 4, 5, 10, 20, 40, 100, 200, 1000, 2000, 10000, 20000, 100000, 200000, 1000000, 10000000, 100000000, 1000000000)
 
 
 def grid_py(a):
@@ -225,10 +246,10 @@ def grid_py(a):
         return None
     for M in _GRID_M:
         n = np.rint(x * M)
-        if np.abs(n).max() >= 2 ** 52:
+        if np.abs(n).max() >= (2 ** 52 if v.dtype == np.float64 else 2 ** 22):   # the grid must be coarser than the float itself
             break
+        n = n.astype(np.int64)                 # judged on the whole number: -0.0 rounds to 0 and is not on the grid
         if np.array_equal((n / M).astype(v.dtype).view(np.uint8), v.view(np.uint8)):
-            n = n.astype(np.int64)
             g = int(np.gcd.reduce(np.abs(n[n != 0]))) if (n != 0).any() else 1
             return n // g, M, g
     return None

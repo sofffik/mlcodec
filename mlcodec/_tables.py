@@ -385,7 +385,7 @@ def _decode_records(b, threads):
             raise ValueError("record stream: a field outside the record")
         if k == 0:
             ln, = rd.unpack("<Q")
-            col = R.decode(rd.take(ln), t) if nrec else np.zeros(0, fd)
+            col = R.decode(rd.take(ln), t)
             if fd.kind != "f" or col.shape != (nrec,) or col.dtype.itemsize != fd.itemsize:
                 raise ValueError("record stream: a float field of another shape")
             col = col.astype(fd)
@@ -404,7 +404,8 @@ def _decode_records(b, threads):
             col = np.ascontiguousarray(dic[ids]).view("V%d" % fd.itemsize).ravel()
         elif k == 3:
             ln, = rd.unpack("<Q")
-            raw = ints.decode(bytes(rd.take(ln)), np.uint8, (nrec, fd.itemsize), t) if nrec else np.zeros((0, fd.itemsize), np.uint8)
+            part = bytes(rd.take(ln))
+            raw = ints.decode(part, np.uint8, (nrec, fd.itemsize), t) if nrec else np.zeros((0, fd.itemsize), np.uint8)
             col = np.ascontiguousarray(raw).view("V%d" % fd.itemsize).ravel()
         else:
             raise ValueError("record stream: unknown field kind %d" % k)

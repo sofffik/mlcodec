@@ -174,11 +174,24 @@ FDLR_API int fdlr_detect(const void *src, size_t n, int w, double noise, int max
     double med = (ng & 1) ? gs[ng / 2] : (gs[ng / 2 - 1] + gs[ng / 2]) / 2;
     double anchor = u[nu / 2];                             /* the dense middle, not the minimum */
     size_t pa = 0; { size_t lo = 0, hi = n; while (lo < hi) { size_t m = (lo + hi) / 2; if (xs[m] < anchor) lo = m + 1; else hi = m; } pa = lo; }
-    for (int k = 1; k <= 4; k++) {
-        double st = med / k;
+    /* Candidates for the step. First the median of the smallest gaps over 1..4: robust where float32 rounding leaves
+       each gap a little off (a packed field). Then, for a table that is sparse on its grid (20,000 stars over 86 million
+       milliseconds: the smallest gaps are 3, 5, 6 units, their median over 1..4 is no unit at all), each of the 12
+       smallest distinct gaps over 1..8, kept only if nine tenths of the 50 smallest gaps are whole multiples of it.
+       Every candidate still has to carry every value to within a quarter step below, so a wrong one costs time only;
+       the first that passes is the largest step for its gap. */
+    double cand[4 + 12 * 8]; int ncand = 0;
+    for (int k = 1; k <= 4; k++) cand[ncand++] = med / k;
+    { int nq = 0; double prev = 0; for (size_t i = 0; i < ng && nq < 12; i++) { if (gs[i] == prev) continue; prev = gs[i]; nq++; for (int k = 1; k <= 8; k++) cand[ncand++] = gs[i] / k; } }
+    for (int ci = 0; ci < ncand; ci++) {
+        double st = cand[ci];
         if (!(st > 0)) continue;
+        if (ci >= 4) { size_t okc = 0; for (size_t i = 0; i < ng; i++) { double f = gs[i] / st, q = rint(f); if (q >= 1 && fabs(f - q) < 0.2) okc++; } if (10 * okc < 9 * ng) continue; }
         ksum sgk = {0, 0}, skk = {0, 0}; size_t use = 0;   /* least squares over every gap that is a small multiple */
-        for (size_t i = 0; i + 1 < nu; i++) { double g = u[i + 1] - u[i], kk = rint(g / st); if (kk >= 1 && kk <= 16) { kadd(&sgk, g * kk); kadd(&skk, kk * kk); use++; } }
+        for (double lim = 16; lim <= 4096 && use < 4; lim *= 16) {   /* small = up to 16 steps; wider only when too few are */
+            sgk.s = sgk.c = skk.s = skk.c = 0; use = 0;
+            for (size_t i = 0; i + 1 < nu; i++) { double g = u[i + 1] - u[i], kk = rint(g / st); if (kk >= 1 && kk <= lim) { kadd(&sgk, g * kk); kadd(&skk, kk * kk); use++; } }
+        }
         if (use < 4) continue;
         st = kval(&sgk) / kval(&skk);
         if (!(st > 0)) continue;
@@ -271,7 +284,7 @@ FDLR_API int fdlr_apply(const int64_t *nn, size_t n, double ref, double step, in
 }
 
 /* ---------------------------------------------------------------- the decimal grid: value = T(n * g / M) */
-static const int64_t GRID_M[] = {1, 2, 4, 5, 10, 20, 40, 100, 200, 1000, 2000, 10000, 20000, 100000, 200000, 1000000};
+static const int64_t GRID_M[] = {1, 2, 4, 5, 10, 20, 40, 100, 200, 1000, 2000, 10000, 20000, 100000, 200000, 1000000, 10000000, 100000000, 1000000000};
 
 static uint64_t gcd64(uint64_t a, uint64_t b) { while (b) { uint64_t t = a % b; a = b; b = t; } return a; }
 
@@ -287,12 +300,16 @@ FDLR_API int fdlr_grid(const void *src, size_t n, int w, int64_t *nout, int64_t 
 {
     if ((w != 4 && w != 8) || !n) return 0;
     for (size_t k = 0; k < sizeof GRID_M / sizeof *GRID_M; k++) {
-        double m = (double)GRID_M[k]; size_t i;
+        double m = (double)GRID_M[k], top = w == 8 ? 4503599627370496.0 : 4194304.0; size_t i;
         for (i = 0; i < n; i++) {
             double x = getv(src, i, w), q = rint(x * m);
-            if (!(fabs(q) < 4503599627370496.0)) return 0;   /* 2^52: past it a double is no longer a whole count (also nan, inf) */
-            if (wsub(ordv(src, i, w), ordp(q / m, w))) break;
-            nout[i] = (int64_t)q;
+            /* The grid must be coarser than the float itself. Past 2^52 a double is no longer a whole count. A float32
+               has 24 bits: EVERY float32 near 280 equals float32(n / 100000), so a grid is accepted only while n stays
+               under 2^22, four float steps to a grid step at least (measured: without this, real 2 m temperature
+               fields were "decimal" with 28-bit whole numbers, 10.4 bits a value instead of 7.6). Also stops nan, inf. */
+            if (!(fabs(q) < top)) return 0;
+            nout[i] = (int64_t)q;                             /* judged on the whole number: -0.0 rounds to 0 and is not on the grid */
+            if (wsub(ordv(src, i, w), ordp((double)nout[i] / m, w))) break;
         }
         if (i < n) continue;
         *M = GRID_M[k]; *g = fdlr_gcd(nout, n);
