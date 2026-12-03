@@ -285,3 +285,14 @@ samples 6.60 / 5.75 / 4.57 (within 0.5 bit on 2 of 3, 0.56 on the first). Agains
 -20.1 %% (zstd -19), -16.8 %% (zstd -19). "LFP: no gain" **failed in our favour**: 3.988 bits (was 8.748), -43.1 %% under
 xz -9e (7.010). EEG unchanged (dense values). Real time on 4 threads: 0.83-1.0x encode (Python rank step included),
 1.8-2.1x decode. Decision taken: ranks per channel become a mode of chg.c, then run F is repeated in full.
+
+## Run F2: the channel-graph coder with per-channel ranks inside chg.c (written 2026-12-03 15:33; job chgraph)
+
+chg.c now writes `CHG3`: a channel that uses under 80 % of the values between its smallest and largest sample is coded
+as ranks in its own list of distinct values (the list is stored); the stream ends with a 32-bit check of the samples
+(local damage test: 401 of 401 damaged streams refused; CHG2 had no check). Same recordings as run F.
+
+| # | prediction | decision it changes |
+|---|---|---|
+| F2a | spike band 7.1-7.2 / 5.8-5.9 / 4.3-4.4 bits, LFP 3.9-4.1, EEG within 0.05 bit of run F; under the best of FLAC / TTA / WavPack / mtscomp / zstd / xz on all 6 recordings | under on 5 or 6: chg is a result to report against FLAC / WavPack / mtscomp; fewer: say where it loses |
+| F2b | real time on 4 threads: encode 1.0-1.4x, decode 1.6-2.4x on the spike band (ranks make the numbers smaller and the coder faster) | under 1x encode: say it is not live-capable on 4 cores at 384 channels x 30 kHz |
