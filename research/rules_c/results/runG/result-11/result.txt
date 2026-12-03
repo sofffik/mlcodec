@@ -1,0 +1,51 @@
+mode rules job 11 | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16
+tools: cjxl v0.11.1 [AVX2,SSE4,SSE2] | cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+JOB depth | AMD EPYC 7763 64-Core Processor, 4 logical CPUs | up to 120 frames a clip
+RealSense stairs.bag: 120 frames of 1280 x 720 uint16, 110.6 megapixels, 1595 distinct depth values, 38.7 % holes
+ROW | RealSense stairs.bag               | ours: groups of 8 frames, 1 thread             |    20567659 |  1.4878 bits/px | enc    19.24 Mpx/s | dec    23.28 Mpx/s
+ROW | RealSense stairs.bag               | ours: groups of 8 frames, 4 threads            |    20567659 |  1.4878 bits/px | enc    27.64 Mpx/s | dec    47.59 Mpx/s
+ROW | RealSense stairs.bag               | ours: one group (statistics kept over the clip), 1 thread |    20550662 |  1.4866 bits/px | enc    19.55 Mpx/s | dec    23.80 Mpx/s
+ROW | RealSense stairs.bag               | ours: one frame a group, 4 threads             |    20645561 |  1.4935 bits/px | enc    28.04 Mpx/s | dec    50.17 Mpx/s
+ROW | RealSense stairs.bag               | JPEG-XL lossless, effort 7 (120 frames, 1 thread) |    23199533 |  1.6782 bits/px | enc     1.58 Mpx/s | dec    23.96 Mpx/s
+ROW | RealSense stairs.bag               | JPEG-XL lossless, effort 9 (24 frames, 1 thread) |     4268235 |  1.5438 bits/px | enc     0.48 Mpx/s | dec    21.97 Mpx/s
+ROW | RealSense stairs.bag               | PNG 16-bit (Pillow, optimize)                  |    42823318 |  3.0978 bits/px | enc     0.78 Mpx/s | dec   105.84 Mpx/s
+ROW | RealSense stairs.bag               | zstd -19 per frame                             |    38287098 |  2.7696 bits/px | enc     1.58 Mpx/s | dec   493.60 Mpx/s
+RealSense outdoors.bag: 120 frames of 1280 x 720 uint16, 110.6 megapixels, 922 distinct depth values, 12.5 % holes
+ROW | RealSense outdoors.bag             | ours: groups of 8 frames, 1 thread             |    14274219 |  1.0326 bits/px | enc    18.94 Mpx/s | dec    23.36 Mpx/s
+ROW | RealSense outdoors.bag             | ours: groups of 8 frames, 4 threads            |    14274219 |  1.0326 bits/px | enc    27.42 Mpx/s | dec    48.72 Mpx/s
+ROW | RealSense outdoors.bag             | ours: one group (statistics kept over the clip), 1 thread |    14257279 |  1.0313 bits/px | enc    19.11 Mpx/s | dec    23.30 Mpx/s
+ROW | RealSense outdoors.bag             | ours: one frame a group, 4 threads             |    14357663 |  1.0386 bits/px | enc    27.62 Mpx/s | dec    49.22 Mpx/s
+ROW | RealSense outdoors.bag             | JPEG-XL lossless, effort 7 (120 frames, 1 thread) |    13518705 |  0.9779 bits/px | enc     2.32 Mpx/s | dec    23.67 Mpx/s
+ROW | RealSense outdoors.bag             | JPEG-XL lossless, effort 9 (24 frames, 1 thread) |     2473621 |  0.8947 bits/px | enc     0.54 Mpx/s | dec    22.47 Mpx/s
+ROW | RealSense outdoors.bag             | PNG 16-bit (Pillow, optimize)                  |    37214467 |  2.6920 bits/px | enc     0.81 Mpx/s | dec    76.48 Mpx/s
+ROW | RealSense outdoors.bag             | zstd -19 per frame                             |    26073276 |  1.8861 bits/px | enc     1.24 Mpx/s | dec   641.56 Mpx/s
+RealSense depth_under_water.bag: 120 frames of 1280 x 720 uint16, 110.6 megapixels, 2061 distinct depth values, 38.5 % holes
+ROW | RealSense depth_under_water.bag    | ours: groups of 8 frames, 1 thread             |    18769285 |  1.3577 bits/px | enc    18.63 Mpx/s | dec    24.01 Mpx/s
+ROW | RealSense depth_under_water.bag    | ours: groups of 8 frames, 4 threads            |    18769285 |  1.3577 bits/px | enc    26.00 Mpx/s | dec    49.24 Mpx/s
+ROW | RealSense depth_under_water.bag    | ours: one group (statistics kept over the clip), 1 thread |    18750194 |  1.3564 bits/px | enc    18.76 Mpx/s | dec    24.20 Mpx/s
+ROW | RealSense depth_under_water.bag    | ours: one frame a group, 4 threads             |    18865407 |  1.3647 bits/px | enc    25.96 Mpx/s | dec    47.18 Mpx/s
+ROW | RealSense depth_under_water.bag    | JPEG-XL lossless, effort 7 (120 frames, 1 thread) |    18378756 |  1.3295 bits/px | enc     1.64 Mpx/s | dec    23.62 Mpx/s
+ROW | RealSense depth_under_water.bag    | JPEG-XL lossless, effort 9 (24 frames, 1 thread) |     3336922 |  1.2069 bits/px | enc     0.49 Mpx/s | dec    22.70 Mpx/s
+ROW | RealSense depth_under_water.bag    | PNG 16-bit (Pillow, optimize)                  |    34475957 |  2.4939 bits/px | enc     0.77 Mpx/s | dec    95.41 Mpx/s
+ROW | RealSense depth_under_water.bag    | zstd -19 per frame                             |    34900374 |  2.5246 bits/px | enc     1.74 Mpx/s | dec   546.05 Mpx/s
+d435i_sample_data.zip holds: ['d435i_walk_around.bag', 'd435i_walking.bag']
+RealSense D435i d435i_walk_around.bag: 120 frames of 1280 x 720 uint16, 110.6 megapixels, 1156 distinct depth values, 9.4 % holes
+ROW | RealSense D435i d435i_walk_around.bag | ours: groups of 8 frames, 1 thread             |    21960887 |  1.5886 bits/px | enc    17.23 Mpx/s | dec    19.85 Mpx/s
+ROW | RealSense D435i d435i_walk_around.bag | ours: groups of 8 frames, 4 threads            |    21960887 |  1.5886 bits/px | enc    22.43 Mpx/s | dec    41.89 Mpx/s
+ROW | RealSense D435i d435i_walk_around.bag | ours: one group (statistics kept over the clip), 1 thread |    21951401 |  1.5879 bits/px | enc    17.30 Mpx/s | dec    19.80 Mpx/s
+ROW | RealSense D435i d435i_walk_around.bag | ours: one frame a group, 4 threads             |    22000419 |  1.5915 bits/px | enc    22.64 Mpx/s | dec    42.59 Mpx/s
+ROW | RealSense D435i d435i_walk_around.bag | JPEG-XL lossless, effort 7 (120 frames, 1 thread) |    18103195 |  1.3095 bits/px | enc     1.79 Mpx/s | dec    23.54 Mpx/s
+ROW | RealSense D435i d435i_walk_around.bag | JPEG-XL lossless, effort 9 (24 frames, 1 thread) |     3385535 |  1.2245 bits/px | enc     0.45 Mpx/s | dec    22.49 Mpx/s
+ROW | RealSense D435i d435i_walk_around.bag | PNG 16-bit (Pillow, optimize)                  |    46348478 |  3.3528 bits/px | enc     0.53 Mpx/s | dec    72.27 Mpx/s
+ROW | RealSense D435i d435i_walk_around.bag | zstd -19 per frame                             |    41256765 |  2.9844 bits/px | enc     1.76 Mpx/s | dec   509.14 Mpx/s
+RealSense D435i d435i_walking.bag: 120 frames of 1280 x 720 uint16, 110.6 megapixels, 883 distinct depth values, 17.2 % holes
+ROW | RealSense D435i d435i_walking.bag  | ours: groups of 8 frames, 1 thread             |    20978584 |  1.5175 bits/px | enc    17.95 Mpx/s | dec    20.73 Mpx/s
+ROW | RealSense D435i d435i_walking.bag  | ours: groups of 8 frames, 4 threads            |    20978584 |  1.5175 bits/px | enc    23.37 Mpx/s | dec    43.29 Mpx/s
+ROW | RealSense D435i d435i_walking.bag  | ours: one group (statistics kept over the clip), 1 thread |    20965548 |  1.5166 bits/px | enc    18.04 Mpx/s | dec    20.68 Mpx/s
+ROW | RealSense D435i d435i_walking.bag  | ours: one frame a group, 4 threads             |    21036801 |  1.5218 bits/px | enc    23.64 Mpx/s | dec    44.39 Mpx/s
+ROW | RealSense D435i d435i_walking.bag  | JPEG-XL lossless, effort 7 (120 frames, 1 thread) |    17494139 |  1.2655 bits/px | enc     2.07 Mpx/s | dec    23.91 Mpx/s
+ROW | RealSense D435i d435i_walking.bag  | JPEG-XL lossless, effort 9 (24 frames, 1 thread) |     3273527 |  1.1840 bits/px | enc     0.48 Mpx/s | dec    22.30 Mpx/s
+ROW | RealSense D435i d435i_walking.bag  | PNG 16-bit (Pillow, optimize)                  |    55376999 |  4.0059 bits/px | enc     0.70 Mpx/s | dec    64.73 Mpx/s
+ROW | RealSense D435i d435i_walking.bag  | zstd -19 per frame                             |    40068055 |  2.8984 bits/px | enc     1.67 Mpx/s | dec   543.04 Mpx/s
+JOB DONE depth in 1905 s
+FILES: depth_results.txt 

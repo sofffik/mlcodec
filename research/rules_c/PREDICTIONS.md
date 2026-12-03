@@ -173,3 +173,28 @@ in five units, change nothing: the last 1e-12 radian is not explained.
 |---|---|---|
 | T2 | PPM, whole file, exact round trip: 90-100 bits a record = 4.3-4.8 MB, against 7,605,363 today, pcodec 7,524,245 and OpenZL trained 7,495,015 (35-43 % smaller) | a real coder for transformed catalogues is worth building only if this holds on the whole file |
 | T3 | the Hipparcos Input Catalogue (published on the same grid for J2000) aligns under the same fk425 (60 %); Hipparcos (1e-8 degree, epoch 1991.25) aligns under an epoch shift with its proper motions (40 %) | no alignment: those two stay "nothing found", with the candidates tried listed |
+
+Outcome of run T (AMD EPYC 9V45, `results/runT/result-12/catxf_results.txt`):
+- T2 **held** (at the good edge): PPM whole file 4,252,908 bytes = 89.79 bits a record, exact round trip, against
+  7,605,363 today (-44.1 %), pcodec 7,524,245 (-43.5 %), OpenZL trained on the file 7,495,015 (-43.3 %). Prototype in
+  numpy: 10.2 MB/s encode, 58.1 MB/s decode. Where the bits go: whole numbers 49.8, position residuals 27.8 (median
+  1,256 and 3,697 float steps: the unexplained last 1e-12 radian), proper-motion residuals 2.8, other columns 9.4.
+- T3 **held for both, in a different way for each**. Input Catalogue: positions land on the PPM grid under fk425 (median
+  0.020 / 0.017), proper motion in Dec too (0.003), but proper motion in RA does NOT (0.33): wrong unit, so the coder's
+  forward transform ran on wrong whole numbers and the residuals blew up (median 1.4e8 float steps): 2,311,335 bytes =
+  156.4 bits a record, only -9.7 % (still exact). Hipparcos: an epoch shift of 8.75 years with the stored proper motions
+  puts RA and Dec on the 1e-8 degree grid (median distance 0.0001, 99.9 % / 100 % within 0.02) and pm Dec on 0.01 mas/yr;
+  pm RA again not (0.25). The prototype coder had no epoch form, so no size.
+
+## Run T2: proper-motion units, and the epoch form for Hipparcos (written 2026-12-03 14:58; job catxf)
+
+Cause of both pm RA misses, from the published catalogues' descriptions: Hipparcos publishes pmRA * cos(Dec) in mas/yr;
+the file stores the RA rate itself. The job now searches the pm RA unit (with and without cos Dec, seconds of time and
+arcsec, 5 scales) and has an epoch form: stored = published + rate x 8.75 years, with a few orders of the arithmetic tried
+and the closest kept per column; residuals in float steps as before, exact round trip checked.
+
+| # | prediction | decision it changes |
+|---|---|---|
+| T4 | Hipparcos: pm RA x cos(Dec) lands on 0.01 mas/yr (95 % within 0.02); epoch coder exact, position residuals median at most 4 float steps; 100-130 bits a record = 1.48-1.92 MB against 2,720,302 today (30-45 % smaller) | holds: Hipparcos is the third catalogue family with a recovered published form; residuals large: the arithmetic order is not found, said so |
+| T5 | Input Catalogue: pm RA lands on one of the tried units (60 %); then 95-115 bits a record = 1.40-1.70 MB, 34-45 % under today | no unit: the Input Catalogue stays at -9.7 % with the cause named |
+| T6 | PPM unchanged by the new search (same unit chosen, 4,252,908 +- 0.5 %) | - |
