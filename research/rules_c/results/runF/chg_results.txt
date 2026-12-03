@@ -1,0 +1,71 @@
+JOB chgraph | AMD EPYC 7763 64-Core Processor, 4 logical CPUs
+Allen Neuropixels spike band 715093703/810755803: 300000 samples x 384 channels, int16, 30000 Hz, 10.0 s, 230.4 MB
+ROW | Allen Neuropixels spike band 715093703/810755803 | chg: 8 own taps, 4 neighbours, 4 groups, 1 thread |   121047823 |  8.4061 bits | enc    20.37 s | dec    18.47 s | real time x   0.49 /   0.54
+ROW | Allen Neuropixels spike band 715093703/810755803 | chg: the same on 4 threads               |   121047823 |  8.4061 bits | enc     9.34 s | dec     8.32 s | real time x   1.07 /   1.20
+ROW | Allen Neuropixels spike band 715093703/810755803 | chg: no neighbours (graph off), 4 threads |   121861302 |  8.4626 bits | enc     6.82 s | dec     5.53 s | real time x   1.47 /   1.81
+ROW | Allen Neuropixels spike band 715093703/810755803 | chg: 1 group (the lab's form), 1 thread  |   121060591 |  8.4070 bits | enc    23.69 s | dec    21.11 s | real time x   0.42 /   0.47
+ROW | Allen Neuropixels spike band 715093703/810755803 | chg: sums updated every 2nd sample, 4 threads |   121113153 |  8.4106 bits | enc     7.88 s | dec     6.55 s | real time x   1.27 /   1.53
+ROW | Allen Neuropixels spike band 715093703/810755803 | FLAC (ffmpeg, level 12), one mono stream |   122477469 |  8.5054 bits | enc    39.22 s | dec     1.49 s | real time x   0.25 /   6.70
+ROW | Allen Neuropixels spike band 715093703/810755803 | TTA (ffmpeg), one mono stream            |   122194102 |  8.4857 bits | enc     3.01 s | dec     1.53 s | real time x   3.33 /   6.52
+ROW | Allen Neuropixels spike band 715093703/810755803 | WavPack -hh, one mono stream             |   121758238 |  8.4554 bits | enc     5.32 s | dec     2.61 s | real time x   1.88 /   3.83
+ROW | Allen Neuropixels spike band 715093703/810755803 | mtscomp (its defaults: 1 s chunks, zlib) |   133262983 |  9.2544 bits | enc    21.09 s | dec     1.42 s | real time x   0.47 /   7.02
+ROW | Allen Neuropixels spike band 715093703/810755803 | zstd -19 on the samples as they are      |   134999366 |  9.3750 bits | enc   138.83 s | dec     0.55 s | real time x   0.07 /  18.03
+Allen Neuropixels spike band 768515987/773549850: 300000 samples x 384 channels, int16, 30000 Hz, 10.0 s, 230.4 MB
+ROW | Allen Neuropixels spike band 768515987/773549850 | chg: 8 own taps, 4 neighbours, 4 groups, 1 thread |   115929728 |  8.0507 bits | enc    19.91 s | dec    17.96 s | real time x   0.50 /   0.56
+ROW | Allen Neuropixels spike band 768515987/773549850 | chg: the same on 4 threads               |   115929728 |  8.0507 bits | enc     9.14 s | dec     7.94 s | real time x   1.09 /   1.26
+ROW | Allen Neuropixels spike band 768515987/773549850 | chg: no neighbours (graph off), 4 threads |   116808206 |  8.1117 bits | enc     7.05 s | dec     5.37 s | real time x   1.42 /   1.86
+ROW | Allen Neuropixels spike band 768515987/773549850 | chg: 1 group (the lab's form), 1 thread  |   115959593 |  8.0527 bits | enc    23.26 s | dec    20.24 s | real time x   0.43 /   0.49
+ROW | Allen Neuropixels spike band 768515987/773549850 | chg: sums updated every 2nd sample, 4 threads |   116001267 |  8.0556 bits | enc     8.04 s | dec     6.44 s | real time x   1.24 /   1.55
+ROW | Allen Neuropixels spike band 768515987/773549850 | FLAC (ffmpeg, level 12), one mono stream |   117136335 |  8.1345 bits | enc    39.05 s | dec     1.72 s | real time x   0.26 /   5.82
+ROW | Allen Neuropixels spike band 768515987/773549850 | TTA (ffmpeg), one mono stream            |   117214825 |  8.1399 bits | enc     2.78 s | dec     1.45 s | real time x   3.59 /   6.90
+ROW | Allen Neuropixels spike band 768515987/773549850 | WavPack -hh, one mono stream             |   116385192 |  8.0823 bits | enc     5.42 s | dec     2.95 s | real time x   1.84 /   3.39
+ROW | Allen Neuropixels spike band 768515987/773549850 | mtscomp (its defaults: 1 s chunks, zlib) |   110628240 |  7.6825 bits | enc    24.56 s | dec     1.26 s | real time x   0.41 /   7.95
+ROW | Allen Neuropixels spike band 768515987/773549850 | zstd -19 on the samples as they are      |   105316988 |  7.3137 bits | enc   168.35 s | dec     0.46 s | real time x   0.06 /  21.59
+Allen Neuropixels spike band 847657808/848037574: 300000 samples x 384 channels, int16, 30000 Hz, 10.0 s, 230.4 MB
+ROW | Allen Neuropixels spike band 847657808/848037574 | chg: 8 own taps, 4 neighbours, 4 groups, 1 thread |   105042410 |  7.2946 bits | enc    19.08 s | dec    17.09 s | real time x   0.52 /   0.59
+ROW | Allen Neuropixels spike band 847657808/848037574 | chg: the same on 4 threads               |   105042410 |  7.2946 bits | enc     9.29 s | dec     7.59 s | real time x   1.08 /   1.32
+ROW | Allen Neuropixels spike band 847657808/848037574 | chg: no neighbours (graph off), 4 threads |   105793429 |  7.3468 bits | enc     6.29 s | dec     5.04 s | real time x   1.59 /   1.99
+ROW | Allen Neuropixels spike band 847657808/848037574 | chg: 1 group (the lab's form), 1 thread  |   105168686 |  7.3034 bits | enc    22.53 s | dec    19.57 s | real time x   0.44 /   0.51
+ROW | Allen Neuropixels spike band 847657808/848037574 | chg: sums updated every 2nd sample, 4 threads |   105102661 |  7.2988 bits | enc     7.37 s | dec     6.04 s | real time x   1.36 /   1.65
+ROW | Allen Neuropixels spike band 847657808/848037574 | FLAC (ffmpeg, level 12), one mono stream |    89392472 |  6.2078 bits | enc    33.97 s | dec     1.85 s | real time x   0.29 /   5.40
+ROW | Allen Neuropixels spike band 847657808/848037574 | TTA (ffmpeg), one mono stream            |   109470825 |  7.6021 bits | enc     2.78 s | dec     1.55 s | real time x   3.59 /   6.45
+ROW | Allen Neuropixels spike band 847657808/848037574 | WavPack -hh, one mono stream             |    95433310 |  6.6273 bits | enc     5.71 s | dec     2.93 s | real time x   1.75 /   3.42
+ROW | Allen Neuropixels spike band 847657808/848037574 | mtscomp (its defaults: 1 s chunks, zlib) |    78153847 |  5.4274 bits | enc    27.34 s | dec     1.04 s | real time x   0.37 /   9.63
+ROW | Allen Neuropixels spike band 847657808/848037574 | zstd -19 on the samples as they are      |    75598226 |  5.2499 bits | enc   166.86 s | dec     0.39 s | real time x   0.06 /  25.65
+Allen Neuropixels LFP band 715093703/810755803: 150000 samples x 384 channels, int16, 2500 Hz, 60.0 s, 115.2 MB
+ROW | Allen Neuropixels LFP band 715093703/810755803 | chg: 8 own taps, 4 neighbours, 4 groups, 1 thread |    62981780 |  8.7475 bits | enc    10.48 s | dec     9.46 s | real time x   5.72 /   6.34
+ROW | Allen Neuropixels LFP band 715093703/810755803 | chg: the same on 4 threads               |    62981780 |  8.7475 bits | enc     4.85 s | dec     4.48 s | real time x  12.37 /  13.40
+ROW | Allen Neuropixels LFP band 715093703/810755803 | chg: no neighbours (graph off), 4 threads |    65516399 |  9.0995 bits | enc     3.60 s | dec     2.89 s | real time x  16.67 /  20.74
+ROW | Allen Neuropixels LFP band 715093703/810755803 | chg: 1 group (the lab's form), 1 thread  |    62969652 |  8.7458 bits | enc    12.34 s | dec    10.67 s | real time x   4.86 /   5.62
+ROW | Allen Neuropixels LFP band 715093703/810755803 | chg: sums updated every 2nd sample, 4 threads |    63013771 |  8.7519 bits | enc     4.05 s | dec     3.37 s | real time x  14.82 /  17.83
+ROW | Allen Neuropixels LFP band 715093703/810755803 | FLAC (ffmpeg, level 12), one mono stream |    70994295 |  9.8603 bits | enc    25.97 s | dec     4.63 s | real time x   2.31 /  12.95
+ROW | Allen Neuropixels LFP band 715093703/810755803 | TTA (ffmpeg), one mono stream            |    68060694 |  9.4529 bits | enc     2.63 s | dec     1.07 s | real time x  22.78 /  56.08
+ROW | Allen Neuropixels LFP band 715093703/810755803 | WavPack -hh, one mono stream             |    66621772 |  9.2530 bits | enc     2.79 s | dec     1.32 s | real time x  21.54 /  45.49
+ROW | Allen Neuropixels LFP band 715093703/810755803 | mtscomp (its defaults: 1 s chunks, zlib) |    51403889 |  7.1394 bits | enc    13.67 s | dec     0.61 s | real time x   4.39 /  97.77
+ROW | Allen Neuropixels LFP band 715093703/810755803 | zstd -19 on the samples as they are      |    56608081 |  7.8622 bits | enc    79.67 s | dec     0.28 s | real time x   0.75 / 211.72
+ROW | Allen Neuropixels LFP band 715093703/810755803 | xz -9e on the samples as they are        |    50471836 |  7.0100 bits | enc   143.65 s | dec     1.94 s | real time x   0.42 /  30.97
+EEG CHB-MIT chb01_01 (23 channels): 921600 samples x 23 channels, int16, 256 Hz, 3600.0 s, 42.4 MB
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | chg: 8 own taps, 4 neighbours, 4 groups, 1 thread |    16988333 |  6.4117 bits | enc     3.16 s | dec     2.91 s | real time x 1138.16 / 1235.84
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | chg: the same on 4 threads               |    16988333 |  6.4117 bits | enc     1.34 s | dec     1.16 s | real time x 2692.60 / 3108.81
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | chg: no neighbours (graph off), 4 threads |    17337764 |  6.5435 bits | enc     1.02 s | dec     0.85 s | real time x 3529.41 / 4240.28
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | chg: 1 group (the lab's form), 1 thread  |    15141798 |  5.7147 bits | enc     3.24 s | dec     2.76 s | real time x 1111.45 / 1305.29
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | chg: sums updated every 2nd sample, 4 threads |    17072023 |  6.4432 bits | enc     1.16 s | dec     0.97 s | real time x 3108.81 / 3703.70
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | FLAC (ffmpeg, level 12), one mono stream |    18250479 |  6.8880 bits | enc     7.87 s | dec     0.88 s | real time x 457.52 / 4092.67
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | TTA (ffmpeg), one mono stream            |    17354375 |  6.5498 bits | enc     0.62 s | dec     0.32 s | real time x 5826.39 / 11227.56
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | WavPack -hh, one mono stream             |    17230532 |  6.5031 bits | enc     1.05 s | dec     0.50 s | real time x 3420.20 / 7177.82
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | mtscomp (its defaults: 1 s chunks, zlib) |    25008612 |  9.4386 bits | enc     1.54 s | dec     0.32 s | real time x 2343.63 / 11407.75
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | zstd -19 on the samples as they are      |    26624041 | 10.0483 bits | enc    25.92 s | dec     0.11 s | real time x 138.88 / 34142.65
+ROW | EEG CHB-MIT chb01_01 (23 channels)           | xz -9e on the samples as they are        |    23046840 |  8.6982 bits | enc    35.56 s | dec     0.84 s | real time x 101.23 / 4277.42
+EEG Motor Movement S001R03 (64 channels): 20000 samples x 64 channels, int16, 160 Hz, 125.0 s, 2.6 MB
+ROW | EEG Motor Movement S001R03 (64 channels)     | chg: 8 own taps, 4 neighbours, 4 groups, 1 thread |      783148 |  4.8947 bits | enc     0.18 s | dec     0.17 s | real time x 686.81 / 757.58
+ROW | EEG Motor Movement S001R03 (64 channels)     | chg: the same on 4 threads               |      783148 |  4.8947 bits | enc     0.08 s | dec     0.07 s | real time x 1644.74 / 1838.24
+ROW | EEG Motor Movement S001R03 (64 channels)     | chg: no neighbours (graph off), 4 threads |      924250 |  5.7766 bits | enc     0.06 s | dec     0.05 s | real time x 2192.98 / 2551.02
+ROW | EEG Motor Movement S001R03 (64 channels)     | chg: 1 group (the lab's form), 1 thread  |      756765 |  4.7298 bits | enc     0.19 s | dec     0.17 s | real time x 654.45 / 730.99
+ROW | EEG Motor Movement S001R03 (64 channels)     | chg: sums updated every 2nd sample, 4 threads |      783826 |  4.8989 bits | enc     0.06 s | dec     0.05 s | real time x 2016.13 / 2358.49
+ROW | EEG Motor Movement S001R03 (64 channels)     | FLAC (ffmpeg, level 12), one mono stream |     1056512 |  6.6032 bits | enc     0.51 s | dec     0.09 s | real time x 246.40 / 1345.79
+ROW | EEG Motor Movement S001R03 (64 channels)     | TTA (ffmpeg), one mono stream            |     1012948 |  6.3309 bits | enc     0.07 s | dec     0.06 s | real time x 1693.54 / 2150.81
+ROW | EEG Motor Movement S001R03 (64 channels)     | WavPack -hh, one mono stream             |     1008360 |  6.3022 bits | enc     0.07 s | dec     0.04 s | real time x 1692.13 / 3502.82
+ROW | EEG Motor Movement S001R03 (64 channels)     | mtscomp (its defaults: 1 s chunks, zlib) |     1438785 |  8.9924 bits | enc     0.13 s | dec     0.02 s | real time x 936.33 / 7141.09
+ROW | EEG Motor Movement S001R03 (64 channels)     | zstd -19 on the samples as they are      |     1362299 |  8.5144 bits | enc     0.71 s | dec     0.00 s | real time x 175.55 / 25295.11
+ROW | EEG Motor Movement S001R03 (64 channels)     | xz -9e on the samples as they are        |     1219536 |  7.6221 bits | enc     0.79 s | dec     0.05 s | real time x 158.67 / 2704.38
+JOB DONE chgraph in 1559 s

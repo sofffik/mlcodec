@@ -515,6 +515,24 @@ def _uncode(w, blob, n, threads):
     return np.asarray(decompress(blob, "float32", (2 * n,), threads=threads)).view(np.int64)
 
 
+BLOCK_MIN = 1024
+
+
+def _whole_dec(w, kind, blob, size, shape, threads):
+    """the whole numbers back from their stream: as they are (0), from differences (1), or from block minima (2)"""
+    if kind == 2:
+        if len(blob) < 13:
+            raise ValueError("rule stream: truncated")
+        blk, mw, mln = struct.unpack("<IBQ", blob[:13])
+        if blk < 1 or 13 + mln > len(blob):
+            raise ValueError("rule stream: damaged block minima")
+        lo = np.cumsum(_uncode(mw, bytes(blob[13:13 + mln]), -(-size // blk), threads))
+        return _uncode(w, bytes(blob[13 + mln:]), size, threads) + np.repeat(lo, blk)[:size]
+    if kind not in (0, 1):
+        raise ValueError("rule stream: unknown predictor %d" % kind)
+    return _unpredict(_uncode(w, blob, size, threads), shape, kind)
+
+
 def _predict(n, shape, kind):
     """0: the whole numbers as they are. 1: the difference to the previous one.
 
@@ -561,6 +579,16 @@ def encode(a, level=1, threads=None, noise=NOISE, effort=1, forms=("grid", "rule
             w, blob = _code(_predict(n, shape, kind), level, threads, row if kind == 0 else 0, effort)
             if best is None or len(blob) < len(best[2]):
                 best = (kind, w, blob)
+        if effort >= 1 and not row and n.size >= 4 * BLOCK_MIN:
+            # kind 2: every value against the lowest of its block of 1024. A catalogue sorted in zones of declination
+            # holds values that are uniform inside a zone and far apart between zones; neither the values nor their
+            # differences show that, the block minimum does (sao declination: 22.49 -> 21.8 bits a record).
+            lo = np.minimum.reduceat(n, np.arange(0, n.size, BLOCK_MIN))
+            mw, mblob = _code(np.diff(lo, prepend=np.zeros(1, np.int64)), level, threads, 0, effort)
+            w, blob = _code(n - np.repeat(lo, BLOCK_MIN)[:n.size], level, threads, 0, effort)
+            blob = struct.pack("<IBQ", BLOCK_MIN, mw, len(mblob)) + mblob + blob
+            if len(blob) < len(best[2]):
+                best = (2, w, blob)
         return best
 
     def as_ranks():                                # body 3: ranks in the value-ordered dictionary of the distinct values
@@ -722,7 +750,7 @@ def _decode_body(b, threads=None):
         p += 32
         if M < 1 or g < 1 or p + ln != len(b):
             raise ValueError("rule stream: damaged grid")
-        n = _unpredict(_uncode(w, bytes(b[p:p + ln]), size, threads), shape, kind)
+        n = _whole_dec(w, kind, bytes(b[p:p + ln]), size, shape, threads)
         return _grid_apply(n, M, g, base, dtype).reshape(shape)
     if has == 4 and ver >= 4:                      # exceptions, then the body of the array without them
         k, pln, rln = struct.unpack("<QQQ", b[p:p + 24])
@@ -742,7 +770,7 @@ def _decode_body(b, threads=None):
         if nd_ < 1 or nd_ > size or p + dln + ln != len(b):
             raise ValueError("rule stream: damaged dictionary")
         dic = _unordi(np.cumsum(_uncode(dw, bytes(b[p:p + dln]), nd_, threads)), dtype)
-        rk = _unpredict(_uncode(w, bytes(b[p + dln:p + dln + ln]), size, threads), shape, kind)
+        rk = _whole_dec(w, kind, bytes(b[p + dln:p + dln + ln]), size, shape, threads)
         return _unrank(rk, np.ascontiguousarray(dic)).reshape(shape)
     if has != 1:
         raise ValueError("rule stream: unknown body code %d" % has)
@@ -758,7 +786,7 @@ def _decode_body(b, threads=None):
         p += 8
     if p + ln + cln != len(b) or csize > 4 * size + 16 or (not levels and csize != size):
         raise ValueError("rule stream: truncated or with trailing bytes")
-    n = _unpredict(_uncode(w, bytes(b[p:p + ln]), size, threads), shape, kind)
+    n = _whole_dec(w, kind, bytes(b[p:p + ln]), size, shape, threads) if ver >= 4 else _unpredict(_uncode(w, bytes(b[p:p + ln]), size, threads), shape, kind)
     p += ln
     corr = _uncode(cw, bytes(b[p:p + cln]), csize, threads)
     if cdiff: corr = np.cumsum(corr)

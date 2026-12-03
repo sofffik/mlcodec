@@ -139,3 +139,12 @@ reader is the study's own (`rosbags`), not run today before the job.
 | G1 | stairs: 1.47-1.52 bits a pixel with groups of 8 frames (study: 1.486 with statistics kept over 146 frames, 1.493 reset every frame), 10-14 % under JPEG-XL effort 9 | - |
 | G2 | the other clips: at least 5 % under JPEG-XL effort 9 on 2 of the 3 or 4; a loss is likely where the scene is not made of flat steps (under water) | fewer than 2: the depth coder stays a one-clip result |
 | G3 | speed: 25-45 megapixels a second encode and 20-35 decode on one thread, about 3x on 4 threads; JPEG-XL effort 7 under 3 megapixels a second | - |
+
+## Size work on sao after the budget (written 2026-12-03 14:30; local, sizes only - they do not depend on the machine)
+
+Budget measured first (research/sao_budget/): we spend 65.83 bits a record; RA gaps 14.27, Dec 22.49, the two rounding
+corrections 4.87, proper motions 15.24, magnitude 4.90, spectral type 4.06.
+
+| # | prediction | decision it changes |
+|---|---|---|
+| S1 | declination coded against the lowest value of its block of 1024 records (the file is sorted in zones of 10 degrees): 0.6-0.7 bit a record less, file 2,114,000-2,120,000 bytes | kept if it gains 0.5 % or more on sao and costs nothing elsewhere (ERA5, Westermo sizes unchanged or smaller) |

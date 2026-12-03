@@ -61,9 +61,11 @@ def _put(a, level, threads, effort, stride=0):
     R = _rules()
     a = np.ascontiguousarray(a, np.int64)
     g = _fdlr.gcd(a) if a.size else 1
-    if g > 1:
-        a = a // g
-    w, blob = R._code(a, level, threads, stride, effort) if a.size else (0, b"")
+    w, blob = R._code(a // g if g > 1 else a, level, threads, stride, effort) if a.size else (0, b"")
+    if g > 1 and effort >= 1:                      # the divided stream is not always the shorter one for the integer coder
+        w1, blob1 = R._code(a, level, threads, stride, effort)   # (sao magnitudes, all multiples of 10: 5.12 bits divided, 4.90 as they are)
+        if len(blob1) < len(blob):
+            g, w, blob = 1, w1, blob1
     return struct.pack("<qBQ", g, w, len(blob)) + blob
 
 
