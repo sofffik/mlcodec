@@ -343,3 +343,15 @@ byte-identical: IQ1_S 20.45 -> 0.02 %, IQ1_M 23.49 -> 0.01 %, IQ2_XS 17.28 -> 0.
 Speed, laptop, 8 threads: IQ1_S 4.6, IQ1_M 3.1 MB/s of the quant file (IQ1_M: ggml scores 153 splits a sub-block,
 each by summing its weights again; the port keeps the running sums of two of the three runs, same additions).
 All seven codebook types are now reproduced.
+
+## Seventh whole-repository run (written 2026-12-03 05:04, before it; cases 5, 6, 7, 11 with IQ1_S / IQ1_M re-quantised too; code 224b184)
+The sixth run (47023911088, without IQ1) is in flight; its predictions stand as written.
+Predictions
+1. case 5: 0.03-0.08 %; case 6: 0.03-0.10 %; case 7: 0.03-0.12 % of raw (before tonight 3.85 / 15.66 / 17.57 %).
+   What should be left: Q6_K tensors predicted from a Q6_K seat inside (0.2 %), IQ4_XS codes (0.3-0.5 % of those
+   tensors), headers, the matrix file itself (a few MB), patch lists.
+2. case 11 (bartowski with the upstream weights named): 0.05-0.3 %, if his f16 file is the upstream weights cast.
+3. every file byte-identical.
+4. speed, 4 server cores, cases 6 and 7: pack 6-15 MB/s, rebuild 10-25 MB/s (10 of 24 files are codebook files, two of
+   them IQ1 at about 1-2 MB/s a core).
+If a case is above its range: read its table for the type that holds the bytes.
