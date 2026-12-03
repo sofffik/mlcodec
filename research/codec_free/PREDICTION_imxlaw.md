@@ -829,3 +829,28 @@ Predictions: (1) ubuntu gcc, the control: every type >= 99.9 % with the known ma
 tie order): 65 %. (3) Apple clang (both): contracts within a statement by default -> known masks under 99 % for the
 K types, and the greedy search finds a mask >= 99.9 %: 50 %; arm64 and x86_64 the same mask: 60 %.
 (4) IQ1_S: not 100 % on macOS and Windows (tie order of their qsort), 100 % on gcc: 70 %.
+
+## Benchmark repository Qwen/Qwen2.5-1.5B-Instruct-GGUF: its fp16 file against the published weights (14:49; qrev.py, run 47109056792)
+Revisions: the Instruct repository has had ONE safetensors file since 2024-09-25 (lfs dd924a11); no other revision to try.
+Its fp16 GGUF against it, 2^16 values from the middle of six tensors: token_embd equal 100 %; blk.27.attn_output 98.2 %
+equal; blk.0.ffn_down, blk.10.attn_q, blk.20.ffn_gate 0 % equal, correlation 0.989-0.993, |gguf|/|upstream| median
+0.52-0.74; blk.5.attn_norm x 1.84 (correlation 0.72). Against the base model: no better. So not another checkpoint:
+norms scaled UP and the matrices after them scaled DOWN - an equivalent model with per-channel scales moved (as AWQ's
+scale search does before export). Prediction for qrev2.py (written now, before it runs): in attn_q / ffn_gate /
+ffn_down the ratio gguf / upstream is one number per INPUT column (spread across rows under 1e-3 relative in 90 % of
+columns), and fp16(upstream x c_col) with c_col a float32 reproduces 60-95 % of the values exactly.
+If so: such a tensor costs a scale vector plus a sparse residual instead of the 15.9 % this repository is at now.
+OUTCOME qrev2 (14:51, run 47109407287; 64 whole rows a tensor): HELD. Ratio gguf / upstream is one number a
+column: row-to-row spread 1.6e-4, under 1e-3 in 100 % of the columns of attn_q, attn_k, attn_v, ffn_gate, ffn_down;
+fp16(upstream x median ratio of the column) gives the file's value in 94.4-96.0 % of them. The same vector (range
+0.45..2.22) scales attn_q, k, v and is the inverse of attn_norm's change (norm: 92.8 % exact with it); attn_output and
+output (= token_embd) are unchanged (98.4 %, 100 %). ffn_up fits neither a column nor a row scale (0.5 %, 1.0 %):
+expected two-sided (its input columns from ffn_norm, its rows from ffn_down's scale). Next: qrev3 - the two-sided fit
+for ffn_up and a per-column search of the float32 factor (multiply or divide) for the last 4-6 %.
+OUTCOME qrev3 (14:55, run 47109779003; 256 whole rows a tensor): with the best float32 factor of each column
+(neighbours of the median, multiply or divide) the fp16 values come back exactly in 98.1 % (attn_q), 96.7 % (ffn_down),
+97.2 % (ffn_gate); multiply chosen in 94-97 % of the columns. ffn_up is two-sided: a row scale and a column scale fit
+it to 2.1e-4 (log residual under 1e-3 for 98.7 % of the values), 72.9 % exact with the fitted scales unrefined.
+So Qwen's own fp16 GGUF IS the published weights with per-channel scales moved - not another checkpoint; the
+benchmark's "no matching float" for this repository was wrong. Coding it: a scale vector a tensor (one or two) plus a
+residual of 2-4 % of the values. Not built yet.
