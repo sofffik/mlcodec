@@ -178,3 +178,9 @@ not "new".
   parallel sessions, `fork/t4job/` Colab jobs with their `PREDICTION_*.md` written before each run).
 - The original checkpoint study: `research/industry-checkpoints/`.
 - History of each release: `CHANGELOG.md`; decoder speed work: `PERFORMANCE.md`; format: `SPEC.md`.
+
+## Prior art for the GGUF repo mode (found 2026-12-03)
+
+The idea "keep a recipe and a patch instead of the quantised file" is published: ggufpacker (2026-07-06) and
+arXiv 2610.19498 (2026-10-14). What is and is not different here: `research/codec_free/PRIOR_ART_gguf_recipe.md`.
+No claim of novelty for the idea may be made.
