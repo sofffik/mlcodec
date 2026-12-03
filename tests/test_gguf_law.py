@@ -45,7 +45,10 @@ for ty in PRED:
     out = blk.copy(); GQ.lawput(ty, out, v)
     same = all(np.array_equal(blk[:, s], out[:, s]) for s in G.BLOCK[ty][2])
     check("law integers invert %s" % ty, same and v.shape == (97, GQ.nlaw(ty)))
-for ty in ("IQ4_NL", "IQ4_XS", "IQ3_S"):    # no predicted law: the law bytes are kept as they are
+for ty in ("IQ4_NL", "IQ4_XS"):             # their law is predicted too since 2026-12-03 (d; d and 8 six-bit scales)
+    bs, wpb, nc = GQ.info(ty); blk = rng.integers(0, 256, (97, bs), dtype=np.uint8); v = GQ.lawget(ty, blk); out = blk.copy(); out[:, G.BLOCK[ty][2][0]] = 0; GQ.lawput(ty, out, v)
+    check("law integers invert %s" % ty, np.array_equal(out, blk) and v.shape == (97, GQ.nlaw(ty)) and GQ.nlaw(ty) == (1 if ty == "IQ4_NL" else 9))
+for ty in ("IQ3_S",):                        # no predicted law of this kind: the codebook types code theirs another way
     check("no predicted law for %s" % ty, GQ.nlaw(ty) == 0)
 
 # ---------------------------------------------------------------- 2. the same law as an independent implementation
@@ -212,7 +215,7 @@ with tempfile.TemporaryDirectory() as tmp:
             for s in x["segs"]:
                 if s["k"] == "q": return s
     def no_law(man):
-        s = first_q(man); s["ty"] = "IQ4_NL"; s["lawp"] = 1
+        s = first_q(man); s["ty"] = "IQ3_S"; s["lawp"] = 1
     def short(man):
         s = first_q(man); man["blobs"][s["law"]] = [man["blobs"][s["law"]][0], max(0, man["blobs"][s["law"]][1] - 40)]
     for name, fix in (("a predicted law on a type that has none", no_law), ("a truncated law stream", short)):

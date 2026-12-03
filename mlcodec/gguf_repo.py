@@ -787,7 +787,7 @@ def _res_unpack(zd, b, coded, dtype, n, threads):
     return a
 
 
-IMXLAW = ("Q4_K", "Q5_K", "Q6_K", "Q3_K", "Q2_K")                                    # types whose importance-matrix search is built (gq_lawpred_w)
+IMXLAW = ("Q4_K", "Q5_K", "Q6_K", "Q3_K", "Q2_K", "IQ4_NL", "IQ4_XS")                                    # types whose importance-matrix search is built (gq_lawpred_w)
 
 
 def _qw_tile(qwv, ne0, w0, w1):

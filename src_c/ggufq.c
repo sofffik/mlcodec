@@ -770,6 +770,8 @@ static int nlaw(int t) {
     case T_Q4_K: case T_Q5_K: return 18;
     case T_Q6_K: case T_Q3_K: return 17;
     case T_Q2_K: return 34;
+    case T_IQ4_NL: return 1;                         /* [d] */
+    case T_IQ4_XS: return 9;                         /* [d, 8 sub-block scales + 32] (6-bit integers) */
     default: return 0;
     }
 }
@@ -851,6 +853,12 @@ static void law_get(int t, const uint8_t *b, uint16_t *v) {
         v[0] = (uint16_t)(b[108] | (b[109] << 8));
         for (j = 0; j < 16; j++) v[1 + j] = (uint16_t)(sc[j] & 63);     /* the stored 6-bit field is the scale + 32 */
     } break;
+    case T_IQ4_NL: v[0] = (uint16_t)(b[0] | (b[1] << 8)); break;
+    case T_IQ4_XS: {
+        unsigned sh = (unsigned)b[2] | ((unsigned)b[3] << 8);
+        v[0] = (uint16_t)(b[0] | (b[1] << 8));
+        for (j = 0; j < 8; j++) v[1 + j] = (uint16_t)(((b[4 + j / 2] >> (4 * (j & 1))) & 15) | (((sh >> (2 * j)) & 3) << 4));
+    } break;
     default: break;
     }
 }
@@ -880,6 +888,13 @@ static void law_put(int t, uint8_t *b, const uint16_t *v) {
         b[108] = (uint8_t)v[0]; b[109] = (uint8_t)(v[0] >> 8);
         for (j = 0; j < 16; j++) sc[j] = (int)v[1 + j] & 63;
         put_q3k_scales(b + 96, sc);
+    } break;
+    case T_IQ4_NL: b[0] = (uint8_t)v[0]; b[1] = (uint8_t)(v[0] >> 8); break;
+    case T_IQ4_XS: {
+        unsigned sh = 0;
+        b[0] = (uint8_t)v[0]; b[1] = (uint8_t)(v[0] >> 8); b[4] = b[5] = b[6] = b[7] = 0;
+        for (j = 0; j < 8; j++) { b[4 + j / 2] |= (uint8_t)((v[1 + j] & 15) << (4 * (j & 1))); sh |= (unsigned)((v[1 + j] >> 4) & 3) << (2 * j); }
+        b[2] = (uint8_t)sh; b[3] = (uint8_t)(sh >> 8);
     } break;
     default: break;
     }
@@ -1005,9 +1020,17 @@ static float make_q3_quants(int n, int nmax, const float *x) { return make_q3(n,
 
 /* The sub-block scales (and mins) the search finds for `x`, before they are quantised against the block's d. Shared by
  * the plain prediction and the conditional one below. -> how many sub-blocks, 0 for a type without them. */
+static void iq4_law(int t, const float *x, const float *qw, int usew, uint64_t fz, uint16_t *v, float *sm);
+
 static int sub_scales(int t, const float *x, float *scales, float *mins) {
     int i, j;
     switch (t) {
+    case T_IQ4_XS: {
+        uint16_t v[9]; float sm[32];
+        iq4_law(t, x, 0, 0, 0, v, sm);
+        for (j = 0; j < 8; j++) { scales[j] = sm[j]; mins[j] = 0.0f; }
+        return 8;
+    }
     case T_Q4_K: case T_Q5_K: {
         int nmax = (t == T_Q4_K) ? 15 : 31, nstep = (t == T_Q4_K) ? 20 : 15;
         float rmin = (t == T_Q4_K) ? -1.0f : -0.5f, w[32];
@@ -1071,6 +1094,13 @@ static void law_cond_sm(int t, int ns, const float *scales, const float *mins, u
     case T_Q3_K: {
         if (!(d != 0.0f) || !(d == d)) return;
         for (j = 0; j < 16; j++) {
+            int l = near_int(scales[j] / d);
+            v[1 + j] = (uint16_t)((l < -32 ? -32 : (l > 31 ? 31 : l)) + 32);
+        }
+    } break;
+    case T_IQ4_XS: {
+        if (!(d != 0.0f) || !(d == d)) return;
+        for (j = 0; j < 8; j++) {
             int l = near_int(scales[j] / d);
             v[1 + j] = (uint16_t)((l < -32 ? -32 : (l > 31 ? 31 : l)) + 32);
         }
@@ -1175,6 +1205,7 @@ static void law_pred(int t, const float *x, uint16_t *v) {
             v[1 + j] = (uint16_t)(l + 32);
         }
     } break;
+    case T_IQ4_NL: case T_IQ4_XS: { float sm2[32]; iq4_law(t, x, 0, 0, 0, v, sm2); } break;
     default: break;
     }
 }
@@ -1273,6 +1304,7 @@ static void law_pred_sm(int t, const float *x, uint16_t *v, float *sm) {
             v[1 + j] = (uint16_t)(l + 32);
         }
     } break;
+    case T_IQ4_NL: case T_IQ4_XS: iq4_law(t, x, 0, 0, 0, v, sm); break;
     default: break;
     }
 }
@@ -1372,6 +1404,7 @@ static void law_cheap_sm(int t, const float *x, uint16_t *v, float *sm) {
             v[1 + j] = (uint16_t)(l + 32);
         }
     } break;
+    case T_IQ4_NL: case T_IQ4_XS: iq4_law(t, x, 0, 0, 0, v, sm); break;     /* the search of these types is 16 passes: no cheaper form */
     default: break;
     }
 }
@@ -1399,7 +1432,8 @@ static void law_cheap_sm(int t, const float *x, uint16_t *v, float *sm) {
  * leave-one-out sums, 31/32 their updates; 40 the step loop in master's form (v > 0 ? nearest_int(min(v, nmax)) : 0);
  * 41 21 steps instead of 36 (older releases); make_qx_quants: 48 first nearest_int, 49 sumlx, 50 suml2,
  * 51 nmax+0.1*is, 52 nearest_int of a step, 53 sumlx, 54 suml2 of a step, 55 nearest_int when the integers are kept;
- * 58 nearest_int of the Q6_K scale integers. */
+ * 58 nearest_int of the Q6_K scale integers; IQ4: 59 the sum of w*q*x, 60 the sum of w*q*q, 61 nearest_int of an
+ * IQ4_XS scale. */
 #define ZB(k) ((fz >> (k)) & 1)
 #define FA(k, a, b, c) (ZB(k) ? __builtin_fmaf((a), (b), (c)) : (a) * (b) + (c))         /* a * b + c */
 #define FS(k, a, b, c) (ZB(k) ? __builtin_fmaf(-(a), (b), (c)) : (c) - (a) * (b))        /* c - a * b */
@@ -1533,11 +1567,67 @@ static float z_qx(uint64_t fz, int n, int nmax, const float *x, const float *qw,
     return scale;
 }
 
+/* quantize_row_iq4_nl_impl: the scale of one 32-weight block. A first guess from the largest weight, then (ntry >= 0)
+ * 2 * ntry + 1 other inverse scales; each is judged by the weighted fit of the 16 table values. Sites: 59 the sum of
+ * w*q*x, 60 the sum of w*q*q. */
+static float z_iq4(uint64_t fz, const float *xb, const float *w, int ntry) {
+    float mid[15], amax = 0.0f, max = 0.0f, d, best, idt, sqx = 0.0f, sq2 = 0.0f;
+    int j, k, t;
+    for (k = 0; k < 15; k++) mid[k] = 0.5f * (KV4[k] + KV4[k + 1]);
+    for (j = 0; j < 32; j++) { float ax = fabsf(xb[j]); if (ax > amax) { amax = ax; max = xb[j]; } }
+    if (amax < 1e-15f) return 0.0f;
+    d = ntry > 0 ? -max / KV4[0] : max / KV4[0];
+    idt = 1.0f / d;
+    for (j = 0; j < 32; j++) {
+        float xv = idt * xb[j], q, wq; int l = 15;
+        for (k = 0; k < 15; k++) l -= xv < mid[k];
+        q = KV4[l]; wq = w[j] * q;
+        sqx = FA(59, wq, xb[j], sqx); sq2 = FA(60, wq, q, sq2);
+    }
+    d = sq2 > 0.0f ? sqx / sq2 : 0.0f; best = d * sqx;
+    for (t = 1; t < (ntry >= 0 ? 2 * ntry + 2 : 1); t++) {
+        idt = ((float)(t - 1 - ntry) + KV4[0]) / max; sqx = sq2 = 0.0f;
+        for (j = 0; j < 32; j++) {
+            float xv = idt * xb[j], q, wq; int l = 15;
+            for (k = 0; k < 15; k++) l -= xv < mid[k];
+            q = KV4[l]; wq = w[j] * q;
+            sqx = FA(59, wq, xb[j], sqx); sq2 = FA(60, wq, q, sq2);
+        }
+        if (sq2 > 0.0f && sqx * sqx > best * sq2) { d = sqx / sq2; best = d * sqx; }
+    }
+    return d;
+}
+
+/* the law of an IQ4_NL block ([d]) or an IQ4_XS block ([d, 8 scales + 32]) as ggml's quantiser writes it.
+ * usew 0: no importance matrix - IQ4_NL takes the first guess only (ntry -1), IQ4_XS searches with weights x^2.
+ * usew 1: weights qw * sqrt(sigma2 + x^2), sigma2 = 2 * sum(x^2) / n over the block. Site 61: nearest_int of a scale. */
+static void iq4_law(int t, const float *x, const float *qw, int usew, uint64_t fz, uint16_t *v, float *sm) {
+    int nsb = (t == T_IQ4_NL) ? 1 : 8, n = 32 * nsb, ntry = (t == T_IQ4_NL && !usew) ? -1 : 7, ib, j;
+    float sigma2 = 0.0f, w[32], scales[8], max_scale = 0.0f, amax_scale = 0.0f, d, id;
+    for (j = 0; j < 32; j++) sm[j] = 0.0f;
+    if (usew) { for (j = 0; j < n; j++) sigma2 = FA(0, x[j], x[j], sigma2); sigma2 *= 2.0f / (float)n; }
+    for (ib = 0; ib < nsb; ib++) {
+        const float *xb = x + 32 * ib; float a;
+        if (usew) for (j = 0; j < 32; j++) w[j] = (qw ? qw[32 * ib + j] : 1.0f) * sqrtf(FA(1, xb[j], xb[j], sigma2));
+        else for (j = 0; j < 32; j++) w[j] = xb[j] * xb[j];
+        scales[ib] = z_iq4(fz, xb, w, ntry); sm[ib] = scales[ib];
+        a = fabsf(scales[ib]);
+        if (a > amax_scale) { amax_scale = a; max_scale = scales[ib]; }
+    }
+    if (nsb == 1) { v[0] = f2h(scales[0]); return; }
+    d = -max_scale / 32.0f; v[0] = f2h(d); id = d != 0.0f ? 1.0f / d : 0.0f;
+    for (ib = 0; ib < 8; ib++) {
+        int l = zni(fz, 61, id, scales[ib]);
+        v[1 + ib] = (uint16_t)((l < -32 ? -32 : (l > 31 ? 31 : l)) + 32);
+    }
+}
+
 static int law_pred_w(int t, const float *x, const float *qw, uint64_t fz, uint16_t *v, float *sm) {
     float *scales = sm, *mins = sm + 16;
     int i, j;
     for (i = 0; i < 32; i++) sm[i] = 0.0f;
     switch (t) {
+    case T_IQ4_NL: case T_IQ4_XS: iq4_law(t, x, qw, 1, fz, v, sm); return 0;
     case T_Q4_K: case T_Q5_K: {
         int nmax = (t == T_Q4_K) ? 15 : 31, Ls[8], Lm[8];
         float w[32], sw[8], sum_x2 = 0.0f, sigma2, d_block, m_block;
@@ -1672,7 +1762,7 @@ EXPORT int gq_lawcond(int t, const float *ref, int64_t nblk, uint16_t *v) {
 EXPORT int gq_nhead(int t) {                      /* how many law integers come before the scales (d, dmin) */
     switch (t) {
     case T_Q4_K: case T_Q5_K: case T_Q2_K: return 2;
-    case T_Q6_K: case T_Q3_K: return 1;
+    case T_Q6_K: case T_Q3_K: case T_IQ4_XS: return 1;
     default: return nlaw(t);
     }
 }

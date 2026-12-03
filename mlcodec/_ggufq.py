@@ -195,12 +195,13 @@ def lawpred(ty, ref, threads=None, keep=False, cheap=False):
 
 # the fused products of the build that made mradermacher's i1 files (found by search on real tensors, research/codec_free/
 # PREDICTION_imxlaw.md): with it the whole law of a block is reproduced for 99.99 % (Q4_K, Q5_K) and 100.000 % (Q6_K, Q3_K)
-# of 32 768 blocks a type. Sites 0-7, 9-11, 14, 15, 17-32, 48-52, 55, 58 of src_c/ggufq.c.
-FZ_GCC = 0x49f0001fffeceff
+# of 32 768 blocks a type, and for 100.000 % of 262 144 IQ4_NL / 32 768 IQ4_XS blocks. Sites 0-7, 9-11, 14, 15, 17-32,
+# 48-52, 55, 58-60 of src_c/ggufq.c.
+FZ_GCC = 0x1c9f0001fffeceff
 # a second build, one site apart (site 2, sum_x of the first loop, not fused): reproduces bartowski's Q4_K / Q5_K laws for
 # 100.000 % of 32 768 blocks a type (his files with FZ_GCC: 99.15 %; mradermacher's with this one: 99.29 %). Q6_K and Q3_K:
 # 100.000 % for both uploaders with either mask.
-FZ_GCC_B = 0x49f0001fffecefb
+FZ_GCC_B = 0x1c9f0001fffecefb
 FZ_TRY = (0, FZ_GCC, FZ_GCC_B)            # the builds the packer tries on a tensor's first chunk
 
 
