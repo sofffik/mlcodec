@@ -171,3 +171,17 @@ Through the whole container, byte-identical: Q8_0 -> 0.02 %, Q5_0 0.31 -> 0.03 %
 Q8_0 alone is 15.7 % of the surveyed GGUF bytes (0.9 % of itself in tonight's whole-file runs).
 Not done: the same for files made WITH a matrix (there the Q4_0 / Q5_0 family takes its codes from the search), and
 for IQ4_XS (0.5 %).
+
+## Third whole-repository run (written 2026-12-03 03:42, before it; code fee76d3: masks, Q3_K / Q2_K, IQ4 law, plain search with a mask, modulo law differences, the quantiser's own code rounding)
+The second run (47009096788: masks, Q3_K / Q2_K) is still in flight; this one holds everything.
+  cases 5, 6, 7 as before (i1 repositories, upstream float outside, their imatrix.dat);
+  case 8  mradermacher/Qwen2.5-Coder-0.5B-Instruct-GGUF, 13 files, 5.8 GB: STATIC quants, their f16 in the repository;
+  case 9  bartowski/Qwen2.5-1.5B-Instruct-GGUF, 24 files, 25.3 GB: another uploader, his f16 and his own matrix in it.
+Predictions (composition read from the first run's output this time)
+1. case 6: 5.16 % -> 4.2-4.6 %; case 7: 5.43 % -> 4.4-4.8 %. Gone: Q2_K, IQ4_XS, Q3_K_L, most of Q6_K. Left: the three
+   repacked Q4_0 files (unchanged, about 40 % of what remains), the codebook files, the matrix-made Q4_0.
+2. case 8: every quant file except those with Q3_K under 0.3 % of itself; the whole repository is its f16 seat
+   (about 0.99 GB at 75-85 %) plus under 20 MB: 13-15 %. The older build: 14-17 %.
+3. case 9: K-type and Q8_0 files under 0.3 % of themselves; the packer picks the second build mask for his Q4_K / Q5_K
+   tensors; whole repository 9.5-11.5 % (the f16 seat is 3.09 GB of 25.3).
+4. every file byte-identical.
