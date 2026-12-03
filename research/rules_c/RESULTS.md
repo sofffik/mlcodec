@@ -211,8 +211,8 @@ numpy, one thread; `research/catxf/`, `results/runT2/result-12/catxf_results.txt
 Speed (prototype, numpy): PPM 7.3-10.2 MB/s encode, 36-58 MB/s decode; Input Catalogue 7.9 / 42.5; Hipparcos
 40.5 / 172. Where the bits go: PPM whole numbers 49.8, position residuals 27.8 (median 1,256 and 3,697 float steps:
 our fk425/fk524 is not the arithmetic that wrote the file, so the last 1e-12 radian stays unexplained), pm residuals
-2.8, other columns 9.4. Hipparcos: residuals only 3.7 bits (all within 3 float steps), other columns 43.5 bits (per
-field in run O). PROTOTYPE LIMIT: the forward transform uses the machine's sin / cos / atan2, so a stream decodes
+2.8, other columns 9.4. Hipparcos: residuals only 3.7 bits (all within 3 float steps), other columns 43.5 bits, of which
+the four magnitudes of each star 37.9, star number 0.4, spectral type 5.2 (run O, `results/runO/result-12/`). PROTOTYPE LIMIT: the forward transform uses the machine's sin / cos / atan2, so a stream decodes
 on the machine that wrote it; a format needs its own trigonometry (or the residual taken against a fixed-point
 transform). The first run found the Input Catalogue at -9.7 % only: its pm RA unit is 0.001"/yr, not 0.0001 s/yr, and
 with wrong whole numbers the fitted correction failed (residual median 1.4e8 steps). Found by a unit search, not guessed.
@@ -296,7 +296,7 @@ Mpx/s). It stays a one-clip result.
 | T1 | 90 % of PPM RA within 0.02 of the grid after fk425 | held in substance (median 0.020 / 0.016, pm on the grid), failed as worded (51 % / 66 %): fk425 is not the exact inverse |
 | T2 | PPM 90-100 bits a record, 35-43 % smaller | held: 89.79 bits, -44.1 % on today, -43.3 % on OpenZL trained |
 | T3 | the Input Catalogue aligns under fk425; Hipparcos under an epoch shift | held for both; the coder failed on the Input Catalogue (-9.7 %) until its pm RA unit was found (run T2) |
-| T4 | Hipparcos 100-130 bits, 30-45 % smaller, residual median at most 4 steps | alignment and residuals held (median 1 step); size **failed narrowly**: 130.89 bits, -28.9 %. Cause: the other columns take 43.5 bits, predicted about 15 (per field in run O) |
+| T4 | Hipparcos 100-130 bits, 30-45 % smaller, residual median at most 4 steps | alignment and residuals held (median 1 step); size **failed narrowly**: 130.89 bits, -28.9 %. Cause measured: the record holds FOUR magnitudes (37.9 bits); I had counted one (predicted about 15 for the other columns) |
 | T5 | Input Catalogue 95-115 bits once pm RA is on a grid | held: 100.12 bits, -42.2 % |
 | T6 | PPM unchanged | held: 4,252,909 (+1 byte: the model byte) |
 | H1-H5 | SDSS 0.1 % left over at most, 4.2-5.0 bits, 60-68 % under gzip; GALEX reproduced, 0.5-1.6 bits; HST no rule | held: 0 left over everywhere; SDSS 4.64 bits (-63.5 % on gzip, -48.0 % on the archive's bzip2); GALEX 1.06 bits (-84.5 % on the archive); HST no rule |

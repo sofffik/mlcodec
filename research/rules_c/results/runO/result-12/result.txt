@@ -1,0 +1,72 @@
+mode rules job 12 | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16
+built libfk.so
+JOB catxf | AMD EPYC 7763 64-Core Processor
+PPM: 378910 records of 28 bytes; today (rules.encode_records, no transform): 7605363 bytes
+ALIGN | PPM                        | fk425 with the stored proper motions                       | grid 0.001 s, 0.01 arcsec, 0.0001 s/yr, 0.001 arcsec/yr   | median distance RA 0.0198 Dec 0.0160 pm 0.0040 0.0033 | within 0.02: 0.513 0.661 0.991 1.000 | max 0.50 0.09
+ALIGN | PPM                        | fk425 with the stored proper motions                       | grid 0.0001 s, 0.001 arcsec, 0.00001 s/yr, 0.0001 arcsec/yr | median distance RA 0.1975 Dec 0.1599 pm 0.0401 0.0327 | within 0.02: 0.019 0.059 0.124 0.291 | max 0.50 0.36
+BEST  | PPM                        | fk425 with the stored proper motions on the grid 0.001 s, 0.01 arcsec, 0.0001 s/yr, 0.001 arcsec/yr: median distance RA + Dec 0.0358 (0.5 = no grid at all)
+PMRA  | PPM                        | 0.0001 s/yr 0.0040; 0.0001 s/yr x cos Dec 0.1968; 0.001 s/yr 0.2021; 0.1 mas/yr x cos Dec 0.2337; 0.001 arcsec/yr x cos Dec 0.2463; 0.01 arcsec/yr x cos Dec 0.2537; 0.01 mas/yr x cos Dec 0.2565; 0.01 mas/yr 0.3395; 0.001 arcsec/yr 0.4495
+MODEL | PPM: fk form, pm RA unit 0.0001 s/yr (median distance 0.0040)
+CODER | PPM | 4252909 bytes of 10609508 = 89.79 bits a record | exact | encode 6.1 MB/s, decode 36.0 MB/s (prototype in numpy, one thread)
+   RA whole numbers                                           13.71 bits a record
+   Dec whole numbers                                          21.92 bits a record
+   pm RA whole numbers                                         7.10 bits a record
+   pm Dec whole numbers                                        7.08 bits a record
+   RA residual                                                12.51 bits a record
+   Dec residual                                               15.24 bits a record
+   pm RA residual                                              1.40 bits a record
+   pm Dec residual                                             1.39 bits a record
+   the other columns (numbers, spectral type, magnitudes)      9.42 bits a record
+      field sp         |S2          alone:    4.07 bits a record
+      field mag        ('>i2', (1,)) alone:    5.35 bits a record
+   RA     residual in float steps: exact 0.000, median 1256, 99 % 56767, max 1027206933
+   Dec    residual in float steps: exact 0.000, median 3697, 99 % 219899, max 2039461775
+   pm RA  residual in float steps: exact 0.817, median 0, 99 % 6, max 245284
+   pm Dec residual in float steps: exact 0.821, median 0, 99 % 6, max 29235
+Hipparcos Input Catalogue: 118209 records of 28 bytes; today (rules.encode_records, no transform): 2560973 bytes
+ALIGN | Hipparcos Input Catalogue  | fk425 with the stored proper motions                       | grid 0.001 s, 0.01 arcsec, 0.0001 s/yr, 0.001 arcsec/yr   | median distance RA 0.0200 Dec 0.0166 pm 0.3291 0.0034 | within 0.02: 0.503 0.644 0.354 1.000 | max 0.50 0.34
+ALIGN | Hipparcos Input Catalogue  | fk425 with the stored proper motions                       | grid 0.0001 s, 0.001 arcsec, 0.00001 s/yr, 0.0001 arcsec/yr | median distance RA 0.1986 Dec 0.1656 pm 0.2915 0.0337 | within 0.02: 0.021 0.055 0.046 0.278 | max 0.50 0.39
+BEST  | Hipparcos Input Catalogue  | fk425 with the stored proper motions on the grid 0.001 s, 0.01 arcsec, 0.0001 s/yr, 0.001 arcsec/yr: median distance RA + Dec 0.0365 (0.5 = no grid at all)
+PMRA  | Hipparcos Input Catalogue  | 0.001 arcsec/yr 0.0060; 0.001 arcsec/yr x cos Dec 0.2086; 0.1 mas/yr x cos Dec 0.2276; 0.01 arcsec/yr x cos Dec 0.2382; 0.0001 s/yr x cos Dec 0.2471; 0.01 mas/yr x cos Dec 0.2595; 0.001 s/yr 0.2661; 0.01 mas/yr 0.3278; 0.0001 s/yr 0.3291
+MODEL | Hipparcos Input Catalogue: fk form, pm RA unit 0.001 arcsec/yr (median distance 0.0060)
+CODER | Hipparcos Input Catalogue | 1479386 bytes of 3309880 = 100.12 bits a record | exact | encode 6.4 MB/s, decode 39.4 MB/s (prototype in numpy, one thread)
+   RA whole numbers                                           12.02 bits a record
+   Dec whole numbers                                          25.80 bits a record
+   pm RA whole numbers                                         8.01 bits a record
+   pm Dec whole numbers                                        7.93 bits a record
+   RA residual                                                14.14 bits a record
+   Dec residual                                               15.39 bits a record
+   pm RA residual                                              1.70 bits a record
+   pm Dec residual                                             1.54 bits a record
+   the other columns (numbers, spectral type, magnitudes)     13.54 bits a record
+      field sp         |S2          alone:    5.20 bits a record
+      field mag        ('>i2', (1,)) alone:    8.34 bits a record
+   RA     residual in float steps: exact 0.000, median 1128, 99 % 29386, max 976646981
+   Dec    residual in float steps: exact 0.000, median 2669, 99 % 129308, max 589573568
+   pm RA  residual in float steps: exact 0.796, median 0, 99 % 8, max 75783
+   pm Dec residual in float steps: exact 0.803, median 0, 99 % 6, max 12780
+Hipparcos: 118218 records of 38 bytes; today (rules.encode_records, no transform): 2720302 bytes
+ALIGN | Hipparcos                  | epoch shifted by -8.75 years with the stored proper motions | grid 1e-8 degree, 0.01 mas/yr                             | median distance RA 0.0001 Dec 0.0001 pm 0.2454 0.0000 | within 0.02: 0.999 1.000 0.047 1.000 | max 0.09 0.04
+BEST  | Hipparcos                  | epoch shifted by -8.75 years with the stored proper motions on the grid 1e-8 degree, 0.01 mas/yr: median distance RA + Dec 0.0001 (0.5 = no grid at all)
+PMRA  | Hipparcos                  | 0.01 mas/yr x cos Dec 0.0000; 0.001 s/yr 0.2450; 0.01 mas/yr 0.2454; 0.01 arcsec/yr x cos Dec 0.2470; 0.001 arcsec/yr 0.2498; 0.0001 s/yr 0.2500; 0.001 arcsec/yr x cos Dec 0.2500; 0.0001 s/yr x cos Dec 0.2533; 0.1 mas/yr x cos Dec 0.2999
+MODEL | Hipparcos: epoch form +8.75 years, pm RA unit 0.01 mas/yr x cos Dec (median distance 0.0000)
+   epoch form: arithmetic orders kept RA 0 of 5, Dec 0 of 5, pm RA 0 of 4, pm Dec 0 of 3
+CODER | Hipparcos | 1934224 bytes of 4492312 = 130.89 bits a record | exact | encode 30.8 MB/s, decode 166.7 MB/s (prototype in numpy, one thread)
+   RA whole numbers                                           20.79 bits a record
+   Dec whole numbers                                          33.91 bits a record
+   pm RA whole numbers                                        14.60 bits a record
+   pm Dec whole numbers                                       14.34 bits a record
+   RA residual                                                 1.39 bits a record
+   Dec residual                                                2.32 bits a record
+   pm RA residual                                              0.01 bits a record
+   pm Dec residual                                             0.01 bits a record
+   the other columns (numbers, spectral type, magnitudes)     43.50 bits a record
+      field id         >i4          alone:    0.40 bits a record
+      field sp         |S2          alone:    5.22 bits a record
+      field mag        ('>i2', (4,)) alone:   37.89 bits a record
+   RA     residual in float steps: exact 0.089, median 1, 99 % 3, max 3
+   Dec    residual in float steps: exact 0.087, median 1, 99 % 3, max 3
+   pm RA  residual in float steps: exact 1.000, median 0, 99 % 0, max 0
+   pm Dec residual in float steps: exact 1.000, median 0, 99 % 0, max 0
+JOB DONE catxf in 6 s
+FILES: catxf_results.txt 
