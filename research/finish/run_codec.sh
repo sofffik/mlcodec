@@ -21,6 +21,9 @@ elif [ "$MODE" = "ulp" ]; then
   python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu > pipu.log 2>&1 || tail -3 pipu.log
   python -m pip install -q zipnn > /dev/null 2>&1
   WITH_ULP=1 NO_FMD=1 NO_ZIPNN=1 BUDGET_MIN=320 python fmd_job.py "$ID" 2>&1 | grep -av "Warning\\|warn(" | cut -c1-560
+elif [ "$MODE" = "zdiag" ]; then
+  python -m pip install -q zipnn > /dev/null 2>&1
+  python zdiag_job.py 2>&1 | grep -a "^ZD\|Traceback\|Error" | cut -c1-400
 elif [ "$MODE" = "zn" ]; then
   python -m pip install -q zipnn torch --extra-index-url https://download.pytorch.org/whl/cpu > pipz.log 2>&1 || tail -3 pipz.log
   BUDGET_MIN=320 python zn_job.py "$ID" 2>&1 | grep -av "Warn" | cut -c1-300 | tail -400
