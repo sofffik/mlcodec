@@ -1,0 +1,37 @@
+=== shipped mlcodec.replay on stored GPU captures | mlcodec 0.2.11 | replay library version 2 | Windows AMD64 | numpy 2.5.0
+gpu_a100/sample_step21.npz | step 21 | 10145184 values | recipe chosen adamw_fused32 | replay = GPU: w 100.0000 % m 100.0000 % v 100.0000 %
+    step file 11465480 bytes = 1.1301 bytes per parameter (gradient as float32 1.1300 + corrections w 0.00003 m 0.00003 v 0.00003 + header 0.00004) | restored bit for bit: YES
+    same state as a plain delta of the previous one 6.269 | alone 8.911 | raw 12 | this machine, default threads: write 0.16 s, restore 0.12 s (64 / 82 M values a second)
+gpu_a100/sample_step22.npz | step 22 | 10145184 values | recipe chosen adamw_fused32 | replay = GPU: w 100.0000 % m 100.0000 % v 100.0000 %
+    step file 11583159 bytes = 1.1417 bytes per parameter (gradient as float32 1.1416 + corrections w 0.00003 m 0.00003 v 0.00003 + header 0.00004) | restored bit for bit: YES
+    same state as a plain delta of the previous one 6.276 | alone 8.919 | raw 12 | this machine, default threads: write 0.21 s, restore 0.35 s (48 / 29 M values a second)
+gpu_a100/sample_step23.npz | step 23 | 10145184 values | recipe chosen adamw_fused32 | replay = GPU: w 100.0000 % m 100.0000 % v 100.0000 %
+    step file 11497292 bytes = 1.1333 bytes per parameter (gradient as float32 1.1332 + corrections w 0.00003 m 0.00003 v 0.00003 + header 0.00004) | restored bit for bit: YES
+    same state as a plain delta of the previous one 6.389 | alone 8.928 | raw 12 | this machine, default threads: write 0.19 s, restore 0.13 s (54 / 75 M values a second)
+gpu2_cgpu_t4/pythia_step21.npz | step 21 | 2536296 values | recipe chosen adamw_fused32 | replay = GPU: w 100.0000 % m 100.0000 % v 100.0000 %
+    step file 2932659 bytes = 1.1563 bytes per parameter (gradient as float32 1.1560 + corrections w 0.00004 m 0.00004 v 0.00004 + header 0.00017) | restored bit for bit: YES
+    same state as a plain delta of the previous one 6.460 | alone 8.950 | raw 12 | this machine, default threads: write 0.05 s, restore 0.03 s (52 / 79 M values a second)
+gpu2_cgpu_t4/pythia_step22.npz | step 22 | 2536296 values | recipe chosen adamw_fused32 | replay = GPU: w 100.0000 % m 100.0000 % v 100.0000 %
+    step file 2922231 bytes = 1.1522 bytes per parameter (gradient as float32 1.1519 + corrections w 0.00004 m 0.00004 v 0.00004 + header 0.00017) | restored bit for bit: YES
+    same state as a plain delta of the previous one 6.449 | alone 8.958 | raw 12 | this machine, default threads: write 0.04 s, restore 0.03 s (60 / 77 M values a second)
+gpu2_cgpu_t4/pythia_step23.npz | step 23 | 2536296 values | recipe chosen adamw_fused32 | replay = GPU: w 100.0000 % m 100.0000 % v 100.0000 %
+    step file 2929366 bytes = 1.1550 bytes per parameter (gradient as float32 1.1547 + corrections w 0.00004 m 0.00004 v 0.00004 + header 0.00017) | restored bit for bit: YES
+    same state as a plain delta of the previous one 6.430 | alone 8.966 | raw 12 | this machine, default threads: write 0.07 s, restore 0.10 s (34 / 25 M values a second)
+gpu2_cgpu_t4/small_torch214_step31.npz | step 31 | 559744 values | recipe chosen adamw_fused32 | replay = GPU: w 100.0000 % m 100.0000 % v 100.0000 %
+    step file 606134 bytes = 1.0829 bytes per parameter (gradient as bfloat16 1.0819 + corrections w 0.00009 m 0.00009 v 0.00009 + header 0.00076) | restored bit for bit: YES
+    same state as a plain delta of the previous one 7.189 | alone 9.951 | raw 12 | this machine, default threads: write 0.01 s, restore 7.42 s (38 / 0 M values a second)
+gpu2_cgpu_t4/small_torch214_step32.npz | step 32 | 559744 values | recipe chosen adamw_fused32 | replay = GPU: w 100.0000 % m 100.0000 % v 100.0000 %
+    step file 606882 bytes = 1.0842 bytes per parameter (gradient as bfloat16 1.0832 + corrections w 0.00009 m 0.00009 v 0.00009 + header 0.00076) | restored bit for bit: YES
+    same state as a plain delta of the previous one 7.205 | alone 9.969 | raw 12 | this machine, default threads: write 0.01 s, restore 0.01 s (40 / 46 M values a second)
+gpu2_cgpu_t4/small_torch251_step31.npz | step 31 | 559744 values | recipe chosen adamw_fused | replay = GPU: w 100.0000 % m 100.0000 % v 100.0000 %
+    step file 605149 bytes = 1.0811 bytes per parameter (gradient as bfloat16 1.0801 + corrections w 0.00009 m 0.00009 v 0.00009 + header 0.00076) | restored bit for bit: YES
+    same state as a plain delta of the previous one 7.189 | alone 9.950 | raw 12 | this machine, default threads: write 0.01 s, restore 0.01 s (38 / 47 M values a second)
+gpu2_cgpu_t4/small_torch251_step32.npz | step 32 | 559744 values | recipe chosen adamw_fused | replay = GPU: w 100.0000 % m 100.0000 % v 100.0000 %
+    step file 607124 bytes = 1.0846 bytes per parameter (gradient as bfloat16 1.0836 + corrections w 0.00009 m 0.00009 v 0.00009 + header 0.00076) | restored bit for bit: YES
+    same state as a plain delta of the previous one 7.205 | alone 9.968 | raw 12 | this machine, default threads: write 0.01 s, restore 0.01 s (38 / 42 M values a second)
+SUMMARY (bytes per parameter per step, full float32 AdamW state = 12 raw):
+  gpu_a100 sample: 3 steps | step file 1.130-1.142 (gradient 1.130-1.142, corrections 0.00008-0.00008) | plain delta 6.27-6.39 | all restored exactly: True
+  gpu2_cgpu_t4 pythia: 3 steps | step file 1.152-1.156 (gradient 1.152-1.156, corrections 0.00012-0.00012) | plain delta 6.43-6.46 | all restored exactly: True
+  gpu2_cgpu_t4 small_torch214: 2 steps | step file 1.083-1.084 (gradient 1.082-1.083, corrections 0.00026-0.00026) | plain delta 7.19-7.20 | all restored exactly: True
+  gpu2_cgpu_t4 small_torch251: 2 steps | step file 1.081-1.085 (gradient 1.080-1.084, corrections 0.00026-0.00026) | plain delta 7.19-7.20 | all restored exactly: True
+RANGE over every capture: 1.081-1.156 bytes per parameter per step

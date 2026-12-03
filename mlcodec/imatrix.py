@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md).
 """Reader of llama.cpp importance-matrix files, both formats:
 
 legacy binary (`imatrix.dat`, older `*.imatrix`): int32 entries; for each: int32 name length, name, int32 calls,
