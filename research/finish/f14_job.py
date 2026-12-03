@@ -12,6 +12,7 @@ profile's old form (rANS), 2-4x. Encode: 0.7-1.2x of fast, 2-4x of compact. Cont
 import ctypes, json, mmap, os, struct, subprocess, sys, time
 import numpy as np
 
+DENSE = None
 HERE = os.path.dirname(os.path.abspath(__file__)); W = os.environ.get("WORK", "/mnt/work"); SRC = os.path.join(HERE, "pkg", "src_c", "fdl4.c")
 
 
@@ -27,6 +28,15 @@ def build(tag, flags):
 
 def run(label, arrs, NEW, OLD):
     raw = sum(a.nbytes for a in arrs); res = {}
+    if DENSE is not None:                                    # the sparser sample of the shipped rule must choose as the dense one did
+        same = 0; tot = 0
+        for a in arrs:
+            for level in (0, 1):
+                o = []
+                for L in (NEW, DENSE):
+                    cap = L.fdl4_bound(16, a.size); out = np.empty(cap, np.uint8); ln = L.fdl4_encode2(16, a.ctypes.data, None, a.size, out.ctypes.data, cap, 4, level); o.append(bytes(out[:ln]))
+                tot += 1; same += o[0] == o[1]
+        print("  F14 %s: the sparse sample writes the same bytes as the dense one in %d of %d encodings" % (label, same, tot), flush=True)
     print("\n== %s: %d tensors, %.1f MB" % (label, len(arrs), raw / 1e6), flush=True)
     for level, pname in ((0, "fast"), (1, "compact")):
         for tag, L in (("without form 14", OLD), ("with form 14", NEW)):
@@ -56,6 +66,8 @@ def main():
     from huggingface_hub import hf_hub_download
     from mlcodec import gguf_repo as G
     cpu = subprocess.run("lscpu | grep -m1 'Model name' | sed 's/.*: *//'", shell=True, capture_output=True, text=True).stdout.strip()
+    global DENSE
+    DENSE = build("dense", ["-DFDL4_SKEW_DENSE"])
     NEW = build("new", []); OLD = build("old", ["-DFDL4_NO_FORM14"]); print("built both | %s | %d cpus" % (cpu, os.cpu_count()), flush=True)
     p = hf_hub_download("bartowski/Llama-3.2-1B-Instruct-GGUF", "Llama-3.2-1B-Instruct-f16.gguf", local_dir=os.path.join(W, "f14"))
     fh = open(p, "rb"); mm = mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ)

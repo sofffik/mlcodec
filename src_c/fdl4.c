@@ -445,7 +445,14 @@ static int dict_build(Scratch *S, const uint8_t *restrict V, size_t n, uint16_t 
    costs at most seven bits a value. */
 static int skew16(Scratch *S, const uint8_t *restrict V, size_t n)
 {
-    uint32_t h[NS]; uint8_t lens[NS]; size_t b, i, c = 0, st = n < SCAN_MIN ? 64 : 1024; uint64_t bits; int used = 0, k;
+    uint32_t h[NS]; uint8_t lens[NS]; size_t b, i, c = 0, st; uint64_t bits; int used = 0, k;
+    /* about 4096 values of a large block: enough to tell a five-bit plane from an eight-bit one, and under 1 % of the block's coding time
+       (64 of every 1024, as the other scans take, cost the fast profile 12-14 % of its encode speed on ordinary weights) */
+#if defined(FDL4_SKEW_DENSE)                                               /* measurement builds only */
+    st = n < SCAN_MIN ? 64 : 1024;
+#else
+    st = n < SCAN_MIN ? 64 : (n / 64 > 1024 ? (n / 64) & ~(size_t)63 : 1024);
+#endif
     memset(h, 0, sizeof(h));
     for (b = 0; b + 64 <= n; b += st) { for (i = b; i < b + 64; i++) { uint16_t t; memcpy(&t, V + 2 * i, 2); h[(uint8_t)((uint32_t)(t << 1) | (t >> 15))]++; } c += 64; }
     if (!c) return 0;
