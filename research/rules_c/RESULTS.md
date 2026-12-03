@@ -269,7 +269,8 @@ values that our predictor does not. Not real time on one thread (0.5x); 1.1-1.3x
 
 The depth coder wins on its own clip only (-3.6 % against JPEG-XL e9, -11 % against e7) and loses on the four others
 (+12 to +30 % against e9). It is 8-12x faster than JPEG-XL e7 to encode and level to decode (4 threads: 22-28 / 42-50
-Mpx/s). It stays a one-clip result.
+Mpx/s). It stays a one-clip result. Cause not found: temporal repeats are rare on every clip (6-17 % of valid pixels,
+the winning clip 10 %), and no repeat statistic orders the clips by our loss (run G2).
 
 ## 4. Predictions and their outcomes
 

@@ -305,3 +305,9 @@ apply. Hypothesis: it wins where pixels repeat the previous frame (a fixed camer
 | # | prediction | decision it changes |
 |---|---|---|
 | G4 | valid pixels equal to the same pixel one frame back: stairs at least 0.5, the two D435i clips (hand-held, moving) at most 0.25; the loss against JPEG-XL e7 grows as that share falls | holds: the coder is for fixed cameras and is reported so; fails: the cause stays open |
+
+Outcome of G4 (`results/runG2/result-14/depth_results.txt`): **failed.** Valid pixels equal to the previous frame are
+rare everywhere: stairs 0.099 (the clip we win), outdoors 0.165, under water 0.086, D435i 0.062 / 0.072. Equal to the
+left neighbour: 0.46 / 0.65 / 0.42 / 0.43 / 0.41; to the one above 0.42 / 0.61 / 0.38 / 0.24 / 0.29. None of these
+orders the clips by our loss (outdoors has the most repeats and still loses by 15 %% to JPEG-XL e9). The cause of the
+depth coder's losses is not found; it stays a one-clip result. Not pursued further (second row).
