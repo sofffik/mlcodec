@@ -127,3 +127,19 @@ Predictions (same job, against the old library on its own version-2 stream):
 9. sao size: on the streams where pcodec is smaller (4.4-6.5 % on three streams of 259,000 values), the cause is the
    coding of the residuals, not the predictor: pcodec on our own residuals without its delta is within 1 % of its
    best; our token binning loses 0.1-0.3 bit against the value-level entropy there.
+
+## T1. Token ids: where xz -9e gains over our copy mode (run T1, job 4)
+
+Ours today on GPT-2 code (from run P2's stream sizes): literals 1.206, literal runs 0.181, match lengths 0.311,
+match distances 1.045 bits a token (2.743); xz -9e 2.62. Measured by lzma_cost on xz's own stream.
+Predictions:
+1. xz's distances cost about the same per token as ours (1.0-1.2): its four repeat distances save on few matches
+   (10.7 % of our matches reuse the last distance).
+2. The gap is in the literals: xz pays 0.9-1.1 bits a token for literal bytes against our 1.21, and most of its
+   literal bytes are "after a match" (matched literals coded against the byte the match would have given), because a
+   token that breaks a match usually shares its upper bytes with the predicted one.
+3. xz's is_match flags + rep choice cost less than our literal-run stream (0.12-0.15 against 0.18).
+4. Most xz copies are ragged (start or length not on a 4-byte boundary): it matches parts of tokens.
+5. lc0 lp2 pb2 (the 4-byte setting) is within 1 % of the default lc3.
+What it decides: the largest part (literals or distances) is the first thing to change in our copy mode; if 2
+holds, literal coding after a match with the predicted token as context; if 1 fails (distances), repeat distances.

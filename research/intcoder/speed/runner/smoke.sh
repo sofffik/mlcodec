@@ -4,7 +4,7 @@
 # file names the workflow collects and the end markers - not the numbers.
 # usage: smoke.sh <repo root> <scratch folder> [ids...]     SMOKE_LIBS=<folder of built libraries> skips the C build
 set -u
-ROOT=$1; S=$2; shift 2; IDS=${*:-0 1 2 3 99}
+ROOT=$1; S=$2; shift 2; IDS=${*:-0 1 2 3 4 99}
 rm -rf "$S"; mkdir -p "$S"; cd "$S" || exit 1
 bash "$ROOT/research/intcoder/speed/runner/pack.sh" "$ROOT" "$S/payload" > pack.log 2>&1 || { echo "SMOKE FAIL: pack"; cat pack.log; exit 1; }
 export KEY=smoke0123456789

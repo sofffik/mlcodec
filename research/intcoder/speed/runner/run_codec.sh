@@ -6,7 +6,7 @@ MODE=$1; ID=$2; cd "$(dirname "$0")"; W=$PWD
 PY=${PY:-python}
 if [ -z "$INTS_SMOKE" ]; then sudo mkdir -p /mnt/work && sudo chown "$USER" /mnt/work; export WORK=/mnt/work; else export WORK=${WORK:-$W/work}; fi
 echo "mode $MODE job $ID | $(nproc) cpus | $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2) | $($PY -V 2>&1) | $(cat payload_note.txt 2>/dev/null)"
-case "$ID" in 0) J="tests";; 1) J="prof sao era5";; 2) J="prof ckpt";; 3) J="prof tok";; *) J=unknown;; esac
+case "$ID" in 0) J="tests";; 1) J="prof sao era5";; 2) J="prof ckpt";; 3) J="prof tok";; 4) J="tokxz";; *) J=unknown;; esac
 if [ "$MODE" != "ints" ] || [ "$J" = "unknown" ]; then echo "UNKNOWN mode/job: $MODE $ID"; exit 0; fi
 mkdir -p pkg && tar -xzf mlcodec_src.tar.gz -C pkg
 if [ -z "$INTS_SMOKE" ]; then
@@ -24,6 +24,10 @@ set -- $J
 if [ "$1" = "tests" ]; then
   $PY pkg/tests/test_ints.py 2>&1 | cut -c1-200 | tail -14 | tee ints_results_tests.txt
   echo "JOB DONE"
+elif [ "$1" = "tokxz" ]; then
+  XE=lzma_cost; [ -n "$INTS_SMOKE" ] && [ "$SO" = "fdli.dll" ] && XE=lzma_cost.exe
+  $CCX -O2 -o $XE lzma_cost.c -lm 2>&1 | tail -3; $PY test_lzma_cost.py ./$XE 2>&1 | tail -1
+  $PY tok_xz_job.py ./$XE 2>&1 | grep -v Warn | cut -c1-900 | tail -200
 elif [ "$1" = "prof" ]; then
   shift
   mkdir -p proflib baselib && cp "$LIBS"/* proflib/ && $CCX -O3 -shared $PIC -fvisibility=hidden -DFDLI_PROF -o proflib/$SO pkg/src_c/fdli.c 2>&1 | tail -5
