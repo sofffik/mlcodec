@@ -1,0 +1,536 @@
+/* fdlr - the whole-number front end of mlcodec.rules, in C.
+
+   A great deal of published float data was computed from whole numbers: a catalogue angle is a whole number of
+   milliseconds times a unit, a weather field is a reference plus a 16-bit level times a step, a monitoring rate is a
+   counter increase divided by the scrape window. This library finds that rule from the values alone, returns the whole
+   numbers, and rebuilds the floats bit for bit. The entropy coding of the whole numbers is not here (src_c/fdli.c).
+
+   What is in this file
+     fdlr_detect / fdlr_apply      value = T(ref + n * step)  (form 0)  or  T(n * step)  (form 1), plus a correction in
+                                   float steps, kept one per value or one per level
+     fdlr_grid / fdlr_grid_apply   value = T(n * g / M) for a decimal M: exact, no correction
+     fdlr_windows                  the scrape window in milliseconds shared by every column of a row
+     fdlr_count_fwd / _inv         value = n * 1000 / T, n a whole counter increase
+     fdlr_fcount_fwd / _inv        value = the increase of a float seconds counter on a 2^-K grid, divided by the window
+                                   and cut at 16 decimals by the exporter
+     fdlr_med_fwd / _inv           the 2-D median predictor (LOCO-I) on whole numbers and its inverse
+     fdlr_split / fdlr_join        one field of a table of fixed-size records out of / into the record buffer
+     fdlr_gcd                      the common divisor of a whole-number stream
+     fdlr_cut16 / fdlr_q2f         a double cut at 16 decimals as a whole number of 1e-16; that number back to a double
+
+   Arithmetic. The rebuild side uses only IEEE-754 double operations that are correctly rounded on every machine
+   (+ - * / rint ldexp, conversions) in a fixed order, and no fused multiply-add: build with -ffp-contract=off and
+   without fast-math (build_lib.py does). The two decimal helpers use whole-number arithmetic (128-bit), not the C
+   library's printf / strtod. The same stream therefore rebuilds the same bits on every machine.
+
+   Copyright (c) 2026 Sofia Budman. */
+#include <math.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#if defined(__clang__) || defined(__GNUC__)
+#pragma STDC FP_CONTRACT OFF
+#endif
+#ifdef _WIN32
+#define FDLR_API __declspec(dllexport)
+#else
+#define FDLR_API __attribute__((visibility("default")))
+#endif
+
+typedef unsigned __int128 u128;
+
+typedef struct {
+    double ref, step;
+    int64_t nmin;       /* the smallest whole number: the first index of a per-level correction table */
+    uint64_t ncorr;     /* entries in corr: the number of values, or of levels */
+    int32_t form;       /* 0: T(ref + n * step), n >= 0.  1: T(n * step), n of either sign */
+    int32_t levels;     /* 1: corr is indexed by n - nmin; 0: by position */
+    int64_t *corr;      /* allocated here; release with fdlr_free */
+} fdlr_rule;
+
+/* ---------------------------------------------------------------- floats as ordered whole numbers */
+static inline int64_t ord8(double x) { int64_t v; memcpy(&v, &x, 8); return v < 0 ? -(v & INT64_MAX) - 1 : v; }
+static inline double unord8(int64_t o) { uint64_t u = o < 0 ? ((uint64_t)(-(o + 1)) | 0x8000000000000000ULL) : (uint64_t)o; double x; memcpy(&x, &u, 8); return x; }
+static inline int64_t ord4(float x) { int32_t v; memcpy(&v, &x, 4); return v < 0 ? -(int64_t)(v & 0x7FFFFFFF) - 1 : v; }
+static inline float unord4(int64_t o) { uint32_t u = o < 0 ? ((uint32_t)(uint64_t)(-(o + 1)) | 0x80000000u) : (uint32_t)(uint64_t)o; float x; memcpy(&x, &u, 4); return x; }
+static inline int64_t wsub(int64_t a, int64_t b) { return (int64_t)((uint64_t)a - (uint64_t)b); }   /* wrapping: exact to invert */
+static inline int64_t wadd(int64_t a, int64_t b) { return (int64_t)((uint64_t)a + (uint64_t)b); }
+static inline int bitlen(uint64_t v) { return v ? 64 - __builtin_clzll(v) : 0; }
+static inline uint64_t uabs(int64_t v) { return v < 0 ? (uint64_t)0 - (uint64_t)v : (uint64_t)v; }
+static inline int64_t d2i(double x) { return x != x ? 0 : x >= 4.6e18 ? (int64_t)1 << 62 : x <= -4.6e18 ? -((int64_t)1 << 62) : (int64_t)x; }   /* never undefined */
+static inline double getv(const void *src, size_t i, int w) { if (w == 8) { double x; memcpy(&x, (const char *)src + 8 * i, 8); return x; } float f; memcpy(&f, (const char *)src + 4 * i, 4); return (double)f; }
+static inline int64_t ordv(const void *src, size_t i, int w) { if (w == 8) { double x; memcpy(&x, (const char *)src + 8 * i, 8); return ord8(x); } float f; memcpy(&f, (const char *)src + 4 * i, 4); return ord4(f); }
+static inline int64_t ordp(double p, int w) { return w == 8 ? ord8(p) : ord4((float)p); }
+
+FDLR_API void fdlr_free(void *p) { free(p); }
+FDLR_API int fdlr_version(void) { return 1; }
+
+/* ---------------------------------------------------------------- sorting doubles */
+static void sort_u64(uint64_t *a, uint64_t *t, size_t n)
+{
+    size_t h[8][256]; memset(h, 0, sizeof h);
+    for (size_t i = 0; i < n; i++) { uint64_t v = a[i]; for (int p = 0; p < 8; p++) h[p][(v >> (8 * p)) & 255]++; }
+    uint64_t *s = a, *d = t;
+    for (int p = 0; p < 8; p++) {
+        size_t *c = h[p], sum = 0; int one = 0;
+        for (int b = 0; b < 256; b++) if (c[b] == n) one = 1;
+        if (one) continue;                                   /* every key has this byte: nothing to do */
+        for (int b = 0; b < 256; b++) { size_t k = c[b]; c[b] = sum; sum += k; }
+        for (size_t i = 0; i < n; i++) { uint64_t v = s[i]; d[c[(v >> (8 * p)) & 255]++] = v; }
+        uint64_t *x = s; s = d; d = x;
+    }
+    if (s != a) memcpy(a, s, n * 8);
+}
+
+static int sort_doubles(double *x, size_t n)              /* ascending; 0 on success */
+{
+    uint64_t *a = (uint64_t *)x, *t = malloc(n * 8 + 8);
+    if (!t) return -1;
+    for (size_t i = 0; i < n; i++) { uint64_t b = a[i]; a[i] = (b >> 63) ? ~b : (b | 0x8000000000000000ULL); }
+    sort_u64(a, t, n);
+    for (size_t i = 0; i < n; i++) { uint64_t b = a[i]; a[i] = (b >> 63) ? (b & 0x7FFFFFFFFFFFFFFFULL) : ~b; }
+    free(t); return 0;
+}
+
+/* ---------------------------------------------------------------- the step finder */
+#define NGS 50
+
+/* Compensated sums (Neumaier). A step for whole numbers near 1e8 must be right to about 1e-16 of itself; a plain
+   running sum over 260,000 products was measured 1.7e-13 off (the catalogue's declinations: 32.2 bits a record
+   instead of 25.9), a thousand float steps, far outside the +-16 the polish below searches. */
+typedef struct { double s, c; } ksum;
+static inline void kadd(ksum *k, double v) { double t = k->s + v; k->c += fabs(k->s) >= fabs(v) ? (k->s - t) + v : (v - t) + k->s; k->s = t; }
+static inline double kval(const ksum *k) { return k->s + k->c; }
+
+/* one candidate description of the data: whole numbers nn[], prediction T(ref + nn * step) or T(nn * step) */
+static int try_form(const void *src, size_t n, int w, int form, double ref, double step, const int64_t *nn, int64_t nmin, int64_t nmax,
+                    double *best_cost, fdlr_rule *r, int64_t *nout)
+{
+    int64_t *d = malloc(n * 8 + 8);
+    if (!d) return -1;
+    uint64_t dmax = 0;
+    for (size_t i = 0; i < n; i++) {
+        double p = form ? (double)nn[i] * step : ref + (double)nn[i] * step;
+        d[i] = wsub(ordv(src, i, w), ordp(p, w));
+        uint64_t a = uabs(d[i]); if (a > dmax) dmax = a;
+    }
+    uint64_t range = (uint64_t)(nmax - nmin) + 1;
+    int64_t *tab = NULL; int lev = 0; uint64_t tmax = 0;
+    if (range <= 4 * (uint64_t)n) {                        /* is the correction a function of the whole number alone? */
+        tab = calloc(range, 8); uint8_t *seen = calloc(range, 1);
+        if (!tab || !seen) { free(tab); free(seen); free(d); return -1; }
+        lev = 1;
+        for (size_t i = 0; i < n; i++) {
+            uint64_t k = (uint64_t)(nn[i] - nmin);
+            if (!seen[k]) { seen[k] = 1; tab[k] = d[i]; } else if (tab[k] != d[i]) { lev = 0; break; }
+        }
+        free(seen);
+        if (lev) for (uint64_t k = 0; k < range; k++) { uint64_t a = uabs(tab[k]); if (a > tmax) tmax = a; }
+        else { free(tab); tab = NULL; }
+    }
+    double cl = lev ? (double)(bitlen(tmax) + 1) * (double)range : -1, cv = (double)(bitlen(dmax) + 1) * (double)n;
+    int use_lev = lev && cl <= cv;                         /* the per-level table wins a tie: it is the shorter stream */
+    double cost = use_lev ? cl : cv;
+    if (*best_cost < 0 || cost < *best_cost) {
+        *best_cost = cost;
+        free(r->corr);
+        r->ref = form ? 0.0 : ref; r->step = step; r->form = form; r->nmin = nmin; r->levels = use_lev;
+        if (use_lev) { r->corr = tab; r->ncorr = range; tab = NULL; }
+        else { r->corr = d; r->ncorr = n; d = NULL; }
+        memcpy(nout, nn, n * 8);
+    }
+    free(tab); free(d); return 0;
+}
+
+/* 1: a rule was found (r and nout are filled; release r->corr with fdlr_free). 0: no rule. -1: out of memory. */
+FDLR_API int fdlr_detect(const void *src, size_t n, int w, double noise, int max_bits, fdlr_rule *r, int64_t *nout)
+{
+    memset(r, 0, sizeof *r);
+    if ((w != 4 && w != 8) || n < 16 || max_bits < 1 || max_bits > 62) return 0;
+    double *x = malloc(n * 8), *xs = malloc(n * 8), *u = NULL; int64_t *nn = NULL; int rc = 0;
+    if (!x || !xs) { rc = -1; goto done; }
+    for (size_t i = 0; i < n; i++) { x[i] = getv(src, i, w); if (!(x[i] - x[i] == 0)) goto done; }   /* a nan or an infinity: no rule */
+    memcpy(xs, x, n * 8);
+    if (sort_doubles(xs, n)) { rc = -1; goto done; }
+    u = malloc(n * 8); nn = malloc(n * 8 + 8);
+    if (!u || !nn) { rc = -1; goto done; }
+    size_t nu = 0;
+    for (size_t i = 0; i < n; i++) if (!nu || xs[i] != u[nu - 1]) u[nu++] = xs[i];
+    if (nu < 8) goto done;                                 /* too few distinct values to find a step from their gaps */
+    double big = fabs(u[0]) > fabs(u[nu - 1]) ? fabs(u[0]) : fabs(u[nu - 1]);
+    if (big < 1e-300) big = 1e-300;
+    double gs[NGS]; size_t ng = 0, cnt = 0; double thr = noise * big;   /* the 50 smallest gaps above float noise */
+    for (size_t i = 0; i + 1 < nu; i++) {
+        double g = u[i + 1] - u[i];
+        if (!(g > thr)) continue;
+        cnt++;
+        if (ng == NGS && !(g < gs[NGS - 1])) continue;
+        size_t k = ng < NGS ? ng++ : NGS - 1;
+        while (k > 0 && gs[k - 1] > g) { gs[k] = gs[k - 1]; k--; }
+        gs[k] = g;
+    }
+    if (cnt < 4) goto done;
+    double med = (ng & 1) ? gs[ng / 2] : (gs[ng / 2 - 1] + gs[ng / 2]) / 2;
+    double anchor = u[nu / 2];                             /* the dense middle, not the minimum */
+    size_t pa = 0; { size_t lo = 0, hi = n; while (lo < hi) { size_t m = (lo + hi) / 2; if (xs[m] < anchor) lo = m + 1; else hi = m; } pa = lo; }
+    for (int k = 1; k <= 4; k++) {
+        double st = med / k;
+        if (!(st > 0)) continue;
+        ksum sgk = {0, 0}, skk = {0, 0}; size_t use = 0;   /* least squares over every gap that is a small multiple */
+        for (size_t i = 0; i + 1 < nu; i++) { double g = u[i + 1] - u[i], kk = rint(g / st); if (kk >= 1 && kk <= 16) { kadd(&sgk, g * kk); kadd(&skk, kk * kk); use++; } }
+        if (use < 4) continue;
+        st = kval(&sgk) / kval(&skk);
+        if (!(st > 0)) continue;
+        double m = 64.0; int ok = 1;
+        for (;;) {                                         /* refine on the values nearest the anchor, then ever further out */
+            double reach = st * m; size_t lo, hi;
+            { size_t a = 0, b = pa; while (a < b) { size_t c = (a + b) / 2; if (fabs(xs[c] - anchor) <= reach) b = c; else a = c + 1; } lo = a; }
+            { size_t a = pa, b = n; while (a < b) { size_t c = (a + b) / 2; if (fabs(xs[c] - anchor) <= reach) a = c + 1; else b = c; } hi = a; }
+            ksum syn = {0, 0}, snn = {0, 0};
+            for (size_t i = lo; i < hi; i++) { double y = xs[i] - anchor, q = rint(y / st); kadd(&syn, y * q); kadd(&snn, q * q); }
+            if (kval(&snn) > 0) st = kval(&syn) / kval(&snn);
+            if (lo == 0 && hi == n) break;
+            m *= 2;
+            if (m > 1099511627776.0 || !(st > 0)) { ok = 0; break; }
+        }
+        if (!ok || !(st > 0)) continue;
+        double fmax = 0; ksum sn = {0, 0}, sx = {0, 0};
+        for (size_t i = 0; i < n; i++) { double y = x[i] - anchor, q = rint(y / st), f = fabs(y / st - q); if (f > fmax) fmax = f; kadd(&sn, q); kadd(&sx, x[i]); }
+        if (!(fmax <= 0.25)) continue;                     /* not a grid */
+        double nbar = kval(&sn) / (double)n, xbar = kval(&sx) / (double)n; ksum sxy = {0, 0}, sqq = {0, 0};   /* joint refit of step and reference */
+        for (size_t i = 0; i < n; i++) { double q = rint((x[i] - anchor) / st) - nbar; kadd(&sxy, q * (x[i] - xbar)); kadd(&sqq, q * q); }
+        if (!(kval(&sqq) > 0)) continue;
+        double s2 = kval(&sxy) / kval(&sqq), r2 = xbar - s2 * nbar;
+        if (!(s2 > 0)) continue;
+        double qmin = 0, qmax = 0;
+        for (size_t i = 0; i < n; i++) { double q = rint((x[i] - r2) / s2); if (!i || q < qmin) qmin = q; if (!i || q > qmax) qmax = q; }
+        if (!(qmax - qmin < 4e18) || !(fabs(qmin) < 4e18)) continue;
+        double best = -1; int err = 0;
+        if (bitlen((uint64_t)(qmax - qmin)) <= max_bits) { /* form 0: data that is genuinely shifted (a packed weather field) */
+            double ref = r2 + qmin * s2;
+            for (size_t i = 0; i < n; i++) nn[i] = (int64_t)(rint((x[i] - r2) / s2) - qmin);
+            err |= try_form(src, n, w, 0, ref, s2, nn, 0, (int64_t)(qmax - qmin), &best, r, nout);
+        }
+        /* form 1: data that was COMPUTED as a whole number times a unit (a catalogue angle). T(n * s) is then the stored
+           value to within a few float steps, while T(ref + n * s) with a fitted reference is hundreds of thousands of
+           steps away at float64. It needs its own step, fitted through the origin, and whole numbers of either sign. */
+        double f0 = 0, amax = 0;
+        for (size_t i = 0; i < n; i++) { double q = rint(x[i] / s2), f = fabs(x[i] / s2 - q); if (f > f0) f0 = f; if (fabs(q) > amax) amax = fabs(q); }
+        if (f0 < 0.25 && amax < 4e18 && bitlen((uint64_t)amax) <= max_bits) {
+            double s0 = s2; int good = 1;
+            for (int it = 0; it < 3 && good; it++) {
+                ksum sxn = {0, 0}, snn = {0, 0};
+                for (size_t i = 0; i < n; i++) { double q = rint(x[i] / s0); kadd(&sxn, x[i] * q); kadd(&snn, q * q); }
+                if (!(kval(&snn) > 0)) { good = 0; break; }
+                s0 = kval(&sxn) / kval(&snn);
+                if (!(s0 > 0)) good = 0;
+            }
+            if (good) {
+                int64_t lo = 0, hi = 0; f0 = 0; amax = 0;
+                for (size_t i = 0; i < n; i++) { double q = rint(x[i] / s0), f = fabs(x[i] / s0 - q); if (f > f0) f0 = f; if (fabs(q) > amax) amax = fabs(q); }
+                if (f0 < 0.25 && amax < 4e18 && bitlen((uint64_t)amax) <= max_bits) {
+                    for (size_t i = 0; i < n; i++) { nn[i] = (int64_t)rint(x[i] / s0); if (!i || nn[i] < lo) lo = nn[i]; if (!i || nn[i] > hi) hi = nn[i]; }
+                    /* the fitted step is a few float steps from the unit the data was computed with: take the neighbour
+                       that leaves the smallest corrections (judged on up to 4096 values spread over the array) */
+                    size_t stride = n / 4096 ? n / 4096 : 1; uint64_t sb; memcpy(&sb, &s0, 8);
+                    double bscore = -1; int bj = 0;
+                    for (int t = 0; t <= 32; t++) {
+                        int j = (t + 1) / 2 * ((t & 1) ? 1 : -1);          /* 0, 1, -1, 2, -2, ... */
+                        uint64_t cb = sb + (uint64_t)(int64_t)j; double s; memcpy(&s, &cb, 8);
+                        double score = 0;
+                        for (size_t i = 0; i < n; i += stride) score += (double)uabs(wsub(ordv(src, i, w), ordp((double)nn[i] * s, w)));
+                        if (bscore < 0 || score < bscore) { bscore = score; bj = j; }
+                        if (score == 0) break;
+                    }
+                    { uint64_t cb = sb + (uint64_t)(int64_t)bj; memcpy(&s0, &cb, 8); }
+                    err |= try_form(src, n, w, 1, 0.0, s0, nn, lo, hi, &best, r, nout);
+                }
+            }
+        }
+        if (err) { free(r->corr); r->corr = NULL; rc = -1; goto done; }
+        if (best >= 0) { rc = 1; goto done; }
+    }
+done:
+    free(x); free(xs); free(u); free(nn);
+    return rc;
+}
+
+/* the floats back from the whole numbers. 0, or -1 when a whole number points outside the level table (damaged) */
+FDLR_API int fdlr_apply(const int64_t *nn, size_t n, double ref, double step, int form, int w, const int64_t *corr, size_t ncorr, int levels, int64_t nmin, void *out)
+{
+    if ((w != 4 && w != 8) || (!levels && ncorr != n)) return -1;
+    for (size_t i = 0; i < n; i++) {
+        double p = form ? (double)nn[i] * step : ref + (double)nn[i] * step;
+        int64_t c;
+        if (levels) { uint64_t k = (uint64_t)nn[i] - (uint64_t)nmin; if (k >= ncorr) return -1; c = corr[k]; } else c = corr[i];
+        if (w == 8) { double v = unord8(wadd(ord8(p), c)); memcpy((char *)out + 8 * i, &v, 8); }
+        else { float v = unord4(wadd(ord4((float)p), c)); memcpy((char *)out + 4 * i, &v, 4); }
+    }
+    return 0;
+}
+
+/* ---------------------------------------------------------------- the decimal grid: value = T(n * g / M) */
+static const int64_t GRID_M[] = {1, 2, 4, 5, 10, 20, 40, 100, 200, 1000, 2000, 10000, 20000, 100000, 200000, 1000000};
+
+static uint64_t gcd64(uint64_t a, uint64_t b) { while (b) { uint64_t t = a % b; a = b; b = t; } return a; }
+
+FDLR_API int64_t fdlr_gcd(const int64_t *a, size_t n)     /* of the nonzero values; 1 when there are none */
+{
+    uint64_t g = 0;
+    for (size_t i = 0; i < n && g != 1; i++) if (a[i]) g = gcd64(g, uabs(a[i]));
+    return g ? (int64_t)g : 1;
+}
+
+/* 1: every value is T(n / M) bit for bit; nout holds n / g, g the common divisor. 0: no decimal grid. */
+FDLR_API int fdlr_grid(const void *src, size_t n, int w, int64_t *nout, int64_t *M, int64_t *g)
+{
+    if ((w != 4 && w != 8) || !n) return 0;
+    for (size_t k = 0; k < sizeof GRID_M / sizeof *GRID_M; k++) {
+        double m = (double)GRID_M[k]; size_t i;
+        for (i = 0; i < n; i++) {
+            double x = getv(src, i, w), q = rint(x * m);
+            if (!(fabs(q) < 4503599627370496.0)) return 0;   /* 2^52: past it a double is no longer a whole count (also nan, inf) */
+            if (wsub(ordv(src, i, w), ordp(q / m, w))) break;
+            nout[i] = (int64_t)q;
+        }
+        if (i < n) continue;
+        *M = GRID_M[k]; *g = fdlr_gcd(nout, n);
+        if (*g > 1) for (i = 0; i < n; i++) nout[i] /= *g;
+        return 1;
+    }
+    return 0;
+}
+
+FDLR_API void fdlr_grid_apply(const int64_t *nn, size_t n, int64_t M, int64_t g, int w, void *out)
+{
+    double m = (double)M;
+    for (size_t i = 0; i < n; i++) {
+        double p = (double)(int64_t)((uint64_t)nn[i] * (uint64_t)g) / m;
+        if (w == 8) memcpy((char *)out + 8 * i, &p, 8); else { float f = (float)p; memcpy((char *)out + 4 * i, &f, 4); }
+    }
+}
+
+/* ---------------------------------------------------------------- decimal helpers, whole-number arithmetic only */
+#define E16 10000000000000000ULL
+
+/* floor(g * 10^16) for 0 < g < 512, exactly; 0 for anything else */
+FDLR_API int64_t fdlr_cut16(double g)
+{
+    if (!(g > 0) || g >= 512.0) return 0;
+    uint64_t b; memcpy(&b, &g, 8);
+    int e = (int)((b >> 52) & 0x7FF); uint64_t mant = b & 0xFFFFFFFFFFFFFULL;
+    if (e == 0) e = 1; else mant |= 1ULL << 52;
+    int sh = 1075 - e;                                      /* g = mant * 2^-sh, sh >= 44 */
+    if (sh >= 128) return 0;
+    return (int64_t)(uint64_t)(((u128)mant * E16) >> sh);
+}
+
+/* q * 10^-16 as the nearest double (ties to even), for q > 0; 0.0 otherwise */
+FDLR_API double fdlr_q2f(int64_t q)
+{
+    if (q <= 0) return 0.0;
+    int k = 108 - bitlen((uint64_t)q);
+    u128 num = (u128)(uint64_t)q << k, Q = num / E16, R = num % E16;
+    uint64_t ql = (uint64_t)Q; int s = bitlen(ql) - 53;     /* the quotient has 54 or 55 bits */
+    uint64_t mant = ql >> s, rem = ql & ((1ULL << s) - 1), half = 1ULL << (s - 1);
+    if (rem > half || (rem == half && (R != 0 || (mant & 1)))) mant++;
+    return ldexp((double)mant, s - k);
+}
+
+/* ---------------------------------------------------------------- monitoring rates */
+static inline double dmax1(double a) { return a > 1 ? a : 1; }
+
+static double near_share(const double *v, size_t n, double b)
+{
+    size_t c = 0;
+    for (size_t i = 0; i < n; i++) { double x = v[i] * b / 1000, q = rint(x); if (fabs(x - q) < 1e-6 * dmax1(fabs(x))) c++; }
+    return n ? (double)c / (double)n : 0;
+}
+
+/* cols: ncols columns of nrows float64 each, one after another. Tw[row] = the scrape window in ms that makes the
+   counter columns whole (the base, or within 1 % of it). 1: found. 0: no column looks like a counter rate (base is set).
+   -1: out of memory. */
+FDLR_API int fdlr_windows(const double *cols, size_t ncols, size_t nrows, int64_t *Tw, int64_t *base)
+{
+    static const int64_t cand[] = {1000, 5000, 10000, 15000, 20000, 30000, 60000};
+    enum { NC = sizeof cand / sizeof *cand };
+    double sh[NC], top = -1;
+    if (!ncols || !nrows) { *base = 20000; return 0; }
+    for (int k = 0; k < NC; k++) {
+        double s = 0;
+        for (size_t c = 0; c < ncols; c++) s += near_share(cols + c * nrows, nrows, (double)cand[k]);
+        sh[k] = s / (double)ncols; if (sh[k] > top) top = sh[k];
+    }
+    int64_t b = cand[NC - 1];
+    for (int k = NC - 1; k >= 0; k--) if (sh[k] > top - 0.01) b = cand[k];
+    *base = b;
+    uint8_t *isint = malloc(ncols); double *e0 = malloc(nrows * 8);
+    if (!isint || !e0) { free(isint); free(e0); return -1; }
+    size_t nint = 0;
+    for (size_t c = 0; c < ncols; c++) { isint[c] = near_share(cols + c * nrows, nrows, (double)b) > 0.9; nint += isint[c]; }
+    if (!nint) { free(isint); free(e0); return 0; }
+    for (size_t i = 0; i < nrows; i++) { e0[i] = 0; Tw[i] = b; }
+    for (size_t c = 0; c < ncols; c++) {
+        if (!isint[c]) continue;
+        const double *v = cols + c * nrows;
+        for (size_t i = 0; i < nrows; i++) { double x = v[i] * (double)b / 1000, e = fabs(x - rint(x)) / dmax1(fabs(x)); e0[i] += e < 1e-3 ? e : 1e-3; }
+    }
+    for (size_t i = 0; i < nrows; i++) {
+        if (!(e0[i] > 1e-6 * (double)nint)) continue;      /* this row does not fit the base window: try the ones within 1 % */
+        double be = e0[i];
+        for (int64_t T = b - b / 100; T <= b + b / 100; T++) {
+            double e = 0;
+            for (size_t c = 0; c < ncols; c++) {
+                if (!isint[c]) continue;
+                double x = cols[c * nrows + i] * (double)T / 1000, q = fabs(x - rint(x)) / dmax1(fabs(x)); e += q < 1e-3 ? q : 1e-3;
+            }
+            if (e < be - 1e-12) { be = e; Tw[i] = T; }
+        }
+    }
+    free(isint); free(e0); return 1;
+}
+
+static void carry(int64_t *a, const uint8_t *esc, size_t n)  /* an exception takes the last regular value: the stream stays smooth */
+{
+    int64_t prev = 0;
+    for (size_t i = 0; i < n; i++) { if (esc[i]) a[i] = prev; else prev = a[i]; }
+}
+
+/* value = n * 1000 / T + d float steps. Returns the number of exceptions (rows where esc = 1: the caller stores their
+   bits), or -1 when the column is not a counter rate. */
+FDLR_API int64_t fdlr_count_fwd(const double *v, size_t n, const int64_t *Tw, int64_t *nn, int64_t *d, uint8_t *esc)
+{
+    size_t near = 0, ne = 0;
+    for (size_t i = 0; i < n; i++) {
+        double T = (double)Tw[i], x = v[i] * T / 1000, q = rint(x);
+        int ok = fabs(x - q) < 1e-6 * dmax1(fabs(q));
+        near += ok;
+        if (!(fabs(q) < 2147483648.0)) q = 0;
+        nn[i] = (int64_t)q;
+        d[i] = wsub(ord8(v[i]), ord8(q * 1000 / T));
+        esc[i] = !ok || uabs(d[i]) >= 4096;
+        ne += esc[i];
+    }
+    if ((double)near < 0.97 * (double)n || (double)ne > 0.03 * (double)n) return -1;
+    carry(nn, esc, n); carry(d, esc, n);
+    for (size_t i = 0; i < n; i++) if (esc[i]) d[i] = 0;
+    return (int64_t)ne;
+}
+
+FDLR_API void fdlr_count_inv(const int64_t *nn, const int64_t *d, const int64_t *Tw, size_t n, double *out)
+{
+    for (size_t i = 0; i < n; i++) out[i] = unord8(wadd(ord8((double)nn[i] * 1000 / (double)Tw[i]), d[i]));
+}
+
+static const int64_t FC_D[] = {100, 1000, 10, 10000, 1000000};
+
+/* value = cut16(m * 2^-K * 1000 / T) + dq * 1e-16, m = rint(n * 2^K / D) + J: the increase of a float seconds counter.
+   K is one byte per block of bk rows (Kb, ceil(n / bk) of them), D one decimal for the column. Returns the number of
+   exceptions, or -1 when the column is not of this kind, or -2 out of memory. */
+FDLR_API int64_t fdlr_fcount_fwd(const double *v, size_t n, const int64_t *Tw, size_t bk, int64_t *nn, int64_t *J, int64_t *dq, uint8_t *Kb, int64_t *Dd, uint8_t *esc)
+{
+    if (!n || !bk) return -1;
+    for (size_t i = 0; i < n; i++) if (!(v[i] >= 0) || !(v[i] < 90)) return -1;
+    int64_t *m = malloc(n * 8);
+    if (!m) return -2;
+    for (size_t s = 0, b = 0; s < n; s += bk, b++) {
+        size_t len = n - s < bk ? n - s : bk; int K = 45;
+        for (int k = 0; k < 46; k++) {                       /* the coarsest binary grid that holds 97 % of the block */
+            double slack = 1e-16 * 20 * ldexp(1.0, k);
+            if (slack > 0.05) break;
+            size_t c = 0;
+            for (size_t i = 0; i < len; i++) { double y = ldexp(v[s + i] * (double)Tw[s + i] / 1000, k); if (fabs(y - rint(y)) < 0.02 + slack) c++; }
+            if ((double)c >= 0.97 * (double)len) { K = k; break; }
+        }
+        Kb[b] = (uint8_t)K;
+        for (size_t i = 0; i < len; i++) m[s + i] = d2i(rint(ldexp(v[s + i] * (double)Tw[s + i] / 1000, K)));
+    }
+    double besta = -1; int bestd = 0;
+    for (int t = 0; t < (int)(sizeof FC_D / sizeof *FC_D); t++) {
+        size_t big = 0;
+        for (size_t i = 0; i < n; i++) {
+            double c = ldexp(1.0, Kb[i / bk]) / (double)FC_D[t], q = rint((double)m[i] / c);
+            int64_t j = wsub(m[i], d2i(rint(q * c)));
+            if (uabs(j) > 2) big++;
+        }
+        double a = (double)big / (double)n;
+        if (besta < 0 || a < besta - 0.02) { besta = a; bestd = t; }
+    }
+    *Dd = FC_D[bestd];
+    size_t ne = 0;
+    for (size_t i = 0; i < n; i++) {
+        int K = Kb[i / bk]; double T = (double)Tw[i], c = ldexp(1.0, K) / (double)*Dd, q = rint((double)m[i] / c);
+        int64_t j = wsub(m[i], d2i(rint(q * c)));
+        double g = ldexp((double)m[i], -K) * 1000 / T;
+        int64_t qv = d2i(rint(v[i] * 1e16)), dd = wsub(qv, fdlr_cut16(g));
+        uint64_t vb, fb; double f = fdlr_q2f(qv); memcpy(&vb, &v[i], 8); memcpy(&fb, &f, 8);
+        esc[i] = vb != fb || uabs(dd) >= 4096 || uabs(j) >= 4096 || !(fabs(q) < 2147483648.0);
+        nn[i] = esc[i] ? 0 : (int64_t)q; J[i] = j; dq[i] = dd; ne += esc[i];
+    }
+    free(m);
+    if ((double)ne > 0.03 * (double)n) return -1;
+    carry(nn, esc, n); carry(J, esc, n); carry(dq, esc, n);
+    for (size_t i = 0; i < n; i++) if (esc[i]) dq[i] = 0;
+    return (int64_t)ne;
+}
+
+FDLR_API int fdlr_fcount_inv(const int64_t *nn, const int64_t *J, const int64_t *dq, const uint8_t *Kb, size_t nkb, int64_t Dd, const int64_t *Tw, size_t n, size_t bk, double *out)
+{
+    if (!bk || nkb < (n + bk - 1) / bk || Dd <= 0) return -1;
+    for (size_t i = 0; i < n; i++) {
+        int K = Kb[i / bk];
+        if (K > 62) return -1;
+        double c = ldexp(1.0, K) / (double)Dd;
+        int64_t m2 = wadd(d2i(rint((double)nn[i] * c)), J[i]);
+        double g = ldexp((double)m2, -K) * 1000 / (double)Tw[i];
+        out[i] = fdlr_q2f(wadd(fdlr_cut16(g), dq[i]));
+    }
+    return 0;
+}
+
+/* ---------------------------------------------------------------- the 2-D median predictor (LOCO-I) and its inverse */
+static inline int64_t med3(int64_t a, int64_t b, int64_t c)  /* left, above, above-left */
+{
+    int64_t mn = a < b ? a : b, mx = a < b ? b : a;
+    if (c >= mx) return mn;
+    if (c <= mn) return mx;
+    return wsub(wadd(a, b), c);
+}
+
+/* residual = value - prediction, wrapping. First row: the value to the left (0 for the first); first column: the value
+   above. Every prediction uses values the decoder already has. */
+FDLR_API void fdlr_med_fwd(const int64_t *a, size_t rows, size_t cols, int64_t *r)
+{
+    for (size_t i = rows; i-- > 0;) {
+        const int64_t *p = a + i * cols, *up = i ? p - cols : NULL; int64_t *q = r + i * cols;
+        for (size_t j = cols; j-- > 0;) {
+            int64_t pred = !i ? (j ? p[j - 1] : 0) : !j ? up[0] : med3(p[j - 1], up[j], up[j - 1]);
+            q[j] = wsub(p[j], pred);
+        }
+    }
+}
+
+FDLR_API void fdlr_med_inv(const int64_t *r, size_t rows, size_t cols, int64_t *a)
+{
+    for (size_t i = 0; i < rows; i++) {
+        int64_t *p = a + i * cols; const int64_t *up = i ? p - cols : NULL, *q = r + i * cols;
+        for (size_t j = 0; j < cols; j++) {
+            int64_t pred = !i ? (j ? p[j - 1] : 0) : !j ? up[0] : med3(p[j - 1], up[j], up[j - 1]);
+            p[j] = wadd(q[j], pred);
+        }
+    }
+}
+
+/* ---------------------------------------------------------------- fixed-size records */
+FDLR_API void fdlr_split(const void *rec, size_t nrec, size_t recsize, size_t offset, size_t width, void *out)
+{
+    const char *s = (const char *)rec + offset; char *d = out;
+    for (size_t i = 0; i < nrec; i++, s += recsize, d += width) memcpy(d, s, width);
+}
+
+FDLR_API void fdlr_join(const void *col, size_t nrec, size_t recsize, size_t offset, size_t width, void *rec)
+{
+    const char *s = col; char *d = (char *)rec + offset;
+    for (size_t i = 0; i < nrec; i++, s += width, d += recsize) memcpy(d, s, width);
+}

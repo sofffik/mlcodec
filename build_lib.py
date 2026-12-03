@@ -6,6 +6,9 @@
   fdli      (src_c/fdli.c)    the integer coder; whole-number arithmetic only, like fdl4
   ggufq     (src_c/ggufq.c)   the GGUF repo mode's prediction and code packing; floating point with -ffp-contract=off
                               and no fast-math, so a container written on one machine rebuilds on every other
+  fdlr      (src_c/fdlr.c)    the whole-number front end of mlcodec.rules; floating point, plain IEEE operations in a
+                              fixed order with -ffp-contract=off and no fast-math (no fused multiply-add anywhere), so
+                              a rule written on one machine rebuilds the same floats on every other
 Compilers tried, in order: clang (it produces the fastest decoder for this code), then cc / gcc, then zig (pip install ziglang).
 On Windows only zig is tried (the code uses GCC/Clang builtins, not MSVC).
 Copyright (c) 2026 Sofia Budman.
@@ -66,7 +69,8 @@ def build(src, base, opt):
 keep = {build('fdl4.c', 'fdl4', ['-O3', '-ffp-contract=off']),
         build('fdli.c', 'fdli', ['-O3']),
         build('replay.c', 'mlreplay', ['-O2', '-ffp-contract=off', '-fno-fast-math'] + fma_flags()),
-        build('ggufq.c', 'ggufq', ['-O2', '-ffp-contract=off', '-fno-fast-math'] + fma_flags())}   # fma only where the source writes it
+        build('ggufq.c', 'ggufq', ['-O2', '-ffp-contract=off', '-fno-fast-math'] + fma_flags()),   # fma only where the source writes it
+        build('fdlr.c', 'fdlr', ['-O2', '-ffp-contract=off', '-fno-fast-math'])}
 for extra in os.listdir(outdir):                    # zig on Windows also writes .lib / .pdb
     if extra not in keep:
         os.remove(os.path.join(outdir, extra))

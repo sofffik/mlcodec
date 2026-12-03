@@ -23,19 +23,38 @@ How the step is found (each of these three was a failure first):
     on a level holds the same float), and per value otherwise. Near zero a float step is tiny, so a per-pixel
     correction would cost more than the whole numbers.
 
-What it does NOT do: it does not look for a rule per column of a table (the caller passes one column), it does not
-split a stream into rows, and it never returns a rule it has not verified by rebuilding the whole input bit for bit.
+The search and the rebuild run in C (library fdlr, `src_c/fdlr.c`) when it is built, and in numpy otherwise; the numpy
+code below is the reference the C code is tested against (same whole numbers, same bytes back).
+
+Three rule forms are tried, the cheapest that rebuilds the input bit for bit is kept:
+  * the decimal grid   value = T(n * g / M), M a power of ten times 1, 2 or 4: exact, no correction (`grid`)
+  * offset             value = T(ref + n * step), n >= 0: data that is genuinely shifted (a packed weather field)
+  * plain              value = T(n * step), n of either sign: data that was COMPUTED as a whole number times a unit (a
+                       catalogue angle). It has its own step, fitted through the origin and then moved by up to 16
+                       float steps to the neighbour that leaves the smallest corrections.
+
+Beyond one array: `encode_each` codes every slice along the first axis with its own rule (the levels and hours of a
+weather archive each have their own reference and step), on parallel threads; `encode_table` / `encode_records`
+(`mlcodec/_tables.py`) code a monitoring table of rates and a file of fixed-size records.
+
+What it does NOT do: it does not split a stream into rows, and it never returns a rule it has not verified by
+rebuilding the whole input bit for bit.
 Copyright (c) 2026 Sofia Budman.
 """
+import os
 import struct
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
-from . import compress, decompress, ints
+from . import compress, decompress, ints, _fdlr
 
 MAGIC = b"FDLRULE1"
-VERSION = 3                                    # 2: the integer coder (stream code 201) may carry the whole numbers
+SET_MAGIC = b"FDLRSET1"
+VERSION = 4                                    # 2: the integer coder (stream code 201) may carry the whole numbers
                                                # 3: the stream ends with a CRC-32 of the original bytes, checked on decode
+                                               # 4: the plain form with whole numbers of either sign and a level table
+                                               #    that starts at the smallest of them; the decimal grid (body code 2)
 _DT = {"float32": 1, "float64": 2}
 _DTN = {v: k for k, v in _DT.items()}
 NOISE = 1e-9                                   # gaps below this share of the largest value are float noise
@@ -59,10 +78,27 @@ def _unordi(o, dtype):
     return u.astype(np.int32).view(np.float32)
 
 
-def detect(a, noise=NOISE, max_bits=MAX_BITS):
-    """-> dict(ref, step, n, corr, levels) for a == dtype(ref + n*step) + corr float steps, or None.
+def _polish(v, n, s0):
+    """the neighbour of s0 (up to 16 float steps either way) that leaves the smallest corrections on up to 4096 values"""
+    idx = np.arange(0, v.size, max(1, v.size // 4096)); vo = _ordi(v[idx]); nf = n[idx].astype(np.float64)
+    sb = int(np.float64(s0).view(np.int64)); best = None
+    for t in range(33):
+        j = (t + 1) // 2 * (1 if t & 1 else -1)            # 0, 1, -1, 2, -2, ...
+        s = float(np.int64(sb + j).view(np.float64))
+        score = float(np.abs(vo - _ordi((nf * s).astype(v.dtype))).astype(np.float64).sum())
+        if best is None or score < best[0]:
+            best = (score, s)
+        if score == 0:
+            break
+    return best[1]
 
-    Verified before it is returned: the rule rebuilds every value of `a` bit for bit."""
+
+def detect_py(a, noise=NOISE, max_bits=MAX_BITS):
+    """The numpy reference of the step search (the C library does the same and is tested against it).
+
+    -> dict(ref, step, form, nmin, n, corr, levels) or None. form 0: a == dtype(ref + n*step) + corr float steps, n >= 0.
+    form 1: a == dtype(n*step) + corr, n of either sign. corr is one value per position, or with `levels` a table indexed
+    by n - nmin. Verified before it is returned: the rule rebuilds every value of `a` bit for bit."""
     v = np.ascontiguousarray(a)
     if v.dtype not in (np.float32, np.float64) or v.size < 16:
         return None
@@ -103,49 +139,162 @@ def detect(a, noise=NOISE, max_bits=MAX_BITS):
             if m > 2.0 ** 40 or not st > 0:
                 ok = False
                 break
-        if not ok:
+        if not ok or not st > 0:
             continue
         n = np.rint(y / st)
-        if np.abs(y / st - n).max() > 0.25:    # not a grid
+        if not np.abs(y / st - n).max() <= 0.25:   # not a grid
             continue
-        A = np.vstack([n, np.ones_like(n)]).T  # joint refit of step and reference
-        (s2, r2), *_ = np.linalg.lstsq(A, x, rcond=None)
+        nb, xb = float(n.mean()), float(x.mean())  # joint refit of step and reference
+        sqq = float((n - nb) @ (n - nb))
+        if not sqq > 0:
+            continue
+        s2 = float((n - nb) @ (x - xb) / sqq)
+        r2 = xb - s2 * nb
         if not s2 > 0:
             continue
         n = np.rint((x - r2) / s2)
-        r2 = float(r2 + n.min() * s2)
-        n = (n - n.min()).astype(np.int64)
-        if int(n.max()).bit_length() > max_bits:
-            continue
-        # Two forms of the same rule. The offset form fits data that is genuinely shifted (a packed weather field,
-        # 250.0 + n*0.0017). The plain form fits data that was COMPUTED as a whole number times a unit (a star
-        # catalogue angle), where fl(n*s) is the stored value bit for bit while fl(R + n*s) is a few hundred thousand
-        # ulps away - at float64 a fitted reference is never accurate enough, and the correction then costs more than
-        # the whole numbers do.
-        forms = [(float(r2), n)]
+        forms = []
+        if int(n.max() - n.min()).bit_length() <= max_bits:
+            forms.append((0, float(r2 + n.min() * s2), float(s2), (n - n.min()).astype(np.int64), 0))
+        # The plain form fits data that was COMPUTED as a whole number times a unit (a star catalogue angle), where
+        # fl(n*s) is the stored value to a few float steps while fl(R + n*s) is a few hundred thousand away - at float64
+        # a fitted reference is never accurate enough. It needs its own step, fitted through the origin (the step of the
+        # offset fit left corrections of up to 594 float steps on the catalogue's declinations, its own leaves 20), and
+        # whole numbers of either sign (declinations and proper motions are signed).
         n0 = np.rint(x / s2)
-        if np.abs(x / s2 - n0).max() < 0.25 and 0 <= n0.min() and int(n0.max()).bit_length() <= max_bits:
-            forms.append((0.0, n0.astype(np.int64)))
+        if np.abs(x / s2 - n0).max() < 0.25 and int(np.abs(n0).max()).bit_length() <= max_bits:
+            s0, good = float(s2), True
+            for _ in range(3):
+                q = np.rint(x / s0)
+                snn = float(q @ q)
+                if not snn > 0:
+                    good = False
+                    break
+                s0 = float(x @ q / snn)
+                if not s0 > 0:
+                    good = False
+                    break
+            if good:
+                q = np.rint(x / s0)
+                if np.abs(x / s0 - q).max() < 0.25 and int(np.abs(q).max()).bit_length() <= max_bits:
+                    n1 = q.astype(np.int64)
+                    forms.append((1, 0.0, _polish(v.ravel(), n1, s0), n1, int(n1.min())))
         out = None
-        for (rr, nn) in forms:
-            pred = (rr + nn * float(s2)).astype(v.dtype) if rr else (nn * float(s2)).astype(v.dtype)
+        for (form, rr, ss, nn, nmin) in forms:
+            pred = (nn * ss).astype(v.dtype) if form else (rr + nn * ss).astype(v.dtype)
             d = _ordi(v.ravel()) - _ordi(pred)
             cands = [(d, False)]
-            if int(nn.max()) + 1 <= 4 * nn.size:    # the correction is often a function of n alone: keep it per level
-                tab = np.zeros(int(nn.max()) + 1, np.int64)
-                tab[nn] = d
-                if (tab[nn] == d).all():
+            rng = int(nn.max()) - nmin + 1
+            if rng <= 4 * nn.size:                  # the correction is often a function of n alone: keep it per level
+                tab = np.zeros(rng, np.int64)
+                tab[nn - nmin] = d
+                if (tab[nn - nmin] == d).all():
                     cands.insert(0, (tab, True))
             for corr, levels in cands:
-                back = _unordi(_ordi(pred) + (corr[nn] if levels else corr), v.dtype)
+                back = _unordi(_ordi(pred) + (corr[nn - nmin] if levels else corr), v.dtype)
                 if not np.array_equal(back.view(np.uint8), v.ravel().view(np.uint8)):
                     continue                        # the rule does not rebuild the input: not a rule
-                cost = (int(np.abs(corr).max()).bit_length() + 1) * corr.size + (0 if levels else 0)
+                cost = (int(np.abs(corr).max()).bit_length() + 1) * corr.size
                 if out is None or cost < out[0]:
-                    out = (cost, {"ref": rr, "step": float(s2), "n": nn, "corr": corr, "levels": levels})
+                    out = (cost, {"ref": rr, "step": ss, "form": form, "nmin": nmin, "n": nn, "corr": corr, "levels": levels})
         if out is not None:
             return out[1]
     return None
+
+
+def detect(a, noise=NOISE, max_bits=MAX_BITS):
+    """-> dict(ref, step, form, nmin, n, corr, levels) for the rule behind `a`, or None (see detect_py for the fields).
+
+    In C when the library is built, in numpy otherwise; either way the rule rebuilds every value of `a` bit for bit."""
+    v = np.ascontiguousarray(a)
+    if v.dtype not in (np.float32, np.float64) or v.size < 16:
+        return None
+    if _fdlr.available():
+        return _fdlr.detect(v, noise, max_bits)
+    return detect_py(v, noise, max_bits)
+
+
+_GRID_M = (1, 2, 4, 5, 10, 20, 40, 100, 200, 1000, 2000, 10000, 20000, 100000, 200000, 1000000)
+
+
+def grid_py(a):
+    """the numpy reference of `grid`"""
+    v = np.ascontiguousarray(a).ravel()
+    x = v.astype(np.float64)
+    if not v.size or not np.isfinite(x).all():
+        return None
+    for M in _GRID_M:
+        n = np.rint(x * M)
+        if np.abs(n).max() >= 2 ** 52:
+            break
+        if np.array_equal((n / M).astype(v.dtype).view(np.uint8), v.view(np.uint8)):
+            n = n.astype(np.int64)
+            g = int(np.gcd.reduce(np.abs(n[n != 0]))) if (n != 0).any() else 1
+            return n // g, M, g
+    return None
+
+
+def grid(a):
+    """-> (n, M, g) with a == dtype(n * g / M) bit for bit for a decimal M (1 .. 1e6, times 1, 2 or 4), or None.
+    A decimal grid needs no correction at all, which the step search cannot promise: fl(n * 0.01) is not fl(n / 100)."""
+    v = np.ascontiguousarray(a)
+    if v.dtype not in (np.float32, np.float64):
+        return None
+    return _fdlr.grid(v) if _fdlr.available() else grid_py(v)
+
+
+def _grid_apply(n, M, g, dtype):
+    if _fdlr.available():
+        return _fdlr.grid_apply(n, M, g, dtype)
+    return ((n.astype(np.int64) * g).astype(np.float64) / M).astype(dtype)
+
+
+def _apply(n, ref, step, form, dtype, corr, levels, nmin):
+    """the floats back from the whole numbers"""
+    if _fdlr.available():
+        return _fdlr.apply(n, ref, step, form, dtype, corr, levels, nmin)
+    pred = (n.astype(np.float64) * step).astype(dtype) if form else (ref + n.astype(np.float64) * step).astype(dtype)
+    if levels:
+        k = n - nmin
+        if k.size and (int(k.min()) < 0 or int(k.max()) >= corr.size):
+            raise ValueError("rule stream: a whole number points outside the correction table")
+        corr = corr[k]
+    return _unordi(_ordi(pred) + corr, dtype)
+
+
+def median_residual(n2):
+    """whole numbers on a 2-D grid -> their residuals under the median predictor (LOCO-I): left / above / left + above -
+    above-left, whichever is the median. First row: the value to the left; first column: the value above. Every
+    prediction uses values a decoder already has (the study's first version wrapped longitude and was not decodable)."""
+    a = np.ascontiguousarray(n2, np.int64)
+    if a.ndim != 2:
+        raise ValueError("median_residual takes a 2-D array")
+    if _fdlr.available():
+        return _fdlr.med_fwd(a)
+    r = np.empty_like(a)
+    if a.size:
+        r[0, 0] = a[0, 0]; r[0, 1:] = a[0, 1:] - a[0, :-1]; r[1:, 0] = a[1:, 0] - a[:-1, 0]
+        L, U, C = a[1:, :-1], a[:-1, 1:], a[:-1, :-1]
+        r[1:, 1:] = a[1:, 1:] - np.where(C >= np.maximum(L, U), np.minimum(L, U), np.where(C <= np.minimum(L, U), np.maximum(L, U), L + U - C))
+    return r
+
+
+def median_restore(r2):
+    """the inverse of median_residual"""
+    r = np.ascontiguousarray(r2, np.int64)
+    if r.ndim != 2:
+        raise ValueError("median_restore takes a 2-D array")
+    if _fdlr.available():
+        return _fdlr.med_inv(r)
+    a = np.empty_like(r)
+    if r.size:
+        a[0] = np.cumsum(r[0])
+        for i in range(1, a.shape[0]):
+            up = a[i - 1]; row = a[i]; row[0] = r[i, 0] + up[0]
+            for j in range(1, a.shape[1]):
+                L, U, C = int(row[j - 1]), int(up[j]), int(up[j - 1])
+                row[j] = r[i, j] + (min(L, U) if C >= max(L, U) else max(L, U) if C <= min(L, U) else L + U - C)
+    return a
 
 
 def _ints(a):
@@ -240,12 +389,16 @@ def _unpack_blk(blob, n, blk=BLK):
     return z
 
 
-def _code(a, level, threads, stride=0):
+def _code(a, level, threads, stride=0, effort=1):
     """an integer stream, whichever is smallest: the codec's own 16/32-bit path on the words (as the checkpoints do),
     the values zigzagged and packed at one width, or packed at a width per block of 256, OR the integer coder itself
     (stream code 201, `mlcodec.ints`, `src_c/fdli.c`, own predictors / tokens / contexts; on a correction stream of
     zeros and +-1 it spends about 1 bit a value, not 3.7), OR bit packing; the shortest is kept. Bit packing is the
     cheap floor, and this is what keeps this front end ahead of xz."""
+    if effort < 1 and ints.available() and a.size:  # the integer coder alone: one pass, no other candidate is built
+        lo, hi = int(a.min()), int(a.max())
+        nd = np.int32 if -2147483648 <= lo and hi <= 2147483647 else np.int64
+        return 201, bytes([4 if nd is np.int32 else 8]) + ints.encode(a.astype(nd), stride=stride, threads=threads, copy=False)
     w, s = _ints(a)
     if w == 16:
         cand = [(16, compress(s.view(np.float16), level=level, threads=threads))]
@@ -303,9 +456,13 @@ def _unpredict(r, shape, kind):
     return r
 
 
-def encode(a, level=1, threads=None, noise=NOISE):
+def encode(a, level=1, threads=None, noise=NOISE, effort=1):
     """float32 / float64 -> bytes. The rule, the whole numbers and the rounding correction. Exact, or a plain
-    fallback (the values coded as they are) when no rule holds."""
+    fallback (the values coded as they are) when no rule holds.
+
+    effort 1 (default): every stream is coded by each back end the package has (the integer coder, the codec's own
+    16/32-bit path, bit packing) with and without a difference to the previous value, and the shortest is kept.
+    effort 0: the integer coder alone, once - several times faster to write, a little larger."""
     shape = np.shape(a)                            # before ascontiguousarray, which turns a 0-d array into shape (1,)
     v = np.ascontiguousarray(a).reshape(shape if shape else (1,))
     if str(v.dtype) not in _DT:
@@ -314,36 +471,47 @@ def encode(a, level=1, threads=None, noise=NOISE):
     tail = struct.pack("<I", zlib.crc32(v.tobytes()) & 0xFFFFFFFF)   # of the original bytes: any damaged part shows on decode
     if v.size == 0:
         return head + struct.pack("<BBB", 0, 0, 0) + struct.pack("<Q", 0) + tail
+    row = shape[-1] if len(shape) >= 2 else 0   # a grid: the integer coder predicts from the row above as well
+
+    def whole(n):
+        best = None
+        for kind in ((0, 1) if effort >= 1 else (0,)):
+            w, blob = _code(_predict(n, shape, kind), level, threads, row if kind == 0 else 0, effort)
+            if best is None or len(blob) < len(best[2]):
+                best = (kind, w, blob)
+        return best
+
+    gr = grid(v)
+    if gr is not None:
+        kind, w, blob = whole(gr[0])
+        return head + struct.pack("<BBB", 2, w, kind) + struct.pack("<qqQ", gr[1], gr[2], len(blob)) + blob + tail
     r = detect(v, noise=noise)
     if r is None:
-        w, blob = _code(_ordi(v.ravel()), level, threads)
+        w, blob = _code(_ordi(v.ravel()), level, threads, 0, effort)
         return head + struct.pack("<BBB", 0, w, 0) + struct.pack("<Q", len(blob)) + blob + tail
-    n = r["n"]
-    best = None
-    row = shape[-1] if len(shape) >= 2 else 0   # a grid: the integer coder predicts from the row above as well
-    for kind in (0, 1):
-        w, blob = _code(_predict(n, shape, kind), level, threads, row if kind == 0 else 0)
-        if best is None or len(blob) < len(best[2]):
-            best = (kind, w, blob)
-    kind, w, blob = best
+    kind, w, blob = whole(r["n"])
     corr = r["corr"]
-    cw, cblob = _code(corr, level, threads)
+    cw, cblob = _code(corr, level, threads, 0, effort)
     cdiff = 0
-    if r["levels"]:                            # a table indexed by n is a staircase: its difference is zero almost everywhere
-        dw, dblob = _code(np.diff(corr, prepend=np.zeros(1, np.int64)), level, threads)
+    if r["levels"] and effort >= 1:            # a table indexed by n is a staircase: its difference is zero almost everywhere
+        dw, dblob = _code(np.diff(corr, prepend=np.zeros(1, np.int64)), level, threads, 0, effort)
         if len(dblob) < len(cblob): cw, cblob, cdiff = dw, dblob, 1
+    flags = (1 if r["levels"] else 0) | (2 * cdiff) | (4 if r["form"] else 0)
     return (head + struct.pack("<BBB", 1, w, kind) + struct.pack("<ddQBQQ", r["ref"], r["step"], len(blob), cw, len(cblob), r["corr"].size)
-            + bytes([(1 if r["levels"] else 0) | (2 * cdiff)]) + blob + cblob + tail)
+            + bytes([flags]) + struct.pack("<q", r["nmin"]) + blob + cblob + tail)
 
 
 def decode(blob, threads=None):
-    """bytes from encode() -> the original array, bit for bit. A version-3 stream is checked against the CRC-32 of the
-    original bytes it ends with: a damaged stream raises ValueError instead of returning other values."""
+    """bytes from encode() or encode_each() -> the original array, bit for bit. A stream of version 3 or later is
+    checked against the CRC-32 of the original bytes it ends with: a damaged stream raises ValueError instead of
+    returning other values."""
     b = memoryview(blob)
+    if len(b) >= 8 and bytes(b[:8]) == SET_MAGIC:
+        return decode_each(blob, threads)
     if len(b) < 11 or bytes(b[:8]) != MAGIC:
         raise ValueError("not an mlcodec rule stream")
     ver = b[8]
-    if ver not in (1, 2, VERSION):
+    if not 1 <= ver <= VERSION:
         raise ValueError("rule stream version %d: this build reads versions 1 to %d" % (ver, VERSION))
     if ver < 3:
         return _decode_body(b, threads)
@@ -370,40 +538,135 @@ def _decode_body(b, threads=None):
     shape = tuple(struct.unpack("<Q", b[p + 8 * i:p + 8 * i + 8])[0] for i in range(nd))
     p += 8 * nd
     dtype = _DTN[dt]
-    size = int(np.prod(shape, dtype=np.int64))     # the product of no dimensions is 1: a 0-d array holds one value
+    size = 1
+    for d in shape:                                # the product of no dimensions is 1: a 0-d array holds one value
+        size *= d
     if size > 1 << 40:
         raise ValueError("rule stream: damaged shape")
     has, w, kind = struct.unpack("<BBB", b[p:p + 3])
     p += 3
-    if not has:
+    if has == 0:
         ln, = struct.unpack("<Q", b[p:p + 8])
         p += 8
         if size == 0:
             return np.zeros(shape, dtype)
+        if p + ln != len(b):
+            raise ValueError("rule stream: truncated or with trailing bytes")
         o = _uncode(w, bytes(b[p:p + ln]), size, threads)
         return _unordi(o, dtype).reshape(shape)
+    if has == 2 and ver >= 4:                      # the decimal grid
+        M, g, ln = struct.unpack("<qqQ", b[p:p + 24])
+        p += 24
+        if M < 1 or g < 1 or p + ln != len(b):
+            raise ValueError("rule stream: damaged grid")
+        n = _unpredict(_uncode(w, bytes(b[p:p + ln]), size, threads), shape, kind)
+        return _grid_apply(n, M, g, dtype).reshape(shape)
+    if has != 1:
+        raise ValueError("rule stream: unknown body code %d" % has)
     ref, step, ln, cw, cln, csize = struct.unpack("<ddQBQQ", b[p:p + 8 + 8 + 8 + 1 + 8 + 8])
     p += 8 + 8 + 8 + 1 + 8 + 8
     flags = b[p]
-    levels, cdiff = bool(flags & 1), bool(flags & 2)
-    if flags & ~3: raise ValueError("rule stream: unknown flags %d" % flags)
+    levels, cdiff, form = bool(flags & 1), bool(flags & 2), (flags >> 2) & 1
+    if flags & ~(7 if ver >= 4 else 3): raise ValueError("rule stream: unknown flags %d" % flags)
     p += 1
+    nmin = 0
+    if ver >= 4:
+        nmin, = struct.unpack("<q", b[p:p + 8])
+        p += 8
+    if p + ln + cln != len(b) or csize > 4 * size + 16 or (not levels and csize != size):
+        raise ValueError("rule stream: truncated or with trailing bytes")
     n = _unpredict(_uncode(w, bytes(b[p:p + ln]), size, threads), shape, kind)
     p += ln
     corr = _uncode(cw, bytes(b[p:p + cln]), csize, threads)
     if cdiff: corr = np.cumsum(corr)
-    pred = (ref + n.astype(np.float64) * step).astype(dtype)
-    return _unordi(_ordi(pred) + (corr[n] if levels else corr), dtype).reshape(shape)
+    if ver < 4:                                    # versions 1-3: the plain form was written as a zero reference
+        pred = (ref + n.astype(np.float64) * step).astype(dtype)
+        return _unordi(_ordi(pred) + (corr[n] if levels else corr), dtype).reshape(shape)
+    return _apply(n, ref, step, form, dtype, corr, levels, nmin).reshape(shape)
+
+
+def encode_each(a, level=1, threads=None, noise=NOISE, effort=1):
+    """every slice a[i] along the first axis coded with its own rule, on parallel threads -> bytes for decode().
+
+    A weather archive holds one field per hour and level, each with its own reference and step; one rule over the
+    whole array does not exist. This is the form to use for such data, and the form whose speed is quoted."""
+    shape = np.shape(a)
+    v = np.ascontiguousarray(a)
+    if str(v.dtype) not in _DT:
+        raise TypeError("mlcodec.rules handles float32 and float64; got %s" % v.dtype)
+    if len(shape) < 2:
+        raise ValueError("encode_each takes an array of two or more dimensions")
+    t = max(1, int(threads or os.cpu_count() or 1))
+    one = lambda i: encode(v[i], level, 1, noise, effort)
+    if t == 1 or shape[0] < 2:
+        parts = [one(i) for i in range(shape[0])]
+    else:
+        with ThreadPoolExecutor(min(t, shape[0])) as ex:
+            parts = list(ex.map(one, range(shape[0])))
+    return (SET_MAGIC + struct.pack("<BBB", 1, _DT[str(v.dtype)], len(shape)) + b"".join(struct.pack("<Q", s) for s in shape)
+            + b"".join(struct.pack("<Q", len(p)) for p in parts) + b"".join(parts))
+
+
+def decode_each(blob, threads=None):
+    """bytes from encode_each() -> the original array, bit for bit; each slice is checked by its own CRC-32"""
+    b = memoryview(blob)
+    if len(b) < 11 or bytes(b[:8]) != SET_MAGIC:
+        raise ValueError("not an mlcodec rule set")
+    ver, dt, nd = struct.unpack("<BBB", b[8:11])
+    if ver != 1 or dt not in _DTN or not 2 <= nd <= 32 or len(b) < 11 + 8 * nd:
+        raise ValueError("rule set: damaged header")
+    shape = struct.unpack("<%dQ" % nd, b[11:11 + 8 * nd])
+    p = 11 + 8 * nd
+    k = shape[0]
+    if k > (len(b) - p) // 8:
+        raise ValueError("rule set: truncated")
+    lens = struct.unpack("<%dQ" % k, b[p:p + 8 * k])
+    p += 8 * k
+    if p + sum(lens) != len(b):
+        raise ValueError("rule set: truncated or with trailing bytes")
+    offs = [p]
+    for ln in lens:
+        offs.append(offs[-1] + ln)
+    dtype = np.dtype(_DTN[dt])
+
+    def one(i):
+        o = decode(b[offs[i]:offs[i + 1]], 1)
+        if o.shape != tuple(shape[1:]) or o.dtype != dtype:
+            raise ValueError("rule set: slice %d has another shape or type" % i)
+        return o
+    t = max(1, int(threads or os.cpu_count() or 1))
+    if k == 0:
+        return np.zeros(shape, dtype)
+    if t == 1 or k < 2:
+        parts = [one(i) for i in range(k)]
+    else:
+        with ThreadPoolExecutor(min(t, k)) as ex:
+            parts = list(ex.map(one, range(k)))
+    out = np.empty(shape, dtype)
+    for i, o in enumerate(parts):
+        out[i] = o
+    return out
 
 
 def explain(a, noise=NOISE):
     """one line: the rule found and what it costs, or why there is none"""
     v = np.ascontiguousarray(a)
+    if str(v.dtype) not in _DT:
+        return "no whole-number rule: not a float32 / float64 array"
+    gr = grid(v) if v.size else None
+    if gr is not None:
+        n, M, g = gr
+        return ("value = n * %d / %d exactly (a decimal grid), n in %d..%d (%d bits of %d stored); no rounding correction"
+                % (g, M, n.min(), n.max(), max(int(n.max()).bit_length(), int(-n.min()).bit_length()), 8 * v.dtype.itemsize))
     r = detect(v, noise=noise)
     if r is None:
         return "no whole-number rule: the values do not sit on one grid (or there are too few of them)"
     n = r["n"]
-    bits = int(n.max()).bit_length()
+    bits = max(int(n.max()).bit_length(), int(-n.min()).bit_length() if n.min() < 0 else 0)
     nz = float(np.mean(r["corr"] != 0))
-    return ("value = %.17g + n * %.17g, n in 0..%d (%d bits of %d stored); rounding correction %s, %.2f %% of them nonzero"
-            % (r["ref"], r["step"], n.max(), bits, 8 * v.dtype.itemsize, "one per level" if r["levels"] else "one per value", 100 * nz))
+    form = "n * %.17g" % r["step"] if r["form"] else "%.17g + n * %.17g" % (r["ref"], r["step"])
+    return ("value = %s, n in %d..%d (%d bits of %d stored); rounding correction %s, %.2f %% of them nonzero"
+            % (form, n.min(), n.max(), bits, 8 * v.dtype.itemsize, "one per level" if r["levels"] else "one per value", 100 * nz))
+
+
+from ._tables import encode_table, decode_table, encode_records, decode_records, TABLE_MAGIC, RECORD_MAGIC   # noqa: E402
