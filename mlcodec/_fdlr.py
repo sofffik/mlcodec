@@ -31,6 +31,7 @@ def _load():
                 L.fdlr_detect.restype = ctypes.c_int; L.fdlr_detect.argtypes = [P, Z, ctypes.c_int, ctypes.c_double, ctypes.c_int, ctypes.POINTER(Rule), P]
                 L.fdlr_apply.restype = ctypes.c_int; L.fdlr_apply.argtypes = [P, Z, ctypes.c_double, ctypes.c_double, ctypes.c_int, ctypes.c_int, P, Z, ctypes.c_int, I64, P]
                 L.fdlr_gcd.restype = I64; L.fdlr_gcd.argtypes = [P, Z]
+                L.fdlr_outliers.restype = I64; L.fdlr_outliers.argtypes = [P, Z, ctypes.c_int, ctypes.c_double, ctypes.c_double, P]
                 L.fdlr_rank.restype = I64; L.fdlr_rank.argtypes = [P, Z, ctypes.c_int, P, P, Z]
                 L.fdlr_unrank.restype = ctypes.c_int; L.fdlr_unrank.argtypes = [P, Z, P, Z, ctypes.c_int, P]
                 L.fdlr_grid.restype = ctypes.c_int; L.fdlr_grid.argtypes = [P, Z, ctypes.c_int, P, ctypes.POINTER(I64), ctypes.POINTER(I64), ctypes.POINTER(I64)]
@@ -83,6 +84,15 @@ def apply(n, ref, step, form, dtype, corr, levels, nmin):
     if L.fdlr_apply(n.ctypes.data, n.size, float(ref), float(step), int(form), out.dtype.itemsize, corr.ctypes.data, corr.size, int(bool(levels)), int(nmin), out.ctypes.data):
         raise ValueError("rule stream: a whole number points outside the correction table")
     return out
+
+
+def outliers(v, noise, tol):
+    """v: finite float32 / float64 -> bool mask of the values off the grid the rest sits on, or None"""
+    L = _load(); v = np.ascontiguousarray(v); esc = np.zeros(v.size, np.uint8)
+    k = L.fdlr_outliers(v.ctypes.data, v.size, v.dtype.itemsize, float(noise), float(tol), esc.ctypes.data)
+    if k < 0:
+        raise MemoryError("mlcodec.rules: out of memory")
+    return esc.view(np.bool_) if k > 0 else None
 
 
 def rank(v, maxdict):

@@ -16,7 +16,8 @@ recovered, per column, in this order:
   fcount   the increase of a counter kept in seconds as a float: a whole multiple of 2^-K (K per block of rows), that
            multiple being n * 2^K / D plus a small rounding term, divided by the window, and the decimal text CUT at 16
            decimals by the exporter
-  other    the column through `rules.encode` (its own rule, or the plain fallback)
+  other    the column through `rules.encode` (its own rule, ranks, a rule with listed exceptions, or the plain fallback)
+  copy     byte for byte an earlier column: only that column's number
 Rows that do not fit their column's rule are kept as they are (row number + 8 bytes) when they are under 3 % of it.
 
 A record file is cut into its fields; each float field goes through `rules.encode`, each whole-number field is
@@ -148,9 +149,20 @@ def encode_table(a, level=1, threads=None, effort=1, explain=None):
     if nrows == 0 or ncols == 0:
         return head + b"\0" + tail
     kind = [None] * ncols; body = [None] * ncols
+    seen = {}                                      # a column that is byte for byte an earlier one: kind 5, the number of that column
+    for j in range(ncols):                         # (a real export: 29 of 90 network columns are copies, a bond and its members)
+        key = hash(cols[j].tobytes())
+        for i in seen.get(key, ()):
+            if np.array_equal(cols[i].view(np.int64), cols[j].view(np.int64)):
+                kind[j] = 5; body[j] = struct.pack("<I", i); notes[j] = "same as column %d" % i
+                break
+        else:
+            seen.setdefault(key, []).append(j)
 
     def first(j):                                  # const, the decimal grid, or left for the rate search
         c = cols[j]
+        if kind[j] is not None:
+            return
         if (c.view(np.int64) == c.view(np.int64)[0]).all():
             kind[j] = 0; body[j] = c[:1].tobytes(); notes[j] = "const"
             return
@@ -187,7 +199,9 @@ def encode_table(a, level=1, threads=None, effort=1, explain=None):
         def other(j):
             if kind[j] is None:
                 blob = R.encode(cols[j], level, 1, effort=effort)
-                kind[j] = 4; body[j] = struct.pack("<Q", len(blob)) + blob; notes[j] = "own rule: " + R.explain(cols[j])[:90]
+                kind[j] = 4; body[j] = struct.pack("<Q", len(blob)) + blob
+                if explain is not None:
+                    notes[j] = "own rule: " + R.explain(cols[j])[:90]
         run(other, range(ncols))
     finally:
         if ex is not None:
@@ -236,6 +250,7 @@ def _decode_table(b, threads):
     elif has_w != 0:
         raise ValueError("rule table: damaged window flag")
     jobs = []                                      # one deferred decoder per column: the bytes are cut here, decoded on the pool
+    copies = {}
 
     def column(j, k, parts, extra):
         def job():
@@ -277,11 +292,18 @@ def _decode_table(b, threads):
         elif k == 4:
             ln, = rd.unpack("<Q")
             jobs.append(column(j, k, [], (rd.take(ln),)))
+        elif k == 5:
+            src, = rd.unpack("<I")
+            if src >= j or src in copies:
+                raise ValueError("rule table: a copy of a column that is not there yet")
+            copies[j] = src
         else:
             raise ValueError("rule table: unknown column kind %d" % k)
     if rd.p != len(rd.b):
         raise ValueError("rule table: trailing bytes")
     _pool(jobs, t)
+    for j, src in copies.items():
+        out[j] = out[src]
     return out
 
 
@@ -346,7 +368,8 @@ def encode_records(data, dtype, offset=0, level=1, threads=None, effort=1, expla
         if fd.kind == "f" and fd.itemsize in (4, 8):
             native = col.astype(fd.newbyteorder("="))
             blob = R.encode(native, level, 1, effort=effort)
-            notes.append((off, "%-6s at %3d: %s" % (fd.str, off, R.explain(native)[:100])))
+            if explain is not None:
+                notes.append((off, "%-6s at %3d: %s" % (fd.str, off, R.explain(native)[:100])))
             return hdr + b"\0" + struct.pack("<Q", len(blob)) + blob
         if fd.kind in "iu" and fd.itemsize in (1, 2, 4, 8) and not (fd.kind == "u" and fd.itemsize == 8):
             notes.append((off, "%-6s at %3d: whole numbers" % (fd.str, off)))

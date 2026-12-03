@@ -129,6 +129,35 @@ for forms, v in ((("rule",), CASES[3][1]), (("ranks",), np.tile(CASES[3][1], (2,
             refused += 1
 check("each body kind (offset rule, ranks, plain rule, decimal grid), 1200 damaged streams: %d refused, 0 returned other values" % refused, wrong == 0)
 
+# ---------------------------------------------------------------- a rule that holds for all values but a few listed ones
+base = rng.integers(0, 300000, 30000) / 900.0                       # a monitoring rate: a whole number over 900
+for name, v, nexc in (("gaps (nan) in a rate column", np.where(rng.random(30000) < 0.002, np.nan, base), None),
+                      ("1 % of the values off the grid, and nan", np.where(rng.random(30000) < 0.01, base + rng.random(30000) * 0.0007, np.where(rng.random(30000) < 0.001, np.nan, base)), None),
+                      ("few distinct values, a tenth of them strays", np.where(rng.random(30000) < 0.012, rng.random(30000) * 0.9, rng.integers(0, 700, 30000) / 900.0), None),
+                      ("an infinity in a packed float32 field", np.where(rng.random(CASES[3][1].shape) < 0.001, np.float32(np.inf), CASES[3][1]).astype(np.float32), None)):
+    v = np.ascontiguousarray(v); blob = rules.encode(v); plain = rules.encode(v, forms=("grid", "rule", "ranks")); back = rules.decode(blob)
+    with numpy_only():
+        back2 = rules.decode(blob)
+    check("exceptions listed, the rule kept for the rest: " + name, blob[11 + 8 * v.ndim] == 4 and np.array_equal(bits(back), bits(v)) and np.array_equal(bits(back2), bits(v)) and len(blob) < (0.97 if "few distinct" in name else 0.8) * len(plain),   # with few distinct values ranks are close behind
+          "(%d bytes; %d without the exception list)" % (len(blob), len(plain)))
+flat = np.where(rng.random(30000) < 0.01, base + 0.0004, base); o = _fdlr.outliers(flat, 1e-12, 0.03)
+check("the stray values are the ones flagged", o is not None and np.array_equal(o, flat != base))
+check("data on no grid has no stray values to list", _fdlr.outliers(rng.standard_normal(30000), 1e-12, 0.03) is None and rules.encode(rng.standard_normal(30000))[19] == 0)
+noisy = rng.standard_normal(20000) * 1e-3 + rng.integers(0, 50, 20000) * 0.37      # near a grid, not on it: no rule may be claimed
+check("a fit with corrections as wide as the float is refused", rules.encode(noisy)[19] in (0, 3) and np.array_equal(bits(rules.decode(rules.encode(noisy))), bits(noisy)))
+wrong = refused = 0
+vexc = np.where(rng.random(30000) < 0.01, np.nan, base); blob = rules.encode(vexc); assert blob[19] == 4
+for t in range(400):
+    c2 = bytearray(blob); k = int(rng.integers(0, len(c2)))
+    if t % 3 == 0: c2[k] ^= 1 << int(rng.integers(0, 8))
+    elif t % 3 == 1: c2 = c2[:k]
+    else: c2[k:k + 4] = bytes(rng.integers(0, 256, 4, dtype=np.uint8).tolist())[:len(c2) - k]
+    try:
+        o2 = rules.decode(bytes(c2)); wrong += int(o2.shape != vexc.shape or not np.array_equal(bits(o2), bits(vexc)))
+    except ValueError:
+        refused += 1
+check("exception body, 400 damaged streams: %d refused, 0 returned other values" % refused, wrong == 0)
+
 # ---------------------------------------------------------------- decimal grid
 for name, v in (("two decimals", np.round(rng.normal(20, 3, 50000), 2)), ("memory in 4096-byte pages", rng.integers(0, 4_000_000, 50000) * 4096.0),
                 ("halves and quarters", rng.integers(-800, 800, 50000) / 4.0), ("one decimal, load average", np.round(rng.random(50000) * 9, 1)),
@@ -221,7 +250,13 @@ for t in range(400):
     except ValueError:
         refused += 1
 check("monitoring table with float-counter columns, 400 damaged streams: %d refused, 0 returned other values" % refused, wrong == 0)
+td = np.ascontiguousarray(np.column_stack([tab, tab[:, names.index("irq")], tab[:, names.index("cpu-user")], tab[:, names.index("irq")]])); nd_ = []; bd = rules.encode_table(td, explain=nd_)
+check("monitoring table: a column that repeats an earlier one costs 5 bytes", np.array_equal(bits(rules.decode_table(bd)), bits(td)) and sum(x.startswith("same as column") for x in nd_) == 3 and len(bd) <= len(blob) + 15)
 check("monitoring table: effort 0 and one thread are exact too", np.array_equal(bits(rules.decode_table(rules.encode_table(tab, threads=1, effort=0), threads=1)), bits(tab)))
+# -0.0 in a rate column (a real export holds 53,505 of them): rint(-0.0) is -0.0 as a double and 0 as a whole number;
+# the first C version took the correction against the double and the column came back as +0.0
+tz = tab.copy(); tz[::7, names.index("irq")] = -0.0; tz[:, names.index("forks")] = -0.0; tz[5::11, names.index("load")] = -0.0; tz[3::13, names.index("cpu-sys")] = -0.0
+check("monitoring table with -0.0 in counter, grid and float-counter columns: exact", np.array_equal(bits(rules.decode_table(rules.encode_table(tz))), bits(tz)))
 for name, t in (("no rows", np.zeros((0, 3))), ("no columns", np.zeros((5, 0))), ("one row", np.array([[1.5, 2.0, np.nan]])), ("nan and inf columns", np.array([[1.0, np.nan, np.inf, 2.5]] * 40) * rng.random((40, 1)))):
     b2 = rules.decode_table(rules.encode_table(t)); check("monitoring table edge: " + name, b2.shape == t.shape and np.array_equal(bits(b2), bits(np.ascontiguousarray(t))))
 

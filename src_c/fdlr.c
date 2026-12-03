@@ -201,8 +201,12 @@ FDLR_API int fdlr_detect(const void *src, size_t n, int w, double noise, int max
             double reach = st * m; size_t lo, hi;
             { size_t a = 0, b = pa; while (a < b) { size_t c = (a + b) / 2; if (fabs(xs[c] - anchor) <= reach) b = c; else a = c + 1; } lo = a; }
             { size_t a = pa, b = n; while (a < b) { size_t c = (a + b) / 2; if (fabs(xs[c] - anchor) <= reach) a = c + 1; else b = c; } hi = a; }
-            ksum syn = {0, 0}, snn = {0, 0};
-            for (size_t i = lo; i < hi; i++) { double y = xs[i] - anchor, q = rint(y / st); kadd(&syn, y * q); kadd(&snn, q * q); }
+            ksum syn = {0, 0}, snn = {0, 0}; size_t off = 0;
+            for (size_t i = lo; i < hi; i++) { double y = xs[i] - anchor, q = rint(y / st); kadd(&syn, y * q); kadd(&snn, q * q); off += fabs(y / st - q) > 0.25; }
+            /* a real grid keeps every value of the reach within a quarter step; when a tenth of them are further off this
+               is no grid, and the candidate is dropped here instead of after forty doublings (a catalogue of computed
+               positions, where nothing is on a grid, took 0.2 s a column before this line) */
+            if (10 * off > hi - lo) { ok = 0; break; }
             if (kval(&snn) > 0) st = kval(&syn) / kval(&snn);
             if (lo == 0 && hi == n) break;
             m *= 2;
@@ -267,6 +271,96 @@ FDLR_API int fdlr_detect(const void *src, size_t n, int w, double noise, int max
     }
 done:
     free(x); free(xs); free(u); free(nn);
+    return rc;
+}
+
+/* ---------------------------------------------------------------- a grid that most values sit on */
+static int cmp_dbl(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return x < y ? -1 : x > y; }
+
+/* The values that are NOT on the grid the rest sits on (a monitoring export where 99 % of a column is a whole number
+   over 900 and the rest is something else: fdlr_detect, which wants every value, finds nothing there).
+   All values must be finite (the caller replaces nan and infinities first). esc[i] = 1 for a value more than a fifth
+   of a step, or more than 4096 float steps of the largest value, off the grid. Returns the number of such values when there are between 1 and tol * n of them, 0 when no
+   grid holds the rest (or none is off it), -1 out of memory. The grid is found from the MOST FREQUENT gap between
+   neighbouring distinct values (the smallest gaps, which fdlr_detect starts from, are the ones the stray values make). */
+FDLR_API int64_t fdlr_outliers(const void *src, size_t n, int w, double noise, double tol, uint8_t *esc)
+{
+    if ((w != 4 && w != 8) || n < 64) return 0;
+    double *xs = malloc(n * 8), *g = malloc(n * 8); int64_t rc = 0;
+    if (!xs || !g) { free(xs); free(g); return -1; }
+    for (size_t i = 0; i < n; i++) { xs[i] = getv(src, i, w); if (!(xs[i] - xs[i] == 0)) goto done; }
+    if (sort_doubles(xs, n)) { rc = -1; goto done; }
+    size_t nu = 0; uint32_t *mult = malloc(n * 4 + 4);
+    if (!mult) { rc = -1; goto done; }
+    for (size_t i = 0; i < n; i++) { if (!nu || xs[i] != xs[nu - 1]) { xs[nu] = xs[i]; mult[nu++] = 1; } else mult[nu - 1]++; }   /* xs: the distinct values, mult: how often each occurs */
+    if (nu < 32) { free(mult); goto done; }
+    double big = fabs(xs[0]) > fabs(xs[nu - 1]) ? fabs(xs[0]) : fabs(xs[nu - 1]), thr = noise * (big > 1e-300 ? big : 1e-300);
+    size_t ng = 0;
+    for (size_t i = 0; i + 1 < nu; i++) { double d = xs[i + 1] - xs[i]; if (d > thr) g[ng++] = d; }
+    if (ng < 16) { free(mult); goto done; }
+    qsort(g, ng, 8, cmp_dbl);
+    double mode[3] = {0, 0, 0}; size_t mcnt[3] = {0, 0, 0};       /* the three most frequent gaps (runs equal to one part in a million) */
+    for (size_t i = 0; i < ng;) {
+        size_t j = i; ksum sm = {0, 0};
+        while (j < ng && g[j] - g[i] <= 1e-6 * g[i]) { kadd(&sm, g[j]); j++; }
+        size_t c = j - i; double v = kval(&sm) / (double)c;
+        for (int k = 0; k < 3; k++) if (c > mcnt[k]) { for (int q = 2; q > k; q--) { mode[q] = mode[q - 1]; mcnt[q] = mcnt[q - 1]; } mode[k] = v; mcnt[k] = c; break; }
+        i = j;
+    }
+    if (mcnt[0] < 8) { free(mult); goto done; }
+    /* The largest candidate (a frequent gap over 1..4) whose grid, laid through the two ends of one such gap, holds all
+       but 2 * tol of the VALUES, each counted as often as it occurs. Counting gaps instead fails on a column with few
+       distinct values: its strays are a tenth of the distinct values and one hundredth of the values. */
+    double st = 0;
+    for (int k = 0; k < 3; k++) for (int d = 1; d <= 4; d++) {
+        double c = mode[k] / d, a0 = 0; size_t in = 0; int have = 0;
+        if (!(c > thr) || c <= st || !mcnt[k]) continue;
+        for (size_t i = 0; i + 1 < nu && !have; i++) if (fabs((xs[i + 1] - xs[i]) / mode[k] - 1) < 1e-6) { a0 = xs[i]; have = 1; }
+        if (!have) continue;
+        for (size_t i = 0; i < nu; i++) { double f = (xs[i] - a0) / c; if (fabs(f - rint(f)) < 0.05) in += mult[i]; }
+        if ((double)in >= (1 - 2 * tol) * (double)n) st = c;
+    }
+    if (!(st > 0)) { free(mult); goto done; }
+    { ksum a = {0, 0}, b = {0, 0}; for (size_t i = 0; i < ng; i++) { double f = g[i] / st, q = rint(f); if (q >= 1 && q <= 4096 && fabs(f - q) < 0.05) { kadd(&a, g[i] * q); kadd(&b, q * q); } } if (kval(&b) > 0) st = kval(&a) / kval(&b); }
+    size_t pa = nu / 2;                                         /* anchor: an end of a one-step gap nearest the middle (both ends are on the grid) */
+    for (size_t d = 0; d < nu; d++) {
+        size_t i = d & 1 ? nu / 2 + (d + 1) / 2 : nu / 2 - d / 2;
+        if (i + 1 < nu && fabs((xs[i + 1] - xs[i]) / st - 1) < 0.05) { pa = i; break; }
+    }
+    double anchor = xs[pa], m = 64.0;
+    for (;;) {                                                  /* outward refinement on the values that are on the grid */
+        double reach = st * m; size_t lo, hi, off = 0; ksum syn = {0, 0}, snn = {0, 0};
+        { size_t a = 0, b = pa; while (a < b) { size_t c = (a + b) / 2; if (fabs(xs[c] - anchor) <= reach) b = c; else a = c + 1; } lo = a; }
+        { size_t a = pa, b = nu; while (a < b) { size_t c = (a + b) / 2; if (fabs(xs[c] - anchor) <= reach) a = c + 1; else b = c; } hi = a; }
+        size_t tot = 0;                                         /* counted as often as each value occurs */
+        for (size_t i = lo; i < hi; i++) { double y = xs[i] - anchor, q = rint(y / st); tot += mult[i]; if (fabs(y / st - q) > 0.2) off += mult[i]; else { kadd(&syn, y * q); kadd(&snn, q * q); } }
+        if (10 * off > tot) { free(mult); goto done; }
+        if (kval(&snn) > 0) st = kval(&syn) / kval(&snn);
+        if (lo == 0 && hi == nu) break;
+        m *= 2;
+        if (m > 1099511627776.0 || !(st > 0)) { free(mult); goto done; }
+    }
+    free(mult);
+    /* Tighten: a stray value a tenth of a step off the grid still pulled the step a little. Refit on the values within
+       an ever smaller share of a step, as long as most values stay in (a float32 field keeps half a float step of
+       rounding on every value, which can be a hundredth of a grid step: there the tightening stops early). */
+    for (double lim = 2e-2; lim >= 2e-7; lim /= 10) {
+        ksum syn = {0, 0}, snn = {0, 0}; size_t in = 0;
+        for (size_t i = 0; i < nu; i++) { double y = xs[i] - anchor, q = rint(y / st); if (fabs(y / st - q) <= lim) { kadd(&syn, y * q); kadd(&snn, q * q); in++; } }
+        if (2 * in < nu || !(kval(&snn) > 0)) break;
+        st = kval(&syn) / kval(&snn);
+    }
+    /* off the grid: more than a fifth of a step away, or more than 4096 float steps OF THE LARGEST VALUE from the grid
+       point (not of the value itself: near zero a float step is tiny, and 0.0 on the grid would count as off it) */
+    size_t ne = 0; const double far = 4096 * big * (w == 8 ? 2.220446049250313e-16 : 1.1920928955078125e-07);
+    for (size_t i = 0; i < n; i++) {
+        double y = getv(src, i, w) - anchor, q = rint(y / st);
+        esc[i] = fabs(y / st - q) > 0.2 || fabs(y - q * st) > far;
+        ne += esc[i];
+    }
+    if (ne >= 1 && (double)ne <= tol * (double)n) rc = (int64_t)ne;
+done:
+    free(xs); free(g);
     return rc;
 }
 
@@ -482,7 +576,9 @@ FDLR_API int64_t fdlr_count_fwd(const double *v, size_t n, const int64_t *Tw, in
         near += ok;
         if (!(fabs(q) < 2147483648.0)) q = 0;
         nn[i] = (int64_t)q;
-        d[i] = wsub(ord8(v[i]), ord8(q * 1000 / T));
+        /* the correction is taken against what the DECODER will compute from the whole number: rint(-0.0) is -0.0 as a
+           double and 0 as a whole number, and a column of -0.0 came back as +0.0 (a real export, found by its checksum) */
+        d[i] = wsub(ord8(v[i]), ord8((double)nn[i] * 1000 / T));
         esc[i] = !ok || uabs(d[i]) >= 4096;
         ne += esc[i];
     }

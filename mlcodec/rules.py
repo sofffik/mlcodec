@@ -58,7 +58,8 @@ VERSION = 4                                    # 2: the integer coder (stream co
                                                # 3: the stream ends with a CRC-32 of the original bytes, checked on decode
                                                # 4: the plain form with whole numbers of either sign and a level table
                                                #    that starts at the smallest of them; the decimal grid (body code 2);
-                                               #    ranks in a value-ordered dictionary (body code 3)
+                                               #    ranks in a value-ordered dictionary (body code 3); a list of
+                                               #    exceptions before the body of the rest (body code 4)
 _DT = {"float32": 1, "float64": 2}
 _DTN = {v: k for k, v in _DT.items()}
 NOISE = None                                   # gaps below this share of the largest value are float noise, not steps:
@@ -156,6 +157,9 @@ def detect_py(a, noise=NOISE, max_bits=MAX_BITS):
         while True:                            # refine on the small values first, then ever further out
             sel = ay <= st * m
             n = np.rint(y[sel] / st)
+            if 10 * int((np.abs(y[sel] / st - n) > 0.25).sum()) > n.size:   # a tenth of the reach off the grid: no grid
+                ok = False
+                break
             if (n != 0).any():
                 st = float(y[sel] @ n / (n @ n))
             if sel.all():
@@ -292,6 +296,7 @@ def _apply(n, ref, step, form, dtype, corr, levels, nmin):
 
 
 MAX_DICT = 4                                   # ranks are tried while the distinct values are at most 1 / MAX_DICT of all
+MAX_EXC = 0.03                                 # values off the grid are listed as exceptions while they are at most this share
 
 
 def rank_py(a, maxdict):
@@ -527,7 +532,7 @@ def _unpredict(r, shape, kind):
     return r
 
 
-def encode(a, level=1, threads=None, noise=NOISE, effort=1, forms=("grid", "rule", "ranks")):
+def encode(a, level=1, threads=None, noise=NOISE, effort=1, forms=("grid", "rule", "ranks", "exceptions")):
     """float32 / float64 -> bytes. The rule, the whole numbers and the rounding correction. Exact, or a plain
     fallback (the values coded as they are) when no rule holds.
 
@@ -537,8 +542,9 @@ def encode(a, level=1, threads=None, noise=NOISE, effort=1, forms=("grid", "rule
     field: the same bytes).
     effort 2: as 1, and the integer coder also searches each stream for repeated runs (several times slower to write).
     Either way a stream of up to 4096 values also tries the codec's 16/32-bit path and plain bit packing.
-    forms: which descriptions may be used ("grid", "rule", "ranks"); the default tries all and keeps the shortest (at
-    effort 0: picks one before coding). Data that fits none is coded as it is."""
+    forms: which descriptions may be used ("grid", "rule", "ranks", "exceptions"); the default tries all and keeps the
+    shortest (at effort 0: picks one before coding). "exceptions" lets a grid or rule hold for all values but a few
+    listed ones (nan, infinities, up to 3 % of values off the grid). Data that fits none is coded as it is."""
     shape = np.shape(a)                            # before ascontiguousarray, which turns a 0-d array into shape (1,)
     v = np.ascontiguousarray(a).reshape(shape if shape else (1,))
     if str(v.dtype) not in _DT:
@@ -588,8 +594,48 @@ def encode(a, level=1, threads=None, noise=NOISE, effort=1, forms=("grid", "rule
                 + bytes([flags]) + struct.pack("<q", r["nmin"]) + blob + cblob + tail)
 
     f = find()
+    flat = v.ravel()
+    def plain():                                   # body 0: the floats as ordered whole numbers
+        w, blob = _code(_ordi(flat), level, threads, 0, effort)
+        return head + struct.pack("<BBB", 0, w, 0) + struct.pack("<Q", len(blob)) + blob + tail
+
+    def with_exceptions():
+        """body 4: the values that fit no description of the rest (nan, infinities, values off the grid) are listed -
+        their positions and their bits - and the array with each of them replaced by the regular value before it is
+        coded as a stream of its own. A monitoring column that is a whole number over 900 except for a few gaps and
+        strays is recovered this way; without it one nan costs the column its rule."""
+        if "rule" not in forms or flat.size < 64:
+            return None
+        bad = ~np.isfinite(flat)
+        if bad.all():
+            return None
+        fill = _fill(flat, bad) if bad.any() else flat
+        strays = None
+        r0 = detect(fill, noise=noise) if grid(fill) is None else True
+        if _fdlr.available() and (r0 is None or (r0 is not True and not _worth(r0, v.dtype.itemsize))):
+            strays = _fdlr.outliers(fill, _noise(fill, noise), MAX_EXC)
+            if strays is not None:
+                bad = bad | strays
+                fill = _fill(flat, bad)
+        k = int(bad.sum())
+        if k == 0 or k > MAX_EXC * flat.size + 16 and strays is None and effort < 1:
+            return None
+        inner = encode(fill.reshape(v.shape), level, threads, noise, effort, tuple(x for x in forms if x != "exceptions"))
+        if inner[len(head)] not in (1, 2):         # the rest has no rule either: nothing gained
+            return None
+        idx = np.flatnonzero(bad)
+        pw, pblob = _code(np.diff(idx, prepend=0), level, threads, 0, effort)
+        rw, rblob = _code(_ordi(flat[idx]), level, threads, 0, effort)
+        return head + struct.pack("<BBB", 4, pw, rw) + struct.pack("<QQQ", k, len(pblob), len(rblob)) + pblob + rblob + inner[len(head):-4] + tail
+
     out = None
-    if f is not None and effort < 1:
+    if f is not None and f[0] == "rule" and not _worth(f[2], v.dtype.itemsize):
+        f = None
+    if f is None and "exceptions" in forms:
+        out = with_exceptions()
+    if out is not None and effort < 1:
+        return out
+    if out is None and f is not None and effort < 1:
         # one pass only: ranks when a fifth or more of the rule's levels never occur (then they were the shorter form
         # on every field measured), the rule otherwise
         n = f[1]
@@ -601,17 +647,26 @@ def encode(a, level=1, threads=None, noise=NOISE, effort=1, forms=("grid", "rule
             used = int(seen.sum())
             if used <= 0.8 * span and used <= v.size // MAX_DICT:
                 out = as_ranks()
-        if out is None:
-            out = as_rule(f)
-    else:
-        cands = [as_rule(f) if f is not None else None, as_ranks() if v.size >= 4096 or f is None else None]
-        cands = [c for c in cands if c is not None]
-        if cands:
-            out = min(cands, key=len)
-    if out is not None:
-        return out
-    w, blob = _code(_ordi(v.ravel()), level, threads, 0, effort)
-    return head + struct.pack("<BBB", 0, w, 0) + struct.pack("<Q", len(blob)) + blob + tail
+        return out if out is not None else as_rule(f)
+    cands = [out, as_rule(f) if f is not None else None, as_ranks() if v.size >= 4096 or f is None else None]
+    if f is None or out is not None:
+        cands.append(plain())                      # nothing found, or found only with exceptions: the plain form competes
+    cands = [c for c in cands if c is not None]
+    return min(cands, key=len) if cands else plain()
+
+
+def _worth(r, itemsize):
+    """False for a "rule" whose whole numbers plus corrections are as wide as the float itself (three quarters of its
+    bits or more): a fit through data that is on no grid, with corrections of a billion float steps"""
+    n = r["n"]
+    return int(np.abs(r["corr"]).max()).bit_length() + int(n.max() - n.min()).bit_length() <= 6 * itemsize
+
+
+def _fill(flat, bad):
+    """`flat` with every flagged value replaced by the unflagged value before it (the first unflagged one for a leading run)"""
+    good = np.flatnonzero(~bad)
+    src = good[np.clip(np.searchsorted(good, np.arange(flat.size), side="right") - 1, 0, None)]
+    return np.ascontiguousarray(flat[src])
 
 
 def decode(blob, threads=None):
@@ -674,6 +729,18 @@ def _decode_body(b, threads=None):
             raise ValueError("rule stream: damaged grid")
         n = _unpredict(_uncode(w, bytes(b[p:p + ln]), size, threads), shape, kind)
         return _grid_apply(n, M, g, base, dtype).reshape(shape)
+    if has == 4 and ver >= 4:                      # exceptions, then the body of the array without them
+        k, pln, rln = struct.unpack("<QQQ", b[p:p + 24])
+        p += 24
+        if k < 1 or k > size or p + pln + rln + 3 > len(b) or b[p + pln + rln] not in (1, 2):
+            raise ValueError("rule stream: damaged exception list")
+        idx = np.cumsum(_uncode(w, bytes(b[p:p + pln]), k, threads))
+        raw = _unordi(_uncode(kind, bytes(b[p + pln:p + pln + rln]), k, threads), dtype)
+        if int(idx.min()) < 0 or int(idx.max()) >= size:
+            raise ValueError("rule stream: an exception points outside the array")
+        out = _decode_body(bytes(b[:11 + 8 * nd]) + bytes(b[p + pln + rln:]), threads).reshape(-1).copy()
+        out[idx] = raw
+        return out.reshape(shape)
     if has == 3 and ver >= 4:                      # ranks in a value-ordered dictionary
         nd_, dw, dln, ln = struct.unpack("<QBQQ", b[p:p + 25])
         p += 25
@@ -706,7 +773,7 @@ def _decode_body(b, threads=None):
     return _apply(n, ref, step, form, dtype, corr, levels, nmin).reshape(shape)
 
 
-def encode_each(a, level=1, threads=None, noise=NOISE, effort=1, forms=("grid", "rule", "ranks")):
+def encode_each(a, level=1, threads=None, noise=NOISE, effort=1, forms=("grid", "rule", "ranks", "exceptions")):
     """every slice a[i] along the first axis coded with its own rule, on parallel threads -> bytes for decode().
 
     A weather archive holds one field per hour and level, each with its own reference and step; one rule over the
