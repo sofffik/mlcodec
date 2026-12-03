@@ -1,0 +1,33 @@
+mode ulp job 1 | 2026-12-03T13:03:18Z | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+FM-Delta not available: ModuleNotFoundError("No module named 'fmd'")
+ULPack reimplementation built: /home/runner/work/bench-runner/bench-runner/w/libulp.so
+FM-Delta switched off for this run (its column is in results/fmdelta_job*.txt)
+ZipNN switched off for this run (its columns are in the run before; memory on the BLOOM pairs peaked at 15.6 of 16 GB with it)
+job 1 | machine: 4 threads; AMD EPYC 7763 64-Core Processor
+
+######## Pythia-70m, 100k -> 101k, complete model as float16 ########
+
+######## MultiBERTs, 80k -> 100k, complete model, float32 (seed 0; the paper does not state the seed) ########
+
+######## Amber-7B, ckpt_100 -> ckpt_101, shard 2 of 2, bfloat16 ########
+
+######## BLOOM, bigscience/bloom-intermediate, shard 36 of 72, bfloat16 ########
+  22 revisions listed; steps recognised: [5000, 10000, 15000, 20000, 25000, 30000, 35000, 40000, 45000, 50000, 55000, 60000, 65000, 70000, 75000, 80000, 85000, 90000, 91000, 92000, 93000]
+== BLOOM 1k: nothing measured
+    downloaded bigscience/bloom-intermediate@global_step90000: 4.93 GB in 14 s
+    downloaded bigscience/bloom-intermediate@global_step85000: 4.93 GB in 38 s
+  85k -> 90k             12 tensors, bfloat16, 4932.9 MB: fast 0.4304  compact 0.4100  ULPack (our reimplementation) 0.4136 (raw tail 35.2 % of its output; one thread 45 / 129 MB/s)  [peak memory 15.0 GB, free now 15.0 GB]
+    downloaded bigscience/bloom-intermediate@global_step80000: 4.93 GB in 14 s
+  80k -> 90k             12 tensors, bfloat16, 4932.9 MB: fast 0.4791  compact 0.4528  ULPack (our reimplementation) 0.4584 (raw tail 40.3 % of its output; one thread 36 / 128 MB/s)  [peak memory 15.4 GB, free now 14.6 GB]   | one thread, MB/s encode / decode: fast 267 / 807, compact 191 / 332
+    downloaded bigscience/bloom-intermediate@global_step75000: 4.93 GB in 39 s
+  75k -> 80k             12 tensors, bfloat16, 4932.9 MB: fast 0.4744  compact 0.4494  ULPack (our reimplementation) 0.4547 (raw tail 40.0 % of its output; one thread 45 / 128 MB/s)  [peak memory 15.4 GB, free now 14.6 GB]
+    downloaded bigscience/bloom-intermediate@global_step70000: 4.93 GB in 41 s
+  70k -> 80k             12 tensors, bfloat16, 4932.9 MB: fast 0.5091  compact 0.4906  ULPack (our reimplementation) 0.4985 (raw tail 44.6 % of its output; one thread 49 / 128 MB/s)  [peak memory 15.4 GB, free now 14.7 GB]   | one thread, MB/s encode / decode: fast 130 / 325, compact 193 / 334
+== BLOOM 5k (2 pairs): ULPack, our reimplementation, 0.4342 (paper's own figure 0.5267; difference -0.0925) | one thread 45 / 128 MB/s encode / decode | mlcodec compact 0.4297, fast 0.4524
+== BLOOM 5k (2 pairs): mlcodec fast 0.4524, compact 0.4297, ZipNN here nan, FM-Delta here not measured   | paper: ULPack 0.5267, FM-Delta 0.5679, ZipNN 0.5880
+== BLOOM 10k (2 pairs): ULPack, our reimplementation, 0.4784 (paper's own figure 0.5705; difference -0.0921) | one thread 41 / 128 MB/s encode / decode | mlcodec compact 0.4717, fast 0.4941
+== BLOOM 10k (2 pairs): mlcodec fast 0.4941, compact 0.4717, ZipNN here nan, FM-Delta here not measured   | paper: ULPack 0.5705, FM-Delta 0.6130, ZipNN 0.6197
+== speed, one thread, the 2 BLOOM 10k pairs together (payload / total time), MB/s encode / decode: mlcodec fast 175 / 464, compact 192 / 333   | paper (Xeon 8358): ULPack 43.2 / 38.9, FM-Delta 45.9 / 50.2, ZipNN 432.4 / 876.7
+total time 18 min
+FILES: result.txt 
