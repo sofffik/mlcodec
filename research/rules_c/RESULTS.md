@@ -236,7 +236,7 @@ before) and on all 5 GALEX tile bands; GALEX counts equal the archive's own coun
 Losses: JPEG-XL on our counts is 4.1 % smaller on GALEX (we are 5.4 % under it on SDSS); pcodec on our counts is
 2.5 % larger on SDSS. The gain is the recovery; the coder after it is level with the good ones.
 
-### 3.8 Second row: channel-graph coder for multichannel recordings (runs F, C1-C3, F2; AMD EPYC 7763)
+### 3.8 Second row: channel-graph coder for multichannel recordings (runs F and C1-C3 on AMD EPYC 7763, F2 on AMD EPYC 9V74: speeds of the two runs are not comparable)
 
 Bits a sample (int16). chg = 8 own taps + 4 neighbours; `CHG3` (run F2, `results/runF2/result-9/chg_results.txt`) codes
 a channel as ranks in its own list of distinct values when it uses under 80 % of its value range, and ends with a

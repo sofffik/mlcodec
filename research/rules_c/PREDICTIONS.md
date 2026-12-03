@@ -312,7 +312,7 @@ left neighbour: 0.46 / 0.65 / 0.42 / 0.43 / 0.41; to the one above 0.42 / 0.61 /
 orders the clips by our loss (outdoors has the most repeats and still loses by 15 %% to JPEG-XL e9). The cause of the
 depth coder's losses is not found; it stays a one-clip result. Not pursued further (second row).
 
-Outcome of F2 (AMD EPYC 7763, `results/runF2/result-9/chg_results.txt`): F2a **held on the main claim**: chg (CHG3, ranks
+Outcome of F2 (AMD EPYC 9V74 - run F was on a 7763, so speeds compare only within the run; `results/runF2/result-9/chg_results.txt`): F2a **held on the main claim**: chg (CHG3, ranks
 chosen by itself) is under the best of FLAC / TTA / WavPack / mtscomp / zstd -19 / xz -9e on all 6 recordings: spike band
 7.169 / 5.848 / 4.370 bits (-15.2 %% WavPack, -20.0 %% zstd, -16.8 %% zstd), LFP 3.997 (-43.0 %% xz), EEG with one group
 5.727 / 4.813 (-11.9 %% / -23.6 %% WavPack). Sub-claim "EEG within 0.05 bit of run F" failed on Motor Movement (+0.08 bit:
