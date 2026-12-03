@@ -431,6 +431,11 @@ FDLR_API void fdlr_unordi(const int64_t *o, size_t n, int w, void *out)
     for (size_t i = 0; i < n; i++) { if (w == 8) { double v = unord8(o[i]); memcpy((char *)out + 8 * i, &v, 8); } else { float v = unord4(o[i]); memcpy((char *)out + 4 * i, &v, 4); } }
 }
 
+FDLR_API void fdlr_addblk(int64_t *r, size_t n, const int64_t *lo, size_t blk)   /* r[i] += lo[i / blk] */
+{
+    for (size_t b = 0, i = 0; i < n; b++) { int64_t v = lo[b]; size_t e = i + blk < n ? i + blk : n; for (; i < e; i++) r[i] += v; }
+}
+
 /* ---------------------------------------------------------------- the decimal grid: value = T(n * g / M) */
 static const int64_t GRID_M[] = {1, 2, 4, 5, 10, 20, 40, 100, 200, 1000, 2000, 10000, 20000, 100000, 200000, 1000000, 10000000, 100000000, 1000000000};
 
@@ -778,11 +783,15 @@ FDLR_API void fdlr_med_inv(const int64_t *r, size_t rows, size_t cols, int64_t *
 FDLR_API void fdlr_split(const void *rec, size_t nrec, size_t recsize, size_t offset, size_t width, void *out)
 {
     const char *s = (const char *)rec + offset; char *d = out;
-    for (size_t i = 0; i < nrec; i++, s += recsize, d += width) memcpy(d, s, width);
+#define SPLIT_W(W) for (size_t i = 0; i < nrec; i++, s += recsize, d += W) memcpy(d, s, W)
+    switch (width) { case 1: SPLIT_W(1); break; case 2: SPLIT_W(2); break; case 4: SPLIT_W(4); break; case 8: SPLIT_W(8); break; default: SPLIT_W(width); }
+#undef SPLIT_W
 }
 
 FDLR_API void fdlr_join(const void *col, size_t nrec, size_t recsize, size_t offset, size_t width, void *rec)
 {
-    const char *s = col; char *d = (char *)rec + offset;
-    for (size_t i = 0; i < nrec; i++, s += width, d += recsize) memcpy(d, s, width);
+    const char *s = col; char *d = (char *)rec + offset;   /* fixed widths get a fixed-size copy the compiler inlines */
+#define JOIN_W(W) for (size_t i = 0; i < nrec; i++, s += W, d += recsize) memcpy(d, s, W)
+    switch (width) { case 1: JOIN_W(1); break; case 2: JOIN_W(2); break; case 4: JOIN_W(4); break; case 8: JOIN_W(8); break; default: JOIN_W(width); }
+#undef JOIN_W
 }

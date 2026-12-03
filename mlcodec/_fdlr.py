@@ -51,6 +51,9 @@ def _load():
                 L.fdlr_med_inv.restype = None; L.fdlr_med_inv.argtypes = [P, Z, Z, P]
                 L.fdlr_split.restype = None; L.fdlr_split.argtypes = [P, Z, Z, Z, Z, P]
                 L.fdlr_join.restype = None; L.fdlr_join.argtypes = [P, Z, Z, Z, Z, P]
+                L.fdlr_ordi.restype = None; L.fdlr_ordi.argtypes = [P, Z, ctypes.c_int, P]
+                L.fdlr_unordi.restype = None; L.fdlr_unordi.argtypes = [P, Z, ctypes.c_int, P]
+                L.fdlr_addblk.restype = None; L.fdlr_addblk.argtypes = [P, Z, P, Z]
                 _lib = L
                 return L
     raise OSError("mlcodec: the fdlr library was not found next to the package; reinstall, or build it with build_lib.py")
@@ -231,3 +234,22 @@ def bilinear(grid, yi, xi):
     out = np.empty((yi.size, xi.size), np.float32)
     L.fdlr_bilinear(grid.ctypes.data, grid.shape[0], grid.shape[1], yi.ctypes.data, yi.size, xi.ctypes.data, xi.size, out.ctypes.data)
     return out
+
+
+def ordi(x):
+    """floats as sign-magnitude ordered integers (int64), in C"""
+    L = _load(); x = np.ascontiguousarray(x); out = np.empty(x.size, np.int64)
+    L.fdlr_ordi(x.ctypes.data, x.size, x.dtype.itemsize, out.ctypes.data); return out
+
+
+def unordi(o, dtype):
+    L = _load(); o = _i64(o); dtype = np.dtype(dtype); out = np.empty(o.size, dtype)
+    L.fdlr_unordi(o.ctypes.data, o.size, dtype.itemsize, out.ctypes.data); return out
+
+
+def addblk(r, lo, blk):
+    """r[i] += lo[i // blk], in place (r int64, writable)"""
+    L = _load(); lo = _i64(lo)
+    if r.dtype != np.int64 or not r.flags.c_contiguous or not r.flags.writeable or lo.size * blk < r.size:
+        raise ValueError("addblk: bad arrays")
+    L.fdlr_addblk(r.ctypes.data, r.size, lo.ctypes.data, blk); return r

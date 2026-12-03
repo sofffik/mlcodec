@@ -207,3 +207,17 @@ now writes inspect output to a file and prints the trace with a small CBOR reade
 | # | prediction | decision it changes |
 |---|---|---|
 | O1 | the trained graph cuts each 28-byte record into its fields; RA and Dec go through a delta or a float split, then a numeric entropy coder; together they hold at least 70 % of the 2.21 MB; nothing in it multiplies by a step (it does not recover the whole numbers) | if it does recover a step: our method is not new on sao and the summary says so |
+
+## Run S2: sao decode speed after the first front-end work (written 2026-12-03 15:11; jobs tests, sao)
+
+Cause measured first (ints-speed session, Xeon 6975P-C): 54 % of the sao decode time (17.1 of 31.5 ms) was outside the
+integer coder. Profiled here: the numpy forms of the ordered-bit maps (3.3 ms a column on the laptop), a second CRC over
+each float column inside the record stream, a copy of every float column to its own type, `np.repeat` for the block
+minima, a byte-wise `memcpy` per field value, and two full copies of the output. Changed: the ordered-bit maps and the
+block-minimum sum in C, the inner CRC skipped inside record streams (the CRC of the whole stream still covers every
+byte), no copy when a type already matches, fixed-width field copies, one output buffer. No format change; the 8 stream
+hashes must not move. Laptop (loaded, noisy): 82 -> 56-64 ms a decode.
+
+| # | prediction | decision it changes |
+|---|---|---|
+| S2 | tests pass, 8 hashes unchanged; sao decode on one thread 260-330 MB/s (was 205 on EPYC 7763; the machine may differ, so compared with pcodec in the same job: from 0.12 to 0.15-0.20 of pcodec's speed); still under OpenZL trained (450-550 MB/s) | at or over 400 MB/s: the front end is no longer the main cost; under 250: the remaining Python passes go to one C decode path per field |

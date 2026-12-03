@@ -69,7 +69,13 @@ MAX_BITS = 40                                  # a rule whose whole numbers need
 
 
 def _ordi(x):
-    """floats as sign-magnitude integers, so that a one-step difference is a difference of 1"""
+    """floats as sign-magnitude integers, so that a one-step difference is a difference of 1 (in C when it is built)"""
+    if x.dtype in (np.float64, np.float32) and _fdlr.available():
+        return _fdlr.ordi(x)
+    return _ordi_py(x)
+
+
+def _ordi_py(x):
     w = 8 if x.dtype == np.float64 else 4
     v = np.ascontiguousarray(x).view(np.int64 if w == 8 else np.int32).astype(np.int64)
     top = np.int64(0x7FFFFFFFFFFFFFFF if w == 8 else 0x7FFFFFFF)
@@ -77,6 +83,12 @@ def _ordi(x):
 
 
 def _unordi(o, dtype):
+    if np.dtype(dtype) in (np.float64, np.float32) and _fdlr.available():
+        return _fdlr.unordi(o, dtype)
+    return _unordi_py(o, dtype)
+
+
+def _unordi_py(o, dtype):
     w = 8 if np.dtype(dtype) == np.float64 else 4
     if w == 8:
         u = np.where(o < 0, ((-(o + 1)) | np.uint64(1 << 63).astype(np.int64)) , o)
@@ -527,7 +539,10 @@ def _whole_dec(w, kind, blob, size, shape, threads):
         if blk < 1 or 13 + mln > len(blob):
             raise ValueError("rule stream: damaged block minima")
         lo = np.cumsum(_uncode(mw, bytes(blob[13:13 + mln]), -(-size // blk), threads))
-        return _uncode(w, bytes(blob[13 + mln:]), size, threads) + np.repeat(lo, blk)[:size]
+        r = _uncode(w, bytes(blob[13 + mln:]), size, threads)
+        if _fdlr.available():
+            return _fdlr.addblk(np.require(r, np.int64, ["C", "W"]), lo, blk)
+        return r + np.repeat(lo, blk)[:size]
     if kind not in (0, 1):
         raise ValueError("rule stream: unknown predictor %d" % kind)
     return _unpredict(_uncode(w, blob, size, threads), shape, kind)
@@ -696,6 +711,11 @@ def decode(blob, threads=None):
     """bytes from encode() or encode_each() -> the original array, bit for bit. A stream of version 3 or later is
     checked against the CRC-32 of the original bytes it ends with: a damaged stream raises ValueError instead of
     returning other values."""
+    return _decode(blob, threads, True)
+
+
+def _decode(blob, threads, check):
+    # the check is skipped only when the caller checks the bytes it builds from the result (record streams)
     b = memoryview(blob)
     if len(b) >= 8 and bytes(b[:8]) == SET_MAGIC:
         return decode_each(blob, threads)
@@ -714,7 +734,7 @@ def decode(blob, threads=None):
         raise
     except Exception as e:                         # a damaged length or code makes numpy / struct fail in many ways
         raise ValueError("rule stream: damaged data (%s)" % type(e).__name__)
-    if zlib.crc32(np.ascontiguousarray(out).tobytes()) & 0xFFFFFFFF != struct.unpack("<I", bytes(b[-4:]))[0]:
+    if check and zlib.crc32(np.ascontiguousarray(out)) & 0xFFFFFFFF != struct.unpack("<I", bytes(b[-4:]))[0]:
         raise ValueError("rule stream: checksum mismatch of the decoded values")
     return out
 

@@ -428,18 +428,17 @@ def _decode_records(b, threads):
     if offset + nrec * rs + tl != total:
         raise ValueError("record stream: damaged lengths")
     t = _threads(threads)
-    rec = np.zeros(nrec * rs, np.uint8)
     jobs = []                                      # one deferred decoder per field
 
     def field(off, fd, k, part, extra):
         def job():
             if k == 0:
-                col = R.decode(part, 1)
+                col = R._decode(part, 1, False)            # the CRC of the whole record stream covers it
                 if col.shape != (nrec,) or col.dtype.itemsize != fd.itemsize:
                     raise ValueError("record stream: a float field of another shape")
-                col = col.astype(fd)
+                col = col.astype(fd, copy=False)
             elif k == 1:
-                col = part().astype(fd)
+                col = part().astype(fd, copy=False)
             elif k == 2:
                 ids = part()
                 if ids.size and (ids.min() < 0 or ids.max() >= extra.shape[0]):
@@ -481,8 +480,11 @@ def _decode_records(b, threads):
             raise ValueError("record stream: unknown field kind %d" % k)
     if rd.p != len(rd.b):
         raise ValueError("record stream: trailing bytes")
+    out = bytearray(total)                          # one buffer: the fields are written straight into its record part
+    out[:offset] = head; out[offset + nrec * rs:] = tailb
+    rec = np.frombuffer(out, np.uint8, nrec * rs, offset)
     _pool(jobs, t)
-    return head + rec.tobytes() + tailb
+    return bytes(out)
 
 
 # ---------------------------------------------------------------- calibrated images back to whole counts
