@@ -319,20 +319,28 @@ new_state = R.load_step("step01001.mlrs", prev_state)
 
 ## 9. `mlcodec.rules`
 
-Float data that is whole numbers times a step (MATH.md section 12). Not re-exported.
+Float data that was computed from whole numbers (MATH.md section 12). Not re-exported. The searches and rebuilds
+run in C (`src_c/fdlr.c`, library `fdlr`, wrappers in `mlcodec/_fdlr.py`) when the library is built and in numpy
+otherwise; `tests/test_rules_c.py` holds the two to the same whole numbers. Stream formats: `SPEC.md`.
 
-| function (`rules.py` line) | meaning |
+| function | meaning |
 |---|---|
-| `detect(a, noise=1e-9, max_bits=40) -> dict or None` (60) | the rule `{ref, step, n, corr, levels}`, verified by rebuilding `a` bit for bit; `None` if `a` is not float32/float64, has fewer than 16 values or 8 distinct ones, has a non-finite value, or no grid fits |
-| `encode(a, level=1, threads=None, noise=1e-9) -> bytes` (297) | the rule and its streams, or the values coded as ordered integers when there is no rule. `TypeError` for another dtype (and, wrongly, for an empty array: DISCREPANCIES.md 3.1) |
-| `decode(blob, threads=None) -> ndarray` (326) | the original array. `ValueError` for a wrong magic, version, dtype, flags, or short packed data; `DecodeError` from inner fdl4 streams |
-| `explain(a, noise=1e-9) -> str` (360) | one line: the rule found, or that there is none |
+| `encode(a, level=1, threads=None, noise=None, effort=1, forms=("grid", "rule", "ranks")) -> bytes` | one float32 / float64 array. Tries the decimal grid, the step rule (offset and plain form) and ranks, keeps the shortest; the values as ordered integers when nothing fits. `effort` 0: one pass, the form picked before coding; 1: the whole numbers coded as they are and as differences, the shorter kept; 2: also a search for repeated runs. `TypeError` for another dtype |
+| `decode(blob, threads=None) -> ndarray` | the original array, from `encode` or `encode_each`. `ValueError` for a damaged stream (magic, version, lengths, CRC-32 of the rebuilt bytes) |
+| `encode_each(a, ...) -> bytes` | every slice `a[i]` with its own rule, on a thread pool (a weather archive: one reference and step per hour and level) |
+| `encode_table(a, level=1, threads=None, effort=1, explain=None) -> bytes`, `decode_table(blob, threads=None)` | a float64 table (rows, columns) of monitoring metrics: per column a constant, a decimal grid, a counter rate `n * 1000 / T` over the row's shared scrape window, a float-counter rate, or the column's own rule; rows that fit nothing are kept as they are (up to 3 % of a column). Needs the `fdlr` library |
+| `encode_records(data, dtype, offset=0, level=1, threads=None, effort=1, explain=None) -> bytes`, `decode_records(blob, threads=None) -> bytes` | a file of fixed-size records laid out as the numpy structured `dtype` after `offset` header bytes: float fields through `encode`, whole-number fields divided by their common divisor, short byte fields as dictionary numbers. Needs the `fdlr` library |
+| `detect(a, noise=None, max_bits=40) -> dict or None` | the step rule `{ref, step, form, nmin, n, corr, levels}`: `form` 0 is `T(ref + n*step)`, 1 is `T(n*step)`; `corr` in float steps, one per value or (`levels`) a table indexed by `n - nmin`. Verified by rebuilding `a` bit for bit. `None` for fewer than 16 values or 8 distinct ones, a non-finite value, or no grid. `noise` defaults to 1e-12 of the largest value for float64 and 1e-9 for float32. `detect_py` is the numpy reference |
+| `grid(a) -> (m, M, g, base) or None` | the decimal grid `a == T((base + m*g) / M)`, M in 1 .. 1e9 times 1, 2 or 4; for float32 only while the whole numbers stay under 2^22 |
+| `ranks(a, maxdict=None) -> (r, d) or None` | `a.ravel() == d[r]`, `d` the distinct values in the order of their bit patterns; `None` above `maxdict` (default a quarter of the values) |
+| `median_residual(n2) / median_restore(r2)` | the 2-D median predictor (LOCO-I) on whole numbers and its inverse, for use with a coder that has no 2-D prediction of its own |
+| `explain(a, noise=None) -> str` | one line: what was found, or that there is nothing |
 
 ```python
 import numpy as np, mlcodec.rules as rules
 a = (250.0 + (np.arange(4000) % 977) * 0.0017).astype(np.float32)
 print(rules.explain(a))       # value = 249.99... + n * 0.0017..., n in 0..976 (10 bits of 32 stored); ...
-blob = rules.encode(a)        # 243 bytes for 16000 (checked while writing this document)
+blob = rules.encode(a)
 assert rules.decode(blob).tobytes() == a.tobytes()
 ```
 

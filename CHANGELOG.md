@@ -4,6 +4,13 @@ All notable changes to `mlcodec` are recorded here.
 
 ## Unreleased — features recorded in code (documentation)
 
+- **`mlcodec.rules` in C** (`src_c/fdlr.c`, library `fdlr`, `mlcodec/_fdlr.py`, `mlcodec/_tables.py`; branch
+  `rules-c`): the step search, the decimal grid, the rank transform, the monitoring-rate recovery (shared scrape
+  window, counter / window, float-counter dyadic grid), the 2-D median predictor and the record split, each with its
+  inverse; the numpy code stays as the reference. `FDLRULE1` version 4 (plain form with whole numbers of either sign
+  and its own step; decimal-grid body; rank body), `FDLRSET1` (`encode_each`), `FDLRTAB1` (`encode_table`),
+  `FDLRREC1` (`encode_records`). `encode(..., effort=0|1|2, forms=...)`. Streams of more than 4096 values go to the
+  integer coder alone. Measured results and their predictions: `research/rules_c/`.
 - GGUF repo mode, container version 7: every container written now ends with a checksummed file table (`[table][BLAKE2b-8][length][FDLGGUF2]`); containers with the earlier trailer (versions 5, 6) are still read. `unpack` and `pack` remove what they started to write when anything fails. `unpack(check_external="after" | "first")`. Command line: `mlcodec gguf-pack / gguf-unpack / gguf-rank / gguf-info`. `mlcodec.rules` stream version 3 ends with a CRC-32 of the original bytes.
 - **Block modes 11, 12, 13** (`src_c/fdl4.c`, `src_c/fdl4_tpl.h`, `SPEC.md`): reference blocks can be stored as
   mode 11 (unchanged values marked, count 0 = block equals reference), mode 12 (small steps as bytes), mode 13
