@@ -437,9 +437,9 @@ repacked Q4_0 types) have their law, and for the 32-weight types their codes, pr
 (docs/MATH.md 13.11). A file that is not such a matrix raises `ValueError`; a matrix that does not fit a tensor is
 simply not used for it. `unpack` needs no argument for it.
 
-Codebook tensors (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S) whose float source is at hand are re-quantised exactly
+Codebook tensors (IQ1_S, IQ1_M, IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S) whose float source is at hand are re-quantised exactly
 (docs/MATH.md 13.12): with the matrix for importance-matrix files, without one for IQ3_XXS / IQ3_S of static
-files. Nearly nothing of such a tensor is stored, but packing and rebuilding run ggml's search again (5-10 MB/s of
+files. Nearly nothing of such a tensor is stored, but packing and rebuilding run ggml's search again (3-10 MB/s of
 those tensors on 8 laptop threads). `laws="fast"` keeps the faster, larger codebook coding.
 
 Quant types predicted: Q8_0, Q4_0, Q4_1, Q5_0, Q5_1, Q2_K, Q3_K, Q4_K, Q5_K, Q6_K, IQ4_NL, IQ4_XS, IQ3_S, IQ3_XXS,

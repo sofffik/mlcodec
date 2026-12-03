@@ -329,3 +329,17 @@ Predictions
 2. case 9: 10.35-10.5 % - his f16 file (stored at 84.5 % of itself) and almost nothing else.
 3. case 11: 0.1-0.4 % of 25.28 GB, if his f16 file is the upstream bf16 weights cast to fp16; if it is not, about 10 %.
 4. every file byte-identical; pack 8-20 MB/s, rebuild 12-30 MB/s for cases 6, 7.
+
+## IQ1_S and IQ1_M re-quantised exactly (2026-12-03 05:04, laptop; iq1search.py; expectation written in the plan before the port: "exactness uncertain - qsort ties, many fusable forms; 1-1.5 h")
+Port of quantize_row_iq1_s_impl and quantize_row_iq1_m_impl (2024 source), ties of the sort kept in index order.
+Real tensors (mradermacher i1 files of Qwen2.5-Coder-0.5B, upstream float, imatrix.dat), 32 756 blocks a type:
+| | IQ1_S missed | IQ1_M missed |
+|---|---|---|
+| no fused product | 6 | 5 |
+| every site fused, split sums as fma(c, x2, fma(a, x0, b x1)) (my first guess of the form) | 5 | 0 |
+| split sums as fma(c, x2, fma(b, x1, a x0)) (found by the search), the other sites fused | **0** | **0** |
+One mask serves both (gz 7ff51fff). The stable-sort assumption holds on these files. Through the whole container,
+byte-identical: IQ1_S 20.45 -> 0.02 %, IQ1_M 23.49 -> 0.01 %, IQ2_XS 17.28 -> 0.01 % of the tensor.
+Speed, laptop, 8 threads: IQ1_S 4.6, IQ1_M 3.1 MB/s of the quant file (IQ1_M: ggml scores 153 splits a sub-block,
+each by summing its weights again; the port keeps the running sums of two of the three runs, same additions).
+All seven codebook types are now reproduced.

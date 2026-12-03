@@ -1523,8 +1523,8 @@ Falcon-H1 i1 repository (24 files, seat Q6_K) **25.49 -> 14.66 %**; Qwen2.5-Code
 **44-180 MB/s**.
 
 *Limits.* The row choice of the quantiser is made with importance weights and at its search scale; the nearest
-row under equal weights is the stored one for **82-92 %** of groups only. This coding does not rebuild the quantiser's choice; 13.12 does, for five of the seven types, when the float
-tensor (and the matrix) the quantiser read are at hand. IQ1_S and IQ1_M stay with this coding.
+row under equal weights is the stored one for **82-92 %** of groups only. This coding does not rebuild the quantiser's choice; 13.12 does, for all seven types, when the float
+tensor (and the matrix) the quantiser read are at hand.
 
 ### 13.11 Exact re-quantisation: the importance matrix, fused arithmetic, the unrounded scale
 
@@ -1599,14 +1599,14 @@ $2^{16}$; the reader always added modulo $2^{16}$, so the format is unchanged (s
 
 *Limits.* Two uploaders' builds, three models of 0.5-1.7 B parameters, x86. Another build needs its mask found once
 (seconds on two tensors). Both matrix formats are read: llama.cpp's legacy binary one and the GGUF one (sums and counts as tensors), which all 14 matrix files found in 48 recently changed repositories use (survey of 2026-12-03, `research/codec_free/imx_format_survey.py`). The
-codebook types have matrix searches too: five of them are ported in 13.12. IQ4_XS codes are still predicted with the stored scale (0.5 %). The matrix search is
+codebook types have matrix searches too: all seven are ported in 13.12. IQ4_XS codes are still predicted with the stored scale (0.5 %). The matrix search is
 slower than the plain one: **22 against 30 MB/s** of quant bytes for the Q4_K law on 4 laptop threads, after
 skipping search steps whose rounding did not change (bit-identical results).
 
 Notes with the predictions written before each run: `research/codec_free/PREDICTION_imxlaw.md`,
 `PREDICTION_iqrepo.md`, `PREDICTION_iqprobe.md`, `PREDICTION_iqlaw.md`, `PREDICTION_imatrix.md`.
 
-### 13.12 Codebook types re-quantised exactly (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S)
+### 13.12 Codebook types re-quantised exactly (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ1_S, IQ1_M)
 
 *Problem.* With the float weights at hand a codebook tensor still cost **10-18 %** of itself (13.10): the quantiser
 chooses its rows with importance weights and at its own search scale, which the rank code can only approximate. The
@@ -1635,6 +1635,15 @@ refits the scale. The block's $d$ is the largest sub-block scale over 31 (times 
 IQ3_XXS, IQ3_S), and each sub-block stores $\mathrm{clamp}(\mathrm{round}(\tfrac12(s / d - 1)), 0, 15)$.
 Without a matrix (llama-quantize allows it for IQ3_XXS and IQ3_S) the weights are $w_i = x_i^2$.
 
+*IQ1_S and IQ1_M* (`quantize_row_iq1_s_impl`, `quantize_row_iq1_m_impl`) search differently. The 32 (16) weights of a
+sub-block are sorted; every split of the sorted list into three runs gets the levels $-1, 0, +1$, shifted by
+$\pm	frac18$ (IQ1_M: one shift for each half, four combinations), and is scored by
+$(\sum w x g)^2 / \sum w g^2$; the best split gives the levels and the scale. Groups that are not codebook rows take
+the neighbour row of smallest $\sum w (s g - x)^2$, and the scale is refitted. ggml sorts with `qsort` on the values
+alone; equal values are kept in their first order here (what glibc's merge sort does) - on the real tensors that
+reproduces every block. For IQ1_M the sums of a split are accumulated weight by weight in sorted order; the port
+keeps the running sums of the first two runs between splits, which performs the same additions in the same order.
+
 *What is stored.* The segment names the search (`cx`: 1 with the container's matrix, 2 without), the build
 (`fz`, `gz`, below) and whether the floats pass through fp16 (`h16`). Its only blob is a patch list: the number
 $m$ of blocks where the re-computed bytes differ from the file, their indices, and for each the XOR of stored and
@@ -1651,6 +1660,10 @@ blocks a type, mradermacher's importance-matrix files of Qwen2.5-Coder-0.5B agai
 | levels as unsigned bytes | 100.000 % | 100.000 % | 99.966 % | 99.997 % | 99.982 % |
 | and the float tensor read through fp16 | 100.000 % | 100.000 % | 100.000 % | 100.000 % | 100.000 % |
 | the same without any fused product | 99.979 % | 98.96 % | 98.10 % | 99.30 % | 99.90 % |
+
+IQ1_S and IQ1_M: **100.000 %** of 32 756 blocks each with the fused build's sites (99.98 % without any fused
+product). The two sums of an IQ1_S split, $a x_0 + b x_1 + c x_2$, are fused as
+$\mathrm{fma}(c, x_2, \mathrm{fma}(b, x_1, a x_0))$ in that build - found by the search over the sites, not guessed.
 
 1. *Unsigned levels.* `make_qp_quants` keeps its levels in `uint8_t`. The flipped weight of a group is negative, its
    level $-1$ is read back as 255, the starting error is inflated and another starting scale wins. In the missed
@@ -1686,9 +1699,12 @@ huge and sparse inputs; the comparison is part of the tests).
 | IQ3_XXS | 13.34 % | **0.01 %** |
 | IQ2_S | 10.84 % | **0.01 %** |
 | IQ3_S | 9.98 % | **0.01 %** |
+| IQ2_XS | 17.28 % | **0.01 %** |
+| IQ1_S | 20.45 % | **0.02 %** |
+| IQ1_M | 23.49 % | **0.01 %** |
 
 *Speed.* The quantiser runs again, at packing and at rebuilding: **5.0-10.5 MB/s** of the quant file on 8 laptop
-threads (IQ2_XXS 6.6, IQ2_XS 5.0, IQ2_S 10.5, IQ3_XXS 5.0, IQ3_S 8.7), **1.1-3.0 MB/s** on one. The coding of
+threads (IQ2_XXS 6.6, IQ2_XS 5.0, IQ2_S 10.5, IQ3_XXS 5.0, IQ3_S 8.7; IQ1_S 4.6, IQ1_M 3.1), **1.1-3.0 MB/s** on one. The coding of
 13.10 rebuilds the same files at 14-24 MB/s. `laws="fast"` does not use the re-quantiser. The expectation that the
 kept coefficients would give a factor 3 failed (1.1-1.4): the neighbour lists are short (8-59 rows), so the fixed
 work of a search is as large as what was saved.
@@ -1697,8 +1713,9 @@ work of a search is as large as what was saved.
 the matrix, with the reference as it is and through fp16; if at least 90 % of the blocks come back whole the tensor
 is re-quantised, else it is coded as in 13.10. The fp16 question is asked again on the whole first chunk.
 
-*Limits.* IQ1_S and IQ1_M are not ported (their search sorts the weights with `qsort`, whose order of equal values
-depends on the C library). One model family, two uploaders' builds, x86. A tensor quantised from another float than
+*Limits.* The IQ1 searches sort with `qsort`, whose order of equal values depends on the C library; a quantiser
+built on another C library may order ties differently (those blocks then go to the patch list). Two model families,
+three builds (two uploaders, 2024 and 2026), x86. A tensor quantised from another float than
 the reference (a fine-tune, another conversion) is not reproduced and falls back to 13.10.
 
 Notes: `research/codec_free/PREDICTION_imxlaw.md` (sections "Codebook types re-quantised exactly" and "Speed of the

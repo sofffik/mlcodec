@@ -271,9 +271,10 @@ def decode_w32(ty, blocks, ref, qw, sig, res, threads=None, fz=0):
     return blocks
 
 
-CBX = ("IQ2_XXS", "IQ2_XS", "IQ2_S", "IQ3_XXS", "IQ3_S")   # codebook types whose ggml quantiser is ported whole (gq_cbx_requant)
+CBX = ("IQ2_XXS", "IQ2_XS", "IQ2_S", "IQ3_XXS", "IQ3_S", "IQ1_S", "IQ1_M")   # codebook types whose ggml quantiser is ported whole (gq_cbx_requant)
 CBX_STATIC = ("IQ3_XXS", "IQ3_S")                          # those llama-quantize also makes without an importance matrix
-GZ_ALL = 0x1fff                                            # every product of those routines fused (the builds measured so far)
+GZ_ALL = 0x7ff51fff                                        # the products of those routines as the fused build found on real files has them
+                                                           # (sites 0-12 the IQ2 / IQ3 routines, 16-30 the IQ1 ones; src_c/ggufq.c)
 CBX_TRY = ((FZ_GCC, GZ_ALL), (FZ_GCC_B, GZ_ALL), (0, 0))   # (shared sites, own sites) the packer tries on a tensor
 _cbx_ready = set()
 

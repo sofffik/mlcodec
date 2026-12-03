@@ -142,7 +142,7 @@ the two were coded; a reader that does not know a value refuses the container (`
 | `cq` | hex: the codes of Q8_0 / Q4_0 / Q4_1 / Q5_0 / Q5_1 are predicted with the quantiser's unrounded scale (bit 63), with the fused `x * id + c` (bit 62) |
 | `cw` | the codes of a matrix-made Q4_0 / Q5_0 / Q4_1 / Q5_1 tensor are predicted as the integers of ggml's matrix search (with `lawp` 4) |
 | `cb` | codebook coding (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ1_S, IQ1_M): `sg` = sign (or shift) codes, `res` = rank codes; `sc` marks `sg` as an integer-coder stream. An IQ3_S segment without `cb` is the older residual coding and is still read |
-| `cx` | the tensor is re-quantised exactly (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S; MATH 13.12): 1 = ggml's matrix search with the container's `imatrix`, 2 = its search without a matrix (IQ3_XXS, IQ3_S). The segment has no `law`; `res` is the patch list: uint32 count, uint32 block indices (increasing), then for each listed block stored XOR re-computed bytes; zstd |
+| `cx` | the tensor is re-quantised exactly (all seven codebook types; MATH 13.12): 1 = ggml's matrix search with the container's `imatrix`, 2 = its search without a matrix (IQ3_XXS, IQ3_S). The segment has no `law`; `res` is the patch list: uint32 count, uint32 block indices (increasing), then for each listed block stored XOR re-computed bytes; zstd |
 | `gz` | hex mask of the fused products inside the codebook quantiser routines (with `cx`; `fz` holds the shared ones) |
 | `h16` | the reference floats pass through fp16 before the quantiser runs (the uploader quantised an F16 file) |
 | `ld`, `ldc`, `lk` | codebook law (`lawp` 3): the stream of `d` differences, its coder flag, the fitted constant |

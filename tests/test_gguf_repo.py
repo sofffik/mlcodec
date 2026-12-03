@@ -498,7 +498,7 @@ with tempfile.TemporaryDirectory() as d:
     files = [xq, xs, f32]; same = lambda out: all(open(pp, "rb").read() == open(os.path.join(out, os.path.basename(pp)), "rb").read() for pp in files)
     segs_of = lambda box: {sg["name"]: sg for x in G._manifest(open(box, "rb"))["files"] for sg in x["segs"] if sg.get("k") == "q"}
     box = os.path.join(d, "cx.fdlg"); r = G.pack(files, box, log=lambda s: None, imatrix=mp); sg = segs_of(box); by = {x["file"]: x for x in r["files"]}
-    check("all five matrix-made codebook tensors are re-quantised exactly: the build mask and the F16 reading are found (file %.3f %% of its size)" % by["x-q.gguf"]["pct"],
+    check("all seven matrix-made codebook tensors are re-quantised exactly: the build mask and the F16 reading are found (file %.3f %% of its size)" % by["x-q.gguf"]["pct"],
           all(sg[key(ty)].get("cx") == 1 and sg[key(ty)].get("fz") == format(GQ.FZ_GCC, "x") and sg[key(ty)].get("gz") == format(GQ.GZ_ALL, "x") and sg[key(ty)].get("h16") == 1 for ty in cx)
           and by["x-q.gguf"]["pct"] < 2.0)       # the three foreign blocks are most of what is left
     check("codebook tensors quantised without a matrix are re-quantised exactly too (file %.3f %% of its size)" % by["x-s.gguf"]["pct"],

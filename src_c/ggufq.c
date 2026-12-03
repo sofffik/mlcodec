@@ -2020,6 +2020,8 @@ static cbx CX[] = {       /* mode 0: last pass over every group when scale > 0; 
     {T_IQ2_S, 8, 1024, 16, 3, 0, 2, 1, 9, 1, 0.1f, 1e-8f, 0.9875f, 2, 0, 0, 0},
     {T_IQ3_XXS, 4, 256, 32, 8, 1, 2, 1, 15, 2, 0.2f, 1e-8f, 1.0125f, 3, 0, 0, 0},
     {T_IQ3_S, 4, 512, 32, 8, 0, 2, 2, 9, 3, 0.2f, 0.0f, 1.033f, 3, 0, 0, 0},
+    {T_IQ1_S, 8, 2048, 32, 3, 0, 2, 9, 0, 3, 0.0f, 1e-12f, 1.125f, 2, 0, 0, 0},       /* mode 9: the routines of cx1_block; only the tables are shared */
+    {T_IQ1_M, 8, 2048, 16, 3, 0, 2, 9, 0, 3, 0.0f, 1e-7f, 1.1125f, 2, 0, 0, 0},
 };
 static cbx *cx_of(int t) {
     if (t == T_IQ3_S_R) t = T_IQ3_S;
@@ -2277,11 +2279,148 @@ static void cx_block(const cbx *c, const float *xbl, const float *qwb, uint64_t 
     }
     memcpy(y, tmp, (size_t)(t == T_IQ2_XXS ? 66 : t == T_IQ2_XS ? 74 : t == T_IQ2_S ? 82 : t == T_IQ3_XXS ? 98 : 110));
 }
+/* ---- IQ1_S and IQ1_M (quantize_row_iq1_s_impl, quantize_row_iq1_m_impl). A sub-block of 32 (16) weights is sorted; every
+ * split of the sorted list into three runs (levels -1, 0, +1) is scored for the shift +1/8 and -1/8 (IQ1_M: for the four
+ * combinations of a shift a half), the best split gives the levels; groups that are not codebook rows take a neighbour row;
+ * the scale is refitted. gz sites of these routines: 16 the prefix sums, 17 / 18 the split's sum q x (17: the first
+ * product fused into the second, the third into that; 18: the second into the first), 19 / 20 the same for sum q^2,
+ * 21-22 the neighbour distance, 23-24 the refit sums, 25-26 the rounding of the sub-block scales, 27-28 the running
+ * sums of IQ1_M, 29-30 its last refit. ggml sorts with qsort and compares the values only; equal values are kept in
+ * their first order here (what glibc's merge sort does). */
+static void cx1_sort(const float *xb, int n, int *idx) {             /* ascending, equal values in index order */
+    for (int j = 0; j < n; j++) { int k = j; while (k > 0 && xb[idx[k - 1]] > xb[j]) { idx[k] = idx[k - 1]; k--; } idx[k] = j; }
+}
+static int cx1_best(const cbx *c, uint64_t gz, int start, const float *xb, const float *w, float scale, const float *xx, int8_t *L) {   /* iq1_find_best_neighbour2 */
+    const uint16_t *nb = c->nb + start; int n = nb[0], gi = nb[1]; float best = 3.402823466e38f;
+    for (int j = 1; j <= n; j++) {
+        const int8_t *pg = c->g + (size_t)nb[j] * 8; float d2 = 0.0f;
+        for (int i = 0; i < 8; i++) { float q = xx[(pg[i] - 1) / 2], diff = GB(21) ? __builtin_fmaf(scale, q, -xb[i]) : scale * q - xb[i]; d2 = GA(22, w[i] * diff, diff, d2); }
+        if (d2 < best) { best = d2; gi = nb[j]; }
+    }
+    for (int i = 0; i < 8; i++) L[i] = (int8_t)((c->g[(size_t)gi * 8 + i] - 1) / 2);
+    return gi;
+}
+static float cx1_e3(uint64_t gz, int k, float a, float x0, float b, float x1, float cc, float x2) {      /* a x0 + b x1 + cc x2, as the build adds it */
+    if (GB(k)) return __builtin_fmaf(cc, x2, __builtin_fmaf(a, x0, b * x1));
+    if (GB(k + 1)) return __builtin_fmaf(cc, x2, __builtin_fmaf(b, x1, a * x0));
+    return a * x0 + b * x1 + cc * x2;
+}
+static void cx1_weights(const float *xb, const float *qw, int n, float sigma2, uint64_t fz, float *weight) {
+    if (qw) for (int i = 0; i < n; i++) weight[i] = qw[i] * sqrtf(FA(1, xb[i], xb[i], sigma2));
+    else for (int i = 0; i < n; i++) weight[i] = xb[i] * xb[i];
+}
+static void cx1_block(const cbx *c, const float *xbl, const float *qwb, uint64_t fz, uint64_t gz, uint8_t *y) {
+    const int isS = c->t == T_IQ1_S, sb = c->sb, nsb = 256 / sb, ngr = sb / 8; const float D = 0.125f;
+    const float x_p[3] = {-1.0f + D, D, 1.0f + D}, x_m[3] = {-1.0f - D, -D, 1.0f - D}; static const uint8_t masks[4] = {0x00, 0x80, 0x08, 0x88};
+    float scales[16], weight[32], sumx[33], sumw[33], max_scale = 0.0f, sumx2 = 0.0f, sigma2; int8_t L[32]; int idx[32], shifts[16], index[4]; uint8_t tmp[56];
+    uint8_t *qs = tmp + (isS ? 2 : 0), *qh = tmp + (isS ? 34 : 32);
+    memset(tmp, 0, sizeof tmp); memset(shifts, 0, sizeof shifts);
+    for (int i = 0; i < 256; i++) sumx2 = FA(0, xbl[i], xbl[i], sumx2);
+    sigma2 = 2.0f * sumx2 / 256.0f;
+    for (int ib = 0; ib < nsb; ib++) {
+        const float *xb = xbl + sb * ib, *xx; float max, scale, best_score = -1.175494351e-38f; int bi1 = -1, bi2 = -1, bk = isS ? 0 : -1, all_on = 1;
+        cx1_weights(xb, qwb ? qwb + sb * ib : 0, sb, sigma2, fz, weight);
+        max = fabsf(xb[0]); for (int i = 1; i < sb; i++) { float a = fabsf(xb[i]); if (a > max) max = a; }
+        if (max < c->eps) { scales[ib] = 0.0f; continue; }
+        scale = max; cx1_sort(xb, sb, idx);
+        if (isS) {
+            sumx[0] = sumw[0] = 0.0f;
+            for (int j = 0; j < sb; j++) { int i = idx[j]; sumx[j + 1] = GA(16, weight[i], xb[i], sumx[j]); sumw[j + 1] = sumw[j] + weight[i]; }
+            for (int i1 = 0; i1 <= sb; i1++) for (int i2 = i1; i2 <= sb; i2++) {
+                float a = sumx[i1] - sumx[0], b = sumx[i2] - sumx[i1], cc = sumx[sb] - sumx[i2], aw = sumw[i1] - sumw[0], bw = sumw[i2] - sumw[i1], cw = sumw[sb] - sumw[i2];
+                for (int sh = 1; sh >= -1; sh -= 2) {
+                    const float *xs = sh == 1 ? x_p : x_m;
+                    float sumqx = cx1_e3(gz, 17, a, xs[0], b, xs[1], cc, xs[2]), sumq2 = cx1_e3(gz, 19, aw * xs[0], xs[0], bw * xs[1], xs[1], cw * xs[2], xs[2]);
+                    if (sumq2 > 0 && sumqx * sumqx > best_score * sumq2) { scale = sumqx / sumq2; best_score = scale * sumqx; bi1 = i1; bi2 = i2; bk = sh; }
+                }
+            }
+        } else {
+            for (int i1 = 0; i1 <= sb; i1++) {
+                float q1x[4] = {0, 0, 0, 0}, q12[4] = {0, 0, 0, 0}, q2x[4], q22[4];
+                for (int j = 0; j < i1; j++) {       /* run 1, level -1: the same for every i2 */
+                    int i = idx[j]; float w = weight[i];
+                    for (int k = 0; k < 4; k++) { float xs = ((i < 8 ? k < 2 : (k & 1) == 0) ? x_p : x_m)[0]; q1x[k] = GA(27, w * xs, xb[i], q1x[k]); q12[k] = GA(28, w * xs, xs, q12[k]); }
+                }
+                memcpy(q2x, q1x, sizeof q2x); memcpy(q22, q12, sizeof q22);
+                for (int i2 = i1; i2 <= sb; i2++) {
+                    float sx[4], s2[4];
+                    if (i2 > i1) {                   /* run 2 grows by one weight, level 0 */
+                        int i = idx[i2 - 1]; float w = weight[i];
+                        for (int k = 0; k < 4; k++) { float xs = ((i < 8 ? k < 2 : (k & 1) == 0) ? x_p : x_m)[1]; q2x[k] = GA(27, w * xs, xb[i], q2x[k]); q22[k] = GA(28, w * xs, xs, q22[k]); }
+                    }
+                    memcpy(sx, q2x, sizeof sx); memcpy(s2, q22, sizeof s2);
+                    for (int j = i2; j < sb; j++) {  /* run 3, level +1 */
+                        int i = idx[j]; float w = weight[i];
+                        for (int k = 0; k < 4; k++) { float xs = ((i < 8 ? k < 2 : (k & 1) == 0) ? x_p : x_m)[2]; sx[k] = GA(27, w * xs, xb[i], sx[k]); s2[k] = GA(28, w * xs, xs, s2[k]); }
+                    }
+                    for (int k = 0; k < 4; k++) if (s2[k] > 0 && sx[k] * sx[k] > best_score * s2[k]) { scale = sx[k] / s2[k]; best_score = scale * sx[k]; bi1 = i1; bi2 = i2; bk = k; }
+                }
+            }
+        }
+        if (bi1 < 0) { scales[ib] = 0.0f; continue; }                /* no split scored above zero: ggml reads outside its buffer here */
+        for (int j = 0; j < bi1; j++) L[idx[j]] = 0;
+        for (int j = bi1; j < bi2; j++) L[idx[j]] = 1;
+        for (int j = bi2; j < sb; j++) L[idx[j]] = 2;
+        if (scale < 0) { for (int j = 0; j < sb; j++) L[j] = (int8_t)(2 - L[j]); scale = -scale; bk = isS ? -bk : 3 - bk; }
+        for (int k = 0; k < ngr; k++) {
+            int u = 0, gi;
+            xx = isS ? (bk == 1 ? x_p : x_m) : ((k == 0 ? bk < 2 : (bk & 1) == 0) ? x_p : x_m);
+            for (int j = 0; j < 8; j++) u |= L[8 * k + j] << (2 * j);
+            gi = c->map[u];
+            if (gi < 0) { all_on = 0; gi = cx1_best(c, gz, -gi - 1, xb + 8 * k, weight + 8 * k, scale, xx, L + 8 * k); }
+            index[k] = gi;
+        }
+        if (!all_on) {
+            float sumqx = 0.0f, sumq2 = 0.0f;
+            for (int k = 0; k < ngr; k++) {
+                const int8_t *pg = c->g + (size_t)index[k] * 8;
+                xx = isS ? (bk == 1 ? x_p : x_m) : ((k == 0 ? bk < 2 : (bk & 1) == 0) ? x_p : x_m);
+                for (int j = 0; j < 8; j++) { float w = weight[8 * k + j], q = xx[(pg[j] - 1) / 2]; sumqx = GA(23, w * q, xb[8 * k + j], sumqx); sumq2 = GA(24, w * q, q, sumq2); }
+            }
+            if (sumqx > 0 && sumq2 > 0) scale = sumqx / sumq2;
+        }
+        if (isS) {
+            unsigned h = 0;
+            for (int k = 0; k < 4; k++) { qs[4 * ib + k] = (uint8_t)index[k]; h |= (unsigned)(index[k] >> 8) << (3 * k); }
+            qh[2 * ib] = (uint8_t)h; qh[2 * ib + 1] = (uint8_t)(h >> 8);
+        } else { qs[2 * ib] = (uint8_t)index[0]; qs[2 * ib + 1] = (uint8_t)index[1]; qh[ib] = (uint8_t)((index[0] >> 8) | ((index[1] >> 8) << 4)); }
+        scales[ib] = scale; shifts[ib] = bk; if (scale > max_scale) max_scale = scale;
+    }
+    if (max_scale != 0.0f) {
+        float d = max_scale / 15.0f, id = 1.0f / d;
+        if (isS) {
+            uint16_t h = f2h(d * c->fudge);
+            tmp[0] = (uint8_t)h; tmp[1] = (uint8_t)(h >> 8);
+            for (int ib = 0; ib < 8; ib++) { int l = cx_ni(gz, 25, id, scales[ib]); l = l < 0 ? 0 : (l > 7 ? 7 : l); if (shifts[ib] == -1) l |= 8; qh[2 * ib + 1] |= (uint8_t)(l << 4); }
+        } else {
+            float sumqx = 0.0f, sumq2 = 0.0f; unsigned sc[4] = {0, 0, 0, 0}; uint16_t h;
+            for (int ib = 0; ib < 16; ib++) {
+                const float *xb = xbl + 16 * ib; int l = cx_ni(gz, 25, id, scales[ib]), sh = shifts[ib] < 0 ? 0 : shifts[ib]; l = l < 0 ? 0 : (l > 7 ? 7 : l);
+                sc[ib / 4] |= (unsigned)l << (3 * (ib % 4)); qh[ib] |= masks[sh];
+                cx1_weights(xb, qwb ? qwb + 16 * ib : 0, 16, sigma2, fz, weight);
+                for (int k = 0; k < 2; k++) {
+                    const float *xx = (k == 0 ? sh < 2 : (sh & 1) == 0) ? x_p : x_m; const int8_t *pg = c->g + (size_t)(qs[2 * ib + k] + ((qh[ib] << (8 - 4 * k)) & 0x700)) * 8;
+                    for (int j = 0; j < 8; j++) { float w = weight[8 * k + j], q = xx[(pg[j] - 1) / 2] * (float)(2 * l + 1); sumqx = GA(29, w * q, xb[8 * k + j], sumqx); sumq2 = GA(30, w * q, q, sumq2); }
+                }
+            }
+            if (sumq2 > 0) d = sumqx / sumq2;
+            h = f2h(d * c->fudge);
+            sc[0] |= (unsigned)(h & 0x000f) << 12; sc[1] |= (unsigned)(h & 0x00f0) << 8; sc[2] |= (unsigned)(h & 0x0f00) << 4; sc[3] |= (unsigned)(h & 0xf000);
+            for (int i = 0; i < 4; i++) { tmp[48 + 2 * i] = (uint8_t)sc[i]; tmp[49 + 2 * i] = (uint8_t)(sc[i] >> 8); }
+        }
+    }
+    memcpy(y, tmp, (size_t)(isS ? 50 : 56));
+}
 /* -> 0, or -1 for a type this routine does not cover (or one ggml does not quantise without a matrix). qw NULL: no matrix */
 EXPORT int gq_cbx_requant(int t, const float *ref, int64_t nblk, const float *qw, uint64_t fz, uint64_t gz, uint8_t *out) {
     cbx *c = cx_of(t); int bsz; cxs sx, *sp = 0; double *buf;
     if (!c || !c->map) return -1;
-    if (!qw && (c->t == T_IQ2_XXS || c->t == T_IQ2_XS)) return -1;
+    if (!qw && (c->t == T_IQ2_XXS || c->t == T_IQ2_XS || c->t == T_IQ1_S)) return -1;
+    if (c->mode == 9) {
+        bsz = c->t == T_IQ1_S ? 50 : 56;
+        for (int64_t b = 0; b < nblk; b++) cx1_block(c, ref + b * 256, qw ? qw + b * 256 : 0, fz, gz, out + b * bsz);
+        return 0;
+    }
     bsz = c->t == T_IQ2_XXS ? 66 : c->t == T_IQ2_XS ? 74 : c->t == T_IQ2_S ? 82 : c->t == T_IQ3_XXS ? 98 : 110;
     buf = (double *)malloc((size_t)17 * (size_t)(c->nmax + 1) * sizeof(double));          /* without it the plain search runs: same bytes, slower */
     if (buf) { sx.nmax = c->nmax + 1; sx.Q = buf; sx.P = buf + (size_t)8 * sx.nmax; sx.sc = buf + (size_t)16 * sx.nmax; sp = &sx; }
