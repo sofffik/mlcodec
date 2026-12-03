@@ -32,7 +32,7 @@ Decode, the integer coder's streams against pcodec 1.1.0 (level 8) on the SAME w
 | ERA5 2 m temperature / pressure | 2.29 / 2.35 x | 4.8 / 4.7 x |
 | ERA5 precipitation (median predictor) | 3.27 x | 6.2 x |
 | token streams (copy mode parts) | 2.4-2.5 x | 5.3-5.9 x |
-| large tensors (ids, smooth field) | 1.81-2.27 x | 2.1-3.2 x |
+| large tensors (ids, smooth field) | 1.81-2.27 x | 2.1-4.0 x |
 | 0..255 indices / 0/1 mask / position ids | 5.0 / 3.7 / 4.2 x | 6.2 / 4.9 / 7.0 x |
 Target "within 2x of pcodec at equal or smaller size": met on uint16 ids only (1.81 x); 2.2-2.35 x on the main
 cases. Measured reason it stops there: our time a value is symbols 1.7-2.4 ns (about 18 instructions a symbol:
