@@ -886,3 +886,23 @@ repository 15.87 % -> **5.53 %** of raw (predicted 5-9 %); rebuild EXACT (9 of 9
 Left unpaired: the 28 ffn_up matrices (two-sided scales) and 56 norm vectors. Benchmark total, COMPUTED from this line
 and the 19.53 % table: about 18.3 % (19.53 % before). Next: two-sided scales (row x column) for ffn_up - prediction
 (written now): the repository 5.53 % -> 2-3.5 %, the fp16 file 20.6 % -> 5-10 %.
+
+## ccore and HauhauCS: what reference is reachable? (written 15:34, before lowrank.py runs)
+ccore/Qwen3.5-4B-3D-Coder holds its OWN safetensors (4 files, 9.1 GB) next to its Q4_K_M and Q8_0; the benchmark took
+the card's base (Qwen3.5-4B) as reference, never these. HauhauCS: no unquantised Gemma-4-12B QAT weights are public; the
+nearest public file of the QAT model is google/gemma-4-12B-it-qat-q4_0-gguf (QAT weights sit near the Q4_0 grid).
+Predictions: (1) ccore's Q8_0 matches its own safetensors bit for bit in >= 99 % of blocks (the safetensors ARE the
+fine-tune): 75 %. (2) HauhauCS Q4_K_M minus google's Q4_0 (dequantised), per matrix: one singular value stands out
+of the quantisation noise in the matrices that write to the residual stream (attn_output, ffn_down) - abliteration is
+rank one there: 60 %. (3) ccore minus base Qwen3.5-4B: full rank (an ordinary fine-tune, not a merged LoRA): 70 %.
+OUTCOME lowrank.py (15:41, run 47117191223):
+(1) ccore Q8_0 against its OWN safetensors: 79.2-80.2 % of blocks exact (plain reading only, no fp16 reading tried);
+against the base Qwen3.5-4B: 0 %. So the safetensors in the repository ARE the fine-tune; the benchmark never used them
+(its upstream search skips the repository itself). ">= 99 %" not reached in this check - the remaining 20 % NOT
+measured (the fp16 reading is the first suspect). (3) "ccore minus base is full rank": moot - the right reference exists.
+(2) HauhauCS minus google's QAT Q4_0 (dequantised): |diff| / |w| 6.3-8.7 % (the Q4_K-vs-Q4_0 noise); in layer 10 no
+singular value stands out (top one 0.7-1.3 % of the energy); in layer 30 ffn_down one does (21 %). PARTLY: an edit of
+rank one is visible in some layers only, under quantisation noise everywhere. No cheap route found for HauhauCS beyond
+the measured 7-21 % with a file of another repository; not pursued further.
+Next: ccore with its own safetensors named (stref_self.py, job 8). Prediction: 55.72 % -> 0.1-2 % (the Q4_K_M and Q8_0
+derived from them; the mmproj file stays as it is).

@@ -26,7 +26,7 @@ def upstream(repo):
         try: info = api.model_info(cur, files_metadata=True)
         except Exception as e: return None, [], "cannot list %s (%s)" % (cur, type(e).__name__)
         st = [(s.rfilename, s.size or 0) for s in info.siblings if s.rfilename.endswith(".safetensors") and "adapter" not in s.rfilename.lower()]
-        if st and cur != repo:
+        if st and (cur != repo or os.environ.get("ST_SELF")):      # ST_SELF: the repository's own safetensors may be the reference (ccore)
             st.sort(key=lambda x: -x[1]); keep = []; tot = 0
             for fn, sz in st:
                 if tot + sz <= CAP and len(keep) < 16: keep.append(fn); tot += sz
