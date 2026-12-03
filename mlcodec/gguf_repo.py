@@ -559,6 +559,48 @@ def _hits(GQ, ty, blk, ref, threads):
     return z, res.size
 
 
+TERN = {"Q2_0": (64, 18), "PQ2_0": (128, 34), "PTQ1_0": (128, 28)}   # 2-bit and base-3 packings of one ternary code (fork source, commit 9470eb93)
+
+
+def _tern_decode(ty, raw):
+    """block bytes of a TERN type -> (codes uint8 one a weight, 0..3; fp16 bit pattern of the scale of each 64 weights)"""
+    qk, bs = TERN[ty]; b = np.frombuffer(raw, np.uint8).reshape(-1, bs)
+    if ty == "PTQ1_0":
+        d = b[:, 26:28].copy().view(np.uint16).reshape(-1); c = np.empty((len(b), 128), np.uint8)
+        for n, p3 in enumerate((1, 3, 9, 27, 81)):
+            v = (((b[:, :24].astype(np.uint16) * p3) & 0xFF) * 3) >> 8
+            c[:, n * 16:(n + 1) * 16] = v[:, :16]; c[:, 80 + n * 8:80 + (n + 1) * 8] = v[:, 16:24]
+            if n < 4: c[:, 120 + n * 2:122 + n * 2] = ((((b[:, 24:26].astype(np.uint16) * p3) & 0xFF) * 3) >> 8)
+    else:
+        d = b[:, :2].copy().view(np.uint16).reshape(-1); q = b[:, 2:]
+        c = np.stack([(q >> s_) & 3 for s_ in (0, 2, 4, 6)], axis=2).reshape(len(b), qk).astype(np.uint8)
+    return c.reshape(-1), (np.repeat(d, 2) if qk == 128 else d)
+
+
+def _tern_encode(ty, c, d64):
+    """the inverse: codes and 64-weight scales -> block bytes of TERN type ty (the fork's own quantisers' packing)"""
+    qk, bs = TERN[ty]; c = c.reshape(-1, qk).astype(np.uint16); out = np.zeros((len(c), bs), np.uint8)
+    if ty == "Q2_0":
+        z = (c == 1).all(1); d = np.where(z, np.uint16(0), d64)                    # an all-zero group has absmax 0
+        out[:, :2] = d.astype("<u2").view(np.uint8).reshape(-1, 2)
+        out[:, 2:] = (c[:, 0::4] | (c[:, 1::4] << 2) | (c[:, 2::4] << 4) | (c[:, 3::4] << 6)).astype(np.uint8)
+        return out.tobytes()
+    dh = d64.reshape(-1, 2); dv = dh.view(np.float16).astype(np.float32); d = np.where(dv[:, 0] >= dv[:, 1], dh[:, 0], dh[:, 1])   # absmax of 128 = the larger half
+    if ty == "PQ2_0":
+        out[:, :2] = d.astype("<u2").view(np.uint8).reshape(-1, 2)
+        out[:, 2:] = (c[:, 0::4] | (c[:, 1::4] << 2) | (c[:, 2::4] << 4) | (c[:, 3::4] << 6)).astype(np.uint8)
+        return out.tobytes()
+    t = np.minimum(c, 2)                                             # PTQ1_0: 5 trits a byte, the first the most significant, stored as ceil(v * 256 / 243)
+    for j, (a0, cc) in enumerate(((0, 16), (80, 8))):
+        v = np.zeros((len(c), cc), np.uint16)
+        for n in range(5): v = v * 3 + t[:, a0 + n * cc:a0 + (n + 1) * cc]
+        out[:, (0, 16)[j]:(0, 16)[j] + cc] = ((v * 256 + 242) // 243).astype(np.uint8)
+    v = np.zeros((len(c), 2), np.uint16)
+    for m in range(4): v = v * 3 + t[:, 120 + m * 2:122 + m * 2]
+    out[:, 24:26] = ((v * 3 * 256 + 242) // 243).astype(np.uint8); out[:, 26:28] = d.astype("<u2").view(np.uint8).reshape(-1, 2)
+    return out.tobytes()
+
+
 def _seat_key(GQ, t):
     """how good a reference this occurrence of a tensor is: finer first (FINE), then a float, then a larger dtype"""
     name, ty, n, off, nb = t[:5]
@@ -801,6 +843,11 @@ def _pack(paths, out_path, threads, level, log, external, laws, imatrix=None, hi
                     hx = max(_hits(GQ, bty_, a_, rx, threads)[0] for a_ in smps); hs = max(_hits(GQ, bty_, a_, rs_, threads)[0] for a_ in smps); smps = rx = rs_ = None
                     if hx > hs and predicted(xs[0], xs[1], {"rf": fidx[xs[0]], "rs": xwhere[(name, n)], "rt": xs[1][1]}, "outside"): continue
                 if predicted(sp, st_, {"rf": fidx[sp], "rs": where[(name, n)], "rt": st_[1]}, "seat"): continue
+                if ty in TERN and st_[1] in TERN and st_[2] == n and n % 128 == 0:     # the same ternary code in another packing
+                    src = bytes(mms[sp][st_[3]:st_[3] + st_[4]]); c_, d_ = _tern_decode(st_[1], src)
+                    x = np.frombuffer(mm, np.uint8, nb, off) ^ np.frombuffer(_tern_encode(ty, c_, d_), np.uint8); xz = zc_plain.compress(x.tobytes())
+                    if len(xz) < 0.5 * nb:
+                        k = o.put(xz); segs.append({"k": "tc", "len": nb, "b": k, "ty": ty, "rf": fidx[sp], "rs": where[(name, n)], "rt": st_[1]}); add("ternary repacked " + ty, k); continue
                 k = o.put(zc_plain.compress(bytes(mm[off:off + nb]))); segs.append({"k": "z", "len": nb, "b": k}); add("plain " + ty, k)
             sha = _sha(mm, 0, size)
             act = x = None
@@ -1274,6 +1321,13 @@ def _validate(man, csize):
                     raise ValueError("container: bad link")
                 tg = fs[sg["f"]]["segs"][sg["s"]]
                 if tg["len"] != sg["len"] or tg["k"] == "link": raise ValueError("container: bad link target")
+            if sg["k"] not in ("z", "mlc", "q", "fx", "link", "ext", "tc"): raise ValueError("container: unknown segment kind %r" % sg["k"])
+            if sg["k"] == "tc":                                          # a ternary packing of another file's tensor
+                rf, rs = sg.get("rf"), sg.get("rs")
+                if not (isinstance(rf, int) and 0 <= rf < len(fs) and isinstance(rs, int) and 0 <= rs < len(fs[rf]["segs"]) and (rf, rs) != (fi, si)) or man["version"] < 7: raise ValueError("container: bad seat pointer")
+                seat = fs[rf]["segs"][rs]
+                if seat["k"] != "z" or sg.get("ty") not in TERN or sg.get("rt") not in TERN or sg["len"] % TERN[sg["ty"]][1] or seat["len"] % TERN[sg["rt"]][1] \
+                        or sg["len"] // TERN[sg["ty"]][1] * TERN[sg["ty"]][0] != seat["len"] // TERN[sg["rt"]][1] * TERN[sg["rt"]][0] or (sg["len"] // TERN[sg["ty"]][1] * TERN[sg["ty"]][0]) % 128: raise ValueError("container: bad ternary segment")
             if sg["k"] in ("q", "fx"):
                 rf, rs, rt = sg.get("rf"), sg.get("rs"), sg.get("rt")
                 if not (isinstance(rf, int) and 0 <= rf < len(fs) and isinstance(rs, int) and 0 <= rs < len(fs[rf]["segs"])):
@@ -1391,7 +1445,7 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
         for i in need:
             for s in files[i]["segs"]:
                 if s["k"] == "link": more.add(s["f"])
-                if s["k"] in ("q", "fx"): more.add(s["rf"])
+                if s["k"] in ("q", "fx", "tc"): more.add(s["rf"])
                 if s["k"] == "z" and s.get("d"): more.add(0)
         if more <= need: break
         need |= more
@@ -1444,6 +1498,11 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
             for si, s in enumerate(x["segs"]):
                 if s["k"] == "z" and s.get("d") and phase == 0:
                     f.seek(int(offs[i][si])); f.write(zd_dict.decompress(blob(s["b"]), max_output_size=s["len"]))
+                if s["k"] == "tc" and phase == 1:                          # a ternary packing of a tensor written before
+                    src = rmap(s["rf"])[int(offs[s["rf"]][s["rs"]]):int(offs[s["rf"]][s["rs"]]) + files[s["rf"]]["segs"][s["rs"]]["len"]]
+                    c_, d_ = _tern_decode(s["rt"], bytes(src)); xr = np.frombuffer(zd_plain.decompress(blob(s["b"]), max_output_size=s["len"]), np.uint8)
+                    if xr.size != s["len"]: raise ValueError("container: ternary residual has the wrong length")
+                    f.seek(int(offs[i][si])); f.write((np.frombuffer(_tern_encode(s["ty"], c_, d_), np.uint8) ^ xr).tobytes()); continue
                 if s["k"] not in ("q", "fx") or bool(files[s["rf"]].get("ext")) != (phase == 0): continue
                 rf, rs, rt = s["rf"], s["rs"], s["rt"]
                 rinfo = (s.get("name", ""), rt, None, int(offs[rf][rs]), files[rf]["segs"][rs]["len"])

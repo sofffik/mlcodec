@@ -565,5 +565,45 @@ with tempfile.TemporaryDirectory() as d:
         except ValueError: return True
     check("a hint on a type without one, a hint that is no blob index, or one out of range is refused",
           refused_h(lambda q: q[0].update(ty="IQ4_XS")) and refused_h(lambda q: q[0].update(hint="x")) and refused_h(lambda q: q[0].update(hint=10 ** 6)) and not refused_h(lambda q: None))
+# ---- the PrismML fork's ternary packings (Q2_0 id 42, PQ2_0 id 142, PTQ1_0 id 143): one code, three files
+def write_raw(path, tensors, align=32):
+    """a minimal GGUF v3 file with raw tensors of any type id: [(name, dims, type id, bytes)]"""
+    import struct as S
+    def st(b): return S.pack("<Q", len(b)) + b
+    head = b"GGUF" + S.pack("<IQQ", 3, len(tensors), 1) + st(b"general.architecture") + S.pack("<I", 8) + st(b"llama"); off = 0; offs = []
+    for name, dims, tid, raw in tensors:
+        offs.append(off); head += st(name.encode()) + S.pack("<I", len(dims)) + S.pack("<%dQ" % len(dims), *dims) + S.pack("<IQ", tid, off); off += -(-len(raw) // align) * align
+    head += b"\0" * (-len(head) % align)
+    with open(path, "wb") as f:
+        f.write(head)
+        for (name, dims, tid, raw) in tensors: f.write(raw + b"\0" * (-len(raw) % align))
+with tempfile.TemporaryDirectory() as d:
+    r_ = np.random.default_rng(31); rows, cols = 24, 512
+    codes = r_.choice([0, 1, 2], size=rows * cols, p=[0.3, 0.4, 0.3]).astype(np.uint8); codes[: 2 * 64] = 1       # two all-zero 64-groups
+    d64 = np.repeat(np.abs(r_.standard_normal(rows * cols // 128) * 0.02 + 0.01).astype(np.float16).view(np.uint16), 2)
+    raws = {ty: G._tern_encode(ty, codes, d64) for ty in G.TERN}
+    raws2 = {ty: G._tern_encode(ty, np.roll(codes, 777), np.roll(d64, 6)) for ty in G.TERN}      # a second, different tensor
+    rt = {ty: G._tern_decode(ty, raws[ty]) for ty in G.TERN}
+    check("ternary packings: every type decodes to the codes it was made from",
+          all(np.array_equal(rt[ty][0], codes) for ty in G.TERN) and np.array_equal(rt["PTQ1_0"][1], rt["PQ2_0"][1]))
+    files = []
+    for ty, tid in (("Q2_0", 42), ("PQ2_0", 142), ("PTQ1_0", 143)):
+        p_ = os.path.join(d, "t-%s.gguf" % ty.lower()); write_raw(p_, [("blk.0.ffn_up.weight", (cols, rows), tid, raws[ty]), ("blk.0.attn_q.weight", (cols, rows), tid, raws2[ty])]); files.append(p_)
+    bz = os.path.join(d, "tern-zstd.fdlg"); bx = os.path.join(d, "tern.fdlg")
+    import zstandard as zs_; alone = sum(len(zs_.ZstdCompressor(level=9).compress(open(p_, "rb").read())) for p_ in files)
+    G.pack(files, bx, log=lambda s: None); rb = os.path.join(d, "tern-rb"); G.unpack(bx, rb, log=lambda s: None)
+    with open(bx, "rb") as fh: man = G._manifest(fh)
+    ntc = sum(1 for x in man["files"] for sg in x["segs"] if sg["k"] == "tc")
+    check("ternary packings: two of three files repacked from the third (%d segments), %d bytes against %d with zstd, byte-identical" % (ntc, os.path.getsize(bx), alone),
+          ntc == 4 and os.path.getsize(bx) < 0.6 * alone and all(open(p_, "rb").read() == open(os.path.join(rb, os.path.basename(p_)), "rb").read() for p_ in files))
+    rb1 = os.path.join(d, "tern-rb1"); want = [os.path.basename(p_) for p_ in files if "ptq1" in p_][0]; G.unpack(bx, rb1, names=[want], log=lambda s: None)
+    check("ternary packings: a repacked file alone is rebuilt with its source", os.listdir(rb1) == [want] and open(os.path.join(rb1, want), "rb").read() == open(os.path.join(d, want), "rb").read())
+    def refused_t(change):
+        with open(bx, "rb") as fh: m_ = G._manifest(fh)
+        q = [g for x in m_["files"] for g in x["segs"] if g["k"] == "tc"]; change(q, m_)
+        try: G._validate(m_, os.path.getsize(bx)); return False
+        except ValueError: return True
+    check("ternary packings: an unknown segment kind, a bad type or a seat pointer to itself is refused",
+          refused_t(lambda q, m_: q[0].update(k="zz")) and refused_t(lambda q, m_: q[0].update(ty="Q4_K")) and refused_t(lambda q, m_: q[0].update(rt="F16")) and not refused_t(lambda q, m_: None))
 print("gguf repo tests %s" % ("passed" if not FAILS else "FAILED: " + ", ".join(FAILS)))
 sys.exit(1 if FAILS else 0)

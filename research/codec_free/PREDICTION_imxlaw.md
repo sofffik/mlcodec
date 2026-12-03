@@ -933,3 +933,11 @@ instead of 128): 70 %.
 OUTCOME tern2.py (16:04, run 47122186931): HELD, fully. 202 tensors in all three files; on 12 of them (2,048
 groups of 128 each): PTQ1_0 codes = PQ2_0 codes 100.000 %, d equal 100 %; Q2_0 codes = PQ2_0 codes 100.000 %, PQ2_0's d
 = the larger of the two Q2_0 d 100 %; code 3 never used. The three files are one ternary model in three packings.
+
+## Ternary packings in the package (written 16:12, before the benchmark run)
+Code: gguf_parse knows ids 42 / 142 / 143 (Q2_0, PQ2_0, PTQ1_0); gguf_repo._tern_decode / _tern_encode (the fork's
+packing); a tensor of one of these types whose seat (the same tensor in another file) is of another of them is stored
+as the repacked seat XOR the file (segment kind "tc"). The validator now refuses unknown segment kinds. Test: two of
+three files repacked, 7.2 KB against 16.1 KB with zstd, byte-identical, a repacked file alone rebuilt with its source.
+Prediction for prism-ml/Ternary-Bonsai-2-9B-gguf (stref job 1; now 61.47 %): 25-35 % - the PQ2_0 and PTQ1_0 files
+(4.4 GB) become nearly free, the Q2_0 seat and the two Q8_0 files stay as they are. Rebuild byte-identical.
