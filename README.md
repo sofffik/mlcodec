@@ -219,9 +219,10 @@ recognises `FDL4STRM` files. Both streaming commands accept `--ref`; compression
 
 | level | what |
 |---|---|
-| `0` / default | fast: length-limited prefix codes, 8 bit streams, one pass |
-| `1` / compact | rANS, about 0.3–0.9% smaller, slower to decode |
-| `2` | same as `0`, kept for callers; differs only in that block modes 11-12 against a reference are not tried |
+| `0` / default | fast: length-limited prefix codes, 8 bit streams, one pass. Against a reference it also marks unchanged values and writes small steps as one byte code each (block modes 11, 12). That is a speed trade: a light fine-tune decodes 2.2-2.6x faster and costs 2.4-3.1 points of raw more than under `2` |
+| `1` / compact | rANS, the smallest: about 0.3–0.9% smaller on single files and checkpoints, up to a third smaller than `0` on light fine-tunes; slower to decode |
+| `2` | `0` without block modes 11-12: on a light fine-tune 0.0701 of raw where `0` writes 0.0936, at 349 against 893 MB/s decode on one thread; the same file as `0` on everything else |
+| `"auto:<MB/s>"` | per block, whichever of `0` / `1` loads sooner from storage of that speed |
 
 ## Formats
 

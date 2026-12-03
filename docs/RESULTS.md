@@ -33,7 +33,7 @@ Rows that conflict with another document or with the raw file are flagged "see D
 | 12 | Cost of the checked decoder | "4-15 % decode" (FINDINGS); e.g. fp32 delta 997 to 953 MB/s | MEASURED | EPYC 7763, Neoverse-N2, one thread | unchecked round-12 source | `benchmarks/results/server-0.2.7/` [exists] |
 | 13 | Profile `auto` | never worse than the better profile by more than 1.9 % | MEASURED | FINDINGS.md section 1 | fast and compact | `r48`, `r51`, `r54`, `r55` mention auto [exists; figure not located] |
 | 14 | Mode 13 share of the gain | "the whole size gain since 0.2.9 (0.6-6 %)" | MEASURED | rounds 50 / 52 ablation | mode 0 | `r50`, `r52` [exists] |
-| 15 | Modes 11 / 12 in the fast profile | lr1e-5 fine-tune 0.0666 to 0.0936 (+40 %, i.e. worse) | MEASURED | rounds 50 / 52 | 0.2.9 | `r50`, `r52` [exists] |
+| 15 | Modes 11 / 12 in the fast profile | light fine-tunes: 0.0936 against 0.0701 without them (lr1e-5), 0.1163 against 0.0857 (NuExtract-1.5-tiny): +2.4-3.1 points of raw, decode 2.2-2.6x faster; heavier fine-tunes unchanged. ("0.0666 to 0.0936, +40 %" compared with version 0.2.9, whose fast profile wrote compact blocks there) | MEASURED | five real fine-tunes, free 4-core server | the same build without the byte forms; compact | `research/finish/results/m1112_result.txt` [seen]; `r53` ubuntu [seen: A / B / C / D sizes and speeds] |
 
 ## 2. Checkpoints and fine-tunes against a reference
 

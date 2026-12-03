@@ -58,7 +58,7 @@ That is why those rows are closed, and it is a result, not a failure.
 
 | Mechanism | The catch |
 |---|---|
-| Mode 11 (unchanged values marked), mode 12 (small steps as bytes) | **Ablation (rounds 50/52): change NOTHING in compact on every data set tested, and the FAST profile is BIGGER on light fine-tunes than 0.2.9 was (lr1e-5 0.0666 -> 0.0936, +40%).** They buy decode speed in fast, not size. Decide: gate them to where they pay, or remove. |
+| Mode 11 (unchanged values marked), mode 12 (small steps as bytes) | **SETTLED 2026-12-03: a decode-speed trade of the fast profile, kept and labelled** (free 4-core server, five real fine-tunes, `research/finish/results/m1112_result.txt`). On the two light fine-tunes the fast profile is 2.4-3.1 points of raw larger than without these modes (0.0936 against 0.0701, 0.1163 against 0.0857: +34-36 % of a small file) and decodes 2.2-2.6x faster (893 against 349 and 756 against 338 MB/s on one thread), encodes 2.1-2.3x faster; the larger file loads sooner from any storage faster than 13-34 MB/s. On the three heavier fine-tunes the files are equal to 0.01 MB. A tolerance gate was built and measured and is no compromise: "a byte form only if at most 3 / 10 / 25 % larger than the delta coder's block" gives the size AND the speed of "no byte forms"; 50 % gives the shipped file. The 0.0666 of version 0.2.9 was the fast profile falling back to the compact coder's blocks on that model, at the compact coder's speed (339 MB/s). Bound: a byte-form block costs at most about 2.3 bits a value. Size first = profile `compact` (0.0626 / 0.0786, not changed by these modes); storage-aware = profile `auto`; the fast profile's blocks without the byte forms = profile `2`. Still open (speed, not size): when the byte forms are tried and rejected the fast profile encodes slower (smol-sft-test 319 against 652 MB/s; the Instruct fine-tunes -10 %). |
 | Mode 13 decode cost | 10-19% slower than mode 0; per-symbol tables recovered 1.11-1.25x; on light fine-tune data compact decode 952 -> 296 MB/s |
 | Optimizer-rule prediction | **zero gain on dense large-scale pretraining** (Deep Ignorance 6.9B: prediction never chosen) while it costs +7-24% load and +20-31% save. Must stay off for dense pretraining state; keep for fine-tunes and sparse embeddings |
 | Exact lazy optimizer state (untouched values as a function of last change + steps) | real only where gradients are exactly zero: input embeddings 94.8-99.8%, other tensors 0.4-5.3%, ~1% of state in a multi-billion model. Value is in recommender-style sparse tables - never measured there |
@@ -109,8 +109,7 @@ In rough order of value.
 2. **Move the rule detectors in.** `sao2.py`, `metrics2.py`, the ERA5 step finder and the industry-study
    detectors are the same principle as the package's own prediction rules, but they are not in the package.
    One front end: try each detector on a sample, keep the rule in the block header, code the residual.
-3. **Settle modes 11 / 12.** They are the only place where the package today is measurably worse than 0.2.9 was.
-   Gate or remove; do not carry them as "features".
+3. **Settle modes 11 / 12.** Settled 2026-12-03 by measurement on a server: kept as a labelled decode-speed trade of the fast profile (section 2); a tolerance gate was measured and rejected.
 4. **Keep every rule gated by a measurement, not by a name.** The optimizer rule is worth 6 points on a small
    fine-tune and exactly nothing on dense 6.9B pretraining, while costing save and load time.
 
@@ -197,7 +196,7 @@ usable part out. Every row here is "what we now do differently", not "what faile
 | Low-rank part + exact residual | **Energy captured does not become bits**: the residual's cost is in the low mantissa bits. This single rule screens out a whole family of "approximate + exact correction" ideas cheaply - it already killed the activations fp8-predictor idea on paper. |
 | Single bf16 file (~65%) | A floor worth quoting to a buyer: nobody beats it by more than 1-2%, so **the money is in relations between files**, not in a better single-file coder. |
 | GGUF single file (4-6 points) | That closure is what redirected the work to the cross-quant finding, worth 10-20x more. Closure as navigation. |
-| Modes 11 / 12 (no size gain) | They are a decode-speed trade, and `auto` already weighs bytes against decode nanoseconds. Keep them labelled as speed, never as size. |
+| Modes 11 / 12 (no size gain) | They are a decode-speed trade, and `auto` already weighs bytes against decode nanoseconds. Keep them labelled as speed, never as size. Measured 2026-12-03: +2.4-3.1 points of raw for 2.2-2.6x decode on light fine-tunes, nothing on heavy ones (`research/finish/results/m1112_result.txt`). |
 | Her motion models for checkpoints (<1%) | They proved checkpoint deltas are dominated by **step distance, not structure** - which is why the step-distance table (1 step 58%, 10 steps 63%, 1000 steps 73%, 10000 steps 77%) is the thing to quote to a trainer. |
 
 ### Findings that belong with them, measured and easy to drop from a summary

@@ -50,3 +50,40 @@ reference points.
   users to `compact` and storage-aware users to `auto`. No code change beyond the refactor.
 - If some tolerance keeps at least half of the decode gain for less than half of the size cost: make it the rule.
 - If a model shows the shipped rule larger AND not faster: gate that case (that is what build P tests).
+
+## Outcome (run 47089944803, AMD EPYC 7763, 4 cores, 2026-12-03; `results/m1112_result.txt`)
+
+| fine-tune (values equal to the base) | fast, shipped | fast, no byte forms | tolerance 3 / 10 / 25 % | tolerance 50 % | smaller-or-rANS | compact |
+|---|---|---|---|---|---|---|
+| lr1e-5 (76.1 %) | 0.0936, decode 893 MB/s | 0.0701, 349 | 0.0698-0.0699, 349 | 0.0933, 882 | 0.0935, 898 | 0.0626, 337 |
+| NuExtract-1.5-tiny (82.7 %) | 0.1163, 756 | 0.0857, 338 | 0.0848-0.0854, 334-344 | 0.1103, 610 | 0.1163, 758 | 0.0786, 336 |
+| smol-sft-test (34.7 %) | 0.1934, 897 | 0.1934, 893 | 0.1934 | 0.1934 | 0.1934 | 0.1827, 337 |
+| SmolLM2-360M-Instruct (2.6 %) | 0.4605, 783 | 0.4605, 784 | 0.4605 | 0.4605 | 0.4605 | 0.4374, 336 |
+| Qwen2.5-0.5B-Instruct (2.1 %) | 0.4705, 768 | 0.4705, 767 | 0.4705 | 0.4705 | 0.4705 | 0.4457, 337 |
+
+(sizes of raw; decode MB/s on one thread; every output decoded by the shipped build and compared)
+
+Against the prediction:
+1. lr1e-5: shipped 0.0936 as predicted; "no byte forms" is 0.0701, not the 0.0666 I wrote. 0.0666 was version
+   0.2.9, whose fast profile wrote compact blocks for the whole model; the current delta coder keeps its fast
+   blocks wherever they are within 3 % and so lands 5 % above compact's older figure. Decode 2.56x (predicted
+   about 2.7x). Tolerances and the smaller-or-rANS rule behave as predicted.
+2. NuExtract: 0.1163 against 0.0857, decode 2.24x: as predicted.
+3. The three other models: identical files in all seven builds: as predicted.
+4. Break-even storage speed: 13 and 19 MB/s on one decoding thread (predicted 15-60), 21 and 34 MB/s on four
+   (predicted 60-250: WRONG, too high). Cause: I divided the saved decode time by the thread count. On this
+   4-core runner both decoders gain only about 1.6x from one thread to four (893 -> 1413 and 349 -> 544 MB/s), so
+   the saved time shrinks by 1.5x, not 4x.
+5. No tolerance from 3 to 25 % is a compromise: held. 50 % on NuExtract is a partial one (+28.7 % for 1.8x) and
+   equals the shipped file on lr1e-5.
+
+Not predicted, found in the same table: the byte forms cost ENCODE time when they are tried and rejected.
+smol-sft-test: shipped 319 MB/s against 652 without them; the two Instruct models 519 / 579 and 495 / 548. A
+cheaper first look (the bit count on the sample before the full pass) would remove most of it. Not done; it
+changes speed only.
+
+Decision, by the rule written above before the run: the shipped rule stays; modes 11 and 12 are labelled a
+decode-speed trade of the fast profile in `README.md`, `STATUS.md`, `FINDINGS.md` and `docs/RESULTS.md`, with the
+price (+2.4-3.1 points of raw on light fine-tunes, nothing elsewhere) and the bound (about 2.3 bits a value).
+The encoder choice without them already exists and needs no format change: profile `2` writes the same bytes as
+the "no byte forms" build (checked on ten blocks of both widths). Size first: `compact`. By storage speed: `auto`.
