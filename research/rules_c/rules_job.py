@@ -8,6 +8,9 @@ usage: python rules_job.py <job>      results: stdout and rules_results_<job>.tx
   westermo   the 18 held-out servers of the Westermo set
   era5new    ERA5 surface variables of other years          (hours and variables: ERA5_HOURS, ERA5_VARS below)
   era5lev    ERA5 pressure-level variables of other years
+  tables     more public float tables of the `sao` kind: six other catalogues in the same binary format from the
+             Telescope Data Center, and two NCEP/NCAR reanalysis files (float32 unpacked from packed integers)
+  rates2     monitoring exports from other tool chains: TimeTrack (Zenodo 15442251), Exathlon (one trace)
 Data is downloaded here (never stored in the repository). With RULES_SMOKE=1 the job runs on local files named by
 MLCODEC_SAO / MLCODEC_ERA5 / MLCODEC_WESTERMO and on a small part of them: that checks the plumbing, not the numbers.
 """
@@ -243,7 +246,160 @@ def era5_survey(tag, variables, hours, levels):
             % (tag, tot["fields"], tot["rule"], 8 * tot["stored"] / n, 8 * tot["pcodec auto 8"] / n, 8 * tot["best pcodec"] / n, 8 * tot["ours"] / n, 100 * (tot["ours"] / tot["stored"] - 1), 100 * (tot["ours"] / tot["best pcodec"] - 1)))
 
 
-JOBS = {"tests": job_tests, "sao": job_sao, "era5lab": job_era5lab, "westermo": job_westermo,
+# ---------------------------------------------------------------- more public float tables (step 3)
+TDC = "http://tdc-www.harvard.edu/catalogs/"       # the Telescope Data Center's binary catalogues: the family Silesia `sao` comes from
+TDC_FILES = [("PPM", "PPM", None), ("IRAS", "IRAS", None), ("BSC5", "BSC5", None), ("SKY2000", "sky2k.tar.gz", "sky2k"), ("Hipparcos", "hipparcos.tar.gz", "hipparcos"),
+             ("Hipparcos Input Catalogue", "hipinput.tar.gz", "hipinput"), ("SAO from the same server", "SAO", None)]
+
+
+def tdc_dtype(head):
+    """the record layout from the 28-byte header (7 int32: STAR0, STAR1, STARN, STNUM, MPROP, NMAG, NBENT), as documented
+    at tdc-www.harvard.edu/catalogs/catalogsb.html; the byte order is the one that gives a sane record length"""
+    for e in (">", "<"):
+        h = np.frombuffer(head[:28], e + "i4")
+        if 0 < h[6] < 1024:
+            break
+    else:
+        raise SystemExit("TDC header: no sane record length")
+    f = []
+    if h[3] == 1: f.append(("xno", e + "f4"))
+    elif h[3] == 4: f.append(("id", e + "i4"))
+    elif h[3] != 0: raise SystemExit("TDC header: catalogue numbers of kind %d are not handled" % h[3])
+    f += [("ra", e + "f8"), ("dec", e + "f8"), ("sp", "S2"), ("mag", e + "i2", (abs(int(h[5])),))]
+    if h[4] != 0: f += [("pra", e + "f4"), ("pdec", e + "f4")]
+    dt = np.dtype(f)
+    if dt.itemsize != h[6]:
+        raise SystemExit("TDC header: layout of %d bytes, header says %d" % (dt.itemsize, h[6]))
+    return dt, abs(int(h[2])), e
+
+
+def fake_tdc(n=30000):
+    """SMOKE only: a made-up catalogue in the format (big-endian, catalogue numbers, 2 magnitudes, proper motions)"""
+    r = np.random.default_rng(3); dt = np.dtype([("id", ">i4"), ("ra", ">f8"), ("dec", ">f8"), ("sp", "S2"), ("mag", ">i2", (2,)), ("pra", ">f4"), ("pdec", ">f4")])
+    rec = np.zeros(n, dt); rec["id"] = np.arange(1, n + 1); rec["ra"] = np.sort(r.integers(0, 86_400_000, n)) * (np.pi / 43200e3); rec["dec"] = r.integers(-32_000_000, 32_000_000, n) * (np.pi / 648000e2)
+    rec["sp"] = b"A0"; rec["mag"] = r.integers(-100, 1500, (n, 2)); rec["pra"] = r.integers(-500, 500, n) * (np.pi / 43200e4); rec["pdec"] = r.integers(-500, 500, n) * (np.pi / 648000e3)
+    return np.array([0, 1, n, 4, 1, 2, dt.itemsize], ">i4").tobytes() + rec.tobytes()
+
+
+def record_rows(tag, data, dt, offset):
+    from pcodec import ModeSpec
+    raw = len(data); rec = np.frombuffer(data[offset:offset + (raw - offset) // dt.itemsize * dt.itemsize], dt); N = len(rec)
+    say("%s: %d bytes, %d records of %d bytes; bits are per record" % (tag, raw, N, dt.itemsize))
+    notes = []; rules.encode_records(data, dt, offset, explain=notes)
+    for s in notes: say("   " + s[:150])
+    for eff in (1, 0):
+        for t in (1, 4):
+            run(tag, "ours: rules, effort %d" % eff, t, raw, N, lambda: rules.encode_records(data, dt, offset, threads=t, effort=eff), lambda b: rules.decode_records(b, threads=t), lambda o: o == data)
+    cols = []; names = []
+    for name in dt.names:                               # pcodec gets every column in the machine's own byte order
+        c = np.ascontiguousarray(rec[name]); c = c.view("<u2") if c.dtype.kind == "S" else c.astype(c.dtype.newbyteorder("="))
+        for k in range(c.shape[1] if c.ndim == 2 else 1):
+            cols.append(np.ascontiguousarray(c[:, k] if c.ndim == 2 else c)); names.append(name if c.ndim == 1 else "%s%d" % (name, k))
+    pcodec(tag, cols, raw, N, "pcodec per column (auto, level 8)")
+    pcodec(tag, cols, raw, N, "pcodec per column (auto, level 12)", level=12, threads_list=(1,))
+    modes = []; sizes = []
+    for c in cols:
+        cand = [(len(pco_one(c, 12)), None, "auto"), (len(pco_one(c, 12, ModeSpec.try_dict())), ModeSpec.try_dict(), "dict")]
+        r = rules.detect(c) if c.dtype.kind == "f" else None
+        if r is not None:
+            cand.append((len(pco_one(c, 12, ModeSpec.try_float_mult(r["step"]))), ModeSpec.try_float_mult(r["step"]), "float-mult with our step"))
+        k = min(range(len(cand)), key=lambda i: cand[i][0]); modes.append(cand[k][1]); sizes.append("%s %d (%s)" % (names[len(sizes)], cand[k][0], cand[k][2]))
+    say("   pcodec, best mode per column (level 12): " + ", ".join(sizes))
+    pcodec(tag, cols, raw, N, "pcodec, best mode per column GIVEN OUR STEP", level=12, modes=modes, threads_list=(1,))
+    zstd19(tag, data, N); xz9e(tag, data, N, threads_list=(1,))
+
+
+def job_tables():
+    import io, tarfile
+    files = [("made-up catalogue", None, None)] if SMOKE else TDC_FILES
+    for tag, name, member in files:
+        if SMOKE:
+            data = fake_tdc()
+        else:
+            data = open(fetch(TDC + name, WORK + "/tdc/" + name), "rb").read()
+            if member:
+                tf = tarfile.open(fileobj=io.BytesIO(data), mode="r:gz"); hit = [m for m in tf.getmembers() if os.path.basename(m.name) == member]
+                if len(hit) != 1:                       # a name that matches no member, or two, stops the job: it never guesses
+                    raise SystemExit("%s: %d members named %s in the archive (%s)" % (tag, len(hit), member, [m.name for m in tf.getmembers()][:6]))
+                data = tf.extractfile(hit[0]).read()
+        dt, n, e = tdc_dtype(data)
+        if 28 + n * dt.itemsize != len(data):
+            raise SystemExit("%s: %d bytes, header says %d" % (tag, len(data), 28 + n * dt.itemsize))
+        record_rows("catalogue " + tag + (" (big-endian)" if e == ">" else " (little-endian)"), data, dt, 28)
+    try:
+        import netCDF4
+    except ImportError:
+        say("SKIP | NOAA PSL reanalysis: netCDF4 missing"); return
+    for var, url in (() if SMOKE else (("air", "https://downloads.psl.noaa.gov/Datasets/ncep.reanalysis/surface/air.sig995.2023.nc"), ("slp", "https://downloads.psl.noaa.gov/Datasets/ncep.reanalysis/surface/slp.2023.nc"),
+                                      ("air", "https://downloads.psl.noaa.gov/Datasets/ncep.reanalysis/surface/air.sig995.2022.nc"))):
+        p = fetch(url, WORK + "/psl/" + url.rsplit("/", 1)[1]); ds = netCDF4.Dataset(p); ds.set_auto_maskandscale(False); v = ds[var]
+        a = np.ascontiguousarray(v[:]); tag = "NCEP/NCAR reanalysis " + url.rsplit("/", 1)[1]
+        say("%s: variable %s %s %s, file %d bytes (netCDF-4, deflate + shuffle); attributes %s; %s" % (tag, var, a.dtype, a.shape, os.path.getsize(p), {k: str(v.getncattr(k))[:30] for k in v.ncattrs() if k in ("scale_factor", "add_offset", "precision", "least_significant_digit", "units")}, rules.explain(a)[:140]))
+        if a.dtype != np.float32:
+            say("SKIP | %s | not float32 in the file" % tag); continue
+        raw = a.nbytes; vals = a.size
+        row(tag, "as stored (netCDF-4 deflate + shuffle; whole file with its axes)", 1, raw, os.path.getsize(p), vals, 0, 0, True, "size only")
+        for t in (1, 4):
+            run(tag, "ours: rules.encode (one rule for the year)", t, raw, vals, lambda: rules.encode(a, threads=t), lambda b: rules.decode(b, threads=t), lambda o: bitsame(o, a))
+        run(tag, "ours: rules.encode_each (one rule per time step)", 4, raw, vals, lambda: rules.encode_each(a, threads=4), lambda b: rules.decode(b, threads=4), lambda o: bitsame(o, a))
+        flat = [np.ascontiguousarray(a).ravel()]
+        pcodec(tag, flat, raw, vals, "pcodec (auto, level 8)", threads_list=(1,)); pcodec(tag, flat, raw, vals, "pcodec (auto, level 12)", level=12, threads_list=(1,))
+        from pcodec import ModeSpec
+        pcodec(tag, flat, raw, vals, "pcodec, Dict mode forced (level 8)", modes=[ModeSpec.try_dict()], threads_list=(1,))
+        r = rules.detect(a)
+        if r is not None:
+            pcodec(tag, flat, raw, vals, "pcodec, FloatMult forced with OUR step (level 8)", modes=[ModeSpec.try_float_mult(r["step"])], threads_list=(1,))
+        zstd19(tag, a.tobytes(), vals); xz9e(tag, a.tobytes(), vals, threads_list=(1,))
+        os.remove(p)
+
+
+def table_rows(tag, tab, names):
+    raw = tab.nbytes; values = tab.size; notes = []; rules.encode_table(tab, explain=notes); kinds = {}
+    for s in notes[1 if notes and notes[0].startswith("shared") else 0:]:
+        k = "const" if s == "const" else "grid" if s.startswith("grid") else "count" if s.startswith("counter") else "fcount" if s.startswith("float counter") else "ranks" if "coded as ranks" in s else "none" if "no whole-number rule" in s else "own rule"
+        kinds[k] = kinds.get(k, 0) + 1
+    say("%s: %d rows x %d columns, %.1f MB as float64, %d nan; bits are per value; columns found as %s" % (tag, tab.shape[0], tab.shape[1], raw / 1e6, int(np.isnan(tab).sum()), kinds))
+    for s in [x for x in notes if "own rule" in x][:6]: say("   e.g. " + s[:170])
+    for eff in (1, 0):
+        for t in (1, 4):
+            run(tag, "ours: rules.encode_table, effort %d" % eff, t, raw, values, lambda: rules.encode_table(tab, threads=t, effort=eff), lambda b: rules.decode_table(b, threads=t), lambda o: bitsame(o, tab))
+    cols = [np.ascontiguousarray(tab[:, j]) for j in range(tab.shape[1])]
+    pcodec(tag, cols, raw, values, "pcodec per column (auto, level 8)")
+    pcodec(tag, cols, raw, values, "pcodec per column (auto, level 12)", level=12, threads_list=(1,))
+    allb = np.ascontiguousarray(tab.T).tobytes()
+    zstd19(tag, allb, values); xz9e(tag, allb, values, threads_list=(1,)); parquet_zstd(tag, tab, names, values)
+
+
+def csv_table(path, nrows=None):
+    """numeric columns of a CSV as float64 (the nearest double to each text); columns that are not numbers are dropped"""
+    import pandas as pd
+    df = pd.read_csv(path, float_precision="round_trip", nrows=nrows, low_memory=False)
+    num = df.select_dtypes(include=[np.number]); dropped = [c for c in df.columns if c not in num.columns]
+    return [str(c) for c in num.columns], np.ascontiguousarray(num.to_numpy(np.float64)), dropped
+
+
+def job_rates2():
+    import zipfile
+    Z = "https://zenodo.org/api/records/15442251/files/%s/content"
+    sets = [("TimeTrack network throughput (7 nodes, 45 s, 30 days)", Z % "throughputs_dataset.csv", "tt_throughputs.csv"), ("TimeTrack compute and disk (same cluster)", Z % "compute_dataset.csv", "tt_compute.csv"),
+            ("Exathlon Spark trace app1/1_0_100000_15 (1 s, values rounded to 0.1)", "https://raw.githubusercontent.com/exathlonbenchmark/exathlon/master/data/raw/app1/1_0_100000_15.zip", "exathlon.zip")]
+    for tag, url, fn in sets:
+        if SMOKE:
+            p = os.environ["MLCODEC_WESTERMO"]
+        else:
+            p = fetch(url, WORK + "/rates2/" + fn)
+            if fn.endswith(".zip"):
+                z = zipfile.ZipFile(p); m = [x for x in z.namelist() if x.endswith(".csv")]
+                if len(m) != 1:
+                    raise SystemExit("%s: %d csv files in the zip, expected 1: %s" % (tag, len(m), m[:4]))
+                z.extract(m[0], WORK + "/rates2"); p = os.path.join(WORK, "rates2", m[0])
+        names, tab, dropped = csv_table(p, 5000 if SMOKE else None)
+        if dropped: say("   %s: columns that are not numbers, left out: %s" % (tag, dropped[:5]))
+        table_rows(tag + (" [SMOKE stand-in]" if SMOKE else ""), tab, names)
+        if SMOKE: break
+
+
+JOBS = {"tests": job_tests, "tables": job_tables, "rates2": job_rates2, "sao": job_sao, "era5lab": job_era5lab, "westermo": job_westermo,
         "era5new": lambda: era5_survey("ERA5 surface, other years", ERA5_VARS[:4] if SMOKE else ERA5_VARS, [1000000] if SMOKE else ERA5_HOURS, False),
         "era5lev": lambda: era5_survey("ERA5 pressure levels, other years", ["temperature"] if SMOKE else ERA5_LEV_VARS, [1000000] if SMOKE else ERA5_LEV_HOURS, True)}
 

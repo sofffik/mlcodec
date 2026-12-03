@@ -32,3 +32,34 @@ absent in the study, answers 404 as a control). The study measured 7 variables a
 | B4 | against the best of four pcodec forms per field (auto level 8 and 12, Dict, FloatMult given our step): smaller on at least 20 of 23 surface variables, by 15-35 % in the median. Expected exceptions: masks and covers that are mostly exact 0 or 1 (land-sea mask, sea ice, cloud cover) | more than 3 variables lost: the ERA5 sentence names its variables instead of saying "ERA5" |
 | B5 | the study's variables at other years stay within 15 % of the January-2014 figures under today's coder: 2 m temperature 6.3-8.4 bits, 10 m wind 7.3-9.8, sea-level pressure 4.6-6.2; precipitation 2.5-5.5 (depends on the weather of the hour) | - |
 | B6 | pressure levels: temperature 5.6-6.4, geopotential 3.9-4.7, specific humidity 6.0-7.4 bits; 15-40 % under the best pcodec form | - |
+
+## Run C: more public float tables (written 2026-12-03 13:21, laptop clock; job tables)
+
+Data, downloaded on the runner: six other catalogues in the binary format Silesia `sao` is written in, from the
+Telescope Data Center (PPM 378,910 stars; IRAS 245,889 sources, no proper motions; BSC5 9,110 stars, little-endian;
+SKY2000 299,167; Hipparcos 118,218; Hipparcos Input Catalogue 118,209), the SAO file from the same server as a
+control, and three NCEP/NCAR reanalysis files (float32 that was unpacked from packed integers by another producer than
+ERA5). URLs and header fields were read before the run (headers by range request; sizes equal 28 + stars x record).
+Caveat known in advance: all six catalogues were written by one converter; they are six tables, one producer.
+
+| # | prediction | decision it changes |
+|---|---|---|
+| C1 | the plain rule (whole number x unit) is found on right ascension and declination in at least 5 of the 6 catalogues. The doubtful one is Hipparcos: its positions are given to 1e-8 degree, so the whole numbers need about 36 bits and 118,000 stars are very sparse on that grid | a catalogue with no rule gets its cause measured (sparse grid, or values that are not whole numbers) |
+| C2 | SAO from this server gives exactly the Silesia result (2,138,160 bytes) if it is the same file up to byte order; this was not checked beforehand | - |
+| C3 | ours is 27-36 % of the raw file on PPM, SKY2000, the Input Catalogue and IRAS (sao: 29.5 %), under 45 % on BSC5; smaller than pcodec auto by 25 % or more on at least 5 of 6, smaller than xz -9e on 6 of 6 | fewer than 3 catalogues with 25 % over pcodec: the `sao` result stays a one-file result |
+| C4 | pcodec GIVEN our step stays within 3 % of ours either way on every catalogue where the rule is found (as on sao: 1.9 % smaller) | - |
+| C5 | reanalysis files: a rule or ranks is found; 30-60 % smaller than the netCDF deflate file, 10-40 % smaller than pcodec auto | - |
+
+## Run D: monitoring exports from other tool chains (written 2026-12-03 13:21; job rates2)
+
+TimeTrack (Zenodo 15442251: 7 OpenShift nodes, 45 s, 30 days, "collected using Prometheus"): the first rows read by
+range request are whole numbers over 900 (4.26, 16.19222222222222 = 14573 / 900) and over 15 for disk throughput:
+rates over a FIXED window, not over a per-row window in milliseconds. Exathlon (one Spark trace, 1 s): values rounded
+to 0.1, so nothing is hidden there; it is the control, like the Alibaba set of the study.
+
+| # | prediction | decision it changes |
+|---|---|---|
+| D1 | TimeTrack: the shared-window model of the Westermo set does NOT apply (no column becomes "counter increase per window"); the columns are taken by the general step rule (unit about 1/900, 1/15) or the decimal grid | if the window model is needed again elsewhere it stays; if it never applies outside Westermo that is said in the summary |
+| D2 | TimeTrack network throughput: 5-30 % smaller than pcodec auto (60 % that it is 10 % or more): pcodec's own search may find a unit like 1/900 in float64 where it failed on radians | under 10 %: "rate recovery" is a one-exporter result; the general rule is what transfers |
+| D3 | Exathlon: within 5 % of pcodec either way (decimal data, nothing to recover) | - |
+| D4 | xz -9e is the closest general compressor on all three tables (as on the Westermo sample: within 15 % of ours) | - |

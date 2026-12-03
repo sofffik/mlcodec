@@ -12,7 +12,7 @@ if [ "$J" = "openzl" ]; then
   bash openzl_job.sh 2>&1 | cut -c1-400 | tail -260
 else
   if [ -z "$RULES_SMOKE" ]; then
-    $PY -m pip install -q numpy zstandard pcodec numcodecs pandas pyarrow > pip.log 2>&1 || tail -3 pip.log
+    $PY -m pip install -q numpy zstandard pcodec numcodecs pandas pyarrow netCDF4 > pip.log 2>&1 || tail -3 pip.log
     mkdir -p pkg && tar -xzf mlcodec_src.tar.gz -C pkg && $PY -m pip install -q ./pkg > pip2.log 2>&1 || tail -5 pip2.log
   else
     mkdir -p pkg && tar -xzf mlcodec_src.tar.gz -C pkg; export PYTHONPATH="$W/pkg"
