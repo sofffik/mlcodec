@@ -38,3 +38,43 @@ What each outcome decides:
   directly), then measure what context blocks still cost; a new stream version only for what is left.
 - 1 fails (the time is elsewhere): the first change goes where the profile says, not into the symbol loop.
 - 4 at the low end: the front end has to be reported to the rules-c session, it is not mine to change.
+
+### Outcome of P1 (run 47105352355, results/runP1; Xeon 6975P-C for sao, ERA5 and tokens, EPYC 9V45 for the tensors)
+
+1. Ranking HELD, size of the effect FAILED on the low side: context blocks cost 5.0-7.8 ns a value in the symbol
+   loop (Xeon; 4.2-4.9 on the EPYC), not 8-15; blocks without context 1.1-2.7 ns. Cause of the miss: I counted the
+   chain at 3 GHz with a second-level-cache table; the hot contexts sit in the first-level cache and these CPUs run
+   faster. The share held: 68 % (sao), 79 % (ERA5), 83 % (tokens) of `fdli_decode`.
+2. HELD: values + checksum 1.1-1.7 ns per 4-byte value; the checksum alone 0.77 ns per 4-byte value, 1.37 ns per
+   8-byte value. One exception: the median predictor's values cost 3.64 ns (precipitation), 30 % of that stream.
+3. HELD: 0.1-2 % above 2^15 values; 78 % at 81 values (15 microseconds a call), 54 % at 1037, 25 % at 6009.
+4. FAILED on the low side: 45.7 % of `rules.decode_records` on sao is inside `fdli_decode`, 54.3 % is the front end
+   (17.1 ms; pcodec decodes the six columns in 3.15 ms). On ERA5 the coder is 74-80 %. Told to the rules-c session.
+5. HELD for large streams (1.0-2.0 ns); 0.40 ns on 0..255 indices and 0/1 masks (below my range: with equal weights
+   its table step is a shift and an add).
+6. Borderline: 59.7 % and 62.1 % inside `fdli_decode`; the rest is the copy expansion (24-32 %), not the rank table.
+
+Decision taken from it: shorten the context chain with the bytes kept (S1), then the checksum.
+
+## P2. S1: the stepped decoder, same bytes (run P2)
+
+Change: a block is decoded in steps of 1024 values, in three passes (symbols, raw bits, values); the context of the
+next symbol comes from a byte table indexed like the symbol table, so a symbol waits for one load of the previous
+one instead of three dependent memory operations; work memory is only what the decoder needs (328 KB, unused
+context tables cleared once per call, not per block); the copy expansion moves 8 bytes at a time.
+The format is untouched: the encoder is the same code.
+
+Predictions (ratios against the old library built in the same job):
+1. Context = previous value: symbols + raw bits 5.0-7.3 -> 2.0-3.0 ns a value (2-3 times faster).
+2. Context = previous + upper: 7.5-7.8 -> 2.5-3.5 ns.
+3. No context: within 15 % of before either way (two passes instead of one loop).
+4. Values from residuals 0.34-0.9 -> 0.2-0.5 ns (the residuals stay in the first-level cache).
+5. Small streams: 81 values 180 -> under 40 ns a value; 1037 values with a context 22 -> under 14.
+6. All fdli streams of a case: sao 14.1 -> 7-9 ms, ERA5 2 m temperature 10.3 -> 5-6 ms, GPT-2 code tokens 8.5 ->
+   3.5-4.5 ms; whole token decode 14.4 -> 7-9 ms (the copy expansion 4.6 -> under 2 ms).
+7. Against pcodec on the same whole numbers: 2-3 times its time on context streams, 1.5-2.5 on the others. The 2x
+   target is not expected to be met by this change alone: the checksum (0.77 ns) becomes 20-25 % of our time.
+8. Bytes: the old and the new library write the same bytes for every stream and read each other's (0 differences).
+What it decides: if 1-2 hold, the next change is a new stream version that only replaces the checksum by a
+four-lane one (and whatever the new profile shows on top); if the context loops stay above 3.5 ns, the context
+itself has to change in the new version (taken from the row above only), with its size cost measured first.

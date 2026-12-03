@@ -51,6 +51,32 @@ def _exp(*a):
 
 LIB.fdli_decode = _dec; LIB.fdli_lz_expand = _exp
 
+BASE = None                                        # the library before the change, built in the same job (FDLI_BASE_LIB)
+if os.environ.get("FDLI_BASE_LIB"):
+    BASE = ctypes.CDLL(os.environ["FDLI_BASE_LIB"]); BASE.fdli_init.restype = None; BASE.fdli_init()
+    for L in (BASE, LIB):
+        L.fdli_bound.restype = ctypes.c_size_t; L.fdli_bound.argtypes = [ctypes.c_size_t, ctypes.c_int]
+        L.fdli_encode.restype = ctypes.c_size_t; L.fdli_encode.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t]
+    BASE.fdli_decode.restype = ctypes.c_int; BASE.fdli_decode.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
+DIFF = {"streams": 0, "bytes differ": 0, "cross decode differs": 0}
+
+
+def before(blob, n, w, vals):
+    """the old library on the same stream: best decode ns; also that both libraries write the same bytes for these
+    values and that each reads the other's stream"""
+    src = np.frombuffer(blob, np.uint8); dst = np.empty(max(n, 1), vals.dtype); best = 1 << 62
+    for _ in range(REPS):
+        t = time.perf_counter_ns(); rc = BASE.fdli_decode(src.ctypes.data, len(blob), dst.ctypes.data, n, w); best = min(best, time.perf_counter_ns() - t)
+    DIFF["streams"] += 1
+    if rc or dst[:n].tobytes() != vals.tobytes():
+        DIFF["cross decode differs"] += 1
+    stride = int.from_bytes(blob[16:24], "little") if blob[7] != 255 else 0
+    for L in (BASE, LIB):
+        cap = L.fdli_bound(n, w); out = np.empty(cap, np.uint8); k = L.fdli_encode(vals.ctypes.data, n, w, blob[6], stride, out.ctypes.data, cap)
+        if blob[7] != 255 and out[:k].tobytes() != blob:
+            DIFF["bytes differ"] += 1
+    return best
+
 
 def prof(reset=True):
     b = (ctypes.c_uint64 * 16)(); LIB.fdli_prof(b, int(reset)); return list(b)
@@ -87,7 +113,7 @@ def pco_pair(a, level=8):
 
 def stream_rows(case, streams):
     """each fdli stream alone: header facts, phases, pcodec on the same numbers. -> (ours ns, pcodec ns, pcodec bytes)"""
-    tot_o = tot_p = 0.0; pb = 0; miss = 0
+    tot_o = tot_p = tot_b = 0.0; pb = 0; miss = 0
     for k, (blob, n, w, vals) in enumerate(streams):
         signed = blob[6]; pred = blob[7]; stride = int.from_bytes(blob[16:24], "little"); nblk = int.from_bytes(blob[32:36], "little")
         mix = {}
@@ -105,13 +131,16 @@ def stream_rows(case, streams):
         typed = vals.view(("i%d" if signed else "u%d") % w)
         pl, pt = pco_pair(typed) if n >= 16 else (None, None)
         tot_o += best
+        bb = before(blob, n, w, vals) if BASE is not None else None
+        if bb: tot_b += bb
         if pt is None: miss += best
         else: tot_p += pt * 1e9; pb += pl
         nn = max(n, 1); sym = sum(ph[2:6])
-        say("STREAM | %-22s | %2d | %s%d n=%d stride=%d | pred %s | blocks %s | ours %d B %.3f bits | %.2f ns/value: memory %.2f tables %.2f symbols %.2f values %.2f checksum %.2f | pcodec %s"
+        say("STREAM | %-22s | %2d | %s%d n=%d stride=%d | pred %s | blocks %s | ours %d B %.3f bits | %.2f ns/value: memory %.2f tables %.2f symbols %.2f raw bits %.2f values %.2f checksum %.2f%s | pcodec %s"
             % (case, k, "i" if signed else "u", 8 * w, n, stride, "raw" if pred == 255 else pred, " ".join("%s:%d" % kv for kv in sorted(mix.items())) or "-", len(blob), 8.0 * len(blob) / nn,
-               best / nn, ph[0] / nn, ph[1] / nn, sym / nn, ph[6] / nn, ph[7] / nn, "%d B %.3f bits, %.2f ns/value, ours takes %.1f x its time" % (pl, 8.0 * pl / nn, pt * 1e9 / nn, best / (pt * 1e9)) if pt else "does not apply"))
-    return tot_o, tot_p, pb, miss
+               best / nn, ph[0] / nn, ph[1] / nn, sym / nn, ph[12] / nn, ph[6] / nn, ph[7] / nn, " | before the change %.2f ns/value (%.2f x faster now)" % (bb / nn, bb / best) if bb else "",
+               "%d B %.3f bits, %.2f ns/value, ours takes %.1f x its time" % (pl, 8.0 * pl / nn, pt * 1e9 / nn, best / (pt * 1e9)) if pt else "does not apply"))
+    return tot_o, tot_p, pb, miss, tot_b
 
 
 def case(name, raw_bytes, values, enc, dec, same, originals=None):
@@ -131,12 +160,12 @@ def case(name, raw_bytes, values, enc, dec, same, originals=None):
     say("CASE | %s | %d bytes, %d values | ours %d bytes (%.3f bits a value) | encode %.1f MB/s (one run) | decode, ONE thread: %.2f ms = %.0f MB/s = %.2f ns a value"
         % (name, raw_bytes, values, size, 8.0 * size / values, mb / te, best / 1e6, mb / (best / 1e9), best / values))
     say("SPLIT | %s | inside fdli_decode %.1f %% (%d streams) | copy expansion %.1f %% | front end (everything else) %.1f %%" % (name, 100.0 * d / best, len(streams), 100.0 * e / best, 100.0 * (best - d - e) / best))
-    tot = sum(ph[:8]) or 1
-    say("PHASE | %s | of the time inside fdli_decode: %s" % (name, " | ".join("%s %.1f %%" % (PH[i], 100.0 * ph[i] / tot) for i in range(8) if ph[i])))
+    tot = (sum(ph[:8]) + ph[12]) or 1
+    say("PHASE | %s | of the time inside fdli_decode: %s" % (name, " | ".join("%s %.1f %%" % (PH[i] if i < 8 else "raw bits", 100.0 * ph[i] / tot) for i in (0, 1, 2, 3, 4, 5, 12, 6, 7) if ph[i])))
     say("CLASS | %s | symbol loop, ns a value of that class: %s" % (name, " | ".join("%s: %.2f ns over %d values" % (PH[2 + i], ph[2 + i] / ph[8 + i], ph[8 + i]) for i in range(4) if ph[8 + i])))
-    so, sp, pb, miss = stream_rows(name, streams)
-    say("SAME NUMBERS | %s | the fdli streams alone %.2f ms; pcodec (level 8) on the same whole numbers %.2f ms, %d bytes against ours %d (streams pcodec does not take: %.2f ms of ours left out of its side)"
-        % (name, so / 1e6, sp / 1e6, pb, sum(len(s[0]) for s in streams), miss / 1e6))
+    so, sp, pb, miss, sb = stream_rows(name, streams)
+    say("SAME NUMBERS | %s | the fdli streams alone %.2f ms%s; pcodec (level 8) on the same whole numbers %.2f ms (ours takes %.2f x its time), %d bytes against ours %d (streams pcodec does not take: %.2f ms of ours left out of its side)"
+        % (name, so / 1e6, " (before the change %.2f ms, %.2f x faster now)" % (sb / 1e6, sb / so) if sb else "", sp / 1e6, (so - miss) / sp if sp else float("nan"), pb, sum(len(s[0]) for s in streams), miss / 1e6))
     if originals is not None:
         got = [pco_pair(a) for a in originals]
         if all(g[0] is not None for g in got):
@@ -242,6 +271,9 @@ if __name__ == "__main__":
     say("RUN P1 | %s | %d logical CPUs | every time is the best of %d runs on one thread | library with phase timers" % (machine(), os.cpu_count() or 1, REPS))
     for w in which:
         {"sao": job_sao, "era5": job_era5, "ckpt": job_ckpt, "tok": job_tok}[w]()
+    if BASE is not None:
+        say("OLD AND NEW LIBRARY | %d streams: the two encoders wrote different bytes for %d, a stream of one was not read back exactly by the other for %d"
+            % (DIFF["streams"], DIFF["bytes differ"], DIFF["cross decode differs"]))
     with open("ints_results_prof_%s.txt" % "_".join(which), "w") as f:
         f.write("\n".join(OUT) + "\n")
     print("JOB DONE", flush=True)
