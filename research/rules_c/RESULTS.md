@@ -236,23 +236,26 @@ before) and on all 5 GALEX tile bands; GALEX counts equal the archive's own coun
 Losses: JPEG-XL on our counts is 4.1 % smaller on GALEX (we are 5.4 % under it on SDSS); pcodec on our counts is
 2.5 % larger on SDSS. The gain is the recovery; the coder after it is level with the good ones.
 
-### 3.8 Second row: channel-graph coder for multichannel recordings (run F, AMD EPYC 7763, `results/runF/chg_results.txt`)
+### 3.8 Second row: channel-graph coder for multichannel recordings (runs F, C1-C3, F2; AMD EPYC 7763)
 
-Bits a sample (int16), chg = 8 own taps + 4 neighbours, 4 channel groups; real-time factor = recording time / coding time.
+Bits a sample (int16). chg = 8 own taps + 4 neighbours; `CHG3` (run F2, `results/runF2/result-9/chg_results.txt`) codes
+a channel as ranks in its own list of distinct values when it uses under 80 % of its value range, and ends with a
+32-bit sample check. Real-time factor = recording time / coding time.
 
-| recording | chg | chg 1 group | FLAC 12 | TTA | WavPack -hh | mtscomp | zstd -19 | xz -9e | real time, 4 threads (enc / dec) |
-|---|---|---|---|---|---|---|---|---|---|
-| Allen spike band 1 (384 ch, 30 kHz, 10 s) | 8.406 | 8.407 | 8.505 | 8.486 | 8.455 | 9.254 | 9.375 | | 1.07 / 1.20 |
-| Allen spike band 2 | 8.051 | 8.053 | 8.135 | 8.140 | 8.082 | 7.683 | **7.314** | | 1.09 / 1.26 |
-| Allen spike band 3 | 7.295 | 7.303 | 6.208 | 7.602 | 6.627 | 5.427 | **5.250** | | 1.08 / 1.32 |
-| Allen LFP band (2.5 kHz, 60 s) | 8.748 | 8.746 | 9.860 | 9.453 | 9.253 | 7.139 | 7.862 | **7.010** | 12.4 / 13.4 |
-| EEG CHB-MIT (23 ch, 1 h) | 6.412 | **5.715** | 6.888 | 6.550 | 6.503 | 9.439 | 10.048 | 8.698 | 2693 / 3109 |
-| EEG Motor Movement (64 ch) | 4.895 | **4.730** | 6.603 | 6.331 | 6.302 | 8.992 | 8.514 | 7.622 | 1645 / 1838 |
+| recording | **chg F2** | chg run F | FLAC 12 | TTA | WavPack -hh | mtscomp | zstd -19 | xz -9e | chg F2 vs best other | real time, 4 threads (enc / dec) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Allen spike band 1 (384 ch, 30 kHz, 10 s) | **7.169** | 8.406 | 8.505 | 8.486 | 8.455 | 9.254 | 9.375 | | -15.2 % | 1.45 / 1.79 |
+| Allen spike band 2 | **5.848** | 8.051 | 8.135 | 8.140 | 8.082 | 7.683 | 7.314 | | -20.0 % | 1.61 / 1.96 |
+| Allen spike band 3 | **4.370** | 7.295 | 6.208 | 7.602 | 6.627 | 5.427 | 5.250 | | -16.8 % | 1.74 / 2.17 |
+| Allen LFP band (2.5 kHz, 60 s) | **3.997** | 8.748 | 9.860 | 9.453 | 9.253 | 7.139 | 7.862 | 7.010 | -43.0 % | 20.9 / 26.2 |
+| EEG CHB-MIT (23 ch, 1 h), 1 group | **5.727** | 5.715 | 6.888 | 6.550 | 6.503 | 9.439 | 10.048 | 8.698 | -11.9 % | 1502 / 1515 (1 thread) |
+| EEG Motor Movement (64 ch), 1 group | **4.813** | 4.730 | 6.603 | 6.331 | 6.302 | 8.992 | 8.514 | 7.622 | -23.6 % | 933 / 1033 (1 thread) |
 
-EEG: 17-28 % under FLAC, 12-25 % under WavPack. Neuropixels: a tie with FLAC / WavPack on two recordings and a LOSS to
-plain zstd / xz / mtscomp on two and on the LFP band (up to 39 %). Cause: the Allen samples are 12 x level + an offset
-that moves in time; the per-channel division was refused over 10 s, and a byte compressor sees the few distinct
-values that our predictor does not. Not real time on one thread (0.5x); 1.1-1.3x on 4.
+How the Neuropixels loss of run F was found (each step a prediction, `PREDICTIONS.md` C1-C3): the "12 x level" idea
+from a 0.1 s sample was wrong for 2 of 3 recordings (C1 failed); there are no exact repeats (C2 failed); but the samples
+have LOWER order-0 entropy than their differences (white in time) and sit on 136-505 distinct values a channel, so a
+predictor spreads them over every integer. Ranks per channel fix it (C3), now inside chg.c (F2). One thread is not real
+time at 384 x 30 kHz (0.59-0.69x encode). The neighbour graph adds 0.8 % (spike band) to 8 % (LFP) and 18 % (Motor Movement EEG).
 
 ### 3.9 Second row: depth-camera coder "same as neighbour" (run G, AMD EPYC 7763, `results/runG/result-11/depth_results.txt`)
 
@@ -322,6 +325,7 @@ the winning clip 10 %), and no repeat statistic orders the clips by our loss (ru
 - The `sao` result repeats on 2 of 6 other catalogues; the other 3 hold transformed published numbers, recovered at
   -29.7 to -43.3 % (3.6), but that coder is a prototype whose trigonometry is the machine's. All come from one converter.
 - The cause of the sao rounding noise (4.87 bits a record) is not found.
-- Second row: the channel-graph coder loses to byte compressors on Neuropixels; the depth coder loses on 4 of 5 clips.
+- Second row: the depth coder loses on 4 of 5 clips (cause not found). The channel-graph coder now wins on all 6
+  recordings, but on one machine type only and with 4 threads needed for real time.
 - The rate model (shared window, float counter) has one data set behind it.
 - Not done: a streaming form; a C container (the containers and the thread pools are Python around C kernels).
