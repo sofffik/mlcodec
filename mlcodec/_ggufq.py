@@ -38,6 +38,11 @@ def _load():
                 lib.gq_lawpred2.argtypes = [I, P, L, P, P]; lib.gq_lawpred2.restype = I
                 lib.gq_lawpred_w.argtypes = [I, P, L, P, ctypes.c_uint64, P, P]; lib.gq_lawpred_w.restype = I
                 lib.gq_lawpred_fz.argtypes = [I, P, L, ctypes.c_uint64, P, P]; lib.gq_lawpred_fz.restype = I
+                U = ctypes.c_uint64
+                lib.gq_rowsig.argtypes = [P, L, L, U, P]; lib.gq_rowsig.restype = I
+                lib.gq_lawpred_w32.argtypes = [I, P, L, P, P, U, P]; lib.gq_lawpred_w32.restype = I
+                lib.gq_encode_w32.argtypes = [I, P, L, P, P, P, U, P]; lib.gq_encode_w32.restype = L
+                lib.gq_decode_w32.argtypes = [I, P, L, P, P, P, U, P]; lib.gq_decode_w32.restype = I
                 lib.gq_lawcond2.argtypes = [I, P, L, P]; lib.gq_lawcond2.restype = I
                 lib.gq_lawcheap2.argtypes = [I, P, L, P, P]; lib.gq_lawcheap2.restype = I
                 lib.gq_nhead.argtypes = [I]; lib.gq_nhead.restype = I
@@ -214,6 +219,54 @@ FZ_GCC = 0x1c9f000ffffeceff
 # 100.000 % for both uploaders with either mask.
 FZ_GCC_B = 0x1c9f000ffffecefb
 FZ_TRY = (0, FZ_GCC, FZ_GCC_B)            # the builds the packer tries on a tensor's first chunk
+
+
+W32 = ("Q4_0", "Q5_0", "Q4_1", "Q5_1")     # 32-weight types whose importance-matrix search also gives the codes
+
+
+def rowsig(ref_rows, fz=0):
+    """sigma2 of each row (float32 (rows, columns)) as ggml's matrix search of the W32 types uses it: sum(x^2) / columns"""
+    r = np.ascontiguousarray(ref_rows, np.float32); out = np.empty(r.shape[0], np.float32)
+    lib().gq_rowsig(r.ctypes.data, r.shape[0], r.shape[1], int(fz), out.ctypes.data)
+    return out
+
+
+def lawpred_w32(ty, ref, qw, sig, threads=None, fz=0):
+    """the law of W32 blocks as ggml's matrix search writes it: ref (n, 32), qw (n, 32) or None, sig float32 (n,) = sigma2
+    of the row each block lies in. -> (law uint16 (n, nlaw), None)"""
+    n = ref.shape[0]; ref = np.ascontiguousarray(ref, np.float32); sig = np.ascontiguousarray(sig, np.float32); assert ref.shape == (n, 32) and sig.shape == (n,)
+    if qw is not None: qw = np.ascontiguousarray(qw, np.float32); assert qw.shape == (n, 32)
+    out = np.empty((n, nlaw(ty)), np.uint16); t = TID[ty]; L = lib()
+    def run(ab):
+        a, b = ab
+        return L.gq_lawpred_w32(t, ref[a:b].ctypes.data, b - a, qw[a:b].ctypes.data if qw is not None else None, sig[a:b].ctypes.data, int(fz), out[a:b].ctypes.data)
+    if any(_map(run, _parts(n, threads))): raise ValueError("no importance-matrix law for %s" % ty)
+    return out, None
+
+
+def encode_w32(ty, blocks, ref, qw, sig, threads=None, fz=0):
+    """residuals of W32 codes against the integers of ggml's matrix search (where it reproduces the block's law) -> (res, zeros)"""
+    n = blocks.shape[0]; blocks = np.ascontiguousarray(blocks, np.uint8); ref = np.ascontiguousarray(ref, np.float32); sig = np.ascontiguousarray(sig, np.float32)
+    if qw is not None: qw = np.ascontiguousarray(qw, np.float32)
+    res = np.empty((n, 32), np.int16); t = TID[ty]; L = lib()
+    def run(ab):
+        a, b = ab
+        return L.gq_encode_w32(t, blocks[a:b].ctypes.data, b - a, ref[a:b].ctypes.data, qw[a:b].ctypes.data if qw is not None else None, sig[a:b].ctypes.data, int(fz), res[a:b].ctypes.data)
+    z = _map(run, _parts(n, threads))
+    if any(v < 0 for v in z): raise ValueError("no importance-matrix codes for %s" % ty)
+    return res, int(sum(z))
+
+
+def decode_w32(ty, blocks, ref, qw, sig, res, threads=None, fz=0):
+    n = blocks.shape[0]; assert blocks.flags.c_contiguous and blocks.dtype == np.uint8
+    ref = np.ascontiguousarray(ref, np.float32); sig = np.ascontiguousarray(sig, np.float32); res = np.ascontiguousarray(res, np.int16)
+    if qw is not None: qw = np.ascontiguousarray(qw, np.float32)
+    t = TID[ty]; L = lib()
+    def run(ab):
+        a, b = ab
+        return L.gq_decode_w32(t, blocks[a:b].ctypes.data, b - a, ref[a:b].ctypes.data, qw[a:b].ctypes.data if qw is not None else None, sig[a:b].ctypes.data, int(fz), res[a:b].ctypes.data)
+    if any(_map(run, _parts(n, threads))): raise ValueError("no importance-matrix codes for %s" % ty)
+    return blocks
 
 
 FZ_PLAIN = ("Q4_K", "Q5_K", "Q6_K", "Q2_K", "IQ4_NL", "IQ4_XS")   # types whose plain search has a fused form (gq_lawpred_fz)

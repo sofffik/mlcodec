@@ -1517,7 +1517,7 @@ static float zdif(uint64_t fz, int kl, int kr, float a, float b, float c, float 
     return a * b - c * d;
 }
 
-static float z_qkx(uint64_t fz, int n, int nmax, const float *x, const float *w, float *the_min, float rmin, float rdelta, int nstep, int mad_) {
+static float z_qkx2(uint64_t fz, int n, int nmax, const float *x, const float *w, float *the_min, float rmin, float rdelta, int nstep, int mad_, uint8_t *Lout) {
     float min = x[0], max = x[0], sum_w = w[0], sum_x = w[0] * x[0], iscale, scale, best_mad = 0.0f;
     int i, is; uint8_t Laux[32], Lprev[32];
     for (i = 1; i < n; i++) {
@@ -1526,11 +1526,12 @@ static float z_qkx(uint64_t fz, int n, int nmax, const float *x, const float *w,
         sum_w += w[i]; sum_x = FA(2, w[i], x[i], sum_x);
     }
     if (min > 0.0f) min = 0.0f;
-    if (max <= min) { *the_min = -min; return 0.0f; }
+    if (max <= min) { if (Lout) memset(Lout, 0, (size_t)n); *the_min = -min; return 0.0f; }
     iscale = (float)nmax / (max - min); scale = 1.0f / iscale;
     for (i = 0; i < n; i++) {
         int l = zni(fz, 3, iscale, x[i] - min); float diff;
         l = l < 0 ? 0 : (l > nmax ? nmax : l);
+        if (Lout) Lout[i] = (uint8_t)l;
         diff = FA(4, scale, (float)l, min) - x[i]; diff = mad_ ? fabsf(diff) : diff * diff; best_mad = FA(5, w[i], diff, best_mad);
     }
     for (is = 0; is <= nstep; is++) {
@@ -1555,11 +1556,14 @@ static float z_qkx(uint64_t fz, int n, int nmax, const float *x, const float *w,
             float this_scale = zdif(fz, 13, 14, sum_w, sum_xl, sum_x, sum_l) / D, this_min = zdif(fz, 15, 16, sum_l2, sum_x, sum_l, sum_xl) / D, mad = 0.0f;
             if (this_min > 0.0f) { this_min = 0.0f; this_scale = sum_xl / sum_l2; }
             for (i = 0; i < n; i++) { float diff = FA(17, this_scale, (float)Laux[i], this_min) - x[i]; diff = mad_ ? fabsf(diff) : diff * diff; mad = FA(18, w[i], diff, mad); }
-            if (mad < best_mad) { best_mad = mad; scale = this_scale; min = this_min; }
+            if (mad < best_mad) { best_mad = mad; scale = this_scale; min = this_min; if (Lout) memcpy(Lout, Laux, (size_t)n); }
         }
     }
     *the_min = -min;
     return scale;
+}
+static float z_qkx(uint64_t fz, int n, int nmax, const float *x, const float *w, float *the_min, float rmin, float rdelta, int nstep, int mad_) {
+    return z_qkx2(fz, n, nmax, x, w, the_min, rmin, rdelta, nstep, mad_, 0);
 }
 
 static float z_qp(uint64_t fz, int n, int nmax, const float *x, int *L, const float *w) {
@@ -1763,6 +1767,72 @@ static int law_pred_w(int t, const float *x, const float *qw, uint64_t fz, uint1
     } return 0;
     default: return -1;
     }
+}
+
+/* ---- Q4_0 / Q5_0 / Q4_1 / Q5_1 made WITH an importance matrix (quantize_row_q4_0_impl ...): one search a block of 32
+ * with weights qw * sqrt(sigma2 + x^2), where sigma2 = sum(x^2) / columns over the whole ROW of the tensor; the codes are
+ * the integers of that search (they are not re-rounded against the stored fp16 scale). Q4_0 / Q5_0: make_qx_quants
+ * (8 / 16 levels a side); Q4_1 / Q5_1: make_qkx3 (-0.9, 0.05, 36 steps). -> the law integers, and the codes in L. */
+EXPORT int gq_rowsig(const float *ref, int64_t nrows, int64_t ne0, uint64_t fz, float *out) {
+    for (int64_t r = 0; r < nrows; r++) {
+        const float *x = ref + r * ne0; float sum_x2 = 0.0f;
+        for (int64_t j = 0; j < ne0; j++) sum_x2 = FA(0, x[j], x[j], sum_x2);
+        out[r] = sum_x2 / (float)ne0;
+    }
+    return 0;
+}
+
+static int w32_search(int t, const float *xb, const float *qw, float sigma2, uint64_t fz, uint16_t *v, int16_t *L) {
+    float w[32], d, mn; int Li[32], j; uint8_t Lu[32];
+    for (j = 0; j < 32; j++) w[j] = (qw ? qw[j] : 1.0f) * sqrtf(FA(1, xb[j], xb[j], sigma2));
+    switch (t) {
+    case T_Q4_0: case T_Q5_0:
+        d = z_qx(fz, 32, t == T_Q4_0 ? 8 : 16, xb, w, Li, 0); v[0] = f2h(d);
+        for (j = 0; j < 32; j++) L[j] = (int16_t)Li[j];
+        return 0;
+    case T_Q4_1: case T_Q5_1:
+        d = z_qkx2(fz, 32, t == T_Q4_1 ? 15 : 31, xb, w, &mn, -0.9f, 0.05f, 36, 0, Lu); v[0] = f2h(d); v[1] = f2h(-mn);
+        for (j = 0; j < 32; j++) L[j] = (int16_t)Lu[j];
+        return 0;
+    default: return -1;
+    }
+}
+
+/* the law of each block; sig: sigma2 of the row each block lies in */
+EXPORT int gq_lawpred_w32(int t, const float *ref, int64_t nblk, const float *qw, const float *sig, uint64_t fz, uint16_t *out) {
+    int nl = nlaw(t); int16_t L[32];
+    if (t != T_Q4_0 && t != T_Q5_0 && t != T_Q4_1 && t != T_Q5_1) return -1;
+    for (int64_t i = 0; i < nblk; i++) if (w32_search(t, ref + i * 32, qw ? qw + i * 32 : 0, sig[i], fz, out + i * nl, L)) return -1;
+    return 0;
+}
+
+/* codes: where the search reproduces the block's stored law, its own integers are the prediction; elsewhere `predict` */
+static void w32_predict(int t, const uint8_t *b, const float *ref, const float *qw, float sig, uint64_t fz, int16_t *p) {
+    uint16_t v[2] = {0, 0}, a[2] = {0, 0}; int16_t L[32]; int nl = nlaw(t), hi = (t == T_Q4_0 || t == T_Q4_1) ? 15 : 31, j;
+    w32_search(t, ref, qw, sig, fz, v, L); law_get(t, b, a);
+    if (v[0] == a[0] && (nl < 2 || v[1] == a[1])) { for (j = 0; j < 32; j++) p[j] = (int16_t)(L[j] < 0 ? 0 : (L[j] > hi ? hi : L[j])); return; }
+    predict(t, b, ref, p);
+}
+
+EXPORT int64_t gq_encode_w32(int t, const uint8_t *blocks, int64_t nblk, const float *ref, const float *qw, const float *sig, uint64_t fz, int16_t *res) {
+    int bs, wpb, nc, lo, hi; int16_t q[32], p[32]; int64_t zeros = 0;
+    if ((t != T_Q4_0 && t != T_Q5_0 && t != T_Q4_1 && t != T_Q5_1) || tinfo(t, &bs, &wpb, &nc, &lo, &hi)) return -1;
+    for (int64_t i = 0; i < nblk; i++) {
+        get_codes(t, blocks + i * bs, q); w32_predict(t, blocks + i * bs, ref + i * 32, qw ? qw + i * 32 : 0, sig[i], fz, p);
+        for (int k = 0; k < 32; k++) { int16_t r = (int16_t)(q[k] - p[k]); res[i * 32 + k] = r; zeros += (r == 0); }
+    }
+    return zeros;
+}
+
+EXPORT int gq_decode_w32(int t, uint8_t *blocks, int64_t nblk, const float *ref, const float *qw, const float *sig, uint64_t fz, const int16_t *res) {
+    int bs, wpb, nc, lo, hi; int16_t q[32], p[32];
+    if ((t != T_Q4_0 && t != T_Q5_0 && t != T_Q4_1 && t != T_Q5_1) || tinfo(t, &bs, &wpb, &nc, &lo, &hi)) return -1;
+    for (int64_t i = 0; i < nblk; i++) {
+        w32_predict(t, blocks + i * bs, ref + i * 32, qw ? qw + i * 32 : 0, sig[i], fz, p);
+        for (int k = 0; k < 32; k++) q[k] = (int16_t)(p[k] + res[i * 32 + k]);
+        put_codes(t, q, blocks + i * bs);
+    }
+    return 0;
 }
 
 /* The plain search (no importance matrix) as a build with fused products computes it: the same routines, the same

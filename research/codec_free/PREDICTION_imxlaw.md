@@ -185,3 +185,24 @@ Predictions (composition read from the first run's output this time)
 3. case 9: K-type and Q8_0 files under 0.3 % of themselves; the packer picks the second build mask for his Q4_K / Q5_K
    tensors; whole repository 9.5-11.5 % (the f16 seat is 3.09 GB of 25.3).
 4. every file byte-identical.
+
+## The 32-weight types made with a matrix: Q4_0, Q5_0, Q4_1, Q5_1 (2026-12-03 03:50, laptop; checked as built)
+With a matrix ggml takes the CODES of these types straight from its search (they are not re-rounded against the stored
+scale), with weights that use the sum of squares of the whole row of the tensor. Ported (w32_search; row sums in
+gq_rowsig). Real tensors of the i1 repository against the upstream float, the repository's matrix, 262 080 blocks
+(8.4 million codes) a type (Q4_1: 196 536):
+                 law of a block exact            codes exact
+  Q4_0   plain   0.71 %  -> matrix + mask A 100.000 %    99.853 % -> 100.0000 %
+  Q5_0           1.40 %  -> 100.000 %                    99.736 % -> 100.0000 %
+  Q5_1           0.07 %  -> 100.000 %                    99.672 % -> 100.0000 %
+  Q4_1           0.01 %  -> 100.000 %                    99.608 % -> 100.0000 %
+(without fused products: law 99.3-99.9 %, codes 99.99 %.) Every block of these tensors is rebuilt from the float and
+the matrix alone. Through the whole container, byte-identical: Q4_0 6.33 -> 0.04 %, Q5_0 4.91 -> 0.03 %,
+Q5_1 7.43 -> 0.03 %, Q4_1 10.58 -> 0.04 % of the tensor. The repacked Q4_0_4_4 / _4_8 / _8_8 types go the same way
+(test: a repacked file 8.96 -> 0.29 %).
+
+## Fourth whole-repository run (written 2026-12-03 03:50, before it): cases 6 and 7 with the 32-weight path
+The third run (47013804293) has everything except this. From the first run's composition, the Q4_0 file and its three
+repacked copies were about 40 % of what was left.
+Prediction: case 6 2.4-3.0 %, case 7 2.5-3.1 % (third run predicted 4.2-4.8 %); the four Q4_0 files under 0.3 % of
+themselves each; what remains is the codebook files (about four fifths of it). Every file byte-identical.

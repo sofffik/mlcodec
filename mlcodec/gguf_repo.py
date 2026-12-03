@@ -795,6 +795,13 @@ def _qw_tile(qwv, ne0, w0, w1):
     return qwv[np.arange(w0, w1, dtype=np.int64) % ne0]
 
 
+def _w32_sig(GQ, rmm, rinfo, ne0, i0, i1, fz):
+    """sigma2 of the row each of the 32-weight blocks i0..i1 lies in (ggml's matrix search of Q4_0 / Q5_0 / Q4_1 / Q5_1)"""
+    r0 = (i0 * 32) // ne0; r1 = -(-(i1 * 32) // ne0)
+    rs = GQ.rowsig(_ref_values(rmm, rinfo, r0 * ne0, r1 * ne0).reshape(-1, ne0), fz)
+    return rs[(np.arange(i0, i1, dtype=np.int64) * 32) // ne0 - r0]
+
+
 def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=None):
     """one quantised tensor against its seat: codes as residuals, the law against llama.cpp's own search.
     -> (segment without the seat pointer, cost parts) or (None, None) when plain zstd is smaller"""
@@ -814,24 +821,21 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=No
     law = io.BytesIO(); rparts = []; hist = np.zeros(3, np.int64); wide = False
     nl = GQ.nlaw(bty); nh = GQ.nhead(bty); lparts = []; lhist = np.zeros(3, np.int64); lmax = 0
     cheap = not search and nh < nl                                 # a law that needs the scale search: predicted from its starting point
-    wcand = qwv is not None and ilv is None and bty in IMXLAW and qwv.size == ne0 and ne0 > 0; usew = False; wfz = 0; lkind = "p"; cq = 0
+    w32 = qwv is not None and bty in GQ.W32 and ne0 > 0 and ne0 % 32 == 0 and qwv.size == ne0 and n % ne0 == 0   # 32-weight types: the matrix search gives the codes too
+    wcand = qwv is not None and qwv.size == ne0 and ne0 > 0 and ((ilv is None and bty in IMXLAW) or w32); usew = False; wfz = 0; lkind = "p"; cq = 0; cw = 0
     for i0 in range(0, nblk, CHUNK):
         i1 = min(nblk, i0 + CHUNK)
         blk = src[i0:i1] if src is not None else np.frombuffer(mm, np.uint8, (i1 - i0) * bs, off + i0 * bs).reshape(-1, bs)
         ref = _ref_values(rmm, rinfo, i0 * wpb, i1 * wpb).reshape(-1, wpb)
-        if i0 == 0 and bty in GQ.CQ_TYPES:                          # codes rounded with the stored fp16 scale or with the quantiser's own
-            r0, zb = GQ.encode(bty, blk, ref, threads)                 # unrounded one (and was x * id + c fused)? the first chunk decides
-            for c in GQ.CQ_TRY:
-                r1, z1_ = GQ.encode(bty, blk, ref, threads, cq=c)
-                if z1_ > zb: r0, zb, cq = r1, z1_, c
-        else: r0 = GQ.encode(bty, blk, ref, threads, cq=cq)[0]
-        zz, z0, z1, zmax = GQ.zig(r0, threads); r0 = None             # fold and count in one pass in C
-        wide |= zmax > 255; rparts.append(zz)
         for s in laws: law.write(np.ascontiguousarray(blk[:, s]).tobytes())
-        hist += [z0, z1, zz.size]
+        sigs = {}
+        def sig_of(fz):                                            # row sigma2 of this chunk's blocks, for one build mask
+            if fz not in sigs: sigs[fz] = _w32_sig(GQ, rmm, rinfo, ne0, i0, i1, fz)
+            return sigs[fz]
         if nl:
             act = GQ.lawget(bty, blk)
             def law_by(kind, fz):                                  # "p" the plain search, "f" the same with a build's fused products, "w" ggml's matrix search
+                if kind == "w" and w32: return GQ.lawpred_w32(bty, ref, _qw_tile(qwv, ne0, i0 * wpb, i1 * wpb).reshape(-1, wpb), sig_of(fz), threads, fz)
                 if kind == "w": return GQ.lawpred_w(bty, ref, _qw_tile(qwv, ne0, i0 * wpb, i1 * wpb).reshape(-1, wpb), threads, fz=fz)
                 if kind == "f": return GQ.lawpred_fz(bty, ref, threads, fz=fz)
                 return GQ.lawpred(bty, ref, threads, keep=True, cheap=cheap)
@@ -851,6 +855,21 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=No
             lmax = max(lmax, int(zl.max(initial=0)))
             lparts.append(zl.astype(np.uint16).T.copy())
             lhist += [int((dl == 0).sum()), int((np.abs(dl) <= 1).sum()), dl.size]
+        # the codes, after the law: which arithmetic rounded them? the first chunk decides
+        w32c = lambda: GQ.encode_w32(bty, blk, ref, _qw_tile(qwv, ne0, i0 * wpb, i1 * wpb).reshape(-1, wpb), sig_of(wfz), threads, wfz)
+        if i0 == 0:
+            r0, zb = GQ.encode(bty, blk, ref, threads)                 # with the stored fp16 scale,
+            for c in (GQ.CQ_TRY if bty in GQ.CQ_TYPES else ()):        # with the quantiser's own unrounded one (and was x * id + c fused),
+                r1, z1_ = GQ.encode(bty, blk, ref, threads, cq=c)
+                if z1_ > zb: r0, zb, cq = r1, z1_, c
+            if w32 and lkind == "w":                                   # or as the integers of ggml's matrix search
+                r1, z1_ = w32c()
+                if z1_ > zb: r0, zb, cq, cw = r1, z1_, 0, 1
+        elif cw: r0 = w32c()[0]
+        else: r0 = GQ.encode(bty, blk, ref, threads, cq=cq)[0]
+        zz, z0, z1, zmax = GQ.zig(r0, threads); r0 = None             # fold and count in one pass in C
+        wide |= zmax > 255; rparts.append(zz)
+        hist += [z0, z1, zz.size]
     blk = src = rawt = None
     rz = np.concatenate(rparts) if rparts else np.zeros(0, np.uint16); rparts = None
     rz = rz.astype(np.uint8) if not wide else rz
@@ -873,6 +892,7 @@ def _code_quant(GQ, zc_plain, o, mm, t, rmm, rinfo, threads, search=True, qwv=No
     seg = {"k": "q", "len": nb, "ty": bty, "name": name, "law": kl, "res": kr, "wide": wide, "ilv": ilv, "ne0": ne0, "lawp": lawp, "lwide": lwide}
     if lawp in (4, 5) and wfz: seg["fz"] = format(wfz, "x")            # the fused products of the quantiser's build (hex mask, src_c/ggufq.c)
     if cq: seg["cq"] = format(cq, "x")                                 # the codes are predicted the quantiser's own way (src_c/ggufq.c predict_q)
+    if cw: seg["cw"] = 1                                               # the codes are predicted as the integers of ggml's matrix search (W32 types)
     if rc: seg["rc"] = 1                                               # the code residuals are an integer-coder stream, not zstd
     if lc: seg["lc"] = 1                                               # the same for the law residuals
     return seg, parts
@@ -1059,7 +1079,7 @@ def _validate(man, csize):
         names.add(nm)
         if sum(sg["len"] for sg in x["segs"]) != x["size"]: raise ValueError("container: segments of %s do not add up" % nm)
         if x.get("ext") and (man["version"] < 6 or any(sg["k"] != "ext" for sg in x["segs"])): raise ValueError("container: bad external file entry")
-        if man["version"] < 7 and any(sg.get("rc") or sg.get("lc") or sg.get("lawp") in (2, 3, 4, 5) or "pm" in sg or "cq" in sg for sg in x["segs"]): raise ValueError("container: a version-7 segment in an older container")
+        if man["version"] < 7 and any(sg.get("rc") or sg.get("lc") or sg.get("lawp") in (2, 3, 4, 5) or "pm" in sg or "cq" in sg or "cw" in sg for sg in x["segs"]): raise ValueError("container: a version-7 segment in an older container")
         if not x.get("ext") and any(sg["k"] == "ext" for sg in x["segs"]): raise ValueError("container: an external segment in a stored file")
         for si, sg in enumerate(x["segs"]):
             if sg["len"] < 0: raise ValueError("container: negative length")
@@ -1092,12 +1112,14 @@ def _validate(man, csize):
                     n = sg["len"] // BLOCK[sg["ty"]][0] * BLOCK[sg["ty"]][1]
                     if sg.get("lawp") and sg.get("lawp") != 3 and not _GQ.nlaw(sg["ty"]): raise ValueError("container: %s has no predicted law" % sg["ty"])
                     if sg.get("lawp") not in (None, 0, 1, 2, 3, 4, 5, False, True): raise ValueError("container: unknown law coding %r" % sg.get("lawp"))
+                    if "cw" in sg and not (sg.get("lawp") == 4 and sg["ty"] in _GQ.W32 and not sg.get("cb") and "cq" not in sg): raise ValueError("container: bad matrix-code field")
                     if "cq" in sg:
                         cqv = sg["cq"]
                         if sg.get("cb") or sg["ty"] not in _GQ.CQ_TYPES or not isinstance(cqv, str) or not 0 < len(cqv) <= 16 or any(c not in "0123456789abcdef" for c in cqv): raise ValueError("container: bad code-prediction field")
                     if sg.get("lawp") in (4, 5) and sg.get("lawp") is not True:
                         im = man.get("imatrix")
-                        if sg["lawp"] == 4 and (sg["ty"] not in IMXLAW or sg.get("ilv") or not isinstance(im, dict) or not isinstance(sg.get("ne0"), int) or sg["ne0"] <= 0): raise ValueError("container: bad importance-matrix law")
+                        if sg["lawp"] == 4 and (not isinstance(im, dict) or not isinstance(sg.get("ne0"), int) or sg["ne0"] <= 0 or not (
+                                (sg["ty"] in IMXLAW and not sg.get("ilv")) or (sg["ty"] in _GQ.W32 and sg["ne0"] % 32 == 0))): raise ValueError("container: bad importance-matrix law")
                         if sg["lawp"] == 5 and sg["ty"] not in _GQ.FZ_PLAIN: raise ValueError("container: %s has no fused plain law" % sg["ty"])
                         fz = sg.get("fz", "0")
                         if not isinstance(fz, str) or not 0 < len(fz) <= 16 or any(c not in "0123456789abcdef" for c in fz): raise ValueError("container: bad fused-product mask")
@@ -1278,7 +1300,10 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
                         if s.get("lawp") == 4 and s.get("lawp") is not True:
                             qwv = imx.get(s.get("name"))
                             if qwv is None or qwv.size != s["ne0"]: raise ValueError("container: no importance weights for %s" % s.get("name"))
-                            pr, sm = GQ.lawpred_w(ty, ref, _qw_tile(qwv, s["ne0"], i0 * wpb, i1 * wpb).reshape(-1, wpb), threads, fz=int(s.get("fz", "0"), 16))
+                            fzv = int(s.get("fz", "0"), 16); qwc = _qw_tile(qwv, s["ne0"], i0 * wpb, i1 * wpb).reshape(-1, wpb)
+                            if ty in GQ.W32:
+                                sigc = _w32_sig(GQ, rmm, rinfo, s["ne0"], i0, i1, fzv); pr, sm = GQ.lawpred_w32(ty, ref, qwc, sigc, threads, fzv)
+                            else: pr, sm = GQ.lawpred_w(ty, ref, qwc, threads, fz=fzv)
                         elif s.get("lawp") == 5 and s.get("lawp") is not True: pr, sm = GQ.lawpred_fz(ty, ref, threads, fz=int(s.get("fz", "0"), 16))
                         else: pr, sm = GQ.lawpred(ty, ref, threads, keep=True, cheap=s.get("lawp") == 2)
                         head = ((pr[:, :nh].astype(np.int32) + dl[:, :nh]) & 0xFFFF).astype(np.uint16)
@@ -1292,7 +1317,8 @@ def _unpack(container, out_dir, names, threads, log, external, check_external, m
                         r = np.empty((m, nc), np.int16); r[:, :nsg] = sgn[i0:i1]; r[:, nsg:] = np.minimum(res[i0:i1].astype(np.int32), 32767)
                         GQ.decode(_cty(ty), blk, ref, r, threads)
                     else:
-                        GQ.decode(ty, blk, ref, GQ.unzig(res[i0 * nc:i1 * nc], threads).reshape(m, nc), threads, cq=int(s.get("cq", "0"), 16))
+                        if s.get("cw"): GQ.decode_w32(ty, blk, ref, qwc, sigc, GQ.unzig(res[i0 * nc:i1 * nc], threads).reshape(m, nc), threads, fzv)
+                        else: GQ.decode(ty, blk, ref, GQ.unzig(res[i0 * nc:i1 * nc], threads).reshape(m, nc), threads, cq=int(s.get("cq", "0"), 16))
                     if ilv: parts.append(blk)
                     else: f.write(blk.tobytes())
                 if ilv:

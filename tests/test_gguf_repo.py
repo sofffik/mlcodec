@@ -396,6 +396,41 @@ with tempfile.TemporaryDirectory() as d:
     check("a fused-multiply-add build gives other laws (%d sampled bytes differ) and is recognised (mask kept), law exact %.1f %%, rebuilt byte-identical" % (differ, 100 * {x["file"]: x for x in rz["files"]}["z-q.gguf"].get("law_zero", 0)),
           differ > 0 and all(sg.get("lawp") == 4 for sg in qz) and sum(sg.get("fz") == format(GQ.FZ_GCC, "x") for sg in qz) >= 2 and {x["file"]: x for x in rz["files"]}["z-q.gguf"].get("law_zero", 0) > 0.99
           and open(wz, "rb").read() == open(os.path.join(rbz, "z-q.gguf"), "rb").read())
+    # 32-weight types made with a matrix (Q4_0, Q5_0, Q4_1, Q5_1): the law AND the codes are those of ggml's matrix search,
+    # whose weights use the sum of squares of the whole ROW; also the same Q4_0 blocks as a repacked (interleaved) file
+    w32n = ["Q4_0", "Q5_0", "Q4_1", "Q5_1"]; W2 = {ty: (rng.standard_normal((rows, cols)) * 0.02).astype(np.float32) for ty in w32n}
+    mp3 = os.path.join(d, "imatrix32.dat"); r3 = np.random.default_rng(13)
+    with open(mp3, "wb") as fh:
+        fh.write(struct.pack("<i", len(w32n)))
+        for ty in w32n:
+            kb = ("%s.weight" % ty.lower()).encode(); v = (np.exp(r3.standard_normal(cols) * 2) * 7).astype(np.float32)
+            fh.write(struct.pack("<i", len(kb)) + kb + struct.pack("<ii", 5, cols) + v.tobytes())
+    imx3 = IMX.parse(open(mp3, "rb").read())
+    def near_w32(ref2d, ty, qw, fz):
+        n = ref2d.size // 32; R = np.ascontiguousarray(ref2d.reshape(n, 32)); sig = GQ.rowsig(ref2d, fz)[np.arange(n) * 32 // cols]
+        qt = G._qw_tile(qw, cols, 0, ref2d.size).reshape(n, 32); blk = np.zeros((n, G.BLOCK[ty][0]), np.uint8)
+        GQ.lawput(ty, blk, GQ.lawpred_w32(ty, R, qt, sig, fz=fz)[0]); GQ.decode_w32(ty, blk, R, qt, sig, np.zeros((n, 32), np.int16), fz=fz)
+        return blk
+    made = {ty: near_w32(W2[ty], ty, imx3["%s.weight" % ty.lower()], GQ.FZ_GCC) for ty in w32n}
+    f32w = os.path.join(d, "v-f32.gguf"); write(f32w, [("%s.weight" % ty.lower(), W2[ty], None, None) for ty in w32n])
+    vq = os.path.join(d, "v-q.gguf"); write(vq, [("%s.weight" % ty.lower(), made[ty].reshape(-1), ty, (rows, cols)) for ty in w32n])
+    vr = os.path.join(d, "v-q4_0_4_4.gguf"); write(vr, [("q4_0.weight", made["Q4_0"].reshape(-1), "Q4_0", (rows, cols))])
+    raw = bytearray(open(vr, "rb").read())
+    from mlcodec.gguf_parse import parse as _parse
+    tq = [x for x in _parse(bytes(raw))["tensors"] if x[0] == "q4_0.weight"][0]
+    raw[tq[3]:tq[3] + tq[4]] = G.interleave(made["Q4_0"], cols, 4, 4, 0x88).tobytes()
+    at = raw.find(b"q4_0.weight") + len(b"q4_0.weight") + 4 + 16
+    assert struct.unpack_from("<I", raw, at)[0] == 2; struct.pack_into("<I", raw, at, 31); open(vr, "wb").write(bytes(raw))
+    pl32 = G.pack([vq, vr, f32w], os.path.join(d, "p32.fdlg"), log=lambda s: None)
+    box32 = os.path.join(d, "m32.fdlg"); r32 = G.pack([vq, vr, f32w], box32, log=lambda s: None, imatrix=mp3)
+    with open(box32, "rb") as fh: q32 = [sg for x in G._manifest(fh)["files"] for sg in x["segs"] if sg.get("k") == "q"]
+    b32 = {x["file"]: x for x in r32["files"]}; p32 = {x["file"]: x for x in pl32["files"]}
+    rb32 = os.path.join(d, "rb32"); G.unpack(box32, rb32, log=lambda s: None)
+    check("32-weight types made with a matrix: law and codes from ggml's matrix search (%d segments, file %.2f %% -> %.2f %%, repacked file %.2f %% -> %.2f %%), rebuilt byte-identical"
+          % (len(q32), p32["v-q.gguf"]["pct"], b32["v-q.gguf"]["pct"], p32["v-q4_0_4_4.gguf"]["pct"], b32["v-q4_0_4_4.gguf"]["pct"]),
+          len(q32) == 5 and all(sg.get("lawp") == 4 and sg.get("cw") == 1 for sg in q32) and b32["v-q.gguf"]["pct"] < 0.3 * p32["v-q.gguf"]["pct"]
+          and b32["v-q4_0_4_4.gguf"]["pct"] < 0.3 * p32["v-q4_0_4_4.gguf"]["pct"]
+          and all(open(pp, "rb").read() == open(os.path.join(rb32, os.path.basename(pp)), "rb").read() for pp in (vq, vr, f32w)))
     mp2 = os.path.join(d, "other.dat"); matrix_file(mp2, 12)                  # the matrix of another model: must not be used, must not hurt
     box2 = os.path.join(d, "imx2.fdlg"); r2 = G.pack([wq, f32], box2, log=lambda s: None, imatrix=mp2)
     with open(box2, "rb") as fh: q2 = [sg for x in G._manifest(fh)["files"] for sg in x["segs"] if sg.get("k") == "q"]
