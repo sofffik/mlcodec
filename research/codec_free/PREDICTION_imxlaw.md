@@ -47,3 +47,20 @@ Limits: one repository, one model (0.5 B), feed-forward tensors, one quantiser r
 (36 steps) matched this file - an older release may not. Q2_K, Q3_K, the 4_0 / 5_0 families, IQ4 and the codebook
 types have matrix paths too: not ported. 5 % of the Q4_K / Q5_K blocks still miss d: not examined.
 Decision: build it into the repo mode - the matrix file as one more outside reference.
+
+## Whole repositories with their own matrix (written 2026-12-03 02:50, before the run)
+Built: the matrix kept in the container, law coding 4 for Q4_K / Q5_K / Q6_K (commit 6f62467). Real fixtures through the
+whole container, byte-identical: Q4_K 4.74 -> 0.18 %, Q5_K 2.97 -> 0.14 %, Q6_K 7.99 -> 0.04 % of the tensor.
+Run: three mradermacher i1 repositories, every GGUF file, the upstream float outside, packed by this build without
+and with the repository's imatrix.dat; "before" = the build of yesterday evening (c1cc689).
+  case 5  Qwen2.5-Coder-0.5B-Instruct-i1 (8.6 GB): hidden size 896 is not a multiple of 256, so most tensors are NOT
+          K-types here (Q8_0, Q5_0, IQ4_NL); K-types are about 160 MB of it.
+  case 6  Qwen2.5-Coder-1.5B-Instruct-i1 (19.3 GB), hidden size 1536: K-types should dominate.
+  case 7  SmolLM2-1.7B-Instruct-i1 (20.1 GB), hidden size 2048.
+Predictions
+1. case 5: 2.16 % without the matrix -> 2.03-2.10 % with it (a small share of K-type bytes).
+2. cases 6-7: without the matrix 2.5-5 %; with it 35-60 % less. The Q6_K, Q5_K_M, Q5_K_S, Q4_K_M, Q4_K_S files fall
+   under 0.8 % of themselves each; the Q3_K / Q2_K / Q4_0 / IQ4 files do not move (their matrix searches are not ported).
+3. K-type tensors whose law takes the matrix search: 0.05-0.4 % of themselves.
+4. speed: pack and rebuild 15-45 % slower with the matrix. Every file byte-identical.
+Decision: 2, 3 and byte-identity -> push; then port the remaining matrix searches in the order of the bytes left.
