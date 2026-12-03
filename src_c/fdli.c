@@ -969,3 +969,158 @@ done:
     free(x); free(vk); free(vc); free(head); free(prev); free(cost); free(flen); free(fdist); free(rep); free(lp);
     return nm;
 }
+
+/* ---- copy mode 2 (piece kind FDLY): short copies at the four last distances ----------------------------------------
+   As fdli_lz_parse_opt, with two differences found by comparing with xz on token ids (research/intcoder/speed,
+   run T1): a copy at one of the four last distances may be a single value long (a new distance still needs three),
+   and the distance stream says which of the four (0..3) or gives a new distance as d + 3. The four distances move as
+   in LZMA: the one used goes to the front, a new one is pushed in front. Lengths are stored minus 1. */
+#define LZ2_REPS 4
+static inline uint32_t lz2_mprice(size_t len, size_t d, int rep)
+{
+    uint32_t pl = 16 + 2 * lg16((uint32_t)len), pd = rep == 0 ? 24 : rep > 0 ? 40 : 16 * 3 + lg16((uint32_t)d);
+    return 64 + pl + pd;
+}
+static inline void lz2_push(uint32_t *r, uint32_t d)          /* a copy at distance d: d to the front */
+{
+    int j = 0;
+    while (j < LZ2_REPS - 1 && r[j] != d) j++;
+    for (; j > 0; j--) r[j] = r[j - 1];
+    r[0] = d;
+}
+
+FDLI_API size_t fdli_lz_parse_opt2(const void *src, size_t n, int w, void *lit, uint32_t *litrun, uint32_t *lens, uint32_t *dist, size_t *nlit)
+{
+    const uint8_t *s = (const uint8_t *)src; uint8_t *lo = (uint8_t *)lit;
+    size_t nv = (size_t)1 << LZ_VB, nm = 0, nl = 0;
+    uint64_t *x = (uint64_t *)malloc((n + 4) * 8), *vk = (uint64_t *)malloc(nv * 8);
+    uint32_t *vc = (uint32_t *)calloc(nv, 4), *head = (uint32_t *)calloc((size_t)1 << LZ_HB, 4), *prev = (uint32_t *)malloc((n + 1) * 4);
+    uint32_t *cost = (uint32_t *)malloc((n + 2) * 4), *flen = (uint32_t *)malloc((n + 2) * 4), *fdist = (uint32_t *)malloc((n + 2) * 4);
+    uint32_t *R = (uint32_t *)calloc((n + 2) * LZ2_REPS, 4);           /* the four distances on the best path to each position */
+    uint16_t *lp = (uint16_t *)malloc((n + 1) * 2);
+    if (!x || !vk || !vc || !head || !prev || !cost || !flen || !fdist || !R || !lp) { nm = (size_t)-1; goto done; }
+    for (size_t k = 0; k < n; k++) x[k] = lz_load(s, k, w);
+    { size_t used = 0; int full = 0;                          /* literal prices, as in fdli_lz_parse_opt */
+      for (size_t k = 0; k < n && !full; k++) {
+          size_t h = (size_t)((x[k] * 0x9E3779B97F4A7C15ull) >> (64 - LZ_VB));
+          while (vc[h] && vk[h] != x[k]) h = (h + 1) & (nv - 1);
+          if (!vc[h]) { if (used * 2 > nv) { full = 1; break; } vk[h] = x[k]; used++; }
+          vc[h]++;
+      }
+      uint32_t ln = lg16((uint32_t)(n ? n : 1));
+      for (size_t k = 0; k < n; k++) {
+          uint32_t c = 1;
+          if (!full) { size_t h = (size_t)((x[k] * 0x9E3779B97F4A7C15ull) >> (64 - LZ_VB)); while (vk[h] != x[k]) h = (h + 1) & (nv - 1); c = vc[h]; }
+          uint32_t pr = full ? 16 * 12 : ln - lg16(c) + 8;
+          lp[k] = (uint16_t)(pr > 500 ? 500 : pr);
+      } }
+    for (size_t k = 0; k <= n + 1; k++) cost[k] = 0xFFFFFFFFu;
+    cost[0] = 0;
+#define SETR(P, FROM, D) { memcpy(R + (P) * LZ2_REPS, FROM, LZ2_REPS * 4); if (D) lz2_push(R + (P) * LZ2_REPS, (uint32_t)(D)); }
+    for (size_t i = 0; i < n; i++) {
+        uint32_t c0 = cost[i], *ri = R + i * LZ2_REPS;
+        if (c0 + lp[i] < cost[i + 1]) { cost[i + 1] = c0 + lp[i]; flen[i + 1] = 0; SETR(i + 1, ri, 0) }
+        size_t bestlen = 0;
+        for (int j = 0; j < LZ2_REPS; j++) {                 /* copies at the four last distances, from one value */
+            size_t d = ri[j];
+            if (!d || d > i) continue;
+            int dup = 0; for (int q = 0; q < j; q++) dup |= ri[q] == d;
+            if (dup) continue;
+            size_t L = lz_len(x, i - d, i, n), top = L > LZ_LONG ? LZ_LONG : L;
+            for (size_t l = 1; l <= top; l++) {
+                uint32_t cc = c0 + lz2_mprice(l, d, j);
+                if (cc < cost[i + l]) { cost[i + l] = cc; flen[i + l] = (uint32_t)l; fdist[i + l] = (uint32_t)d; SETR(i + l, ri, d) }
+            }
+            if (L > LZ_LONG) { uint32_t cc = c0 + lz2_mprice(L, d, j); if (cc < cost[i + L]) { cost[i + L] = cc; flen[i + L] = (uint32_t)L; fdist[i + L] = (uint32_t)d; SETR(i + L, ri, d) } }
+            if (L > bestlen) bestlen = L;
+        }
+        if (i + LZ_MIN > n) continue;
+        uint32_t h = lz_hash(x + i), c = head[h];
+        prev[i] = c; head[h] = (uint32_t)(i + 1);
+        size_t covered = LZ_MIN - 1;
+        for (int depth = 0; depth < LZ_DEPTH && c; depth++) {   /* new distances, from three values */
+            size_t j = c - 1, d = i - j; c = prev[j];
+            int isrep = 0; for (int q = 0; q < LZ2_REPS; q++) isrep |= ri[q] == d;
+            if (isrep) continue;
+            if (bestlen && x[j + bestlen] != x[i + bestlen]) continue;
+            size_t L = lz_len(x, j, i, n);
+            if (L < LZ_MIN) continue;
+            if (L > covered) {
+                size_t top = L > LZ_LONG ? LZ_LONG : L;
+                for (size_t l = covered + 1; l <= top; l++) {
+                    uint32_t cc = c0 + lz2_mprice(l, d, -1);
+                    if (cc < cost[i + l]) { cost[i + l] = cc; flen[i + l] = (uint32_t)l; fdist[i + l] = (uint32_t)d; SETR(i + l, ri, d) }
+                }
+                if (L > LZ_LONG) { uint32_t cc = c0 + lz2_mprice(L, d, -1); if (cc < cost[i + L]) { cost[i + L] = cc; flen[i + L] = (uint32_t)L; fdist[i + L] = (uint32_t)d; SETR(i + L, ri, d) } }
+                covered = L;
+            }
+            if (L > bestlen) bestlen = L;
+            if (L >= LZ_LONG) break;
+        }
+        if (bestlen > LZ_LONG) {                             /* a long copy: jump over it, the positions inside cost a literal each */
+            size_t e = i + bestlen;
+            for (size_t q = i + 1; q < e; q++) {
+                if (q + LZ_MIN <= n) { uint32_t hq = lz_hash(x + q); prev[q] = head[hq]; head[hq] = (uint32_t)(q + 1); }
+                if (cost[q] != 0xFFFFFFFFu && cost[q] + lp[q] < cost[q + 1]) { cost[q + 1] = cost[q] + lp[q]; flen[q + 1] = 0; SETR(q + 1, R + q * LZ2_REPS, 0) }
+            }
+            i = e - 1;
+        }
+    }
+#undef SETR
+    { size_t pos = n, km = 0;                                /* the path back to front, then the streams front to back */
+      while (pos) { if (flen[pos]) { km++; pos -= flen[pos]; } else pos--; }
+      nm = km; pos = n; size_t k = km, run = 0;
+      while (pos) {
+          if (flen[pos]) { k--; lens[k] = flen[pos]; dist[k] = fdist[pos]; if (k + 1 < km) litrun[k + 1] = (uint32_t)run; run = 0; pos -= flen[pos]; }
+          else { run++; pos--; }
+      }
+      if (km) litrun[0] = (uint32_t)run;
+      uint32_t rr[LZ2_REPS] = {0, 0, 0, 0};
+      pos = 0;
+      for (k = 0; k < km; k++) {
+          for (size_t q = 0; q < litrun[k]; q++, pos++) memcpy(lo + (nl++) * (size_t)w, s + pos * (size_t)w, (size_t)w);
+          uint32_t d = dist[k]; int j = 0;
+          while (j < LZ2_REPS && rr[j] != d) j++;
+          pos += lens[k]; lens[k] -= 1;
+          dist[k] = j < LZ2_REPS ? (uint32_t)j : d + LZ2_REPS - 1;    /* 0..3 a repeat distance, else d + 3 */
+          lz2_push(rr, d);
+      }
+      for (; pos < n; pos++) memcpy(lo + (nl++) * (size_t)w, s + pos * (size_t)w, (size_t)w);
+      *nlit = nl; }
+done:
+    free(x); free(vk); free(vc); free(head); free(prev); free(cost); free(flen); free(fdist); free(R); free(lp);
+    return nm;
+}
+
+/* the inverse of fdli_lz_parse_opt2's streams; 0 = rebuilt, negative = they do not describe n values */
+FDLI_API int fdli_lz_expand2(const void *lit, size_t nlit, const uint32_t *litrun, const uint32_t *lens, const uint32_t *dist, size_t nm, void *dst, size_t n, int w)
+{
+    const uint8_t *li = (const uint8_t *)lit; uint8_t *d = (uint8_t *)dst;
+    size_t pos = 0, lp = 0, W = (size_t)w, dend = n * W, lend = nlit * W;
+    uint32_t rr[LZ2_REPS] = {0, 0, 0, 0};
+    for (size_t k = 0; k < nm; k++) {
+        size_t lr = litrun[k], L = (size_t)lens[k] + 1, code = dist[k], dd;
+        if (lr > nlit - lp || lr > n - pos) return -1;
+        size_t nb = lr * W; uint8_t *q = d + pos * W; const uint8_t *r = li + lp * W;
+        if (pos * W + nb + 16 <= dend && lp * W + nb + 16 <= lend) cp16(q, r, nb);
+        else memcpy(q, r, nb);
+        pos += lr; lp += lr;
+        if (code < LZ2_REPS) dd = rr[code];
+        else { dd = code - (LZ2_REPS - 1); if (L < LZ_MIN) return -1; }
+        if (!dd || dd > pos || L > n - pos) return -1;
+        lz2_push(rr, (uint32_t)dd);
+        q = d + pos * W; r = q - dd * W; nb = L * W;
+        size_t back = dd * W;
+        if (back >= 16 && pos * W + nb + 16 <= dend) cp16(q, r, nb);
+        else if (back >= nb) memcpy(q, r, nb);
+        else {
+            size_t b = 0;
+            if (back >= 8) for (; b + 8 <= nb; b += 8) { uint64_t v; memcpy(&v, r + b, 8); memcpy(q + b, &v, 8); }
+            for (; b < nb; b++) q[b] = r[b];
+        }
+        pos += L;
+    }
+    if (nlit - lp != n - pos) return -1;
+    memcpy(d + pos * W, li + lp * W, (nlit - lp) * W);
+    return 0;
+}

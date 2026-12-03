@@ -143,3 +143,64 @@ Predictions:
 5. lc0 lp2 pb2 (the 4-byte setting) is within 1 % of the default lc3.
 What it decides: the largest part (literals or distances) is the first thing to change in our copy mode; if 2
 holds, literal coding after a match with the predicted token as context; if 1 fails (distances), repeat distances.
+
+### Outcome of T1 (run 47112776661, results/runT1, EPYC 9V74)
+
+Bits a token, ours / xz -9e (split by lzma_cost; its stream decoded exactly and its costs add up to the stream size):
+| stream | ours | literals | runs | lengths | distances | xz | literal bytes | is_match | rep choice | lengths | distances |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| GPT-2 code | 2.743 | 1.206 | 0.181 | 0.311 | 1.045 | 2.617 | 0.466 | 0.019 | 0.074 | 0.535 | 1.523 |
+| GPT-2 docs | 3.692 | 2.033 | 0.229 | 0.287 | 1.144 | 3.602 | 0.930 | 0.034 | 0.093 | 0.604 | 1.940 |
+| Qwen code | 5.069 | 2.833 | 0.313 | 0.317 | 1.605 | 4.795 | 0.862 | 0.049 | 0.154 | 0.812 | 2.917 |
+| Qwen docs | 4.024 | 2.509 | 0.232 | 0.248 | 1.034 | 3.903 | 0.975 | 0.061 | 0.107 | 0.632 | 2.127 |
+1. FAILED: xz pays MORE for distances (1.5-2.9 against our 1.0-1.6).
+2. FAILED in the way it was meant: xz pays far less for literals (0.47-0.98 against 1.21-2.83), but not because its
+   literals are cheaper: a literal token costs xz about 14 bits (two literal bytes of 6-8 bits) against our 10.2. It
+   has far fewer literal tokens: 204,000 literal bytes on GPT-2 code (at most 204,000 tokens, at least 102,000)
+   against our 355,170 literal tokens. Copies cover 98 % of its bytes against 88 % of our tokens; it has 390,000 copy
+   packets (65,000 at a repeat distance) against our 229,000 matches, 7.5 tokens long on average against our 11.5.
+   Cause, from the counts: short copies (1-2 tokens) and four repeat distances, which our format does not allow
+   (shortest match 3 tokens, one repeat distance).
+3. HELD: is_match + rep choice 0.09-0.22, against our runs 0.18-0.31.
+4. HELD: 99 % of xz's copies are ragged (they start on the zero upper bytes of a token).
+5. HELD: lc0 lp2 pb2 within 0.2 % of the default.
+Decision: change C1 = copies from one token at four repeat distances.
+
+## C1. Copy mode with short repeat copies (new piece kind FDLY; FDLZ still read)
+
+Change: matches at one of the four last distances may be 1 token long or more (new distances still 3 or more); the
+distance stream holds 0-3 for the four repeat distances (the used one moves to the front, a new one is pushed in,
+as in LZMA) and d + 3 for a new distance; lengths are stored minus 1. The optimal parse keeps the four repeat
+distances along the best path to every position.
+Predictions (same four streams, runner):
+1. Literal tokens fall by 25-45 % (GPT-2 code 355,000 -> 200,000-265,000); matches rise by 40-80 %.
+2. Size: -2 to -5 % on every stream; at least two of the four end at or under xz -9e (GPT-2 code 2.743 -> 2.60-2.69,
+   Qwen code 5.07 -> 4.85-4.97 - the Qwen gap of 5.7 % is not closed by this alone).
+3. Decode speed changes by under 15 %; encode speed falls by 10-30 % (four repeat candidates at every position).
+
+### C1 checked on the laptop before any runner time (sizes are the same on every machine; tok_local.npy, the first
+4,194,304 GPT-2 tokens of this project's own text; recorded on the whole array: lzma -6 2.207, xz -9e 2.148)
+
+| parse | literals | matches | literals / runs / lengths / distances, bits a token | total |
+|---|---|---|---|---|
+| FDLZ (shortest copy 3, one repeat distance) | 294,517 | 169,455 | 1.051 / 0.143 / 0.224 / 0.790 | 2.208 |
+| FDLY (C1) | 313,079 | 167,335 | 1.101 / 0.146 / 0.243 / 0.710 | 2.201 |
+Whole array through the package: 2.209 -> 2.201 bits a token (-0.4 %), exact.
+1. FAILED: literals did not fall, they rose by 6 %; the parse took 14,048 copies of 1-2 tokens and 13,000 copies at
+   repeat distances 1-3. Cause: at our prices a one-token repeat copy (run entry + length + repeat code, about 8 bits)
+   saves little against a literal (10.4 bits), and taking it moves the run and length streams' statistics.
+2. FAILED: -0.4 %, not -2 to -5 %.
+Post-mortem of the hypothesis behind it (that xz wins by covering more tokens with short copies): xz's literal token
+costs about 14 bits (two literal bytes) against our 10.4, so short copies pay for xz where they do not pay for us.
+The copy counts in T1 are a consequence of xz's byte-level prices, not a thing we are missing.
+
+Three more candidate causes, each measured on the same laptop parse (FDLZ):
+- context for the run, length and distance streams (previous run, previous length, repeat or not): 0.01-0.10 bit
+  each, i.e. under 0.3 % of the total. The three streams are at their order-0 entropy (2.51 / 3.90 / 13.8 bits a match).
+- the literal right after a copy against the token the copy would have given: equal 0 %, same upper byte 17.5 %.
+  Not a usable signal at this size.
+- literals by their move-to-front position: 10.55 -> 10.52 bits a literal (-0.3 % of the total).
+What is left is the literal coding itself: a static table per piece costs 10.3-10.6 bits a literal, while the same
+literals in windows of 4,096 have 8.9 bits of entropy (tok_cause.log) - xz's probabilities adapt as it goes, ours do
+not. Closing that needs an adaptive coder for the literal stream (a model that learns while it decodes), which is a
+different decoder with a different speed; not built here.

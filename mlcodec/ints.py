@@ -54,6 +54,9 @@ def _load():
                 lib.fdli_lz_parse_opt.argtypes = lib.fdli_lz_parse.argtypes
                 lib.fdli_lz_expand.restype = ctypes.c_int
                 lib.fdli_lz_expand.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
+                if hasattr(lib, "fdli_lz_parse_opt2"):
+                    lib.fdli_lz_parse_opt2.restype = ctypes.c_size_t; lib.fdli_lz_parse_opt2.argtypes = lib.fdli_lz_parse.argtypes
+                    lib.fdli_lz_expand2.restype = ctypes.c_int; lib.fdli_lz_expand2.argtypes = lib.fdli_lz_expand.argtypes
                 _lib = lib
                 return lib
     raise OSError("mlcodec: the fdli library was not found next to the package; reinstall, or build it with build_lib.py")
@@ -96,6 +99,7 @@ def _one(a, signed, stride):
 
 
 LZ = b"FDLZ"                                     # a piece in copy mode: literals + three streams describing the matches
+LZ2 = b"FDLY"                                    # copy mode 2 (written since 2026-12-03): short copies at the four last distances
 RK = b"FDLR"                                     # a piece as frequency ranks + its dictionary
 PIECE_COPY = 1 << 22                             # pieces of an array with repeats: a longer window
 
@@ -142,7 +146,7 @@ def _part_decode(src, off, ln, out, par=False):
     """one stored stream of any kind -> out (in place); 0 or a decoder code. par: this is the only piece being decoded,
     so a copy piece may put its four streams on threads of its own"""
     kind = bytes(src[off:off + 4]) if ln >= 4 else b""
-    if kind == LZ:
+    if kind in (LZ, LZ2):
         return _uncopy(src, off, ln, out, par)
     if kind == RK:
         return _unrank(src, off, ln, out)
@@ -152,11 +156,12 @@ def _part_decode(src, off, ln, out, par=False):
 def _copy(a, signed):
     """the piece as a LITERAL / COPY parse, or None when it has no repeats worth it"""
     lib = _load(); n = a.size; lit = np.empty(n, a.dtype); run = np.empty(n, np.uint32); ln = np.empty(n, np.uint32); ds = np.empty(n, np.uint32); nl = ctypes.c_size_t(0)
-    nm = lib.fdli_lz_parse_opt(a.ctypes.data, n, a.dtype.itemsize, lit.ctypes.data, run.ctypes.data, ln.ctypes.data, ds.ctypes.data, ctypes.byref(nl))
+    v2 = hasattr(lib, "fdli_lz_parse_opt2") and os.environ.get("MLCODEC_COPY_MODE") != "1"
+    nm = (lib.fdli_lz_parse_opt2 if v2 else lib.fdli_lz_parse_opt)(a.ctypes.data, n, a.dtype.itemsize, lit.ctypes.data, run.ctypes.data, ln.ctypes.data, ds.ctypes.data, ctypes.byref(nl))
     if nm == ctypes.c_size_t(-1).value or nm == 0 or nl.value > 0.9 * n:
         return None
     parts = [_plain(np.ascontiguousarray(lit[:nl.value]), signed, 0), _one(run[:nm], 0, 0), _one(ln[:nm], 0, 0), _one(ds[:nm], 0, 0)]
-    return LZ + struct.pack("<IIIIIII", nl.value, nm, zlib.crc32(a.data) & 0xFFFFFFFF, *map(len, parts)) + b"".join(parts)
+    return (LZ2 if v2 else LZ) + struct.pack("<IIIIIII", nl.value, nm, zlib.crc32(a.data) & 0xFFFFFFFF, *map(len, parts)) + b"".join(parts)
 
 
 PROBE = 1 << 15
@@ -206,7 +211,8 @@ def _uncopy(src, off, ln, out, par=False):
     rcs = _map(one, parts, 4 if par and nl + 3 * nm > 1 << 17 else 1)
     if any(rcs):
         return next(r for r in rcs if r)
-    if lib.fdli_lz_expand(lit.ctypes.data, nl, run.ctypes.data, le.ctypes.data, ds.ctypes.data, nm, out.ctypes.data, out.size, out.dtype.itemsize):
+    expand = lib.fdli_lz_expand2 if bytes(src[off:off + 4]) == LZ2 else lib.fdli_lz_expand
+    if expand(lit.ctypes.data, nl, run.ctypes.data, le.ctypes.data, ds.ctypes.data, nm, out.ctypes.data, out.size, out.dtype.itemsize):
         return -1
     return 0
 
