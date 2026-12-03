@@ -323,13 +323,15 @@ static void predict(int t, const uint8_t *b, const float *ref, int16_t *p) {
  *                and the reference has an odd number of negatives in the 8, the weight of smallest magnitude is
  *                flipped (what ggml's quantiser does, without its importance weights).
  *   rank codes   one for each group. With the block's own step and the STORED signs, the group of the reference
- *                becomes a point y; it is rounded to the lattice of the codebook's levels, and a table gives the K
- *                codebook rows nearest to that lattice point. The code is the rank of the stored row among those K
- *                by distance to y (ties: table order), or K + row when it is not among them.
+ *                becomes a point y, kept in fixed point (1/16 or 1/64 of a codebook unit, |y| < 8192 units); it is rounded to the
+ *                lattice of the codebook's levels, and a table gives the K codebook rows nearest to that lattice
+ *                point. The code is the rank of the stored row among those K by squared distance to y (ties: table
+ *                order), or K + row when it is not among them. Distances are integers (four table lookups a row),
+ *                so the order of operations cannot change a rank.
  * Measured on real files (unsloth/Qwen3.5-0.8B-GGUF, research/codec_free/PREDICTION_iqprobe.md): the stored row is
  * the nearest for 82-92 % of the groups and among the 4 nearest for 98.7-99.9 %, so a rank costs 0.5-1.0 bit where
  * the index field costs 8-10. Any block bytes are rebuilt exactly: the codes are a bijection given the reference. */
-typedef struct { int t, gw, ng, nlev, par, K; const unsigned char *grid; float lev[8]; int16_t *lut; } cbk;
+typedef struct { int t, gw, ng, nlev, par, K; const unsigned char *grid; float lev[8]; int16_t *lut; uint8_t *sub; int mid[8], lfp[8], fp; } cbk;
 static cbk CB[] = {
     {T_IQ2_XXS, 8, 256, 3, 1, 32, &GQ_IQ2XXS_GRID[0][0], {8, 25, 43}, 0},
     {T_IQ2_XS, 8, 512, 3, 1, 32, &GQ_IQ2XS_GRID[0][0], {8, 25, 43}, 0},
@@ -347,8 +349,20 @@ static int cb_prepare(cbk *k) {
     if (k->lut) return 0;
     int nk = 1, K = k->K, gw = k->gw;
     for (int j = 0; j < gw; j++) nk *= k->nlev;
+    k->fp = (k->lev[k->nlev - 1] < 16.0f) ? 64 : 16;                 /* fixed-point units a codebook unit: the top level stays under 1024 */
     int16_t *lut = (int16_t *)malloc((size_t)nk * (size_t)K * sizeof(int16_t));
-    if (!lut) return -1;
+    uint8_t *sub = (uint8_t *)malloc((size_t)k->ng * 4);            /* a row as four table keys: a level, or a pair of levels */
+    if (!lut || !sub) { free(lut); free(sub); return -1; }
+    for (int l = 0; l < k->nlev; l++) { k->lfp[l] = k->fp * (int)k->lev[l]; if (l + 1 < k->nlev) k->mid[l] = (k->fp / 2) * ((int)k->lev[l] + (int)k->lev[l + 1]); }
+    for (int i = 0; i < k->ng; i++) {
+        int li[8];
+        for (int j = 0; j < gw; j++) {
+            li[j] = -1;
+            for (int l = 0; l < k->nlev; l++) if ((int)k->lev[l] == (int)k->grid[(size_t)i * gw + j]) li[j] = l;
+            if (li[j] < 0) { free(lut); free(sub); return -1; }      /* a codebook value that is not one of the levels */
+        }
+        for (int q = 0; q < 4; q++) sub[4 * i + q] = (uint8_t)(gw == 4 ? li[q] : li[2 * q] + k->nlev * li[2 * q + 1]);
+    }
     for (int key = 0; key < nk; key++) {
         int v[8], bd[32], m = 0, x = key; int16_t *bi = lut + (size_t)key * K;
         for (int j = 0; j < gw; j++) { v[j] = (int)k->lev[x % k->nlev]; x /= k->nlev; }
@@ -360,7 +374,7 @@ static int cb_prepare(cbk *k) {
             bd[p] = dd; bi[p] = (int16_t)i;
         }
     }
-    k->lut = lut;
+    k->sub = sub; k->lut = lut;
     return 0;
 }
 
@@ -457,38 +471,46 @@ static void cb_psign(const cbk *k, const float *ref, uint8_t *pn) {
     }
 }
 
-/* the group as a point y in units of the step, and the candidate rows of its lattice point */
-static const int16_t *cb_cand(const cbk *k, const float *ref, const uint8_t *neg, float db, float *y) {
-    int key = 0, mul = 1;
+/* the group as a fixed-point point y (1/fp of a codebook unit), the candidate rows of its lattice point, and the
+ * tables T that give the squared distance from y to any codebook row as four lookups (CBD) */
+static const int16_t *cb_point(const cbk *k, const float *ref, const uint8_t *neg, float db, int32_t T[4][9]) {
+    int key = 0, mul = 1, yf[8], nlev = k->nlev; float inv = (db != 0.0f) ? 1.0f / db : 0.0f, fp = (float)k->fp, lim = 8176.0f / fp;
     for (int j = 0; j < k->gw; j++) {
-        float v = neg[j] ? -ref[j] : ref[j], t = (db != 0.0f) ? v / db : 0.0f;
-        if (!(t > -1.0e4f)) t = (t == t) ? -1.0e4f : 0.0f;         /* not a number -> 0; bounded, so every distance is finite */
-        if (t > 1.0e4f) t = 1.0e4f;
-        y[j] = t;
+        float v = neg[j] ? -ref[j] : ref[j], t = v * inv;
+        if (!(t == t)) t = 0.0f;                                     /* not a number -> 0 */
+        if (t > lim) t = lim;
+        if (t < -lim) t = -lim;
+        yf[j] = (int)rintf(t * fp);
         int L = 0;
-        for (int l = 0; l + 1 < k->nlev; l++) L += t > 0.5f * (k->lev[l] + k->lev[l + 1]);
-        key += L * mul; mul *= k->nlev;
+        for (int l = 0; l + 1 < nlev; l++) L += yf[j] > k->mid[l];
+        key += L * mul; mul *= nlev;
+    }
+    if (k->gw == 4) {
+        for (int j = 0; j < 4; j++) for (int l = 0; l < nlev; l++) { int e = yf[j] - k->lfp[l]; T[j][l] = e * e; }
+    } else {
+        for (int q = 0; q < 4; q++) {
+            int32_t a[3], b[3];
+            for (int l = 0; l < 3; l++) { int e = yf[2 * q] - k->lfp[l], g = yf[2 * q + 1] - k->lfp[l]; a[l] = e * e; b[l] = g * g; }
+            for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) T[q][x + 3 * y] = a[x] + b[y];
+        }
     }
     return k->lut + (size_t)key * (size_t)k->K;
 }
-static float cb_dist(const cbk *k, const float *y, int row) {
-    const unsigned char *g = k->grid + (size_t)row * (size_t)k->gw; float d = 0.0f;
-    for (int j = 0; j < k->gw; j++) { float e = y[j] - (float)g[j]; d += e * e; }
-    return d;
-}
+#define CBD(k, T, row) (T[0][(k)->sub[4 * (row)]] + T[1][(k)->sub[4 * (row) + 1]] + T[2][(k)->sub[4 * (row) + 2]] + T[3][(k)->sub[4 * (row) + 3]])
 
 static int64_t cb_encode1(const cbk *k, const uint8_t *b, const float *ref, int16_t *res) {
-    uint8_t neg[256], pn[256]; int idx[64]; float a[256], c[256], y[8];
+    uint8_t neg[256], pn[256]; int idx[64]; float a[256], c[256]; int32_t T[4][9];
     int gw = k->gw, K = k->K, ngr = 256 / gw, nsg = k->par ? 224 : 256, g, j, i; int64_t z = 0;
     cb_get(k, b, neg, idx); cb_psign(k, ref, pn); law(k->t, b, a, c);
     if (k->par) { for (g = 0; g < 32; g++) for (j = 0; j < 7; j++) res[7 * g + j] = (int16_t)(neg[8 * g + j] ^ pn[8 * g + j]); }
     else for (j = 0; j < 256; j++) res[j] = (int16_t)(neg[j] ^ pn[j]);
     for (g = 0; g < ngr; g++) {
-        const int16_t *cand = cb_cand(k, ref + g * gw, neg + g * gw, a[g * gw], y); int pos = -1, r = 0;
+        const int16_t *cand = cb_point(k, ref + g * gw, neg + g * gw, a[g * gw], T); int pos = -1, r = 0;
         for (i = 0; i < K; i++) if (cand[i] == idx[g]) { pos = i; break; }
         if (pos < 0) { res[nsg + g] = (int16_t)(K + idx[g]); continue; }
-        float da = cb_dist(k, y, cand[pos]);
-        for (i = 0; i < K; i++) if (i != pos) { float d = cb_dist(k, y, cand[i]); r += (d < da) || (d == da && i < pos); }
+        int32_t da = CBD(k, T, cand[pos]);
+        for (i = 0; i < pos; i++) r += CBD(k, T, cand[i]) <= da;
+        for (i = pos + 1; i < K; i++) r += CBD(k, T, cand[i]) < da;
         res[nsg + g] = (int16_t)r;
     }
     for (j = 0; j < nsg + ngr; j++) z += res[j] == 0;
@@ -496,7 +518,7 @@ static int64_t cb_encode1(const cbk *k, const uint8_t *b, const float *ref, int1
 }
 
 static int cb_decode1(const cbk *k, uint8_t *b, const float *ref, const int16_t *res) {
-    uint8_t neg[256], pn[256]; int idx[64]; float a[256], c[256], y[8], dc[32];
+    uint8_t neg[256], pn[256]; int idx[64]; float a[256], c[256]; int32_t T[4][9], dc[32];
     int gw = k->gw, K = k->K, ngr = 256 / gw, nsg = k->par ? 224 : 256, g, j, i;
     cb_psign(k, ref, pn); law(k->t, b, a, c);
     for (j = 0; j < nsg; j++) if (res[j] & ~1) return -1;
@@ -509,8 +531,8 @@ static int cb_decode1(const cbk *k, uint8_t *b, const float *ref, const int16_t 
         int code = res[nsg + g];
         if (code < 0 || code >= K + k->ng) return -1;
         if (code >= K) { idx[g] = code - K; continue; }
-        const int16_t *cand = cb_cand(k, ref + g * gw, neg + g * gw, a[g * gw], y); int pick = 0;
-        for (i = 0; i < K; i++) dc[i] = cb_dist(k, y, cand[i]);
+        const int16_t *cand = cb_point(k, ref + g * gw, neg + g * gw, a[g * gw], T); int pick = 0;
+        for (i = 0; i < K; i++) dc[i] = CBD(k, T, cand[i]);
         if (code == 0) { for (i = 1; i < K; i++) if (dc[i] < dc[pick]) pick = i; }
         else for (pick = 0; pick < K; pick++) {
             int r = 0;
