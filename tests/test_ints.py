@@ -75,11 +75,11 @@ def test_copy_mode():
     for dt in (np.int32, np.int64, np.uint16):
         a = ids.astype(dt); b = ints.encode(a); assert ints.decode(b, a.dtype, a.shape).tobytes() == a.tobytes()
         plain = sum(len(ints._one(a[c:c + ints.PIECE], int(a.dtype.kind == "i"), 0)) for c in range(0, a.size, ints.PIECE))
-        assert b.count(ints.LZ) >= 1 and len(b) < 0.3 * plain, (dt, len(b), plain)
+        assert b.count(ints.LZ) + b.count(ints.LZ2) >= 1 and len(b) < 0.3 * plain, (dt, len(b), plain)
     for a in (np.zeros(100000, np.int32), np.tile(np.arange(7, dtype=np.int64), 50000), np.tile(r.integers(0, 9, 1000), 400).astype(np.int8),
               np.tile(np.array([2 ** 63 - 1, -2 ** 63, 5], np.int64), 30000), np.tile(r.integers(0, 99, (1, 640)), (500, 1)).astype(np.int16)):
         rt(a)
-    src = np.tile(r.integers(0, 50000, 5000), 40).astype(np.int32); b = ints.encode(src); assert b.count(ints.LZ) >= 1; wrong = refused = 0
+    src = np.tile(r.integers(0, 50000, 5000), 40).astype(np.int32); b = ints.encode(src); assert b.count(ints.LZ) + b.count(ints.LZ2) >= 1; wrong = refused = 0
     for k in range(600):
         c = bytearray(b); q = int(r.integers(0, len(c)))
         if k % 3 == 0: c[q] ^= 1 << int(r.integers(0, 8))

@@ -56,6 +56,7 @@ def _load():
                 lib.fdli_lz_expand.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
                 if hasattr(lib, "fdli_lz_parse_opt2"):
                     lib.fdli_lz_parse_opt2.restype = ctypes.c_size_t; lib.fdli_lz_parse_opt2.argtypes = lib.fdli_lz_parse.argtypes
+                    lib.fdli_lz_parse_opt2d.restype = ctypes.c_size_t; lib.fdli_lz_parse_opt2d.argtypes = lib.fdli_lz_parse.argtypes + [ctypes.c_int, ctypes.c_int]
                     lib.fdli_lz_expand2.restype = ctypes.c_int; lib.fdli_lz_expand2.argtypes = lib.fdli_lz_expand.argtypes
                 _lib = lib
                 return lib
@@ -110,7 +111,7 @@ def _rank(a, signed, plain_len):
     if n < 4096:
         return None
     s = a[::max(1, n // 65536)][:65536]; _, c = np.unique(s, return_counts=True)
-    if c.size > 0.7 * s.size or 8.0 * plain_len / n - float(-(c * np.log2(c / s.size)).sum()) / s.size < 1.0:
+    if c.size > 0.7 * s.size or 8.0 * plain_len / n - float(-(c * np.log2(c / s.size)).sum()) / s.size < 0.15:   # 1.0 until 2026-12-03 (sao: 0.23 bit left)
         return None
     vals, inv, cnt = np.unique(a, return_inverse=True, return_counts=True)
     order = np.lexsort((vals, -cnt.astype(np.int64))); rank_of = np.empty(vals.size, np.uint32); rank_of[order] = np.arange(vals.size, dtype=np.uint32)
@@ -153,11 +154,15 @@ def _part_decode(src, off, ln, out, par=False):
     return _load().fdli_decode(src.ctypes.data + off, ln, out.ctypes.data, out.size, out.dtype.itemsize)
 
 
-def _copy(a, signed):
+DEPTHS = {True: (256, 128), 256: (256, 128), 1024: (1024, 256), 4096: (4096, 512)}   # copy= -> candidates a position, whole-copy length
+
+
+def _copy(a, signed, copy=True):
     """the piece as a LITERAL / COPY parse, or None when it has no repeats worth it"""
     lib = _load(); n = a.size; lit = np.empty(n, a.dtype); run = np.empty(n, np.uint32); ln = np.empty(n, np.uint32); ds = np.empty(n, np.uint32); nl = ctypes.c_size_t(0)
     v2 = hasattr(lib, "fdli_lz_parse_opt2") and os.environ.get("MLCODEC_COPY_MODE") != "1"
-    nm = (lib.fdli_lz_parse_opt2 if v2 else lib.fdli_lz_parse_opt)(a.ctypes.data, n, a.dtype.itemsize, lit.ctypes.data, run.ctypes.data, ln.ctypes.data, ds.ctypes.data, ctypes.byref(nl))
+    args = (a.ctypes.data, n, a.dtype.itemsize, lit.ctypes.data, run.ctypes.data, ln.ctypes.data, ds.ctypes.data, ctypes.byref(nl))
+    nm = lib.fdli_lz_parse_opt2d(*args, *DEPTHS.get(copy, DEPTHS[True])) if v2 else lib.fdli_lz_parse_opt(*args)
     if nm == ctypes.c_size_t(-1).value or nm == 0 or nl.value > 0.9 * n:
         return None
     parts = [_plain(np.ascontiguousarray(lit[:nl.value]), signed, 0), _one(run[:nm], 0, 0), _one(ln[:nm], 0, 0), _one(ds[:nm], 0, 0)]
@@ -186,7 +191,7 @@ def _piece(a, signed, stride, copy=True):
         return plain
     if not _worth_copy(a, 8.0 * len(plain) / a.size):
         return plain
-    c = _copy(a, signed)
+    c = _copy(a, signed, copy)
     return c if c is not None and len(c) < len(plain) else plain
 
 
@@ -220,7 +225,8 @@ def _uncopy(src, off, ln, out, par=False):
 def encode(a, stride=None, threads=None, copy=True):
     """integer / bool array -> bytes. stride: the row length of a grid (default: the last dimension of a 2-D+ array;
     0 for a plain sequence). copy=False: do not look for repeated runs (for streams known to have none, such as
-    prediction residuals: the search costs time and finds nothing)."""
+    prediction residuals: the search costs time and finds nothing). copy=1024 or 4096: a deeper search for repeats
+    (more candidates a position): smaller on token ids, slower to encode; decoding is not affected."""
     v = np.ascontiguousarray(a)
     if v.dtype.kind not in "iub" or v.dtype.itemsize not in (1, 2, 4, 8):
         raise TypeError("mlcodec.ints handles 8/16/32/64-bit integers and bools; got %s" % v.dtype)

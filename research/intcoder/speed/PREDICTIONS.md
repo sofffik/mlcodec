@@ -204,3 +204,38 @@ What is left is the literal coding itself: a static table per piece costs 10.3-1
 literals in windows of 4,096 have 8.9 bits of entropy (tok_cause.log) - xz's probabilities adapt as it goes, ours do
 not. Closing that needs an adaptive coder for the literal stream (a model that learns while it decodes), which is a
 different decoder with a different speed; not built here.
+
+### Outcome of P3 (run 47112376889, results/runP3; sao, ERA5 and tokens on EPYC 9V74, tensors on EPYC 7763)
+
+1. HELD: context = previous value 1.78-2.50 ns a value in the symbol loop (was 3.9-5.3 on the Xeon, 2.34 on 9V45).
+2. HELD: previous + upper 2.56-2.89 ns (was 3.4-3.5).
+3. HELD: checksum 0.39-0.44 ns per 4-byte value (was 0.77-0.93).
+4. FAILED: raw-bit pass 1.1-1.4 ns a value, not 1.0-1.3 at the top of the range; it is now 21-34 % of the time.
+5. Mostly HELD: fdli streams take 1.82-2.39 x pcodec's time on the same whole numbers on sao (2.24), ERA5
+   temperature and pressure (2.27-2.28), token streams (2.37-2.39), large tensors (1.82-2.26); NOT on
+   0..255 indices (5.07), 0/1 masks (3.72), position ids (4.13), precipitation (3.88: the median predictor's values
+   take 46.6 % of that stream). The 2x target is met on uint16 ids only (1.82).
+6. HELD as predicted, including the failed bar: sao end to end 313 MB/s at one thread (23.13 ms; 63 % of it outside
+   fdli_decode). OpenZL trained in the same job: 2,214,299 bytes, 515-524 MB/s (13.8-14.1 ms, its own report). Our
+   integer coder part alone: 8.40 ms. Ours is 3.4 % smaller than OpenZL trained.
+7. HELD: +0.134 % on sao + ERA5 (the largest), +0.002 % on tensors, +0.000 % on tokens.
+8. HELD: 63 streams, 0 differences.
+9. FAILED for two of three streams: the cause is the PREDICTOR on streams 8 and 11 (ours takes the difference of
+   neighbours: 7.49 / 7.48 bits; without it pcodec gets 7.16 / 7.02, and our own residual entropy is 7.62 / 7.57).
+   Our predictor is chosen on the first 65,536 values only when a stream has one block (259,000 values here). Stream
+   7 (5.12 against pcodec 4.90) is the token binning: 0.234 bit above the value entropy, as predicted.
+
+## P4. Fixes after P3, measured together (run P4)
+
+Changes: predictor chosen on windows spread over the whole stream (version 3 only); the rank form (values by
+frequency rank) is tried when the plain coder is 0.15 bit or more above the sample entropy (was 1.0); median
+predictor without branches; copy expansion 16 bytes at a time; one thread pool per process; copy mode 2 (C1) and the
+deeper search for repeats (C2, default 256 candidates).
+Predictions:
+1. sao: 2,138,166 -> 2,095,000-2,115,000 bytes (streams 8 and 11 lose about 0.3 bit a value, stream 7 0.1-0.2):
+   at or below pcodec given our step (2,098,410) - within 0.8 % of it at worst.
+2. ERA5 total precipitation: values from residuals 3.6 -> 1.0-1.6 ns; that stream 1.5-2.3 x faster in its values pass.
+3. Token streams on the runner, default (256 candidates): -1.5 to -2.5 % (GPT-2 code 2.743 -> 2.68-2.70); copy=1024
+   another -0.3 to -0.5 %; at most one of the four at or under xz -9e. Encode 2-4 x slower at 1024.
+4. Copy expansion 29-37 % -> 15-25 % of the token decode.
+5. The new library asked for version 2 still writes the old bytes (the sampling change is version 3 only): 0 differences.

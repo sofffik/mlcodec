@@ -556,12 +556,13 @@ static int blk_end(const Dk *S)
     return (S->done != S->m || S->rp != S->rend || S->x[0] != RLOW || S->x[1] != RLOW || S->x[2] != RLOW || S->x[3] != RLOW) ? -1 : 0;
 }
 
-static inline uint64_t med(uint64_t a, uint64_t b, uint64_t c)
+static inline uint64_t med(uint64_t a, uint64_t b, uint64_t c)       /* LOCO-I median, without branches */
 {
-    int64_t sa = (int64_t)a, sb = (int64_t)b, sc = (int64_t)c, lo = sa < sb ? sa : sb, hi = sa < sb ? sb : sa;
-    if (sc >= hi) return (uint64_t)lo;
-    if (sc <= lo) return (uint64_t)hi;
-    return a + b - c;
+    int64_t sa = (int64_t)a, sb = (int64_t)b, sc = (int64_t)c;
+    uint64_t lt = (uint64_t)0 - (uint64_t)(sa < sb), lo = (a & lt) | (b & ~lt), hi = (b & lt) | (a & ~lt);
+    uint64_t r = a + b - c, m1 = (uint64_t)0 - (uint64_t)(sc <= (int64_t)lo), m2 = (uint64_t)0 - (uint64_t)(sc >= (int64_t)hi);
+    r = (r & ~m1) | (hi & m1);
+    return (r & ~m2) | (lo & m2);
 }
 static inline uint64_t zig(uint64_t r) { return (r << 1) ^ (uint64_t)((int64_t)r >> 63); }
 static inline uint64_t unzig(uint64_t z) { return (z >> 1) ^ (0 - (z & 1)); }
@@ -652,8 +653,10 @@ static uint64_t sample_cost(Wk *W, const uint64_t *x, size_t n, size_t stride, i
     size_t nblk = (n + BLKV - 1) / BLKV, ns = nblk < NSAMP ? nblk : NSAMP;
     size_t pad = p == 0 ? 0 : p == 5 ? stride + 1 : (size_t)KH[p] + (size_t)KV[p] * stride;
     uint64_t c = 0;
+    if (v3) { size_t k = (n + SAMP - 1) / SAMP; ns = k < NSAMP ? k : NSAMP; }   /* version 3: windows spread over the whole stream */
     for (size_t j = 0; j < ns; j++) {
         size_t b = ns > 1 ? j * (nblk - 1) / (ns - 1) : 0, a = b * BLKV, m = n - a < SAMP ? n - a : SAMP;
+        if (v3) { m = n < SAMP ? n : SAMP; a = ns > 1 ? j * (n - m) / (ns - 1) : 0; }
         size_t start = a > pad ? a - pad : 0, len = a + m - start;
         int cfg;
         if (p == 0) for (size_t i = 0; i < len; i++) tmp[i] = x[start + i] - mn;
@@ -989,8 +992,12 @@ static inline void lz2_push(uint32_t *r, uint32_t d)          /* a copy at dista
     r[0] = d;
 }
 
-FDLI_API size_t fdli_lz_parse_opt2(const void *src, size_t n, int w, void *lit, uint32_t *litrun, uint32_t *lens, uint32_t *dist, size_t *nlit)
+/* depth: candidates looked at per position; longlen: a copy this long is taken whole (the defaults of
+   fdli_lz_parse_opt2: 256 and 128; on token ids 12 / 48 -> 256 / 128 -> 1024 / 256 gave 2.201 -> 2.159 -> 2.152 bits a
+   token, research/intcoder/speed/PREDICTIONS.md, C2) */
+FDLI_API size_t fdli_lz_parse_opt2d(const void *src, size_t n, int w, void *lit, uint32_t *litrun, uint32_t *lens, uint32_t *dist, size_t *nlit, int depth, int longlen)
 {
+    const size_t LONG2 = longlen < 8 ? 8 : (size_t)longlen; const int DEPTH2 = depth < 1 ? 1 : depth;
     const uint8_t *s = (const uint8_t *)src; uint8_t *lo = (uint8_t *)lit;
     size_t nv = (size_t)1 << LZ_VB, nm = 0, nl = 0;
     uint64_t *x = (uint64_t *)malloc((n + 4) * 8), *vk = (uint64_t *)malloc(nv * 8);
@@ -1026,19 +1033,19 @@ FDLI_API size_t fdli_lz_parse_opt2(const void *src, size_t n, int w, void *lit, 
             if (!d || d > i) continue;
             int dup = 0; for (int q = 0; q < j; q++) dup |= ri[q] == d;
             if (dup) continue;
-            size_t L = lz_len(x, i - d, i, n), top = L > LZ_LONG ? LZ_LONG : L;
+            size_t L = lz_len(x, i - d, i, n), top = L > LONG2 ? LONG2 : L;
             for (size_t l = 1; l <= top; l++) {
                 uint32_t cc = c0 + lz2_mprice(l, d, j);
                 if (cc < cost[i + l]) { cost[i + l] = cc; flen[i + l] = (uint32_t)l; fdist[i + l] = (uint32_t)d; SETR(i + l, ri, d) }
             }
-            if (L > LZ_LONG) { uint32_t cc = c0 + lz2_mprice(L, d, j); if (cc < cost[i + L]) { cost[i + L] = cc; flen[i + L] = (uint32_t)L; fdist[i + L] = (uint32_t)d; SETR(i + L, ri, d) } }
+            if (L > LONG2) { uint32_t cc = c0 + lz2_mprice(L, d, j); if (cc < cost[i + L]) { cost[i + L] = cc; flen[i + L] = (uint32_t)L; fdist[i + L] = (uint32_t)d; SETR(i + L, ri, d) } }
             if (L > bestlen) bestlen = L;
         }
         if (i + LZ_MIN > n) continue;
         uint32_t h = lz_hash(x + i), c = head[h];
         prev[i] = c; head[h] = (uint32_t)(i + 1);
         size_t covered = LZ_MIN - 1;
-        for (int depth = 0; depth < LZ_DEPTH && c; depth++) {   /* new distances, from three values */
+        for (int depth = 0; depth < DEPTH2 && c; depth++) {   /* new distances, from three values */
             size_t j = c - 1, d = i - j; c = prev[j];
             int isrep = 0; for (int q = 0; q < LZ2_REPS; q++) isrep |= ri[q] == d;
             if (isrep) continue;
@@ -1046,18 +1053,18 @@ FDLI_API size_t fdli_lz_parse_opt2(const void *src, size_t n, int w, void *lit, 
             size_t L = lz_len(x, j, i, n);
             if (L < LZ_MIN) continue;
             if (L > covered) {
-                size_t top = L > LZ_LONG ? LZ_LONG : L;
+                size_t top = L > LONG2 ? LONG2 : L;
                 for (size_t l = covered + 1; l <= top; l++) {
                     uint32_t cc = c0 + lz2_mprice(l, d, -1);
                     if (cc < cost[i + l]) { cost[i + l] = cc; flen[i + l] = (uint32_t)l; fdist[i + l] = (uint32_t)d; SETR(i + l, ri, d) }
                 }
-                if (L > LZ_LONG) { uint32_t cc = c0 + lz2_mprice(L, d, -1); if (cc < cost[i + L]) { cost[i + L] = cc; flen[i + L] = (uint32_t)L; fdist[i + L] = (uint32_t)d; SETR(i + L, ri, d) } }
+                if (L > LONG2) { uint32_t cc = c0 + lz2_mprice(L, d, -1); if (cc < cost[i + L]) { cost[i + L] = cc; flen[i + L] = (uint32_t)L; fdist[i + L] = (uint32_t)d; SETR(i + L, ri, d) } }
                 covered = L;
             }
             if (L > bestlen) bestlen = L;
-            if (L >= LZ_LONG) break;
+            if (L >= LONG2) break;
         }
-        if (bestlen > LZ_LONG) {                             /* a long copy: jump over it, the positions inside cost a literal each */
+        if (bestlen > LONG2) {                             /* a long copy: jump over it, the positions inside cost a literal each */
             size_t e = i + bestlen;
             for (size_t q = i + 1; q < e; q++) {
                 if (q + LZ_MIN <= n) { uint32_t hq = lz_hash(x + q); prev[q] = head[hq]; head[hq] = (uint32_t)(q + 1); }
@@ -1090,6 +1097,11 @@ FDLI_API size_t fdli_lz_parse_opt2(const void *src, size_t n, int w, void *lit, 
 done:
     free(x); free(vk); free(vc); free(head); free(prev); free(cost); free(flen); free(fdist); free(R); free(lp);
     return nm;
+}
+
+FDLI_API size_t fdli_lz_parse_opt2(const void *src, size_t n, int w, void *lit, uint32_t *litrun, uint32_t *lens, uint32_t *dist, size_t *nlit)
+{
+    return fdli_lz_parse_opt2d(src, n, w, lit, litrun, lens, dist, nlit, 256, 128);
 }
 
 /* the inverse of fdli_lz_parse_opt2's streams; 0 = rebuilt, negative = they do not describe n values */

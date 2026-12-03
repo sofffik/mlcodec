@@ -55,7 +55,7 @@ def ours_parts(blob):
     nl = nm = 0
     for ln in lens:
         kind = bytes(b[off:off + 4])
-        if kind == b"FDLZ":
+        if kind in (b"FDLZ", b"FDLY"):
             a, m, crc, l0, l1, l2, l3 = struct.unpack("<IIIIIII", b[off + 4:off + 32])
             parts["literals"] += l0; parts["literal runs"] += l1; parts["match lengths"] += l2; parts["match distances"] += l3; parts["container"] += 32; nl += a; nm += m
         else:
@@ -68,6 +68,11 @@ def main():
     tool = sys.argv[1] if len(sys.argv) > 1 else "./lzma_cost"
     for name, ids in streams():
         n = ids.size; raw = ids.tobytes()
+        for c in (1024, 4096):                       # deeper searches for repeats (copy=...): size and encode speed
+            t = time.perf_counter(); bc = ints.encode(ids, stride=0, copy=c); tc = time.perf_counter() - t
+            t = time.perf_counter(); back = ints.decode(bc, ids.dtype, ids.shape, threads=1); tcd = time.perf_counter() - t
+            assert back.tobytes() == raw
+            say("DEPTH | %s | ours with copy=%d: %.3f bits a token (encode %.1f MB/s all threads, decode %.0f MB/s one thread)" % (name, c, 8.0 * len(bc) / n, 4 * n / tc / 1e6, 4 * n / tcd / 1e6))
         t = time.perf_counter(); blob = ints.encode(ids, stride=0); te = time.perf_counter() - t
         t = time.perf_counter(); back = ints.decode(blob, ids.dtype, ids.shape, threads=1); td = time.perf_counter() - t
         assert back.tobytes() == raw
