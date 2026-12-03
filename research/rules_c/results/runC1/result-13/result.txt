@@ -1,0 +1,46 @@
+mode rules job 13 | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16
+JOB chgraph | AMD EPYC 7763 64-Core Processor, 4 logical CPUs
+DIAG | Allen Neuropixels spike band 715093703/810755803 | gcd of each channel's differences over 300000 samples: 1: 384 ch
+DIAG | Allen Neuropixels spike band 715093703/810755803 | gcd per block of 1000 samples: share of (block, channel) with gcd 12: 0.000, with 6: 0.000, 3: 0.000, 4: 0.000, 2: 0.000, 1: 1.000
+DIAG | Allen Neuropixels spike band 715093703/810755803 | mod 12 against channel 144 at the same time: per-channel constant on median 0.1494 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 715093703/810755803 | mod  6 against channel 144 at the same time: per-channel constant on median 0.2565 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 715093703/810755803 | mod  4 against channel 144 at the same time: per-channel constant on median 0.2850 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 715093703/810755803 | mod  3 against channel 144 at the same time: per-channel constant on median 0.4341 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 715093703/810755803 | mod  2 against channel 144 at the same time: per-channel constant on median 0.5155 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 768515987/773549850 | gcd of each channel's differences over 300000 samples: 1: 384 ch
+DIAG | Allen Neuropixels spike band 768515987/773549850 | gcd per block of 1000 samples: share of (block, channel) with gcd 12: 0.000, with 6: 0.000, 3: 0.000, 4: 0.000, 2: 0.000, 1: 1.000
+DIAG | Allen Neuropixels spike band 768515987/773549850 | mod 12 against channel 144 at the same time: per-channel constant on median 0.2646 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 768515987/773549850 | mod  6 against channel 144 at the same time: per-channel constant on median 0.2657 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 768515987/773549850 | mod  4 against channel 144 at the same time: per-channel constant on median 0.4369 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 768515987/773549850 | mod  3 against channel 144 at the same time: per-channel constant on median 0.4827 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 768515987/773549850 | mod  2 against channel 144 at the same time: per-channel constant on median 0.5381 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 847657808/848037574 | gcd of each channel's differences over 300000 samples: 1: 360 ch, 12: 24 ch
+DIAG | Allen Neuropixels spike band 847657808/848037574 | gcd per block of 1000 samples: share of (block, channel) with gcd 12: 0.798, with 6: 0.000, 3: 0.000, 4: 0.000, 2: 0.000, 1: 0.202
+DIAG | Allen Neuropixels spike band 847657808/848037574 | mod 12 against channel 91 at the same time: per-channel constant on median 0.9848 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 847657808/848037574 | mod  6 against channel 91 at the same time: per-channel constant on median 0.9848 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 847657808/848037574 | mod  4 against channel 91 at the same time: per-channel constant on median 0.9856 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 847657808/848037574 | mod  3 against channel 91 at the same time: per-channel constant on median 0.9857 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels spike band 847657808/848037574 | mod  2 against channel 91 at the same time: per-channel constant on median 0.9871 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels LFP band 715093703/810755803 | gcd of each channel's differences over 150000 samples: 0: 1 ch, 1: 382 ch, 24: 1 ch
+DIAG | Allen Neuropixels LFP band 715093703/810755803 | gcd per block of 1000 samples: share of (block, channel) with gcd 12: 0.000, with 6: 0.000, 3: 0.000, 4: 0.000, 2: 0.000, 1: 0.989
+DIAG | Allen Neuropixels LFP band 715093703/810755803 | mod 12 against channel 180 at the same time: per-channel constant on median 0.1063 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels LFP band 715093703/810755803 | mod  6 against channel 180 at the same time: per-channel constant on median 0.1798 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels LFP band 715093703/810755803 | mod  4 against channel 180 at the same time: per-channel constant on median 0.2554 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels LFP band 715093703/810755803 | mod  3 against channel 180 at the same time: per-channel constant on median 0.3363 of the samples; channels at 99.9 %: 1 of 384
+DIAG | Allen Neuropixels LFP band 715093703/810755803 | mod  2 against channel 180 at the same time: per-channel constant on median 0.5019 of the samples; channels at 99.9 %: 1 of 384
+DIAG | EEG CHB-MIT chb01_01 (23 channels) | gcd of each channel's differences over 921600 samples: 1: 23 ch
+DIAG | EEG CHB-MIT chb01_01 (23 channels) | gcd per block of 1000 samples: share of (block, channel) with gcd 12: 0.000, with 6: 0.000, 3: 0.000, 4: 0.000, 2: 0.000, 1: 1.000
+DIAG | EEG CHB-MIT chb01_01 (23 channels) | mod 12 against channel 0 at the same time: per-channel constant on median 0.0838 of the samples; channels at 99.9 %: 1 of 23
+DIAG | EEG CHB-MIT chb01_01 (23 channels) | mod  6 against channel 0 at the same time: per-channel constant on median 0.1671 of the samples; channels at 99.9 %: 1 of 23
+DIAG | EEG CHB-MIT chb01_01 (23 channels) | mod  4 against channel 0 at the same time: per-channel constant on median 0.2504 of the samples; channels at 99.9 %: 1 of 23
+DIAG | EEG CHB-MIT chb01_01 (23 channels) | mod  3 against channel 0 at the same time: per-channel constant on median 0.3338 of the samples; channels at 99.9 %: 1 of 23
+DIAG | EEG CHB-MIT chb01_01 (23 channels) | mod  2 against channel 0 at the same time: per-channel constant on median 0.5003 of the samples; channels at 99.9 %: 1 of 23
+DIAG | EEG Motor Movement S001R03 (64 channels) | gcd of each channel's differences over 20000 samples: 1: 64 ch
+DIAG | EEG Motor Movement S001R03 (64 channels) | gcd per block of 1000 samples: share of (block, channel) with gcd 12: 0.000, with 6: 0.000, 3: 0.000, 4: 0.000, 2: 0.000, 1: 1.000
+DIAG | EEG Motor Movement S001R03 (64 channels) | mod 12 against channel 21 at the same time: per-channel constant on median 0.0874 of the samples; channels at 99.9 %: 1 of 64
+DIAG | EEG Motor Movement S001R03 (64 channels) | mod  6 against channel 21 at the same time: per-channel constant on median 0.1710 of the samples; channels at 99.9 %: 1 of 64
+DIAG | EEG Motor Movement S001R03 (64 channels) | mod  4 against channel 21 at the same time: per-channel constant on median 0.2538 of the samples; channels at 99.9 %: 1 of 64
+DIAG | EEG Motor Movement S001R03 (64 channels) | mod  3 against channel 21 at the same time: per-channel constant on median 0.3369 of the samples; channels at 99.9 %: 1 of 64
+DIAG | EEG Motor Movement S001R03 (64 channels) | mod  2 against channel 21 at the same time: per-channel constant on median 0.5031 of the samples; channels at 99.9 %: 1 of 64
+JOB DONE chgraph in 74 s
+FILES: chg_results.txt 

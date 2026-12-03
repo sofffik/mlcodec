@@ -239,3 +239,16 @@ per-channel gcd is 1, yet (x[c,t] - x[ref,t]) mod 12 is constant per channel.
 | # | prediction | decision it changes |
 |---|---|---|
 | C1 | spike band, all 3 recordings: per-channel gcd over 10 s is 1 on most channels; mod 12 against a reference channel at the same time is constant on 99.9 % of samples for at least 90 % of the channels; first differences of the levels cost 3-3.6 bits less than of the samples (order 0) | holds: build a "common time residue" reduction in chg.c (residue series coded once per time step); fails: the 12 x level structure is gone in these files, say so and leave chg for EEG only |
+
+Outcome of C1 (EPYC 7763, `results/runC1/result-13/chg_results.txt`): **failed.** Recordings 1 and 2 and the LFP band
+have no 12 x level structure at all: gcd 1 on every channel even in blocks of 1000 samples, and mod 12 against a
+reference channel is no more constant than chance (median 0.15 / 0.26 / 0.11 of the samples). Recording 3 has it on
+80 % of (block, channel) pairs and its residue follows the reference on 98.5 % of samples: that part explains zstd's
+lead there (5.25 against 7.29 bits). The 0.1 s sample that suggested "every channel is 12 x level" was not
+representative. So for recordings 1, 2 and the LFP band the cause of the loss to byte compressors is still unknown.
+
+## Run C2: what the byte compressors find in recording 2 and the LFP band (written 2026-12-03 15:19; job chgdiag)
+
+| # | prediction | decision it changes |
+|---|---|---|
+| C2 | recording 2 and the LFP band hold exact repeats a predictor cannot use: channels identical to another, repeated time steps, or constant stretches, together at least 5 % of the data; recording 1 (where chg ties FLAC and zstd loses) has none | found: chg gets a repeat path (copy of a channel / of a time step); not found: the loss stays unexplained, said so, and chg is kept for EEG only |

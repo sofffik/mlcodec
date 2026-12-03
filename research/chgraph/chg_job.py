@@ -140,6 +140,15 @@ def diag(tag, x):
     blk = 1000; nb = T // blk
     gb = np.gcd.reduce(np.abs(np.diff(xi[:nb * blk].reshape(nb, blk, C), axis=1)), axis=1)
     say("DIAG | %s | gcd per block of %d samples: share of (block, channel) with gcd 12: %.3f, with 6: %.3f, 3: %.3f, 4: %.3f, 2: %.3f, 1: %.3f" % (tag, blk, *(float(np.mean(gb == k)) for k in (12, 6, 3, 4, 2, 1))))
+    same_prev = float(np.mean(xi[1:] == xi[:-1])); const = int(np.sum(xi.std(axis=0) == 0))
+    rows = np.ascontiguousarray(x).view(np.dtype((np.void, x.shape[1] * x.dtype.itemsize))).ravel()
+    _, first = np.unique(rows, return_index=True); dup_rows = 1.0 - first.size / T
+    cols = np.ascontiguousarray(x.T).view(np.dtype((np.void, T * x.dtype.itemsize))).ravel()
+    dup_cols = C - np.unique(cols).size
+    hx = np.mean([h0(xi[:, c]) for c in range(0, C, max(1, C // 32))]); hd = np.mean([h0(np.diff(xi[:, c])) for c in range(0, C, max(1, C // 32))])
+    nd = np.mean([np.unique(xi[:, c]).size for c in range(0, C, max(1, C // 32))])
+    say("DIAG | %s | repeats: sample equal to the previous one %.3f; constant channels %d; time steps that repeat an earlier one exactly %.4f; channels identical to another %d" % (tag, same_prev, const, dup_rows, dup_cols))
+    say("DIAG | %s | per channel (32 sampled): distinct values %.0f, order-0 entropy of samples %.2f bits, of first differences %.2f bits" % (tag, nd, hx, hd))
     for D in (12, 6, 4, 3, 2):
         r = xi % D; ref = int(np.argmax(xi.std(axis=0)))
         d = (r - r[:, [ref]]) % D
