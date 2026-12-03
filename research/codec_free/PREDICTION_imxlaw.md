@@ -880,3 +880,9 @@ the search reaching >= 99.9 %: HELD except Q6_K's last block. (4) IQ1_S not 100 
 on all three (1,976 blocks each); the tie-order difference seen on another Windows build did not show here.
 Not done: one mask per BUILD (the search ran per type; the union of a build's per-type masks has not been checked
 across all types), and adding the new masks to the packer's list.
+OUTCOME, Qwen benchmark repository with column scales (15:29; run 47111685991, code 2d0e…; stref job 6): HELD.
+13.32 GB, 9 files; upstream paired 255 of 339 tensors (115 before); the fp16 file 84.51 % -> 20.57 % of itself; the
+repository 15.87 % -> **5.53 %** of raw (predicted 5-9 %); rebuild EXACT (9 of 9 files, sha256), 53 MB/s; pack 20 MB/s.
+Left unpaired: the 28 ffn_up matrices (two-sided scales) and 56 norm vectors. Benchmark total, COMPUTED from this line
+and the 19.53 % table: about 18.3 % (19.53 % before). Next: two-sided scales (row x column) for ffn_up - prediction
+(written now): the repository 5.53 % -> 2-3.5 %, the fp16 file 20.6 % -> 5-10 %.
