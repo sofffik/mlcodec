@@ -197,7 +197,11 @@ def lawpred(ty, ref, threads=None, keep=False, cheap=False):
 # PREDICTION_imxlaw.md): with it the whole law of a block is reproduced for 99.99 % (Q4_K, Q5_K) and 100.000 % (Q6_K, Q3_K)
 # of 32 768 blocks a type. Sites 0-7, 9-11, 14, 15, 17-32, 48-52, 55, 58 of src_c/ggufq.c.
 FZ_GCC = 0x49f0001fffeceff
-FZ_TRY = (0, FZ_GCC)                      # the builds the packer tries on a tensor's first chunk
+# a second build, one site apart (site 2, sum_x of the first loop, not fused): reproduces bartowski's Q4_K / Q5_K laws for
+# 100.000 % of 32 768 blocks a type (his files with FZ_GCC: 99.15 %; mradermacher's with this one: 99.29 %). Q6_K and Q3_K:
+# 100.000 % for both uploaders with either mask.
+FZ_GCC_B = 0x49f0001fffecefb
+FZ_TRY = (0, FZ_GCC, FZ_GCC_B)            # the builds the packer tries on a tensor's first chunk
 
 
 def lawpred_w(ty, ref, qw=None, threads=None, fz=0):

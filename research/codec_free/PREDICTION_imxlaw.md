@@ -102,3 +102,20 @@ Predictions
 3. whole repository: 5-25 % smaller than the first run's "with the matrix" figure (Q3_K and Q2_K join, the last 5 % of
    Q4_K / Q5_K laws become exact).
 4. every file byte-identical; pack and rebuild no slower than the first run by more than 15 %.
+
+## A second uploader: does the mask carry over? (2026-12-03 03:16, laptop; no prediction was written before this check)
+bartowski/Qwen2.5-1.5B-Instruct-GGUF: his f16 file, his Q4_K_M / Q5_K_M / Q6_K / Q3_K_M files, his own
+Qwen2.5-1.5B-Instruct.imatrix (2.0 MB, 196 tensors); four tensors a type, 8192 blocks each; another model size and other
+tensors (feed-forward gate / up, 1536 columns; token embedding) than the first fixtures.
+Whole law of a block exact:      plain search | matrix, no fusion | mradermacher's mask | after a search from it
+  Q4_K                              0.00 %          95.86 %            99.27 %            100.000 % (held-out 100.000 %)
+  Q5_K                              0.00 %          95.70 %            99.29 %            100.000 % (held-out 100.000 %)
+  Q6_K                              0.00 %          99.69 %           100.000 %           100.000 %
+  Q3_K                              0.00 %          99.57 %           100.000 %           100.000 %
+His build differs from mradermacher's at ONE site (site 2, sum_x of the first loop of make_qkx3, not fused).
+Cross-check, 32 768 blocks a type: mask A on mradermacher 99.994 / 99.991 % (Q4_K / Q5_K), on bartowski 99.15 / 99.11 %;
+mask B on bartowski 100.000 / 100.000 %, on mradermacher 99.29 / 99.33 %; Q6_K and Q3_K 100.000 % everywhere.
+So two build profiles cover the two largest importance-matrix publishers for these four types; the packer tries
+both on each tensor's first chunk ().
+Limits: two uploaders, two models, x86 builds. Not tested: unsloth (matrix shipped in the GGUF matrix format, no
+reader yet), Apple / MSVC builds, older quantiser releases (sites 40 and 41 exist for them, never needed so far).
