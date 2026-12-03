@@ -56,3 +56,42 @@ Size of the whole checkpoint delta, rules on against rules off, at gaps of 1 / 1
   id distribution; find which rows were touched (the job prints the fractions).
 - If the affine form wins anywhere by more than 5 %: it becomes a candidate rule; otherwise that open shape is
   closed with a number.
+
+## Outcome (run 47108261384, AMD EPYC 9V74, 4 cores, three seeds; `results/rec_result.txt`)
+
+Data: 2.30 M clicks of Criteo day 2015-02-15, 26 tables with 2.32 M rows x 16 (37.2 M embedding values), MLP
+512x256; warm-up 200 steps, batch 4096. Rows with no gradient in the gap: 99.0 / 94.7 / 72.7 % at 1 / 10 / 100
+steps; rows never seen since step 0: 54 / 53 / 38 %. Every file read back bit for bit (all 36 per seed).
+
+Whole checkpoint, % of raw float32, mean of three seeds (the spread between seeds is under 0.15 points):
+
+| optimizer | gap | alone | plain delta | delta with rules | rules vs plain | save / load time |
+|---|---|---|---|---|---|---|
+| Adam | 1 / 10 / 100 | 56.0 / 56.9 / 65.7 | 23.3 / 29.1 / 47.4 | **7.2 / 11.6 / 32.7** | -69 / -60 / -31 % | +19..+40 % / +4..+47 % |
+| AdamW | 1 / 10 / 100 | 56.0 / 56.9 / 65.7 | 28.2 / 36.0 / 54.3 | **7.4 / 11.6 / 32.8** | -74 / -68 / -40 % | +24..+69 % / +7..+82 % |
+| SparseAdam | 1 / 10 / 100 | 54.6 / 55.5 / 63.9 | 1.52 / 5.53 / 25.9 | 1.45 / 5.46 / 25.9 | -4.8 / -1.2 / -0.3 % | +2..+10 % |
+| Adagrad | 1 / 10 / 100 | 62.1 / 62.8 / 68.8 | 1.37 / 5.28 / 25.2 | same | 0 (never chosen) | +-noise |
+
+Against the prediction:
+- Adam: -69 / -60 / -31 % against the predicted -25..-45 / -20..-40 / -5..-25 %: WRONG, the gain is about twice
+  what I wrote. Cause: I priced the rows touched before step s but not in the gap as "m and v replayed, weights
+  not". But m and v are two thirds of their state, and in a plain delta each of them changes in every step for
+  every such row (a multiplication by beta1 or beta2 moves every mantissa), while the weight of such a row moves by
+  lr * m / sqrt(v), a few low bits. The replay removes the expensive part.
+- AdamW: -74 / -68 / -40 %: inside the predicted ranges. With the rules the two optimizers cost the same (7.4
+  against 7.2 %), so the rules recover what weight decay adds to a plain delta.
+- SparseAdam -4.8 % at one step (predicted 0..-3 %): slightly more; at 10 and 100 steps as predicted. Adagrad 0:
+  as predicted.
+- Save time +19..+69 % where rules are chosen (predicted +50..+300 %: the cost is LOWER than predicted, in the range
+  measured earlier on a fine-tune), load +4..+82 %.
+- Affine per-tensor predictor on the dense (MLP) tensors: larger than the plain delta in total for every kind and gap
+  (+1.3..+25 %); the best per-tensor choice saves at most 1.7 % (second moments at one step, one seed), mostly
+  0.00-0.03 %. Predicted "no gain beyond 5 %": held. That open shape for dense state is closed with a number.
+- Not measured in this run: ZipNN's column (its install on the runner failed silently: `zipnn no`); the Pythia part
+  of the affine test failed on a parameter name (fixed; re-run as mode `reclm`).
+- Data licence: CC BY-NC-SA 4.0; used for a private measurement.
+
+What it changes: the summary's "optimizer-rule prediction gives nothing on dense pretraining; not measured on
+recommender-style models" gets its measured half: on a click model with embedding tables the rules cut a dense
+Adam or AdamW checkpoint delta by 60-74 % at 1-10 steps (to 7-12 % of raw) and 31-40 % at 100 steps, at +19-69 %
+save time; nothing for SparseAdam or Adagrad, whose untouched rows do not change.
