@@ -30,7 +30,7 @@ PYEOF
 elif [ "$MODE" = "fmd" ]; then
   sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc > /dev/null 2>&1
   python -m venv env && . env/bin/activate
-  python -m pip install --quiet "numpy<2" "cython<3" setuptools wheel zstandard safetensors zipnn tqdm psutil > /dev/null 2>&1
+  for i in 1 2 3; do python -m pip install --quiet "numpy<2" "cython<3" setuptools wheel zstandard safetensors zipnn tqdm psutil > pipf.log 2>&1 && break; echo "pip attempt $i failed: $(tail -1 pipf.log | cut -c1-160)"; sleep 20; done
   python -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu > /dev/null 2>&1
   python -m pip install -q ./pkg > pip4.log 2>&1 || tail -5 pip4.log
   python -c "import numpy, Cython, torch, mlcodec; print('numpy', numpy.__version__, 'cython', Cython.__version__, 'torch', torch.__version__, 'mlcodec', mlcodec.__version__)"

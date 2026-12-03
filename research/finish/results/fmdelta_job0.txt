@@ -1,0 +1,18 @@
+mode fmd job 0 | 2026-12-03T12:19:25Z | 4 cpus |  Intel(R) Xeon(R) 6975P-C | Python 3.12.16 | free GB: /   91G /mnt   91G
+mlcodec 0.2.11 integer coder True
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'Cython'
+cython exit 127
+build exit 1
+ 3809 |   __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_n_s_tzip); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 102, __pyx_L1_error)
+ 3809 |   __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_n_s_tzip); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 102, __pyx_L1_error)
+ 3809 |   __Pyx_GetModuleGlobalName(__pyx_t_2, __pyx_n_s_tzip); if (unlikely(!__pyx_t_2)) __PYX_ERR(0, 102, __pyx_L1_error)
+ 4303 |     __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_n_s_compress_param); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 120, __pyx_L1_error)
+ 4303 |     __Pyx_GetModuleGlobalName(__pyx_t_1, __pyx_n_s_compress_param); if (unlikely(!__pyx_t_1)) __PYX_ERR(0, 120, __pyx_L1_error)
+FM-Delta commit: 23b2d42
+ModuleNotFoundError: No module named 'fmd'
+ZipNN not available: ModuleNotFoundError("No module named 'zipnn'")
+FM-Delta not available: ModuleNotFoundError("No module named 'fmd'")
+stopped: FM-Delta is required for this run and cannot be imported
+FILES: result.txt 
