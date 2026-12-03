@@ -1,0 +1,2 @@
+SAOVS | Intel(R) Xeon(R) 6975P-C | 4 logical CPUs | mlcodec 0.2.11 | numpy 2.5.5
+OURS | sao | 2085613 bytes | encode 16.7 MB/s (best of 3) | decode 16.05 ms = 452 MB/s (best of 15) | exact

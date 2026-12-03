@@ -6,7 +6,7 @@ MODE=$1; ID=$2; cd "$(dirname "$0")"; W=$PWD
 PY=${PY:-python}
 if [ -z "$INTS_SMOKE" ]; then sudo mkdir -p /mnt/work && sudo chown "$USER" /mnt/work; export WORK=/mnt/work; else export WORK=${WORK:-$W/work}; fi
 echo "mode $MODE job $ID | $(nproc) cpus | $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2) | $($PY -V 2>&1) | $(cat payload_note.txt 2>/dev/null)"
-case "$ID" in 0) J="tests";; 1) J="prof sao era5";; 2) J="prof ckpt";; 3) J="prof tok";; 4) J="tokxz";; 5|6|7|8) J="saovs";; *) J=unknown;; esac
+case "$ID" in 0) J="tests";; 1) J="prof sao era5";; 2) J="prof ckpt";; 3) J="prof tok";; 4) J="tokxz";; 5|6|7|8) J="saovs";; 9|10|11|12) J="prof saoonly";; *) J=unknown;; esac
 if [ "$MODE" != "ints" ] || [ "$J" = "unknown" ]; then echo "UNKNOWN mode/job: $MODE $ID"; exit 0; fi
 mkdir -p pkg && tar -xzf mlcodec_src.tar.gz -C pkg
 if [ -z "$INTS_SMOKE" ]; then
@@ -36,7 +36,8 @@ elif [ "$1" = "prof" ]; then
   shift
   mkdir -p proflib baselib && cp "$LIBS"/* proflib/ && $CCX -O3 -shared $PIC -fvisibility=hidden -DFDLI_PROF -o proflib/$SO pkg/src_c/fdli.c 2>&1 | tail -5
   [ -f fdli_base.c ] && $CCX -O3 -shared $PIC -fvisibility=hidden -DFDLI_PROF -o baselib/$SO fdli_base.c 2>&1 | tail -5 && export FDLI_BASE_LIB="$W/baselib/$SO"
+  [ "$1" = "saoonly" ] && set -- sao && export NO_OZL=1
   FDL4_LIB_DIR="$W/proflib" $PY prof_job.py "$@" 2>&1 | grep -v Warn | cut -c1-900 | tail -400
-  case " $* " in *" sao "*) OZL_STUB=$INTS_SMOKE bash ozl_sao.sh 2>&1 | cut -c1-500 | tee ints_results_openzl.txt;; esac
+  case " $* " in *" sao "*) [ -n "$NO_OZL" ] || OZL_STUB=$INTS_SMOKE bash ozl_sao.sh 2>&1 | cut -c1-500 | tee ints_results_openzl.txt;; esac
 fi
 echo "FILES: $(ls *results*.txt 2>/dev/null | tr '\n' ' ')"

@@ -1,0 +1,17 @@
+OPENZL | commit 32246b48faee46807f84183dac4db479089f5445 (2026-09-28), branch release
+OPENZL | build exit 0 in 249 s
+OPENZL RUN | profile sao, default level | run 1 | compress: Compressed 7251944 -> 3513048 (2.06x) in 27.637 ms, 262.40 MB/s  | decompress: Decompressed: 48.44% (3513.05 KB -> 7251.94 KB) in 10.898 ms, 665.46 MB/s  | decompress wall 23234 us
+OPENZL RUN | profile sao, default level | run 2 | compress: Compressed 7251944 -> 3513048 (2.06x) in 27.599 ms, 262.76 MB/s  | decompress: Decompressed: 48.44% (3513.05 KB -> 7251.94 KB) in 11.875 ms, 610.67 MB/s  | decompress wall 27552 us
+OPENZL RUN | profile sao, default level | run 3 | compress: Compressed 7251944 -> 3513048 (2.06x) in 27.046 ms, 268.13 MB/s  | decompress: Decompressed: 48.44% (3513.05 KB -> 7251.94 KB) in 11.039 ms, 656.93 MB/s  | decompress wall 24781 us
+OPENZL SIZE | profile sao, default level | 3513048 bytes of 7251944 | exact
+OPENZL RUN | profile sao, level 9 | run 1 | compress: Compressed 7251944 -> 2358130 (3.08x) in 218.412 ms, 33.20 MB/s  | decompress: Decompressed: 32.52% (2358.13 KB -> 7251.94 KB) in 13.546 ms, 535.36 MB/s  | decompress wall 25991 us
+OPENZL RUN | profile sao, level 9 | run 2 | compress: Compressed 7251944 -> 2358130 (3.08x) in 220.056 ms, 32.96 MB/s  | decompress: Decompressed: 32.52% (2358.13 KB -> 7251.94 KB) in 13.440 ms, 539.58 MB/s  | decompress wall 27132 us
+OPENZL RUN | profile sao, level 9 | run 3 | compress: Compressed 7251944 -> 2358130 (3.08x) in 222.699 ms, 32.56 MB/s  | decompress: Decompressed: 32.52% (2358.13 KB -> 7251.94 KB) in 13.736 ms, 527.96 MB/s  | decompress wall 27550 us
+OPENZL SIZE | profile sao, level 9 | 2358130 bytes of 7251944 | exact
+1 files: 7251944 -> 2215789 (3.27),  64.13 MB/s  985.84 MB/s
+Training improved compression ratio by 58.55%
+OPENZL | training on sao: 586 s
+OPENZL RUN | trained on this file | run 1 | compress: Compressed 7251944 -> 2215789 (3.27x) in 125.621 ms, 57.73 MB/s  | decompress: Decompressed: 30.55% (2215.79 KB -> 7251.94 KB) in 14.173 ms, 511.66 MB/s  | decompress wall 26237 us
+OPENZL RUN | trained on this file | run 2 | compress: Compressed 7251944 -> 2215789 (3.27x) in 123.632 ms, 58.66 MB/s  | decompress: Decompressed: 30.55% (2215.79 KB -> 7251.94 KB) in 14.791 ms, 490.28 MB/s  | decompress wall 30138 us
+OPENZL RUN | trained on this file | run 3 | compress: Compressed 7251944 -> 2215789 (3.27x) in 124.575 ms, 58.21 MB/s  | decompress: Decompressed: 30.55% (2215.79 KB -> 7251.94 KB) in 13.860 ms, 523.24 MB/s  | decompress wall 27071 us
+OPENZL SIZE | trained on this file | 2215789 bytes of 7251944 | exact

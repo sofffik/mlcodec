@@ -269,3 +269,27 @@ Predictions:
    decoders are tuned for x86 as well as ARM; I give it even odds.
 What it decides: if 2 holds on all x86 jobs, the sao row can go on the front page as "smaller and faster to decode
 than OpenZL trained, measured on N machines"; any x86 job where OpenZL is faster turns the claim into a range.
+
+### Outcome of R1 (runs 47139941805 x86, 47139986842 ARM; results/runR1x86, runR1arm)
+
+| machine | ours bytes | ours decode (best of 15) | OpenZL trained bytes | OpenZL decode (best of 3, its report) | ours vs OpenZL time |
+|---|---|---|---|---|---|
+| AMD EPYC 7763 | 2,085,613 | 17.43 ms, 416 MB/s | 2,229,687 | 17.19 ms, 422 MB/s | 1.4 % slower |
+| AMD EPYC 7763 | 2,085,613 | 17.56 ms, 413 MB/s | 2,214,061 | 17.33 ms, 419 MB/s | 1.3 % slower |
+| AMD EPYC 9V74 | 2,085,613 | 17.43 ms, 416 MB/s | 2,229,328 | 14.27 ms, 508 MB/s | 22 % slower |
+| Intel Xeon 6975P-C | 2,085,613 | 16.05 ms, 452 MB/s | 2,215,789 | 13.86 ms, 523 MB/s | 16 % slower |
+| ARM (Neoverse, part 0xd49) | 2,085,613 | 21.49 ms, 338 MB/s | 2,214,217 | 15.78 ms, 460 MB/s | 36 % slower |
+| AMD EPYC 9V45 (rules-c, run 47125638176) | 2,085,613 | 11.21 ms, 647 MB/s | 2,210,422 | 12.22 ms, 593 MB/s | 9 % faster |
+Ours encode 11.7-16.7 MB/s; OpenZL trained compress 69-81 MB/s (earlier runs). Every decode exact.
+1. HELD: our size is the same on every machine; OpenZL's training varies (2,210,422-2,229,687). Ours 5.6-6.5 % smaller.
+2. FAILED: OpenZL trained decodes faster on 3 of 4 x86 jobs (tie on two EPYC 7763, 16-22 % faster on 9V74 and Xeon).
+3. OpenZL faster on ARM by 36 %.
+Cause of the miss: I predicted from one machine (9V45), and the ratio between the two codecs moves by 1.5 x from
+machine to machine (ours 11.2-17.6 ms on x86, OpenZL 12.2-17.3). What in our decode depends so much on the CPU is
+measured next (R2: the split on each machine).
+
+## R2. Where our sao decode time goes on each machine (jobs 9-12 x86 + one ARM, no OpenZL)
+Prediction: the C integer coder part scales like OpenZL across machines (within 20 %); the Python part (rules front
+end + ints containers, about 4.5 ms on 9V45) is what grows to 8-10 ms on the slower machines and on ARM.
+What it decides: if the Python part is the cause, the fix is in the front end and the containers (C for the per-column
+glue), not in the coder; if the coder part is, the fix is the vectorised decoder (format 2).
