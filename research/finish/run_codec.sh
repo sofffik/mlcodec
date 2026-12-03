@@ -17,6 +17,9 @@ elif [ "$MODE" = "rec" ]; then
   BUDGET_MIN=60 python rec_job.py 2>&1 | grep -a "^REC\|^AFF\|Traceback\|Error" | cut -c1-400 | tail -400
 elif [ "$MODE" = "reclm" ]; then
   REC_ONLY_LM=1 BUDGET_MIN=60 python rec_job.py 2>&1 | grep -a "^REC\|^AFF\|Traceback\|Error" | cut -c1-400 | tail -200
+elif [ "$MODE" = "zn" ]; then
+  python -m pip install -q zipnn torch --extra-index-url https://download.pytorch.org/whl/cpu > pipz.log 2>&1 || tail -3 pipz.log
+  BUDGET_MIN=320 python zn_job.py "$ID" 2>&1 | grep -av "Warn" | cut -c1-300 | tail -400
 elif [ "$MODE" = "jx" ]; then
   clang --version | head -1; python -m pip install -q zipnn > /dev/null 2>&1
   python jx_job.py 2>&1 | grep -v Warn | cut -c1-520 | tail -120
