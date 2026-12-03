@@ -7,3 +7,7 @@ mlcodec/_lib/*.dll
 mlcodec/_lib/*.so
 mlcodec/_lib/*.dylib
 *.ckp
+research/finish/ulpack/*.dll
+research/finish/ulpack/*.so
+research/finish/ulpack/*.pdb
+research/finish/ulpack/*.lib
