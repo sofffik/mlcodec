@@ -116,6 +116,6 @@ His build differs from mradermacher's at ONE site (site 2, sum_x of the first lo
 Cross-check, 32 768 blocks a type: mask A on mradermacher 99.994 / 99.991 % (Q4_K / Q5_K), on bartowski 99.15 / 99.11 %;
 mask B on bartowski 100.000 / 100.000 %, on mradermacher 99.29 / 99.33 %; Q6_K and Q3_K 100.000 % everywhere.
 So two build profiles cover the two largest importance-matrix publishers for these four types; the packer tries
-both on each tensor's first chunk ().
+both on each tensor's first chunk (FZ_TRY in mlcodec/_ggufq.py).
 Limits: two uploaders, two models, x86 builds. Not tested: unsloth (matrix shipped in the GGUF matrix format, no
 reader yet), Apple / MSVC builds, older quantiser releases (sites 40 and 41 exist for them, never needed so far).
