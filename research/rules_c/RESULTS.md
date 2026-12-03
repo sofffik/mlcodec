@@ -59,14 +59,15 @@ hits 22.7 % of the values exactly and saves 5-17 KB of 2.2 MB. Closed.
 | pcodec GIVEN our step (FloatMult forced), best mode per column | 2,098,410 | 20.2 / 40.4 | 1174 / 2233 | same |
 | zstd -19 | 5,000,572 | 3.7 / 3.4 | 731 | same |
 | xz -9e | 4,425,664 | 2.7 | 52 | same |
-| **OpenZL 0.3.0, `--profile sao`, default level** (= the published 3,516,649) | 3,513,048 | 235 | 588 | `results/runA1/rules_results_openzl.txt` |
-| **OpenZL, `--profile sao --level 9`** | 2,358,130 | 29.7 | 505 | same |
-| **OpenZL, trained on the file** (`zli train`, 11.5 minutes) | **2,210,365** | 66.5 | 462 | same |
+| **OpenZL 0.3.0, `--profile sao`, default level** (= the published 3,516,649) | 3,513,048 | 236 | 566 | `results/runA1/rules_results_openzl.txt` |
+| **OpenZL, `--profile sao --level 9`** | 2,358,130 | 29.2 | 500 | same |
+| **OpenZL, trained on the file** (`zli train`, 11.5 minutes; a second training gave 2,214,809) | **2,210,365** | 66 | 485 | same and `results/runD/rules_results_openzl.txt` |
 
 Reading: against OpenZL as it can be run today we are 3.3 % smaller than its trained result and 9.3 % smaller than
 level 9 - **not 40 %**. The 40 % was against the published figure, which is OpenZL's DEFAULT level. pcodec does not find
 the step by itself (3.87 MB); given our step it is 1.9 % smaller than us and decodes 6 times faster. On this file the
-asset is the step search, not the coder. OpenZL's speeds are its own report from one run each.
+asset is the step search, not the coder. OpenZL's speeds are its own report (three runs each in the second job, within
+3 % of each other); its tool has no thread option.
 
 ### 3.2 ERA5 (ARCO-ERA5, float32, 721 x 1440 per field)
 
@@ -138,12 +139,25 @@ Six other catalogues in the same binary format from the Telescope Data Center, a
 | PPM | 378,910 | **no** | 7,605,363 (71.7 %) | 7,546,644 / 7,524,245 | 7,523,690 | 8,448,512 | **+1.1 % (pcodec smaller)** |
 | Hipparcos Input Catalogue | 118,209 | **no** | 2,560,973 (77.4 %) | 2,505,591 / 2,496,407 | 2,496,247 | 2,847,724 | **+2.6 % (pcodec smaller)** |
 
+OpenZL itself on the two other catalogues with the 28-byte record, rewritten into the little-endian layout its `sao`
+profile reads (the rewrite of SAO gives the Silesia file byte for byte) - AMD EPYC 9V74 (`results/runD/rules_results_openzl.txt`):
+
+| catalogue | ours | pcodec auto 12 | OpenZL default | OpenZL level 9 | OpenZL trained on sao | OpenZL trained on the file |
+|---|---|---|---|---|---|---|
+| PPM | 7,605,363 | 7,524,245 | 7,690,981 | 8,135,946 | 7,935,000 | **7,495,015** (training 317 s) |
+| Hipparcos Input Catalogue | 2,560,973 | 2,496,407 | 2,548,832 | 2,631,657 | 2,651,191 | **2,495,205** (training 82 s) |
+
+Where there are no whole numbers to recover, all three land within 3 % of each other and OpenZL trained is the
+smallest; its level 9 is WORSE than its default there, and a compressor trained on sao does not carry over.
+
 The `sao` win repeats on SKY2000 and BSC5 only. PPM holds positions that are on no grid at all (measured on its first
 100,000 records: the distance to the nearest grid point is uniform, median 0.25 of a unit, at the sao unit and at a
 tenth and a hundredth of it; the proper motions have 99,960 distinct values in 100,000): there is nothing to recover.
 Hipparcos and the Input Catalogue were not examined beyond the detector's answer. All six tables come from one
-converter. Speed where a rule is found: 32-50 MB/s encode, 328-440 MB/s decode on one thread (this run's encode speed
-on the three tables without a rule, 3-10 MB/s, was a defect fixed afterwards; rerun in `results/runD/`).
+converter. Speed where a rule is found: 32-50 MB/s encode, 328-440 MB/s decode on one thread (EPYC 9V45). That run's
+encode speed on the three tables without a rule, 3-10 MB/s, was a defect (forty doublings before giving up); after the
+fix, on a slower machine (EPYC 7763, `results/runD/rules_results_tables.txt`): PPM 10.4, Hipparcos 19.2, Input Catalogue
+14.1 MB/s, with SAO at 25.8 on the same machine.
 
 NCEP/NCAR reanalysis (float32 unpacked from packed integers by another producer; one year, 1460 x 73 x 144):
 
@@ -173,6 +187,7 @@ NCEP/NCAR reanalysis (float32 unpacked from packed integers by another producer;
 | C | reanalysis files 10-40 % under pcodec | held: 10.6-19.9 % |
 | D | TimeTrack network 5-30 % under pcodec | **failed**: 33.5 % BIGGER; and the Exathlon stream did not decode. Causes: nan and stray values in every column, -0.0 (section 1); fixed, rerun as D2 |
 | D2 | TimeTrack network within 5 % of pcodec; compute 15-25 % under; xz ahead by 3-15 %; Exathlon exact, within 5 % of pcodec | held for the first three (-4.7 %, -22.0 %, xz ahead by 1.2 % and 11.7 %); Exathlon exact but 5.4 % behind pcodec |
+| E | rewritten SAO equals Silesia sao; OpenZL, pcodec and ours within 5 % on PPM; a compressor trained on sao no better than level 9 on PPM | held; held (OpenZL trained 1.5 % under ours on PPM, 2.6 % on the Input Catalogue); failed as worded: trained-on-sao beats level 9 by 2.5 %, but level 9 is itself 5.8 % worse than the default there |
 
 ## 5. Losses and open points, in one place
 
