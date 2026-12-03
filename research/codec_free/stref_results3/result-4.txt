@@ -1,0 +1,13 @@
+mode stref job 4 | 4 cpus |  AMD EPYC 9V45 96-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+Fetching 4 files:   0%|          | 0/4 [00:00<?, ?it/s]Fetching 4 files:  25%|██▌       | 1/4 [00:02<00:08,  2.77s/it]Fetching 4 files:  50%|█████     | 2/4 [00:05<00:05,  2.88s/it]Fetching 4 files:  75%|███████▌  | 3/4 [00:11<00:04,  4.31s/it]Fetching 4 files: 100%|██████████| 4/4 [00:15<00:00,  4.12s/it]Fetching 4 files: 100%|██████████| 4/4 [00:15<00:00,  3.89s/it]
+CompendiumLabs/bge-large-en-v1.5-gguf: 4 GGUF files, 2.57 GB | upstream: BAAI/bge-large-en-v1.5 | 1 of 1 safetensors files, 1.34 GB, chain CompendiumLabs/bge-large-en-v1.5-gguf -> BAAI/bge-large-en-v1.5
+without upstream: 21.93 % of raw | pack 29 s = 90 MB/s
+  upstream weights: 389 of 389 tensors paired with a tensor of model.safetensors
+   bge-large-en-v1.5-f32.gguf                                  42.13 % ->   0.01 % of its size
+   bge-large-en-v1.5-f16.gguf                                   0.09 % ->   0.00 % of its size
+   bge-large-en-v1.5-q4_k_m.gguf                                0.03 % ->   0.03 % of its size
+   bge-large-en-v1.5-q8_0.gguf                                  0.02 % ->   0.02 % of its size
+STREPO CompendiumLabs/bge-large-en-v1.5-gguf | upstream BAAI/bge-large-en-v1.5 (1.34 GB, named, not stored) | without it 21.93 % of raw -> with it 0.02 % | pack 84 MB/s (without: 90) | rebuild EXACT (all 4 files, sha256), 243 MB/s | total 98 s
+STREF DONE
+FILES: result.txt 

@@ -1,0 +1,13 @@
+mode stref job 12 | 4 cpus |  AMD EPYC 9V45 96-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+Fetching 23 files:   0%|          | 0/23 [00:00<?, ?it/s]Fetching 23 files:   4%|▍         | 1/23 [00:07<02:49,  7.71s/it]Fetching 23 files:   9%|▊         | 2/23 [00:08<01:14,  3.57s/it]Fetching 23 files:  13%|█▎        | 3/23 [00:08<00:40,  2.00s/it]Fetching 23 files:  17%|█▋        | 4/23 [00:08<00:26,  1.40s/it]Fetching 23 files:  22%|██▏       | 5/23 [00:09<00:17,  1.02it/s]Fetching 23 files:  26%|██▌    
+bartowski/SmolLM2-360M-Instruct-GGUF: 23 GGUF files, 6.48 GB | upstream: HuggingFaceTB/SmolLM2-360M-Instruct | 1 of 1 safetensors files, 0.72 GB, chain bartowski/SmolLM2-360M-Instruct-GGUF -> HuggingFaceTB/SmolLM2-360M-Instruct
+without upstream: 10.33 % of raw | pack 72 s = 90 MB/s
+  upstream weights: 290 of 290 tensors paired with a tensor of model.safetensors
+   SmolLM2-360M-Instruct-f16.gguf                              84.58 % ->   0.07 % of its size
+   SmolLM2-360M-Instruct-IQ3_M.gguf                             4.92 % ->   4.88 % of its size
+   SmolLM2-360M-Instruct-IQ3_XS.gguf                            0.78 % ->   0.78 % of its size
+   SmolLM2-360M-Instruct-IQ4_XS.gguf                            0.63 % ->   0.63 % of its size
+STREPO bartowski/SmolLM2-360M-Instruct-GGUF | upstream HuggingFaceTB/SmolLM2-360M-Instruct (0.72 GB, named, not stored) | without it 10.33 % of raw -> with it 0.87 % | pack 86 MB/s (without: 90) | rebuild EXACT (all 23 files, sha256), 175 MB/s | total 228 s
+STREF DONE
+FILES: result.txt 

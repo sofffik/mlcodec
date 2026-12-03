@@ -1,0 +1,12 @@
+mode stref job 7 | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+Fetching 3 files:   0%|          | 0/3 [00:00<?, ?it/s]Fetching 3 files:  33%|███▎      | 1/3 [00:22<00:44, 22.04s/it]Fetching 3 files:  67%|██████▋   | 2/3 [00:34<00:16, 16.64s/it]Fetching 3 files: 100%|██████████| 3/3 [00:50<00:00, 16.02s/it]Fetching 3 files: 100%|██████████| 3/3 [00:50<00:00, 16.73s/it]
+openbmb/MiniCPM5-2B-GGUF: 3 GGUF files, 9.28 GB | upstream: openbmb/MiniCPM5-2B | 1 of 1 safetensors files, 5.03 GB, chain openbmb/MiniCPM5-2B-GGUF -> openbmb/MiniCPM5-2B
+without upstream: 45.84 % of raw | pack 216 s = 43 MB/s
+  upstream weights: 381 of 381 tensors paired with a tensor of model-00000-of-00001.safetensors
+   MiniCPM5-2B-F16.gguf                                        84.40 % ->   0.03 % of its size
+   MiniCPM5-2B-Q4_K_M.gguf                                      0.05 % ->   0.05 % of its size
+   MiniCPM5-2B-Q8_0.gguf                                        0.02 % ->   0.02 % of its size
+STREPO openbmb/MiniCPM5-2B-GGUF | upstream openbmb/MiniCPM5-2B (5.03 GB, named, not stored) | without it 45.84 % of raw -> with it 0.03 % | pack 38 MB/s (without: 43) | rebuild EXACT (all 3 files, sha256), 90 MB/s | total 654 s
+STREF DONE
+FILES: result.txt 

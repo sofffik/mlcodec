@@ -106,3 +106,23 @@ Predictions
    SmolLM2 1.30 -> 0.9-1.2 % (importance-matrix quants without their matrix: only the codebook files and Q8_0 move).
 3. without upstream: 40.2-40.9 % (41.10).
 4. every repository rebuilt exact, as before.
+
+### Outcome (run 47013873546, read 2026-12-03 04:15; 13 jobs, every repository rebuilt EXACT; tables in stref_results3/)
+| | predicted | measured |
+|---|---|---|
+| 1. with upstream named, 109 GB | 21.2-21.8 % | **19.53 %** (22.06 before): better than the range, prediction FAILED |
+| 3. without upstream | 40.2-40.9 % | **39.06 %** (41.10 before): better than the range, FAILED |
+| 2. Qwen3-ASR | 0.15-0.4 % | 0.03 % |
+| 2. bge-large | 0.03-0.09 % | 0.02 % |
+| 2. MiniCPM5 | 0.05-0.2 % | 0.03 % |
+| 2. unsloth Qwen3.5-0.8B | 2.3-3.3 % | 1.28 % |
+| 2. bartowski Qwen2.5-0.5B / SmolLM2 (no matrix passed) | 0.9-1.2 % | 0.70 % / 0.87 % |
+| 4. rebuilt exact | all | all 13 |
+Speed in this run (4 server cores): pack 27-84 MB/s with upstream, rebuild 28-243 MB/s (table).
+Cause of the miss, read from the per-file tables: I wrote the ranges without listing each repository's quant types
+(the lesson of the night before, not applied). turintech/gemma-4-E2B-it-Artemis fell from 21.79 % to 3.78 % and
+alone is 1.9 of the 2.8 GB gained: it holds an IQ2_M file (IQ2_S tensors, a codebook type that had no coder:
+75.97 % of its size without upstream, 7.72 % with) and a Q3_K_L file (45.73 -> 2.02 %). The same file moves the
+"without upstream" figure (47.39 -> 33.00 %). Sharp-Spark 4.73 -> 1.89 %, unsloth 4.11 -> 1.28 %.
+What still holds the total: Ternary-Bonsai 61.47 %, HauhauCS 78.83 %, ccore 55.72 %, Qwen2.5-1.5B 15.87 % (no float
+that matches their quants); these four are 20.0 of the 21.3 GB left.
