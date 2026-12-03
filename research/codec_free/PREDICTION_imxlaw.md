@@ -711,3 +711,11 @@ My first run of the script showed Q4_0 / Q4_1 / Q5_0 / Q5_1 at 0-1 %: a defect o
 the fixture made the row-sigma lookup fail and the exception was swallowed, so only the plain class was scored).
 Fixed (whole rows only, failures printed): 100 %.
 Evaluation written: VERIFIER_evaluation.md.
+
+### unsloth, third hypothesis: the quantiser used another matrix run (2026-12-03 13:19; imx_meta.py, headers by range requests)
+The quant files' headers against the shipped matrix file: quantize.imatrix.file "Qwen3.5-0.8B-GGUF/imatrix_unsloth.gguf",
+dataset "unsloth_calibration_Qwen3.5-0.8B.txt", entries 186, chunks 80 - the shipped file says dataset the same, 80
+chunks, 186 tensors. NOT supported: the recorded run has the same settings. Not excluded: a rerun with the same
+settings on a GPU (sums in another order) would record the same keys and differ by about the measured 1e-5.
+Also seen (undiag.py, rerun): in the 1024-column tensors the first 256 columns hold twice the misses of the others
+(IQ2_S 52 / 28 / 24 / 19, IQ3_XXS 29 / 9 / 14 / 14); the 3584-column IQ3_S tensor shows no such step.

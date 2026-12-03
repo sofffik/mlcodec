@@ -80,8 +80,8 @@ codebook-type), 2 repositories with no GGUF file to choose.
   | (matrix shipped, file names none) | 5 | 0 / 3 | 0 | 0 | 2 |
   So 39 of the 89 not-derived files were made with a matrix nobody published: no method can re-derive them. With
   the matrix at hand most files are "partly" (unsloth: 23 partly, 22 not derived, 6 exact of its 60 files - the
-  unexplained blocks of STATUS.md, now seen at scale). Files that name no matrix: 54 of 94 (57 %) exact on what
-  paired; 33 not derived, cause NOT measured (other weights than the card's base, another tool, a quantiser version
+  unexplained blocks of STATUS.md, now seen at scale). Files that name no matrix: 51 of 94 (54 %) exact on what
+  paired (54, 57 %, with the 3 near ones); 33 not derived, cause NOT measured (other weights than the card's base, another tool, a quantiser version
   or build never met).
 - A check on the pairing: Q8_0 tensors (no search, no matrix) are fully exact in 96-97 % where no matrix is in
   play. So the float weights are the right ones nearly always; what fails is the K-type and codebook search.
