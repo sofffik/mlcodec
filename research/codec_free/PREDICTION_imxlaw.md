@@ -954,3 +954,17 @@ OUTCOMES (16:26):
   GGUF files; 17.09 % before -> 12.76 % (Qwen + Ternary) -> **9.82 %** when ccore may name its own safetensors.
   (STATUS.md's "109 GB, 19.53 %" does not reproduce from those lines; the difference is NOT reconciled.)
   Largest left: HauhauCS 6.16 GB, Ternary 4.33 GB, ccore 0.71 GB.
+
+### Totals reconciled (16:29; stref_results3/SUMMARY.txt and today's three runs)
+STATUS's "109 GB / 19.53 %" is the 11-repository set: SUMMARY.txt's 13 rows minus bartowski Qwen2.5-0.5B (9.85 GB) and
+bartowski SmolLM2-360M (6.48 GB), which were added later and have no Xet figure (125.32 - 16.33 = 108.99 GB).
+| set | raw GB | run 3 | + column scales (Qwen) | + two-sided (Qwen) | + ternary repacking | + ccore naming its own safetensors |
+|---|---|---|---|---|---|---|
+| 11 repositories (STATUS) | 108.99 | 19.53 % | 18.27 % | 17.78 % | **14.55 %** | 11.18 % (not comparable) |
+| 13 repositories | 125.32 | 17.09 % | 15.99 % | 15.57 % | **12.76 %** | 9.82 % (not comparable) |
+Per repository (raw GB, % of raw): Qwen2.5-1.5B 13.32 GB 15.87 -> 5.53 -> 1.57; Ternary-Bonsai 12.77 GB 61.47 -> 33.91;
+ccore 7.87 GB 55.72 -> 8.98 with its own safetensors named. The other ten unchanged (SUMMARY.txt).
+ccore's figure compares unequal things: its reference (its own safetensors, 9.08 GB) is in the same repository but is
+counted neither in the raw (the 3 GGUF files, 7.87 GB) nor in the stored bytes - for the other repositories the named
+reference lives in ANOTHER repository. Honest headline: 14.55 % (11) / 12.76 % (13). Counting ccore fairly would need
+its safetensors packed in the same container (raw 16.95 GB) - not measured.
