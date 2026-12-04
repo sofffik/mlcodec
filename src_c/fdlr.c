@@ -366,19 +366,49 @@ done:
     return rc;
 }
 
-/* the floats back from the whole numbers. 0, or -1 when a whole number points outside the level table (damaged) */
+/* the floats back from the whole numbers. 0, or -1 when a whole number points outside the level table (damaged).
+   The same arithmetic in the same order for every value; width, form and table kind are fixed for a call, so each
+   combination gets its own loop instead of three tests a value. clang vectorises them; for float32 that was measured
+   22-27 % slower than one value at a time (baseline x86-64 has no vector int64 -> double), so not there. */
+#define APPLY_PRAGMA_8
+#if defined(__clang__)
+#define APPLY_PRAGMA_4 _Pragma("clang loop vectorize(disable)")
+#else
+#define APPLY_PRAGMA_4
+#endif
+#define APPLY_LOOP(W, FORM, LEV, DST, STRIDE) \
+    APPLY_PRAGMA_##W for (size_t i = 0; i < n; i++) { \
+        double p = FORM ? (double)nn[i] * step : ref + (double)nn[i] * step; \
+        int64_t c; \
+        if (LEV) { uint64_t k = (uint64_t)nn[i] - (uint64_t)nmin; if (k >= ncorr) return -1; c = corr[k]; } else c = corr[i]; \
+        if (W == 8) { double v = unord8(wadd(ord8(p), c)); memcpy((DST) + (STRIDE) * i, &v, 8); } \
+        else { float v = unord4(wadd(ord4((float)p), c)); memcpy((DST) + (STRIDE) * i, &v, 4); } \
+    }
+#define APPLY_ALL(DST, STRIDE8, STRIDE4) \
+    if (w == 8) { if (form) { if (levels) APPLY_LOOP(8, 1, 1, DST, STRIDE8) else APPLY_LOOP(8, 1, 0, DST, STRIDE8) } \
+                  else { if (levels) APPLY_LOOP(8, 0, 1, DST, STRIDE8) else APPLY_LOOP(8, 0, 0, DST, STRIDE8) } } \
+    else { if (form) { if (levels) APPLY_LOOP(4, 1, 1, DST, STRIDE4) else APPLY_LOOP(4, 1, 0, DST, STRIDE4) } \
+           else { if (levels) APPLY_LOOP(4, 0, 1, DST, STRIDE4) else APPLY_LOOP(4, 0, 0, DST, STRIDE4) } }
 FDLR_API int fdlr_apply(const int64_t *nn, size_t n, double ref, double step, int form, int w, const int64_t *corr, size_t ncorr, int levels, int64_t nmin, void *out)
 {
     if ((w != 4 && w != 8) || (!levels && ncorr != n)) return -1;
-    for (size_t i = 0; i < n; i++) {
-        double p = form ? (double)nn[i] * step : ref + (double)nn[i] * step;
-        int64_t c;
-        if (levels) { uint64_t k = (uint64_t)nn[i] - (uint64_t)nmin; if (k >= ncorr) return -1; c = corr[k]; } else c = corr[i];
-        if (w == 8) { double v = unord8(wadd(ord8(p), c)); memcpy((char *)out + 8 * i, &v, 8); }
-        else { float v = unord4(wadd(ord4((float)p), c)); memcpy((char *)out + 4 * i, &v, 4); }
-    }
+    char *o = out;
+    APPLY_ALL(o, 8, 4)
     return 0;
 }
+
+/* the same, each value written straight into its field of a table of fixed-size records (no column, no join pass) */
+FDLR_API int fdlr_apply_into(const int64_t *nn, size_t n, double ref, double step, int form, int w, const int64_t *corr, size_t ncorr, int levels, int64_t nmin, uint8_t *rec, size_t recsize, size_t offset)
+{
+    if ((w != 4 && w != 8) || (!levels && ncorr != n)) return -1;
+    uint8_t *o = rec + offset;
+    APPLY_ALL(o, recsize, recsize)
+    return 0;
+}
+#undef APPLY_ALL
+#undef APPLY_LOOP
+#undef APPLY_PRAGMA_8
+#undef APPLY_PRAGMA_4
 
 /* ---------------------------------------------------------------- ranks: each float as its place among the distinct values */
 /* A field that holds few distinct values (a packed weather field: 6,000 to 46,000 of them for a million pixels) is
@@ -437,12 +467,11 @@ FDLR_API void fdlr_ints_into(const int64_t *v, size_t n, size_t w, int big, uint
 
 FDLR_API int fdlr_unrank(const int64_t *rk, size_t n, const void *dict, size_t nd, int w, void *out)
 {
-    if (w != 4 && w != 8) return -1;
-    for (size_t i = 0; i < n; i++) {
-        uint64_t k = (uint64_t)rk[i];
-        if (k >= nd) return -1;
-        memcpy((char *)out + (size_t)w * i, (const char *)dict + (size_t)w * k, (size_t)w);
-    }
+    /* one loop per width: a copy whose size is a constant is a single load and store, while memcpy with the width as a
+       variable was a library call per value (2.2 ns a value on sao) */
+#define UNRANK_W(W) for (size_t i = 0; i < n; i++) { uint64_t k = (uint64_t)rk[i]; if (k >= nd) return -1; memcpy((char *)out + W * i, (const char *)dict + W * k, W); }
+    if (w == 8) UNRANK_W(8) else if (w == 4) UNRANK_W(4) else return -1;
+#undef UNRANK_W
     return 0;
 }
 

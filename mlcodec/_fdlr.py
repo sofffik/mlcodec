@@ -30,6 +30,7 @@ def _load():
                 L.fdlr_free.restype = None; L.fdlr_free.argtypes = [P]
                 L.fdlr_detect.restype = ctypes.c_int; L.fdlr_detect.argtypes = [P, Z, ctypes.c_int, ctypes.c_double, ctypes.c_int, ctypes.POINTER(Rule), P]
                 L.fdlr_apply.restype = ctypes.c_int; L.fdlr_apply.argtypes = [P, Z, ctypes.c_double, ctypes.c_double, ctypes.c_int, ctypes.c_int, P, Z, ctypes.c_int, I64, P]
+                L.fdlr_apply_into.restype = ctypes.c_int; L.fdlr_apply_into.argtypes = [P, Z, ctypes.c_double, ctypes.c_double, ctypes.c_int, ctypes.c_int, P, Z, ctypes.c_int, I64, P, Z, Z]
                 L.fdlr_gcd.restype = I64; L.fdlr_gcd.argtypes = [P, Z]
                 L.fdlr_cal_drop.restype = ctypes.c_int; L.fdlr_cal_drop.argtypes = [P, Z]
                 L.fdlr_cal_fwd.restype = I64; L.fdlr_cal_fwd.argtypes = [P, Z, Z, P, ctypes.c_int, P, ctypes.c_int, ctypes.c_int, P, P]
@@ -93,6 +94,15 @@ def apply(n, ref, step, form, dtype, corr, levels, nmin):
     if L.fdlr_apply(n.ctypes.data, n.size, float(ref), float(step), int(form), out.dtype.itemsize, corr.ctypes.data, corr.size, int(bool(levels)), int(nmin), out.ctypes.data):
         raise ValueError("rule stream: a whole number points outside the correction table")
     return out
+
+
+def apply_into(n, ref, step, form, dtype, corr, levels, nmin, rec, recsize, offset):
+    """apply(), each value written straight into the field at `offset` of nrec records of `recsize` bytes in rec"""
+    L = _load(); n = _i64(n); corr = _i64(corr); w = np.dtype(dtype).itemsize
+    if n.size and (offset + w > recsize or rec.size < (n.size - 1) * recsize + offset + w):
+        raise ValueError("apply_into: record buffer too small")
+    if L.fdlr_apply_into(n.ctypes.data, n.size, float(ref), float(step), int(form), w, corr.ctypes.data, corr.size, int(bool(levels)), int(nmin), rec.ctypes.data, recsize, offset):
+        raise ValueError("rule stream: a whole number points outside the correction table")
 
 
 def outliers(v, noise, tol):

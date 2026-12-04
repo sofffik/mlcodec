@@ -714,8 +714,10 @@ def decode(blob, threads=None):
     return _decode(blob, threads, True)
 
 
-def _decode(blob, threads, check):
-    # the check is skipped only when the caller checks the bytes it builds from the result (record streams)
+def _decode(blob, threads, check, into=None):
+    # the check is skipped only when the caller checks the bytes it builds from the result (record streams).
+    # into = (dtype, rec, recsize, offset, nrec): a record stream's field; where the body allows it the values are written
+    # straight into the records and None is returned, otherwise the array (which the caller writes in)
     b = memoryview(blob)
     if len(b) >= 8 and bytes(b[:8]) == SET_MAGIC:
         return decode_each(blob, threads)
@@ -729,17 +731,28 @@ def _decode(blob, threads, check):
     if len(b) < 15:
         raise ValueError("rule stream: truncated")
     try:
-        out = _decode_body(b[:-4], threads)
+        out = _decode_body(b[:-4], threads, None if check else into)
     except ValueError:
         raise
     except Exception as e:                         # a damaged length or code makes numpy / struct fail in many ways
         raise ValueError("rule stream: damaged data (%s)" % type(e).__name__)
+    if out is None:
+        return None
     if check and ints.crc32(out) != struct.unpack("<I", bytes(b[-4:]))[0]:
         raise ValueError("rule stream: checksum mismatch of the decoded values")
     return out
 
 
-def _decode_body(b, threads=None):
+def _into(into, dtype, shape):
+    """the record field `into` when this body may be written straight into it (same dtype, one value a record)"""
+    if into is None or not _fdlr.available() or np.dtype(dtype) != into[0]:
+        return None
+    if shape != (into[4],):
+        raise ValueError("record stream: a float field of another shape")
+    return into
+
+
+def _decode_body(b, threads=None, into=None):
     ver, dt, nd = struct.unpack("<BBB", b[8:11])
     if dt not in _DTN:
         raise ValueError("rule stream: unknown dtype code %d" % dt)
@@ -791,6 +804,11 @@ def _decode_body(b, threads=None):
             raise ValueError("rule stream: damaged dictionary")
         dic = _unordi(np.cumsum(_uncode(dw, bytes(b[p:p + dln]), nd_, threads)), dtype)
         rk = _whole_dec(w, kind, bytes(b[p + dln:p + dln + ln]), size, shape, threads)
+        f = _into(into, dtype, shape)
+        if f is not None:                          # each value straight into its record: no column, no join pass
+            dic = np.ascontiguousarray(dic)
+            _fdlr.lookup_into(rk, dic.view(np.uint8).reshape(-1, dic.itemsize), f[1], f[2], f[3])
+            return None
         return _unrank(rk, np.ascontiguousarray(dic)).reshape(shape)
     if has != 1:
         raise ValueError("rule stream: unknown body code %d" % has)
@@ -813,6 +831,10 @@ def _decode_body(b, threads=None):
     if ver < 4:                                    # versions 1-3: the plain form was written as a zero reference
         pred = (ref + n.astype(np.float64) * step).astype(dtype)
         return _unordi(_ordi(pred) + (corr[n] if levels else corr), dtype).reshape(shape)
+    f = _into(into, dtype, shape)
+    if f is not None:
+        _fdlr.apply_into(n, ref, step, form, dtype, corr, levels, nmin, f[1], f[2], f[3])
+        return None
     return _apply(n, ref, step, form, dtype, corr, levels, nmin).reshape(shape)
 
 
