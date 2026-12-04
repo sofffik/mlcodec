@@ -310,3 +310,14 @@ much faster the 9V45 runs plain scalar code of every kind, ours and Python's, co
 Consequence: to be faster than OpenZL trained on every machine we need about 1.25 x on Xeon and 9V74 and 1.4 x on ARM
 on the WHOLE decode. Neither half alone gets there: removing the whole non-coder half would be needed for 1.4 x if the
 coder stayed; a vectorised coder (format 2) would take roughly 25-30 % off the total at most (the coder is ~50 %).
+
+## W1. Every millisecond of the sao decode (jobs 13-14 x86 + 13 ARM; sao_where_job.py)
+Sofi (2026-12-04): "somewhere there is a mistake, it should be better". Laptop check on synthetic records first: of
+3.0 ms, 1.2 ms in C functions and 1.8 ms in Python and numpy; zlib.crc32 of the whole rebuilt file 0.6 ms (a second
+checksum on top of the integer coder's own per-stream checksums), 75 astype calls, 50 cumsum calls a decode.
+Predictions for real sao on the runner (9V74-class, about 17.5 ms a decode):
+1. C functions about 9.5-11 ms (fdli_decode about 9.7, the rest of fdlr C under 1.5); Python + numpy 6-8 ms.
+2. zlib.crc32 alone 1-1.5 ms (7.25 MB at 5-7 GB/s), the single largest avoidable item.
+3. ints.decode's per-call container work (struct, cumsum, empty, pools) and the astype copies together 1.5-3 ms.
+What it decides: items that repeat checks already done, or copy data only to change its type, are mistakes to remove;
+if they add up to over 3 ms, removing them alone puts us level with OpenZL on 9V74 / Xeon.
