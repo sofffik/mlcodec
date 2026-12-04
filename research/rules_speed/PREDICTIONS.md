@@ -21,3 +21,17 @@ sao-shaped synthetic table: -2.39 ms (-7.6 %) against column + join.
 R1 (job 25, real sao, dev vs rules-speed, 12 rounds x 10 decodes, x86 twice + ARM), predicted: streams equal, the
 new tree's tests pass; time inside the front-end wrappers 2.45 -> 0.7..1.0 ms on x86; whole decode -1.4..-1.8 ms
 (-10..-12 %) on x86, a similar share on ARM where join was 1.11 ms.
+
+R1 outcome (runs 47350062875 EPYC 9V74, 47350070414 EPYC 7763, 47350075977 ARM aarch64; 12 rounds x 10 decodes each,
+one thread, real sao): streams equal (2,085,613 bytes from both trees), the new tree's frozen-format, rule, rule C
+(with the real sao) and damage tests pass on all three. Whole decode, median of per-round deltas, 12 of 12 rounds
+faster everywhere:
+  EPYC 9V74 25.26 -> 22.73 ms, -10.4 % [-12.1..-7.1]
+  EPYC 7763 23.98 -> 21.18 ms, -11.6 % [-12.2..-10.4]
+  ARM       16.18 -> 14.97 ms,  -7.4 % [-8.3..-6.4]
+Time inside the front-end wrappers (Python wrapper + C; unrank + apply + join + lookup_into -> apply_into +
+lookup_into): 9V74 4.40 -> 1.56 ms, 7763 4.63 -> 1.51 ms, ARM 2.68 -> 1.33 ms.
+Against the prediction: the share (-10..-12 % on x86) held; the absolute saving was larger (-2.5..-2.8 ms, not
+-1.4..-1.8) because the baseline I took (C-only times from the ints-speed branch, 14.25 ms a decode) is not dev:
+dev decodes sao in 24-25 ms on these runners and its wrapper-level front end costs 4.4-4.6 ms, not 2.45. ARM gained
+less than predicted (-7.4 %): its old join and unrank were cheaper relative to the whole.

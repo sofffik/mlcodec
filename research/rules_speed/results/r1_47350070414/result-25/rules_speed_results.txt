@@ -1,0 +1,501 @@
+JOB rulesspeed |  AMD EPYC 7763 64-Core Processor | x86_64 | 4 logical CPUs | Python 3.12.16
+old: built /home/runner/work/bench-runner/bench-runner/w/old/mlcodec/_lib/libfdlr.so with clang
+new: built /home/runner/work/bench-runner/bench-runner/w/new/mlcodec/_lib/libfdlr.so with clang
+sao 7251944 bytes
+STREAMS | old and new encode sao to the same 2085613 bytes
+TEST | new | test_format_frozen | exit 0 | frozen-format tests passed
+TEST | new | test_rules | exit 0 | rule front-end tests passed
+TEST | new | test_rules_c | exit 0 | rule C tests passed
+TEST | new | test_rules_damage | exit 0 | rule damage tests passed
+ROW | old | r1 | PLAIN | 0.023670
+ROW | old | r1 | PLAIN | 0.023744
+ROW | old | r1 | PLAIN | 0.023712
+ROW | old | r1 | PLAIN | 0.024158
+ROW | old | r1 | PLAIN | 0.024302
+ROW | old | r1 | PLAIN | 0.023842
+ROW | old | r1 | PLAIN | 0.023522
+ROW | old | r1 | PLAIN | 0.024112
+ROW | old | r1 | PLAIN | 0.025070
+ROW | old | r1 | PLAIN | 0.024373
+ROW | old | r1 | SPLIT | 0.023984 | unrank 0.001479 | apply 0.001860 | join 0.001037 | lookup_into 0.000304 | ints_into 0.000356
+ROW | old | r1 | SPLIT | 0.023862 | unrank 0.001480 | apply 0.001934 | join 0.000976 | lookup_into 0.000295 | ints_into 0.000342
+ROW | old | r1 | SPLIT | 0.023879 | unrank 0.001486 | apply 0.001854 | join 0.001027 | lookup_into 0.000278 | ints_into 0.000350
+ROW | old | r1 | SPLIT | 0.023856 | unrank 0.001485 | apply 0.001854 | join 0.000995 | lookup_into 0.000340 | ints_into 0.000351
+ROW | old | r1 | SPLIT | 0.023777 | unrank 0.001554 | apply 0.001822 | join 0.000962 | lookup_into 0.000285 | ints_into 0.000353
+ROW | old | r1 | SPLIT | 0.024031 | unrank 0.001477 | apply 0.001871 | join 0.001070 | lookup_into 0.000275 | ints_into 0.000344
+ROW | old | r1 | SPLIT | 0.023919 | unrank 0.001477 | apply 0.001822 | join 0.001063 | lookup_into 0.000297 | ints_into 0.000352
+ROW | old | r1 | SPLIT | 0.023755 | unrank 0.001489 | apply 0.001844 | join 0.000959 | lookup_into 0.000279 | ints_into 0.000353
+ROW | old | r1 | SPLIT | 0.023600 | unrank 0.001483 | apply 0.001826 | join 0.000908 | lookup_into 0.000281 | ints_into 0.000344
+ROW | old | r1 | SPLIT | 0.023346 | unrank 0.001474 | apply 0.001852 | join 0.000831 | lookup_into 0.000268 | ints_into 0.000342
+ROW | new | r1 | PLAIN | 0.019919
+ROW | new | r1 | PLAIN | 0.021221
+ROW | new | r1 | PLAIN | 0.021327
+ROW | new | r1 | PLAIN | 0.021398
+ROW | new | r1 | PLAIN | 0.021358
+ROW | new | r1 | PLAIN | 0.021201
+ROW | new | r1 | PLAIN | 0.021167
+ROW | new | r1 | PLAIN | 0.021293
+ROW | new | r1 | PLAIN | 0.020937
+ROW | new | r1 | PLAIN | 0.021037
+ROW | new | r1 | SPLIT | 0.020953 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000713 | apply_into 0.000762 | ints_into 0.000339
+ROW | new | r1 | SPLIT | 0.021306 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000736 | apply_into 0.000753 | ints_into 0.000340
+ROW | new | r1 | SPLIT | 0.021091 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000769 | apply_into 0.000775 | ints_into 0.000354
+ROW | new | r1 | SPLIT | 0.021212 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000835 | apply_into 0.000773 | ints_into 0.000365
+ROW | new | r1 | SPLIT | 0.021077 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000748 | apply_into 0.000778 | ints_into 0.000346
+ROW | new | r1 | SPLIT | 0.021092 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000805 | apply_into 0.000772 | ints_into 0.000350
+ROW | new | r1 | SPLIT | 0.021418 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000836 | apply_into 0.000799 | ints_into 0.000351
+ROW | new | r1 | SPLIT | 0.021537 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000807 | apply_into 0.000784 | ints_into 0.000361
+ROW | new | r1 | SPLIT | 0.021244 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000731 | apply_into 0.000765 | ints_into 0.000344
+ROW | new | r1 | SPLIT | 0.021109 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000706 | apply_into 0.000768 | ints_into 0.000353
+ROW | new | r2 | PLAIN | 0.020127
+ROW | new | r2 | PLAIN | 0.021223
+ROW | new | r2 | PLAIN | 0.021580
+ROW | new | r2 | PLAIN | 0.021147
+ROW | new | r2 | PLAIN | 0.021015
+ROW | new | r2 | PLAIN | 0.021019
+ROW | new | r2 | PLAIN | 0.020946
+ROW | new | r2 | PLAIN | 0.021279
+ROW | new | r2 | PLAIN | 0.021334
+ROW | new | r2 | PLAIN | 0.021140
+ROW | new | r2 | SPLIT | 0.021064 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000741 | apply_into 0.000748 | ints_into 0.000340
+ROW | new | r2 | SPLIT | 0.020973 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000706 | apply_into 0.000747 | ints_into 0.000340
+ROW | new | r2 | SPLIT | 0.021459 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000796 | apply_into 0.000785 | ints_into 0.000360
+ROW | new | r2 | SPLIT | 0.021044 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000718 | apply_into 0.000804 | ints_into 0.000343
+ROW | new | r2 | SPLIT | 0.021004 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000702 | apply_into 0.000768 | ints_into 0.000355
+ROW | new | r2 | SPLIT | 0.021016 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000738 | apply_into 0.000768 | ints_into 0.000342
+ROW | new | r2 | SPLIT | 0.021180 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000746 | apply_into 0.000813 | ints_into 0.000357
+ROW | new | r2 | SPLIT | 0.021131 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000708 | apply_into 0.000757 | ints_into 0.000341
+ROW | new | r2 | SPLIT | 0.021086 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000706 | apply_into 0.000763 | ints_into 0.000350
+ROW | new | r2 | SPLIT | 0.020955 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000692 | apply_into 0.000744 | ints_into 0.000345
+ROW | old | r2 | PLAIN | 0.022865
+ROW | old | r2 | PLAIN | 0.024538
+ROW | old | r2 | PLAIN | 0.024349
+ROW | old | r2 | PLAIN | 0.024304
+ROW | old | r2 | PLAIN | 0.023858
+ROW | old | r2 | PLAIN | 0.023898
+ROW | old | r2 | PLAIN | 0.025709
+ROW | old | r2 | PLAIN | 0.024258
+ROW | old | r2 | PLAIN | 0.023747
+ROW | old | r2 | PLAIN | 0.023860
+ROW | old | r2 | SPLIT | 0.024248 | unrank 0.001506 | apply 0.001857 | join 0.001132 | lookup_into 0.000306 | ints_into 0.000351
+ROW | old | r2 | SPLIT | 0.024291 | unrank 0.001522 | apply 0.001900 | join 0.001110 | lookup_into 0.000296 | ints_into 0.000355
+ROW | old | r2 | SPLIT | 0.023804 | unrank 0.001485 | apply 0.001850 | join 0.000944 | lookup_into 0.000278 | ints_into 0.000342
+ROW | old | r2 | SPLIT | 0.024116 | unrank 0.001477 | apply 0.001900 | join 0.001061 | lookup_into 0.000306 | ints_into 0.000347
+ROW | old | r2 | SPLIT | 0.024166 | unrank 0.001489 | apply 0.001849 | join 0.001052 | lookup_into 0.000324 | ints_into 0.000357
+ROW | old | r2 | SPLIT | 0.024808 | unrank 0.001480 | apply 0.002024 | join 0.001282 | lookup_into 0.000302 | ints_into 0.000362
+ROW | old | r2 | SPLIT | 0.024164 | unrank 0.001501 | apply 0.001847 | join 0.001045 | lookup_into 0.000294 | ints_into 0.000473
+ROW | old | r2 | SPLIT | 0.023733 | unrank 0.001521 | apply 0.001854 | join 0.000965 | lookup_into 0.000293 | ints_into 0.000355
+ROW | old | r2 | SPLIT | 0.024343 | unrank 0.001493 | apply 0.001849 | join 0.001076 | lookup_into 0.000332 | ints_into 0.000386
+ROW | old | r2 | SPLIT | 0.024297 | unrank 0.001485 | apply 0.001897 | join 0.001131 | lookup_into 0.000284 | ints_into 0.000345
+ROW | old | r3 | PLAIN | 0.023364
+ROW | old | r3 | PLAIN | 0.024156
+ROW | old | r3 | PLAIN | 0.023617
+ROW | old | r3 | PLAIN | 0.023968
+ROW | old | r3 | PLAIN | 0.024564
+ROW | old | r3 | PLAIN | 0.023971
+ROW | old | r3 | PLAIN | 0.023528
+ROW | old | r3 | PLAIN | 0.023750
+ROW | old | r3 | PLAIN | 0.023957
+ROW | old | r3 | PLAIN | 0.024035
+ROW | old | r3 | SPLIT | 0.023973 | unrank 0.001474 | apply 0.001824 | join 0.000964 | lookup_into 0.000278 | ints_into 0.000352
+ROW | old | r3 | SPLIT | 0.023901 | unrank 0.001485 | apply 0.001872 | join 0.000911 | lookup_into 0.000291 | ints_into 0.000342
+ROW | old | r3 | SPLIT | 0.024012 | unrank 0.001476 | apply 0.001842 | join 0.001047 | lookup_into 0.000308 | ints_into 0.000346
+ROW | old | r3 | SPLIT | 0.023958 | unrank 0.001474 | apply 0.001858 | join 0.000987 | lookup_into 0.000288 | ints_into 0.000354
+ROW | old | r3 | SPLIT | 0.023492 | unrank 0.001420 | apply 0.001827 | join 0.000861 | lookup_into 0.000276 | ints_into 0.000338
+ROW | old | r3 | SPLIT | 0.023624 | unrank 0.001486 | apply 0.001853 | join 0.000894 | lookup_into 0.000269 | ints_into 0.000377
+ROW | old | r3 | SPLIT | 0.025123 | unrank 0.001484 | apply 0.002565 | join 0.001087 | lookup_into 0.000295 | ints_into 0.000355
+ROW | old | r3 | SPLIT | 0.023802 | unrank 0.001487 | apply 0.001860 | join 0.000912 | lookup_into 0.000309 | ints_into 0.000360
+ROW | old | r3 | SPLIT | 0.023710 | unrank 0.001476 | apply 0.001836 | join 0.000877 | lookup_into 0.000274 | ints_into 0.000342
+ROW | old | r3 | SPLIT | 0.023721 | unrank 0.001483 | apply 0.001888 | join 0.000924 | lookup_into 0.000279 | ints_into 0.000350
+ROW | new | r3 | PLAIN | 0.020310
+ROW | new | r3 | PLAIN | 0.021516
+ROW | new | r3 | PLAIN | 0.021761
+ROW | new | r3 | PLAIN | 0.022324
+ROW | new | r3 | PLAIN | 0.021283
+ROW | new | r3 | PLAIN | 0.021153
+ROW | new | r3 | PLAIN | 0.021336
+ROW | new | r3 | PLAIN | 0.021361
+ROW | new | r3 | PLAIN | 0.021232
+ROW | new | r3 | PLAIN | 0.021042
+ROW | new | r3 | SPLIT | 0.021060 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000717 | apply_into 0.000754 | ints_into 0.000345
+ROW | new | r3 | SPLIT | 0.021304 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000824 | apply_into 0.000755 | ints_into 0.000367
+ROW | new | r3 | SPLIT | 0.021487 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000821 | apply_into 0.000782 | ints_into 0.000354
+ROW | new | r3 | SPLIT | 0.021391 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000772 | apply_into 0.000754 | ints_into 0.000359
+ROW | new | r3 | SPLIT | 0.021503 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000796 | apply_into 0.000797 | ints_into 0.000351
+ROW | new | r3 | SPLIT | 0.021058 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000714 | apply_into 0.000760 | ints_into 0.000349
+ROW | new | r3 | SPLIT | 0.021388 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000785 | apply_into 0.000788 | ints_into 0.000384
+ROW | new | r3 | SPLIT | 0.021274 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000731 | apply_into 0.000778 | ints_into 0.000347
+ROW | new | r3 | SPLIT | 0.020911 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000680 | apply_into 0.000766 | ints_into 0.000337
+ROW | new | r3 | SPLIT | 0.020998 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000719 | apply_into 0.000784 | ints_into 0.000341
+ROW | new | r4 | PLAIN | 0.020014
+ROW | new | r4 | PLAIN | 0.020922
+ROW | new | r4 | PLAIN | 0.021182
+ROW | new | r4 | PLAIN | 0.021129
+ROW | new | r4 | PLAIN | 0.020890
+ROW | new | r4 | PLAIN | 0.020777
+ROW | new | r4 | PLAIN | 0.021127
+ROW | new | r4 | PLAIN | 0.021187
+ROW | new | r4 | PLAIN | 0.021278
+ROW | new | r4 | PLAIN | 0.021192
+ROW | new | r4 | SPLIT | 0.021175 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000798 | apply_into 0.000788 | ints_into 0.000356
+ROW | new | r4 | SPLIT | 0.021189 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000786 | apply_into 0.000787 | ints_into 0.000352
+ROW | new | r4 | SPLIT | 0.021325 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000815 | apply_into 0.000792 | ints_into 0.000351
+ROW | new | r4 | SPLIT | 0.021233 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000760 | apply_into 0.000776 | ints_into 0.000349
+ROW | new | r4 | SPLIT | 0.020864 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000674 | apply_into 0.000747 | ints_into 0.000342
+ROW | new | r4 | SPLIT | 0.020985 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000728 | apply_into 0.000774 | ints_into 0.000341
+ROW | new | r4 | SPLIT | 0.021050 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000754 | apply_into 0.000771 | ints_into 0.000349
+ROW | new | r4 | SPLIT | 0.021266 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000782 | apply_into 0.000784 | ints_into 0.000358
+ROW | new | r4 | SPLIT | 0.020903 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000722 | apply_into 0.000759 | ints_into 0.000351
+ROW | new | r4 | SPLIT | 0.020907 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000771 | apply_into 0.000746 | ints_into 0.000354
+ROW | old | r4 | PLAIN | 0.023079
+ROW | old | r4 | PLAIN | 0.024040
+ROW | old | r4 | PLAIN | 0.024136
+ROW | old | r4 | PLAIN | 0.024277
+ROW | old | r4 | PLAIN | 0.023980
+ROW | old | r4 | PLAIN | 0.027139
+ROW | old | r4 | PLAIN | 0.024143
+ROW | old | r4 | PLAIN | 0.024007
+ROW | old | r4 | PLAIN | 0.023561
+ROW | old | r4 | PLAIN | 0.023831
+ROW | old | r4 | SPLIT | 0.023930 | unrank 0.001475 | apply 0.001822 | join 0.001079 | lookup_into 0.000291 | ints_into 0.000369
+ROW | old | r4 | SPLIT | 0.024619 | unrank 0.001476 | apply 0.001880 | join 0.001149 | lookup_into 0.000297 | ints_into 0.000348
+ROW | old | r4 | SPLIT | 0.023731 | unrank 0.001480 | apply 0.001844 | join 0.000914 | lookup_into 0.000273 | ints_into 0.000342
+ROW | old | r4 | SPLIT | 0.023632 | unrank 0.001485 | apply 0.001849 | join 0.000914 | lookup_into 0.000278 | ints_into 0.000340
+ROW | old | r4 | SPLIT | 0.024079 | unrank 0.001481 | apply 0.001861 | join 0.001023 | lookup_into 0.000287 | ints_into 0.000344
+ROW | old | r4 | SPLIT | 0.024043 | unrank 0.001495 | apply 0.001854 | join 0.001025 | lookup_into 0.000285 | ints_into 0.000348
+ROW | old | r4 | SPLIT | 0.024190 | unrank 0.001522 | apply 0.001840 | join 0.001018 | lookup_into 0.000276 | ints_into 0.000342
+ROW | old | r4 | SPLIT | 0.023666 | unrank 0.001486 | apply 0.001846 | join 0.000935 | lookup_into 0.000282 | ints_into 0.000347
+ROW | old | r4 | SPLIT | 0.024312 | unrank 0.001487 | apply 0.001983 | join 0.001058 | lookup_into 0.000295 | ints_into 0.000346
+ROW | old | r4 | SPLIT | 0.024307 | unrank 0.001481 | apply 0.001874 | join 0.001127 | lookup_into 0.000316 | ints_into 0.000397
+ROW | old | r5 | PLAIN | 0.023133
+ROW | old | r5 | PLAIN | 0.024085
+ROW | old | r5 | PLAIN | 0.023518
+ROW | old | r5 | PLAIN | 0.023796
+ROW | old | r5 | PLAIN | 0.024107
+ROW | old | r5 | PLAIN | 0.024021
+ROW | old | r5 | PLAIN | 0.023538
+ROW | old | r5 | PLAIN | 0.024001
+ROW | old | r5 | PLAIN | 0.024790
+ROW | old | r5 | PLAIN | 0.024849
+ROW | old | r5 | SPLIT | 0.023936 | unrank 0.001480 | apply 0.001825 | join 0.001001 | lookup_into 0.000304 | ints_into 0.000355
+ROW | old | r5 | SPLIT | 0.023871 | unrank 0.001476 | apply 0.001849 | join 0.001003 | lookup_into 0.000289 | ints_into 0.000353
+ROW | old | r5 | SPLIT | 0.023928 | unrank 0.001481 | apply 0.001873 | join 0.001009 | lookup_into 0.000331 | ints_into 0.000366
+ROW | old | r5 | SPLIT | 0.024558 | unrank 0.001525 | apply 0.001863 | join 0.001158 | lookup_into 0.000317 | ints_into 0.000365
+ROW | old | r5 | SPLIT | 0.023924 | unrank 0.001491 | apply 0.001848 | join 0.000999 | lookup_into 0.000280 | ints_into 0.000344
+ROW | old | r5 | SPLIT | 0.024131 | unrank 0.001479 | apply 0.001957 | join 0.001082 | lookup_into 0.000292 | ints_into 0.000345
+ROW | old | r5 | SPLIT | 0.024366 | unrank 0.001482 | apply 0.001892 | join 0.001098 | lookup_into 0.000314 | ints_into 0.000346
+ROW | old | r5 | SPLIT | 0.024049 | unrank 0.001474 | apply 0.001893 | join 0.001102 | lookup_into 0.000315 | ints_into 0.000359
+ROW | old | r5 | SPLIT | 0.023873 | unrank 0.001482 | apply 0.001853 | join 0.000961 | lookup_into 0.000289 | ints_into 0.000340
+ROW | old | r5 | SPLIT | 0.024060 | unrank 0.001475 | apply 0.001850 | join 0.001004 | lookup_into 0.000298 | ints_into 0.000354
+ROW | new | r5 | PLAIN | 0.020405
+ROW | new | r5 | PLAIN | 0.021544
+ROW | new | r5 | PLAIN | 0.021501
+ROW | new | r5 | PLAIN | 0.021472
+ROW | new | r5 | PLAIN | 0.021296
+ROW | new | r5 | PLAIN | 0.021045
+ROW | new | r5 | PLAIN | 0.021174
+ROW | new | r5 | PLAIN | 0.021237
+ROW | new | r5 | PLAIN | 0.021044
+ROW | new | r5 | PLAIN | 0.021072
+ROW | new | r5 | SPLIT | 0.021153 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000808 | apply_into 0.000751 | ints_into 0.000356
+ROW | new | r5 | SPLIT | 0.021278 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000755 | apply_into 0.000807 | ints_into 0.000341
+ROW | new | r5 | SPLIT | 0.021335 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000864 | apply_into 0.000770 | ints_into 0.000354
+ROW | new | r5 | SPLIT | 0.020958 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000706 | apply_into 0.000747 | ints_into 0.000347
+ROW | new | r5 | SPLIT | 0.021030 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000702 | apply_into 0.000749 | ints_into 0.000354
+ROW | new | r5 | SPLIT | 0.020942 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000707 | apply_into 0.000742 | ints_into 0.000342
+ROW | new | r5 | SPLIT | 0.021289 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000807 | apply_into 0.000778 | ints_into 0.000363
+ROW | new | r5 | SPLIT | 0.021281 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000753 | apply_into 0.000808 | ints_into 0.000352
+ROW | new | r5 | SPLIT | 0.021003 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000722 | apply_into 0.000766 | ints_into 0.000343
+ROW | new | r5 | SPLIT | 0.021246 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000713 | apply_into 0.000765 | ints_into 0.000344
+ROW | new | r6 | PLAIN | 0.020224
+ROW | new | r6 | PLAIN | 0.021079
+ROW | new | r6 | PLAIN | 0.021536
+ROW | new | r6 | PLAIN | 0.021484
+ROW | new | r6 | PLAIN | 0.021150
+ROW | new | r6 | PLAIN | 0.021103
+ROW | new | r6 | PLAIN | 0.021029
+ROW | new | r6 | PLAIN | 0.021092
+ROW | new | r6 | PLAIN | 0.021421
+ROW | new | r6 | PLAIN | 0.021106
+ROW | new | r6 | SPLIT | 0.021178 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000700 | apply_into 0.000759 | ints_into 0.000343
+ROW | new | r6 | SPLIT | 0.021012 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000693 | apply_into 0.000770 | ints_into 0.000339
+ROW | new | r6 | SPLIT | 0.021242 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000762 | apply_into 0.000768 | ints_into 0.000358
+ROW | new | r6 | SPLIT | 0.021320 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000822 | apply_into 0.000781 | ints_into 0.000341
+ROW | new | r6 | SPLIT | 0.021050 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000713 | apply_into 0.000772 | ints_into 0.000340
+ROW | new | r6 | SPLIT | 0.021045 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000723 | apply_into 0.000776 | ints_into 0.000341
+ROW | new | r6 | SPLIT | 0.020884 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000723 | apply_into 0.000761 | ints_into 0.000338
+ROW | new | r6 | SPLIT | 0.021186 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000728 | apply_into 0.000786 | ints_into 0.000344
+ROW | new | r6 | SPLIT | 0.021109 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000715 | apply_into 0.000767 | ints_into 0.000343
+ROW | new | r6 | SPLIT | 0.020943 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000695 | apply_into 0.000752 | ints_into 0.000348
+ROW | old | r6 | PLAIN | 0.022789
+ROW | old | r6 | PLAIN | 0.024010
+ROW | old | r6 | PLAIN | 0.025675
+ROW | old | r6 | PLAIN | 0.024281
+ROW | old | r6 | PLAIN | 0.023982
+ROW | old | r6 | PLAIN | 0.023788
+ROW | old | r6 | PLAIN | 0.024101
+ROW | old | r6 | PLAIN | 0.024033
+ROW | old | r6 | PLAIN | 0.023781
+ROW | old | r6 | PLAIN | 0.023746
+ROW | old | r6 | SPLIT | 0.023992 | unrank 0.001483 | apply 0.001810 | join 0.001028 | lookup_into 0.000304 | ints_into 0.000380
+ROW | old | r6 | SPLIT | 0.024316 | unrank 0.001472 | apply 0.001847 | join 0.001091 | lookup_into 0.000314 | ints_into 0.000347
+ROW | old | r6 | SPLIT | 0.023956 | unrank 0.001488 | apply 0.001867 | join 0.000956 | lookup_into 0.000279 | ints_into 0.000339
+ROW | old | r6 | SPLIT | 0.023881 | unrank 0.001476 | apply 0.001833 | join 0.001009 | lookup_into 0.000280 | ints_into 0.000345
+ROW | old | r6 | SPLIT | 0.024381 | unrank 0.001486 | apply 0.001842 | join 0.001113 | lookup_into 0.000314 | ints_into 0.000365
+ROW | old | r6 | SPLIT | 0.025128 | unrank 0.001497 | apply 0.001886 | join 0.001205 | lookup_into 0.000296 | ints_into 0.000346
+ROW | old | r6 | SPLIT | 0.024327 | unrank 0.001493 | apply 0.001822 | join 0.001068 | lookup_into 0.000285 | ints_into 0.000353
+ROW | old | r6 | SPLIT | 0.023933 | unrank 0.001475 | apply 0.001832 | join 0.000985 | lookup_into 0.000276 | ints_into 0.000342
+ROW | old | r6 | SPLIT | 0.024133 | unrank 0.001482 | apply 0.001806 | join 0.001078 | lookup_into 0.000292 | ints_into 0.000384
+ROW | old | r6 | SPLIT | 0.024347 | unrank 0.001485 | apply 0.001878 | join 0.001176 | lookup_into 0.000282 | ints_into 0.000350
+ROW | old | r7 | PLAIN | 0.023427
+ROW | old | r7 | PLAIN | 0.024286
+ROW | old | r7 | PLAIN | 0.023903
+ROW | old | r7 | PLAIN | 0.023693
+ROW | old | r7 | PLAIN | 0.024170
+ROW | old | r7 | PLAIN | 0.024002
+ROW | old | r7 | PLAIN | 0.023820
+ROW | old | r7 | PLAIN | 0.023839
+ROW | old | r7 | PLAIN | 0.024326
+ROW | old | r7 | PLAIN | 0.023932
+ROW | old | r7 | SPLIT | 0.023827 | unrank 0.001478 | apply 0.001843 | join 0.000919 | lookup_into 0.000287 | ints_into 0.000344
+ROW | old | r7 | SPLIT | 0.023723 | unrank 0.001485 | apply 0.001869 | join 0.000871 | lookup_into 0.000270 | ints_into 0.000346
+ROW | old | r7 | SPLIT | 0.024300 | unrank 0.001488 | apply 0.001860 | join 0.001071 | lookup_into 0.000279 | ints_into 0.000351
+ROW | old | r7 | SPLIT | 0.024355 | unrank 0.001476 | apply 0.001895 | join 0.001106 | lookup_into 0.000311 | ints_into 0.000347
+ROW | old | r7 | SPLIT | 0.023761 | unrank 0.001487 | apply 0.001826 | join 0.000920 | lookup_into 0.000288 | ints_into 0.000355
+ROW | old | r7 | SPLIT | 0.024064 | unrank 0.001500 | apply 0.001858 | join 0.000976 | lookup_into 0.000282 | ints_into 0.000358
+ROW | old | r7 | SPLIT | 0.024021 | unrank 0.001487 | apply 0.001830 | join 0.000969 | lookup_into 0.000295 | ints_into 0.000365
+ROW | old | r7 | SPLIT | 0.024625 | unrank 0.001485 | apply 0.001960 | join 0.001101 | lookup_into 0.000292 | ints_into 0.000350
+ROW | old | r7 | SPLIT | 0.023968 | unrank 0.001527 | apply 0.001846 | join 0.000955 | lookup_into 0.000290 | ints_into 0.000340
+ROW | old | r7 | SPLIT | 0.023879 | unrank 0.001486 | apply 0.001888 | join 0.000921 | lookup_into 0.000275 | ints_into 0.000340
+ROW | new | r7 | PLAIN | 0.020808
+ROW | new | r7 | PLAIN | 0.021697
+ROW | new | r7 | PLAIN | 0.022148
+ROW | new | r7 | PLAIN | 0.022211
+ROW | new | r7 | PLAIN | 0.021695
+ROW | new | r7 | PLAIN | 0.021488
+ROW | new | r7 | PLAIN | 0.021255
+ROW | new | r7 | PLAIN | 0.021380
+ROW | new | r7 | PLAIN | 0.021090
+ROW | new | r7 | PLAIN | 0.020957
+ROW | new | r7 | SPLIT | 0.021087 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000720 | apply_into 0.000767 | ints_into 0.000356
+ROW | new | r7 | SPLIT | 0.021048 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000741 | apply_into 0.000761 | ints_into 0.000342
+ROW | new | r7 | SPLIT | 0.021276 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000742 | apply_into 0.000758 | ints_into 0.000339
+ROW | new | r7 | SPLIT | 0.020998 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000742 | apply_into 0.000746 | ints_into 0.000367
+ROW | new | r7 | SPLIT | 0.020971 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000718 | apply_into 0.000744 | ints_into 0.000349
+ROW | new | r7 | SPLIT | 0.020829 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000677 | apply_into 0.000749 | ints_into 0.000337
+ROW | new | r7 | SPLIT | 0.021105 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000735 | apply_into 0.000783 | ints_into 0.000348
+ROW | new | r7 | SPLIT | 0.021141 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000750 | apply_into 0.000757 | ints_into 0.000358
+ROW | new | r7 | SPLIT | 0.021010 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000743 | apply_into 0.000748 | ints_into 0.000349
+ROW | new | r7 | SPLIT | 0.020975 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000727 | apply_into 0.000754 | ints_into 0.000351
+ROW | new | r8 | PLAIN | 0.020136
+ROW | new | r8 | PLAIN | 0.021174
+ROW | new | r8 | PLAIN | 0.021345
+ROW | new | r8 | PLAIN | 0.021480
+ROW | new | r8 | PLAIN | 0.021285
+ROW | new | r8 | PLAIN | 0.021066
+ROW | new | r8 | PLAIN | 0.021059
+ROW | new | r8 | PLAIN | 0.021395
+ROW | new | r8 | PLAIN | 0.021297
+ROW | new | r8 | PLAIN | 0.021305
+ROW | new | r8 | SPLIT | 0.021302 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000697 | apply_into 0.000770 | ints_into 0.000342
+ROW | new | r8 | SPLIT | 0.021414 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000836 | apply_into 0.000775 | ints_into 0.000363
+ROW | new | r8 | SPLIT | 0.021523 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000742 | apply_into 0.000789 | ints_into 0.000344
+ROW | new | r8 | SPLIT | 0.021166 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000738 | apply_into 0.000754 | ints_into 0.000347
+ROW | new | r8 | SPLIT | 0.021212 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000733 | apply_into 0.000756 | ints_into 0.000353
+ROW | new | r8 | SPLIT | 0.021335 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000806 | apply_into 0.000775 | ints_into 0.000360
+ROW | new | r8 | SPLIT | 0.021350 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000768 | apply_into 0.000786 | ints_into 0.000355
+ROW | new | r8 | SPLIT | 0.021362 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000789 | apply_into 0.000772 | ints_into 0.000358
+ROW | new | r8 | SPLIT | 0.021288 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000720 | apply_into 0.000768 | ints_into 0.000352
+ROW | new | r8 | SPLIT | 0.021260 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000804 | apply_into 0.000757 | ints_into 0.000350
+ROW | old | r8 | PLAIN | 0.022759
+ROW | old | r8 | PLAIN | 0.024156
+ROW | old | r8 | PLAIN | 0.023963
+ROW | old | r8 | PLAIN | 0.024192
+ROW | old | r8 | PLAIN | 0.023780
+ROW | old | r8 | PLAIN | 0.023838
+ROW | old | r8 | PLAIN | 0.024083
+ROW | old | r8 | PLAIN | 0.024009
+ROW | old | r8 | PLAIN | 0.023588
+ROW | old | r8 | PLAIN | 0.023732
+ROW | old | r8 | SPLIT | 0.024052 | unrank 0.001478 | apply 0.001842 | join 0.001119 | lookup_into 0.000296 | ints_into 0.000352
+ROW | old | r8 | SPLIT | 0.024166 | unrank 0.001478 | apply 0.001876 | join 0.001091 | lookup_into 0.000293 | ints_into 0.000343
+ROW | old | r8 | SPLIT | 0.023911 | unrank 0.001485 | apply 0.001868 | join 0.001015 | lookup_into 0.000280 | ints_into 0.000340
+ROW | old | r8 | SPLIT | 0.023878 | unrank 0.001479 | apply 0.001837 | join 0.000975 | lookup_into 0.000277 | ints_into 0.000343
+ROW | old | r8 | SPLIT | 0.024066 | unrank 0.001478 | apply 0.001856 | join 0.001083 | lookup_into 0.000294 | ints_into 0.000345
+ROW | old | r8 | SPLIT | 0.024522 | unrank 0.001476 | apply 0.001900 | join 0.001138 | lookup_into 0.000309 | ints_into 0.000352
+ROW | old | r8 | SPLIT | 0.023662 | unrank 0.001490 | apply 0.001838 | join 0.000890 | lookup_into 0.000277 | ints_into 0.000360
+ROW | old | r8 | SPLIT | 0.023607 | unrank 0.001476 | apply 0.001874 | join 0.000876 | lookup_into 0.000274 | ints_into 0.000359
+ROW | old | r8 | SPLIT | 0.023983 | unrank 0.001479 | apply 0.001920 | join 0.001003 | lookup_into 0.000279 | ints_into 0.000342
+ROW | old | r8 | SPLIT | 0.023886 | unrank 0.001489 | apply 0.001840 | join 0.000988 | lookup_into 0.000307 | ints_into 0.000361
+ROW | old | r9 | PLAIN | 0.023632
+ROW | old | r9 | PLAIN | 0.024035
+ROW | old | r9 | PLAIN | 0.023574
+ROW | old | r9 | PLAIN | 0.023906
+ROW | old | r9 | PLAIN | 0.024332
+ROW | old | r9 | PLAIN | 0.024128
+ROW | old | r9 | PLAIN | 0.023488
+ROW | old | r9 | PLAIN | 0.024042
+ROW | old | r9 | PLAIN | 0.024566
+ROW | old | r9 | PLAIN | 0.024253
+ROW | old | r9 | SPLIT | 0.023493 | unrank 0.001486 | apply 0.001821 | join 0.000866 | lookup_into 0.000280 | ints_into 0.000352
+ROW | old | r9 | SPLIT | 0.023219 | unrank 0.001475 | apply 0.001797 | join 0.000829 | lookup_into 0.000265 | ints_into 0.000341
+ROW | old | r9 | SPLIT | 0.024076 | unrank 0.001485 | apply 0.001867 | join 0.001081 | lookup_into 0.000299 | ints_into 0.000357
+ROW | old | r9 | SPLIT | 0.023961 | unrank 0.001509 | apply 0.001871 | join 0.001031 | lookup_into 0.000308 | ints_into 0.000363
+ROW | old | r9 | SPLIT | 0.023675 | unrank 0.001474 | apply 0.001837 | join 0.000937 | lookup_into 0.000285 | ints_into 0.000355
+ROW | old | r9 | SPLIT | 0.024095 | unrank 0.001479 | apply 0.001855 | join 0.001026 | lookup_into 0.000311 | ints_into 0.000362
+ROW | old | r9 | SPLIT | 0.024245 | unrank 0.001475 | apply 0.001876 | join 0.001038 | lookup_into 0.000296 | ints_into 0.000360
+ROW | old | r9 | SPLIT | 0.024361 | unrank 0.001512 | apply 0.001882 | join 0.001143 | lookup_into 0.000319 | ints_into 0.000357
+ROW | old | r9 | SPLIT | 0.023790 | unrank 0.001485 | apply 0.001855 | join 0.000876 | lookup_into 0.000277 | ints_into 0.000396
+ROW | old | r9 | SPLIT | 0.023810 | unrank 0.001473 | apply 0.001879 | join 0.000902 | lookup_into 0.000274 | ints_into 0.000345
+ROW | new | r9 | PLAIN | 0.020424
+ROW | new | r9 | PLAIN | 0.021092
+ROW | new | r9 | PLAIN | 0.021665
+ROW | new | r9 | PLAIN | 0.021496
+ROW | new | r9 | PLAIN | 0.021162
+ROW | new | r9 | PLAIN | 0.021039
+ROW | new | r9 | PLAIN | 0.021334
+ROW | new | r9 | PLAIN | 0.021100
+ROW | new | r9 | PLAIN | 0.021404
+ROW | new | r9 | PLAIN | 0.020917
+ROW | new | r9 | SPLIT | 0.021055 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000662 | apply_into 0.000755 | ints_into 0.000337
+ROW | new | r9 | SPLIT | 0.021328 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000767 | apply_into 0.000760 | ints_into 0.000358
+ROW | new | r9 | SPLIT | 0.021782 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000838 | apply_into 0.000778 | ints_into 0.000361
+ROW | new | r9 | SPLIT | 0.021311 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000678 | apply_into 0.000751 | ints_into 0.000350
+ROW | new | r9 | SPLIT | 0.021231 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000722 | apply_into 0.000776 | ints_into 0.000350
+ROW | new | r9 | SPLIT | 0.020798 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000701 | apply_into 0.000755 | ints_into 0.000338
+ROW | new | r9 | SPLIT | 0.021434 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000790 | apply_into 0.000796 | ints_into 0.000355
+ROW | new | r9 | SPLIT | 0.021753 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000869 | apply_into 0.000786 | ints_into 0.000366
+ROW | new | r9 | SPLIT | 0.021457 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000745 | apply_into 0.000792 | ints_into 0.000358
+ROW | new | r9 | SPLIT | 0.021234 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000711 | apply_into 0.000756 | ints_into 0.000353
+ROW | new | r10 | PLAIN | 0.019813
+ROW | new | r10 | PLAIN | 0.020643
+ROW | new | r10 | PLAIN | 0.021006
+ROW | new | r10 | PLAIN | 0.021505
+ROW | new | r10 | PLAIN | 0.020964
+ROW | new | r10 | PLAIN | 0.020776
+ROW | new | r10 | PLAIN | 0.020706
+ROW | new | r10 | PLAIN | 0.021263
+ROW | new | r10 | PLAIN | 0.021016
+ROW | new | r10 | PLAIN | 0.021109
+ROW | new | r10 | SPLIT | 0.021030 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000709 | apply_into 0.000763 | ints_into 0.000339
+ROW | new | r10 | SPLIT | 0.021049 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000719 | apply_into 0.000734 | ints_into 0.000347
+ROW | new | r10 | SPLIT | 0.021199 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000749 | apply_into 0.000755 | ints_into 0.000372
+ROW | new | r10 | SPLIT | 0.021128 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000738 | apply_into 0.000772 | ints_into 0.000352
+ROW | new | r10 | SPLIT | 0.021015 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000673 | apply_into 0.000765 | ints_into 0.000339
+ROW | new | r10 | SPLIT | 0.020896 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000694 | apply_into 0.000740 | ints_into 0.000350
+ROW | new | r10 | SPLIT | 0.020953 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000705 | apply_into 0.000750 | ints_into 0.000351
+ROW | new | r10 | SPLIT | 0.021255 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000778 | apply_into 0.000766 | ints_into 0.000351
+ROW | new | r10 | SPLIT | 0.020976 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000685 | apply_into 0.000763 | ints_into 0.000339
+ROW | new | r10 | SPLIT | 0.020833 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000699 | apply_into 0.000752 | ints_into 0.000349
+ROW | old | r10 | PLAIN | 0.022760
+ROW | old | r10 | PLAIN | 0.023985
+ROW | old | r10 | PLAIN | 0.024198
+ROW | old | r10 | PLAIN | 0.025398
+ROW | old | r10 | PLAIN | 0.023610
+ROW | old | r10 | PLAIN | 0.023559
+ROW | old | r10 | PLAIN | 0.023769
+ROW | old | r10 | PLAIN | 0.024156
+ROW | old | r10 | PLAIN | 0.023443
+ROW | old | r10 | PLAIN | 0.023573
+ROW | old | r10 | SPLIT | 0.024113 | unrank 0.001514 | apply 0.001867 | join 0.001081 | lookup_into 0.000292 | ints_into 0.000356
+ROW | old | r10 | SPLIT | 0.024448 | unrank 0.001484 | apply 0.001898 | join 0.001123 | lookup_into 0.000281 | ints_into 0.000346
+ROW | old | r10 | SPLIT | 0.023856 | unrank 0.001483 | apply 0.001872 | join 0.000998 | lookup_into 0.000280 | ints_into 0.000338
+ROW | old | r10 | SPLIT | 0.023794 | unrank 0.001477 | apply 0.001831 | join 0.000942 | lookup_into 0.000273 | ints_into 0.000341
+ROW | old | r10 | SPLIT | 0.024392 | unrank 0.001510 | apply 0.001882 | join 0.001056 | lookup_into 0.000278 | ints_into 0.000343
+ROW | old | r10 | SPLIT | 0.024725 | unrank 0.001612 | apply 0.001863 | join 0.001180 | lookup_into 0.000317 | ints_into 0.000366
+ROW | old | r10 | SPLIT | 0.024498 | unrank 0.001484 | apply 0.001971 | join 0.001133 | lookup_into 0.000292 | ints_into 0.000353
+ROW | old | r10 | SPLIT | 0.023788 | unrank 0.001473 | apply 0.001816 | join 0.000937 | lookup_into 0.000284 | ints_into 0.000351
+ROW | old | r10 | SPLIT | 0.023795 | unrank 0.001487 | apply 0.001844 | join 0.000924 | lookup_into 0.000273 | ints_into 0.000352
+ROW | old | r10 | SPLIT | 0.024086 | unrank 0.001489 | apply 0.001845 | join 0.001033 | lookup_into 0.000292 | ints_into 0.000347
+ROW | old | r11 | PLAIN | 0.023569
+ROW | old | r11 | PLAIN | 0.024399
+ROW | old | r11 | PLAIN | 0.024088
+ROW | old | r11 | PLAIN | 0.024256
+ROW | old | r11 | PLAIN | 0.024484
+ROW | old | r11 | PLAIN | 0.024214
+ROW | old | r11 | PLAIN | 0.023882
+ROW | old | r11 | PLAIN | 0.023813
+ROW | old | r11 | PLAIN | 0.024191
+ROW | old | r11 | PLAIN | 0.024328
+ROW | old | r11 | SPLIT | 0.024029 | unrank 0.001536 | apply 0.001848 | join 0.000963 | lookup_into 0.000286 | ints_into 0.000351
+ROW | old | r11 | SPLIT | 0.023773 | unrank 0.001484 | apply 0.001854 | join 0.000894 | lookup_into 0.000283 | ints_into 0.000340
+ROW | old | r11 | SPLIT | 0.024439 | unrank 0.001486 | apply 0.001903 | join 0.001089 | lookup_into 0.000318 | ints_into 0.000371
+ROW | old | r11 | SPLIT | 0.024121 | unrank 0.001482 | apply 0.001852 | join 0.001028 | lookup_into 0.000280 | ints_into 0.000342
+ROW | old | r11 | SPLIT | 0.023992 | unrank 0.001483 | apply 0.001864 | join 0.000934 | lookup_into 0.000285 | ints_into 0.000341
+ROW | old | r11 | SPLIT | 0.023942 | unrank 0.001475 | apply 0.001863 | join 0.000964 | lookup_into 0.000273 | ints_into 0.000339
+ROW | old | r11 | SPLIT | 0.023923 | unrank 0.001475 | apply 0.001863 | join 0.000953 | lookup_into 0.000283 | ints_into 0.000350
+ROW | old | r11 | SPLIT | 0.024161 | unrank 0.001481 | apply 0.001882 | join 0.001028 | lookup_into 0.000281 | ints_into 0.000341
+ROW | old | r11 | SPLIT | 0.024433 | unrank 0.001474 | apply 0.001850 | join 0.000950 | lookup_into 0.000310 | ints_into 0.000354
+ROW | old | r11 | SPLIT | 0.024189 | unrank 0.001487 | apply 0.001882 | join 0.000938 | lookup_into 0.000292 | ints_into 0.000442
+ROW | new | r11 | PLAIN | 0.020004
+ROW | new | r11 | PLAIN | 0.021207
+ROW | new | r11 | PLAIN | 0.022218
+ROW | new | r11 | PLAIN | 0.022345
+ROW | new | r11 | PLAIN | 0.021772
+ROW | new | r11 | PLAIN | 0.020973
+ROW | new | r11 | PLAIN | 0.021493
+ROW | new | r11 | PLAIN | 0.021815
+ROW | new | r11 | PLAIN | 0.023000
+ROW | new | r11 | PLAIN | 0.021275
+ROW | new | r11 | SPLIT | 0.021034 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000762 | apply_into 0.000779 | ints_into 0.000357
+ROW | new | r11 | SPLIT | 0.022204 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000869 | apply_into 0.000811 | ints_into 0.000367
+ROW | new | r11 | SPLIT | 0.021459 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000806 | apply_into 0.000767 | ints_into 0.000367
+ROW | new | r11 | SPLIT | 0.021106 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000753 | apply_into 0.000747 | ints_into 0.000356
+ROW | new | r11 | SPLIT | 0.021459 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000816 | apply_into 0.000796 | ints_into 0.000383
+ROW | new | r11 | SPLIT | 0.021263 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000754 | apply_into 0.000758 | ints_into 0.000346
+ROW | new | r11 | SPLIT | 0.021290 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000792 | apply_into 0.000757 | ints_into 0.000361
+ROW | new | r11 | SPLIT | 0.021763 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000889 | apply_into 0.000801 | ints_into 0.000390
+ROW | new | r11 | SPLIT | 0.021290 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000765 | apply_into 0.000760 | ints_into 0.000358
+ROW | new | r11 | SPLIT | 0.021159 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000751 | apply_into 0.000774 | ints_into 0.000345
+ROW | new | r12 | PLAIN | 0.020089
+ROW | new | r12 | PLAIN | 0.021304
+ROW | new | r12 | PLAIN | 0.021123
+ROW | new | r12 | PLAIN | 0.021276
+ROW | new | r12 | PLAIN | 0.021081
+ROW | new | r12 | PLAIN | 0.021185
+ROW | new | r12 | PLAIN | 0.021095
+ROW | new | r12 | PLAIN | 0.021392
+ROW | new | r12 | PLAIN | 0.021377
+ROW | new | r12 | PLAIN | 0.021016
+ROW | new | r12 | SPLIT | 0.021207 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000718 | apply_into 0.000809 | ints_into 0.000344
+ROW | new | r12 | SPLIT | 0.020905 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000704 | apply_into 0.000754 | ints_into 0.000339
+ROW | new | r12 | SPLIT | 0.021932 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000870 | apply_into 0.000775 | ints_into 0.000348
+ROW | new | r12 | SPLIT | 0.022335 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000799 | apply_into 0.000798 | ints_into 0.000352
+ROW | new | r12 | SPLIT | 0.021572 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000773 | apply_into 0.000806 | ints_into 0.000351
+ROW | new | r12 | SPLIT | 0.021442 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000845 | apply_into 0.000779 | ints_into 0.000369
+ROW | new | r12 | SPLIT | 0.021322 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000820 | apply_into 0.000775 | ints_into 0.000354
+ROW | new | r12 | SPLIT | 0.021152 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000720 | apply_into 0.000787 | ints_into 0.000342
+ROW | new | r12 | SPLIT | 0.020943 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000699 | apply_into 0.000758 | ints_into 0.000340
+ROW | new | r12 | SPLIT | 0.021064 | unrank 0.000000 | apply 0.000000 | join 0.000000 | lookup_into 0.000715 | apply_into 0.000765 | ints_into 0.000344
+ROW | old | r12 | PLAIN | 0.022815
+ROW | old | r12 | PLAIN | 0.023862
+ROW | old | r12 | PLAIN | 0.024411
+ROW | old | r12 | PLAIN | 0.023999
+ROW | old | r12 | PLAIN | 0.023833
+ROW | old | r12 | PLAIN | 0.024115
+ROW | old | r12 | PLAIN | 0.024078
+ROW | old | r12 | PLAIN | 0.023930
+ROW | old | r12 | PLAIN | 0.023954
+ROW | old | r12 | PLAIN | 0.023894
+ROW | old | r12 | SPLIT | 0.024156 | unrank 0.001489 | apply 0.001838 | join 0.000964 | lookup_into 0.000313 | ints_into 0.000371
+ROW | old | r12 | SPLIT | 0.024157 | unrank 0.001474 | apply 0.001871 | join 0.001067 | lookup_into 0.000288 | ints_into 0.000342
+ROW | old | r12 | SPLIT | 0.023736 | unrank 0.001484 | apply 0.001809 | join 0.000900 | lookup_into 0.000287 | ints_into 0.000352
+ROW | old | r12 | SPLIT | 0.024081 | unrank 0.001487 | apply 0.001857 | join 0.001020 | lookup_into 0.000298 | ints_into 0.000358
+ROW | old | r12 | SPLIT | 0.023975 | unrank 0.001483 | apply 0.001859 | join 0.000952 | lookup_into 0.000283 | ints_into 0.000382
+ROW | old | r12 | SPLIT | 0.024225 | unrank 0.001483 | apply 0.001965 | join 0.001038 | lookup_into 0.000281 | ints_into 0.000351
+ROW | old | r12 | SPLIT | 0.023914 | unrank 0.001477 | apply 0.001822 | join 0.000978 | lookup_into 0.000282 | ints_into 0.000344
+ROW | old | r12 | SPLIT | 0.023926 | unrank 0.001479 | apply 0.001833 | join 0.000976 | lookup_into 0.000275 | ints_into 0.000342
+ROW | old | r12 | SPLIT | 0.024052 | unrank 0.001475 | apply 0.001835 | join 0.001047 | lookup_into 0.000285 | ints_into 0.000348
+ROW | old | r12 | SPLIT | 0.024509 | unrank 0.001487 | apply 0.001911 | join 0.001079 | lookup_into 0.000285 | ints_into 0.000356
+SUMMARY | child lines reporting a failure: 0
+SUMMARY | old | plain decode median 23.981 ms over 120 decodes
+SUMMARY | new | plain decode median 21.184 ms over 120 decodes
+SUMMARY | new vs old, per-round median deltas: median -11.59 % [-12.19..-10.38] over 12 rounds, 12 of them faster
+SUMMARY | inside apply          | old   1.855 ms | new   0.000 ms
+SUMMARY | inside apply_into     | old   0.000 ms | new   0.767 ms
+SUMMARY | inside ints_into      | old   0.351 ms | new   0.350 ms
+SUMMARY | inside join           | old   1.009 ms | new   0.000 ms
+SUMMARY | inside lookup_into    | old   0.287 ms | new   0.741 ms
+SUMMARY | inside total (timed)  | old  23.992 ms | new  21.171 ms
+SUMMARY | inside unrank         | old   1.483 ms | new   0.000 ms
+JOB DONE rulesspeed
