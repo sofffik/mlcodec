@@ -1205,7 +1205,11 @@ static void *work(void *arg)
                 memcpy(r->pad, blk, l32); memset(r->pad + l32, 0, PADB); blk = r->pad;
             }
             if (dec_job(C, S, blk, l32, off, n)) { ERR_SET(C, 4); break; }
+#if !defined(FDL4_NO_VERIFY)                                                 /* measurement builds only (research/decode_speed) */
             if (C->idx == IDX1) { memcpy(&h64, C->index + j * (size_t)C->idx + 12, 8); if (h64 != hash64(C->back + off * wb, n * wb)) { ERR_SET(C, 5); break; } }
+#else
+            (void)h64;
+#endif
         }
     }
     res_give(r); return NULL;

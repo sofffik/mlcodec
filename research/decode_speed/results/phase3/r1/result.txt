@@ -1,0 +1,43 @@
+mode phase job 1 | 2026-12-03T15:46:47Z | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+Ubuntu clang version 21.1.8 (6ubuntu1)
+zipnn 0.5.4
+PH AMD EPYC 9V74 80-Core Processor | 4 cpus
+PH gpt2 float32 single | 548 MB | dev (before) | 0.7614 of raw | encode 948 | decode 2348 | hash64 alone 28916 | memcpy 16437 MB/s | block forms: 3:109 9:19 10:3
+PH gpt2 float32 single | 548 MB | fused check, scalar loops | 0.7614 of raw | encode 956 | decode 2292 | hash64 alone 23923 | memcpy 16952 MB/s | block forms: 3:109 9:19 10:3
+PH gpt2 float32 single | 548 MB | fused check + AVX2 loops | 0.7614 of raw | encode 955 | decode 2032 | hash64 alone 23902 | memcpy 16663 MB/s | block forms: 3:109 9:19 10:3
+PH gpt2 float32 single | 548 MB | AVX2 loops, no checksum check | 0.7614 of raw | encode 951 | decode 2065 | hash64 alone 23948 | memcpy 16769 MB/s | block forms: 3:109 9:19 10:3
+PH gpt2 float32 single | 548 MB | dev (before) | 0.7614 of raw | encode 963 | decode 2350 | hash64 alone 28932 | memcpy 16533 MB/s | block forms: 3:109 9:19 10:3
+PH gpt2 float32 single | 548 MB | fused check, scalar loops | 0.7614 of raw | encode 952 | decode 2293 | hash64 alone 23894 | memcpy 16698 MB/s | block forms: 3:109 9:19 10:3
+PH gpt2 float32 single | 548 MB | fused check + AVX2 loops | 0.7614 of raw | encode 953 | decode 2034 | hash64 alone 23876 | memcpy 16862 MB/s | block forms: 3:109 9:19 10:3
+PH gpt2 float32 single | ZipNN one call a tensor | 0.7595 of raw | decode 3015 MB/s
+PH gpt2 float32 single | ZipNN one call on the whole buffer | 0.7606 of raw | decode 1886 MB/s
+PH pythia-70m float32 pair | 282 MB | dev (before) | 0.3041 of raw | encode 623 | decode 854 | hash64 alone 28996 | memcpy 14783 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | 282 MB | fused check, scalar loops | 0.3041 of raw | encode 617 | decode 849 | hash64 alone 23899 | memcpy 14551 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | 282 MB | fused check + AVX2 loops | 0.3041 of raw | encode 615 | decode 848 | hash64 alone 23920 | memcpy 14813 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | 282 MB | AVX2 loops, no checksum check | 0.3041 of raw | encode 613 | decode 881 | hash64 alone 23922 | memcpy 14733 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | 282 MB | dev (before) | 0.3041 of raw | encode 625 | decode 854 | hash64 alone 29097 | memcpy 14843 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | 282 MB | fused check, scalar loops | 0.3041 of raw | encode 616 | decode 849 | hash64 alone 23949 | memcpy 14876 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | 282 MB | fused check + AVX2 loops | 0.3041 of raw | encode 617 | decode 849 | hash64 alone 23956 | memcpy 14936 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | ZipNN one call a tensor | 0.3509 of raw | decode 762 MB/s
+PH pythia-70m float32 pair | ZipNN one call on the whole buffer | 0.3510 of raw | decode 669 MB/s
+PH multiberts float32 pair | 534 MB | dev (before) | 0.8003 of raw | encode 530 | decode 1090 | hash64 alone 28863 | memcpy 15741 MB/s | block forms: 2:128
+PH multiberts float32 pair | 534 MB | fused check, scalar loops | 0.8003 of raw | encode 523 | decode 1078 | hash64 alone 23909 | memcpy 16057 MB/s | block forms: 2:128
+PH multiberts float32 pair | 534 MB | fused check + AVX2 loops | 0.8003 of raw | encode 526 | decode 1406 | hash64 alone 23838 | memcpy 15844 MB/s | block forms: 2:128
+PH multiberts float32 pair | 534 MB | AVX2 loops, no checksum check | 0.8003 of raw | encode 514 | decode 1404 | hash64 alone 23762 | memcpy 16255 MB/s | block forms: 2:128
+PH multiberts float32 pair | 534 MB | dev (before) | 0.8003 of raw | encode 529 | decode 1088 | hash64 alone 28336 | memcpy 15942 MB/s | block forms: 2:128
+PH multiberts float32 pair | 534 MB | fused check, scalar loops | 0.8003 of raw | encode 521 | decode 1078 | hash64 alone 23887 | memcpy 15983 MB/s | block forms: 2:128
+PH multiberts float32 pair | 534 MB | fused check + AVX2 loops | 0.8003 of raw | encode 527 | decode 1406 | hash64 alone 23899 | memcpy 16071 MB/s | block forms: 2:128
+PH multiberts float32 pair | ZipNN one call a tensor | 0.8099 of raw | decode 1272 MB/s
+PH multiberts float32 pair | ZipNN one call on the whole buffer | 0.8099 of raw | decode 714 MB/s
+PH smollm2 bf16 fine-tune pair | 724 MB | dev (before) | 0.4607 of raw | encode 626 | decode 916 | hash64 alone 28965 | memcpy 17102 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | fused check, scalar loops | 0.4607 of raw | encode 621 | decode 908 | hash64 alone 23892 | memcpy 17162 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | fused check + AVX2 loops | 0.4607 of raw | encode 620 | decode 908 | hash64 alone 23890 | memcpy 17357 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | AVX2 loops, no checksum check | 0.4607 of raw | encode 621 | decode 910 | hash64 alone 23883 | memcpy 17288 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | dev (before) | 0.4607 of raw | encode 621 | decode 915 | hash64 alone 28871 | memcpy 17141 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | fused check, scalar loops | 0.4607 of raw | encode 616 | decode 907 | hash64 alone 23905 | memcpy 17584 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | fused check + AVX2 loops | 0.4607 of raw | encode 615 | decode 907 | hash64 alone 23873 | memcpy 17364 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | ZipNN one call a tensor | 0.5325 of raw | decode 1226 MB/s
+PH smollm2 bf16 fine-tune pair | ZipNN one call on the whole buffer | 0.5325 of raw | decode 609 MB/s
+ALL DONE
+FILES: result.txt 

@@ -62,6 +62,11 @@ elif [ "$MODE" = "td" ]; then
   ( cd td && python -m pip install --quiet . > ../td_install.log 2>&1; echo "install exit $?"; tail -2 ../td_install.log | cut -c1-200 )
   command -v tensordex || echo "no tensordex command"
   python td_job.py 2>&1 | grep -v Warn | cut -c1-700 | tail -300
+elif [ "$MODE" = "phase" ]; then
+  clang --version | head -1
+  python -m pip install -q zipnn torch --extra-index-url https://download.pytorch.org/whl/cpu > pipp.log 2>&1 || tail -3 pipp.log
+  python -c "import importlib.metadata as m; print('zipnn', m.version('zipnn'))" 2>&1 | tail -1
+  python phase_job.py 2>&1 | grep -a "^PH\|ALL DONE\|Traceback\|Error" | cut -c1-400
 elif [ "$MODE" = "tests" ]; then
   for t in pkg/tests/test_*.py; do printf '%s: ' "$(basename "$t")"; python "$t" > t.log 2>&1; echo "exit $? | $(tail -1 t.log | cut -c1-160)"; done
 fi
