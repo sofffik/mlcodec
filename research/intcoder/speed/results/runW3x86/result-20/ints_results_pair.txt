@@ -1,0 +1,11 @@
+SAOVS | AMD EPYC 7763 64-Core Processor | 4 logical CPUs | mlcodec 0.2.11 | numpy 2.5.5
+OURS | sao | 2085613 bytes | encode 13.4 MB/s (best of 3) | decode 16.01 ms = 453 MB/s (best of 15) | exact
+OURS DONE
+PAIR | OpenZL 32246b4 built, exit 0 in 362 s
+PAIR | trained in 774 s
+PAIR | OpenZL trained 2213155 bytes
+PAIR | round 1 | ours decode 16.12 ms = 450 MB/s (best of 15) | exact | OpenZL in 18.609 ms in 19.133 ms in 18.570 ms
+PAIR | round 2 | ours decode 16.09 ms = 451 MB/s (best of 15) | exact | OpenZL in 18.639 ms in 18.743 ms in 18.786 ms
+PAIR | round 3 | ours decode 16.11 ms = 450 MB/s (best of 15) | exact | OpenZL in 18.367 ms in 18.380 ms in 18.331 ms
+PAIR | round 4 | ours decode 16.06 ms = 452 MB/s (best of 15) | exact | OpenZL in 19.738 ms in 18.579 ms in 18.481 ms
+PAIR | round 5 | ours decode 16.07 ms = 451 MB/s (best of 15) | exact | OpenZL in 18.687 ms in 18.440 ms in 18.527 ms

@@ -1,0 +1,15 @@
+mode ints job 18 | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16 | package tree: HEAD + integer coder of 5407852
+compiler for the timed library: Ubuntu clang version 21.1.8 (6ubuntu1)
+SAOVS | AMD EPYC 7763 64-Core Processor | 4 logical CPUs | mlcodec 0.2.11 | numpy 2.5.5
+OURS | sao | 2085613 bytes | encode 13.3 MB/s (best of 3) | decode 16.47 ms = 440 MB/s (best of 15) | exact
+OURS DONE
+PAIR | OpenZL 32246b4 built, exit 0 in 364 s
+PAIR | trained in 769 s
+PAIR | OpenZL trained 2228353 bytes
+PAIR | round 1 | ours decode 16.43 ms = 441 MB/s (best of 15) | exact | OpenZL in 16.880 ms in 16.980 ms in 16.909 ms
+PAIR | round 2 | ours decode 16.39 ms = 443 MB/s (best of 15) | exact | OpenZL in 16.887 ms in 16.612 ms in 16.680 ms
+PAIR | round 3 | ours decode 16.33 ms = 444 MB/s (best of 15) | exact | OpenZL in 16.505 ms in 16.804 ms in 16.543 ms
+PAIR | round 4 | ours decode 16.30 ms = 445 MB/s (best of 15) | exact | OpenZL in 16.473 ms in 16.773 ms in 17.044 ms
+PAIR | round 5 | ours decode 17.22 ms = 421 MB/s (best of 15) | exact | OpenZL in 17.557 ms in 17.312 ms in 17.214 ms
+JOB DONE
+FILES: ints_results_pair.txt ints_results_saovs.txt 

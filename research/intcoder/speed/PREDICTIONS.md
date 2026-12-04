@@ -367,3 +367,20 @@ Predictions:
 3. Paired, 5 rounds a machine: OpenZL trained still faster on most x86 hosts and on ARM, by 5-20 % instead of 16-36 %.
 What it decides: if 3 holds, the remaining gap is the coder itself (about half the decode, 2.2-2.5 x pcodec on the
 same numbers) - format 2 with a vectorised symbol loop; the front-end C items (unrank, apply, join: 2-3 ms) next.
+
+### Outcome of W3 (runs 47310974484 x86, 47311013207 ARM; results/runW3x86, runW3arm)
+Tests pass on x86 and ARM, crc32 equal to zlib on both (the ARM path uses the CRC32X instruction).
+1. HELD on ARM: the whole-file CRC 1.50 -> 0.39 ms (W3 job 13; ARM sao decode 14.30 -> 13.33 ms there, -0.97 ms).
+2. HELD in direction: ARM -0.97 ms; the x86 hosts are other hosts, so no same-host before/after for them.
+3. FAILED in our favour. Paired, 5 rounds a machine, our decode and OpenZL's decompress in turn on the same host:
+| host | ours, median of 5 | OpenZL trained, median of 15 | ours faster | rounds where ours was faster |
+|---|---|---|---|---|
+| AMD EPYC 9V74 | 13.16 ms | 14.34 ms (2,226,655 B) | +9.0 % | 5 / 5 |
+| AMD EPYC 7763 | 16.39 ms | 16.88 ms (2,228,353 B) | +3.0 % | 5 / 5 |
+| AMD EPYC 7763 | 16.51 ms | 18.17 ms (2,229,575 B) | +10.0 % | 5 / 5 |
+| AMD EPYC 7763 | 16.09 ms | 18.58 ms (2,213,155 B) | +15.5 % | 5 / 5 |
+| ARM (part 0xd49) | 16.17 ms | 15.99 ms (2,214,656 B) | -1.1 % | 0 / 5 |
+Ours 2,085,613 bytes on every host (5.8-6.4 % smaller). Every decode exact.
+Post-mortem of R1 (where OpenZL looked 16-36 % faster): two causes, both measured. (a) Host variance: the same CPU
+name differs by 20-50 % between hosts, and R1 measured the two codecs minutes apart once each. (b) The whole-file CRC
+ran in zlib's portable code (1.5-1.6 ms of 14 ms). Sofi was right that there was a mistake: (b) was one.

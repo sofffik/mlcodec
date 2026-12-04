@@ -74,3 +74,16 @@ either file; the saoprof file has no exactness line of its own.
 
 Merged into dev at 9524072; format frozen at dev 9b11aa9, tag format-v1 (FDLI v3, FDLJ, FDLY, FDLR). After the merge:
 tests/test_ints.py, tests/test_format_frozen.py and research/intcoder/fuzz_copy.py pass on 9b11aa9 (laptop).
+
+## 2026-12-04: sao against OpenZL trained, measured in turn on 5 hosts (supersedes the single-machine rows above)
+After the fast CRC-32 (fdli_crc32; the stored bytes are unchanged, test_format_frozen passes). One thread; ours = best
+of 15 decodes in a fresh process, OpenZL = its decompress timing; 5 rounds alternating on each host (W3):
+| host | ours | OpenZL trained | ours faster |
+|---|---|---|---|
+| AMD EPYC 9V74 | 13.16 ms = 551 MB/s | 14.34 ms = 506 MB/s | +9.0 % |
+| AMD EPYC 7763 (3 hosts) | 16.09-16.51 ms = 439-451 MB/s | 16.88-18.58 ms = 390-430 MB/s | +3.0 / +10.0 / +15.5 % |
+| ARM (Neoverse, part 0xd49) | 16.17 ms = 448 MB/s | 15.99 ms = 454 MB/s | -1.1 % (tie) |
+Size: ours 2,085,613 bytes everywhere; OpenZL trained 2,213,155-2,229,575 (its training varies): ours 5.8-6.4 % smaller.
+Encode: ours 11.7-16.7 MB/s; OpenZL trained compress 69-81 MB/s (training on the file 10-14 minutes extra).
+Claim that holds: smaller than OpenZL trained on every host, faster to decode on every x86 host measured (4 of 4,
+5 of 5 rounds each), level on ARM.
