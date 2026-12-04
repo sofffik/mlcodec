@@ -21,6 +21,7 @@ DT = np.dtype([("ra", "<f8"), ("dec", "<f8"), ("sp", "S2"), ("mag", "<i2"), ("pr
 d = open(sys.argv[2], "rb").read(); open(sys.argv[3], "wb").write(rules.encode_records(d, DT, 28, threads=1))'
 for t in old new; do $PY -c "$ENC" $t "$D/sao" "$D/blob_$t" || say "ENCODE FAILED $t"; done
 cmp -s "$D/blob_old" "$D/blob_new" && say "STREAMS | old and new encode sao to the same $(wc -c < "$D/blob_new") bytes" || say "STREAMS | DIFFER"
+[ -z "$RULES_SMOKE" ] && export MLCODEC_SAO="$D/sao"    # the real file: test_rules_c then checks sao too
 for tt in test_format_frozen test_rules test_rules_c test_rules_damage; do
   (cd new && timeout 900 $PY tests/$tt.py > ../t_$tt.log 2>&1); say "TEST | new | $tt | exit $? | $(tail -1 t_$tt.log | cut -c1-150)"
 done
