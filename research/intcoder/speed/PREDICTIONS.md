@@ -293,3 +293,20 @@ Prediction: the C integer coder part scales like OpenZL across machines (within 
 end + ints containers, about 4.5 ms on 9V45) is what grows to 8-10 ms on the slower machines and on ARM.
 What it decides: if the Python part is the cause, the fix is in the front end and the containers (C for the per-column
 glue), not in the coder; if the coder part is, the fix is the vectorised decoder (format 2).
+
+### Outcome of R2 (runs 47144571101 x86, 47144617220 ARM; results/runR2x86, runR2arm; library with phase timers)
+
+| machine | our decode | inside fdli_decode | everything else (rules front end, ints containers, C rank step) | fdli streams vs pcodec on the same numbers |
+|---|---|---|---|---|
+| AMD EPYC 9V45 | 11.22 ms | 5.84 ms (52.6 %) | 5.38 ms | 2.54 x |
+| AMD EPYC 7763 | 17.86 ms | 8.75 ms (49.7 %) | 8.98 ms | 2.23 x |
+| AMD EPYC 9V74 | 18.85 ms | 9.74 ms (52.2 %) | 9.01 ms | 2.22 x |
+| Intel Xeon 8573C | 20.56 ms | 9.11 ms (44.9 %) | 11.32 ms | 2.31 x |
+| ARM (aarch64) | 18.94 ms | 8.70 ms (47.0 %) | 9.98 ms | 2.04 x |
+FAILED: the two halves scale TOGETHER (45-53 % in the coder on every machine). The 9V45 runs both our C coder and our
+Python part about 1.6-1.8 x faster than the other machines, while OpenZL gains only about 1.17 x there; that is why
+9V45 alone put us ahead. Cause of my miss: I assumed the machine difference sat in the Python part; it sits in how
+much faster the 9V45 runs plain scalar code of every kind, ours and Python's, compared with OpenZL's.
+Consequence: to be faster than OpenZL trained on every machine we need about 1.25 x on Xeon and 9V74 and 1.4 x on ARM
+on the WHOLE decode. Neither half alone gets there: removing the whole non-coder half would be needed for 1.4 x if the
+coder stayed; a vectorised coder (format 2) would take roughly 25-30 % off the total at most (the coder is ~50 %).
