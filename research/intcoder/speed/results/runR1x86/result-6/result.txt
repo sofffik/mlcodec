@@ -1,0 +1,24 @@
+mode ints job 6 | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16 | package tree: HEAD + integer coder of 2d90ce4
+compiler for the timed library: Ubuntu clang version 21.1.8 (6ubuntu1)
+SAOVS | AMD EPYC 7763 64-Core Processor | 4 logical CPUs | mlcodec 0.2.11 | numpy 2.5.5
+OURS | sao | 2085613 bytes | encode 13.0 MB/s (best of 3) | decode 17.56 ms = 413 MB/s (best of 15) | exact
+OURS DONE
+OPENZL | commit 32246b48faee46807f84183dac4db479089f5445 (2026-09-28), branch release
+OPENZL | build exit 0 in 367 s
+OPENZL RUN | profile sao, default level | run 1 | compress: Compressed 7251944 -> 3513048 (2.06x) in 39.826 ms, 182.09 MB/s  | decompress: Decompressed: 48.44% (3513.05 KB -> 7251.94 KB) in 15.573 ms, 465.68 MB/s  | decompress wall 33535 us
+OPENZL RUN | profile sao, default level | run 2 | compress: Compressed 7251944 -> 3513048 (2.06x) in 39.454 ms, 183.81 MB/s  | decompress: Decompressed: 48.44% (3513.05 KB -> 7251.94 KB) in 15.343 ms, 472.66 MB/s  | decompress wall 33633 us
+OPENZL RUN | profile sao, default level | run 3 | compress: Compressed 7251944 -> 3513048 (2.06x) in 39.662 ms, 182.84 MB/s  | decompress: Decompressed: 48.44% (3513.05 KB -> 7251.94 KB) in 15.534 ms, 466.85 MB/s  | decompress wall 33946 us
+OPENZL SIZE | profile sao, default level | 3513048 bytes of 7251944 | exact
+OPENZL RUN | profile sao, level 9 | run 1 | compress: Compressed 7251944 -> 2358130 (3.08x) in 309.982 ms, 23.39 MB/s  | decompress: Decompressed: 32.52% (2358.13 KB -> 7251.94 KB) in 17.483 ms, 414.81 MB/s  | decompress wall 33552 us
+OPENZL RUN | profile sao, level 9 | run 2 | compress: Compressed 7251944 -> 2358130 (3.08x) in 310.696 ms, 23.34 MB/s  | decompress: Decompressed: 32.52% (2358.13 KB -> 7251.94 KB) in 17.680 ms, 410.17 MB/s  | decompress wall 34637 us
+OPENZL RUN | profile sao, level 9 | run 3 | compress: Compressed 7251944 -> 2358130 (3.08x) in 320.731 ms, 22.61 MB/s  | decompress: Decompressed: 32.52% (2358.13 KB -> 7251.94 KB) in 17.676 ms, 410.27 MB/s  | decompress wall 34623 us
+OPENZL SIZE | profile sao, level 9 | 2358130 bytes of 7251944 | exact
+1 files: 7251944 -> 2214061 (3.28),  60.15 MB/s  747.19 MB/s
+Training improved compression ratio by 58.67%
+OPENZL | training on sao: 793 s
+OPENZL RUN | trained on this file | run 1 | compress: Compressed 7251944 -> 2214061 (3.28x) in 136.750 ms, 53.03 MB/s  | decompress: Decompressed: 30.53% (2214.06 KB -> 7251.94 KB) in 17.722 ms, 409.21 MB/s  | decompress wall 35545 us
+OPENZL RUN | trained on this file | run 2 | compress: Compressed 7251944 -> 2214061 (3.28x) in 134.826 ms, 53.79 MB/s  | decompress: Decompressed: 30.53% (2214.06 KB -> 7251.94 KB) in 17.327 ms, 418.52 MB/s  | decompress wall 35138 us
+OPENZL RUN | trained on this file | run 3 | compress: Compressed 7251944 -> 2214061 (3.28x) in 133.257 ms, 54.42 MB/s  | decompress: Decompressed: 30.53% (2214.06 KB -> 7251.94 KB) in 17.433 ms, 415.98 MB/s  | decompress wall 34930 us
+OPENZL SIZE | trained on this file | 2214061 bytes of 7251944 | exact
+JOB DONE
+FILES: ints_results_openzl.txt ints_results_saovs.txt 

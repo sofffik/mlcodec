@@ -4,7 +4,7 @@
 # the C front end of mlcodec.rules) with THIS checkout's integer coder laid over it: src_c/fdli.c, mlcodec/ints.py,
 # tests/test_ints.py. PKG_REF=HEAD packs this branch alone.
 set -e
-ROOT=$1; OUT=$2; REF=${PKG_REF:-0d1e5bb027d07f45193f73efda6e8e470d56945a}
+ROOT=$1; OUT=$2; REF=${PKG_REF:-HEAD}
 rm -rf "$OUT"; mkdir -p "$OUT/src"
 S=$ROOT/research/intcoder/speed
 cp "$S"/runner/run_codec.sh "$S"/*.py "$S"/*.sh "$S"/*.c "$OUT"/

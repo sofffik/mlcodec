@@ -1,0 +1,46 @@
+mode ints job 13 | 4 cpus |  | Python 3.12.16 | package tree: HEAD + integer coder of 5407852
+compiler for the timed library: Ubuntu clang version 18.1.3 (1ubuntu1)
+WHERE | aarch64 | sao 2085613 bytes | decode best of 30, no wrappers: 13.33 ms
+WHERE | with wrappers 13.45 ms a decode, of it inside C functions 11.63 ms, Python and numpy 1.81 ms
+C | fdli.fdli_decode             |  19.0 calls |   7.425 ms a decode
+C | fdlr.fdlr_join               |   4.0 calls |   1.062 ms a decode
+C | fdli.fdli_unrank             |   4.0 calls |   0.947 ms a decode
+C | fdlr.fdlr_unrank             |   2.0 calls |   0.677 ms a decode
+C | fdlr.fdlr_apply              |   2.0 calls |   0.632 ms a decode
+C | fdli.fdli_crc32              |   1.0 calls |   0.389 ms a decode
+C | fdlr.fdlr_lookup_into        |   1.0 calls |   0.224 ms a decode
+C | fdlr.fdlr_ints_into          |   1.0 calls |   0.216 ms a decode
+C | fdlr.fdlr_addblk             |   1.0 calls |   0.055 ms a decode
+C | fdlr.fdlr_unordi             |   2.0 calls |   0.003 ms a decode
+PY | calls 1110 | own 11.700 ms a decode | with callees 11.733 ms | /home/runner/work/bench-runner/bench-runner/w/sao_where_job.py:42(g)
+PY | calls 450 | own 0.533 ms a decode | with callees 0.533 ms | {method 'cumsum' of 'numpy.ndarray' objects}
+PY | calls 30 | own 0.367 ms a decode | with callees 13.400 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/mlcodec/_tables.py:419(_decode_records)
+PY | calls 450 | own 0.300 ms a decode | with callees 0.300 ms | {method 'astype' of 'numpy.ndarray' objects}
+PY | calls 330 | own 0.100 ms a decode | with callees 8.800 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/mlcodec/ints.py:268(decode)
+PY | calls 60 | own 0.100 ms a decode | with callees 2.167 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/mlcodec/_tables.py:90(job)
+PY | calls 120 | own 0.100 ms a decode | with callees 9.167 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/mlcodec/rules.py:742(_decode_body)
+PY | calls 330 | own 0.067 ms a decode | with callees 9.167 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/mlcodec/rules.py:515(_uncode)
+PY | calls 120 | own 0.067 ms a decode | with callees 5.133 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/mlcodec/ints.py:146(_unrank)
+PY | calls 330 | own 0.033 ms a decode | with callees 8.533 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/mlcodec/ints.py:166(_part_decode)
+PY | calls 2580 | own 0.033 ms a decode | with callees 0.033 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/numpy/_core/_internal.py:262(__init__)
+PY | calls 120 | own 0.033 ms a decode | with callees 5.967 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/mlcodec/rules.py:533(_whole_dec)
+PY | calls 510 | own 0.033 ms a decode | with callees 0.033 ms | {method 'reduce' of 'numpy.ufunc' objects}
+PY | calls 330 | own 0.033 ms a decode | with callees 0.033 ms | ostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:66(_wrapreduction)
+PY | calls 2010 | own 0.000 ms a decode | with callees 0.000 ms | {built-in method _struct.unpack}
+PY | calls 330 | own 0.000 ms a decode | with callees 0.033 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:38(_wrapit)
+PY | calls 120 | own 0.000 ms a decode | with callees 1.100 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/mlcodec/_fdlr.py:209(join)
+PY | calls 450 | own 0.000 ms a decode | with callees 0.567 ms | opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:48(_wrapfunc)
+PY | calls 1110 | own 0.000 ms a decode | with callees 0.000 ms | {built-in method builtins.getattr}
+PY | calls 60 | own 0.000 ms a decode | with callees 0.667 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/mlcodec/_fdlr.py:90(apply)
+PY | calls 60 | own 0.000 ms a decode | with callees 0.000 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/mlcodec/_tables.py:85(stream)
+PY | calls 870 | own 0.000 ms a decode | with callees 0.000 ms | {built-in method numpy.empty}
+PY | calls 1110 | own 0.000 ms a decode | with callees 0.000 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/mlcodec/_tables.py:76(take)
+PY | calls 120 | own 0.000 ms a decode | with callees 9.200 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/mlcodec/rules.py:717(_decode)
+PY | calls 180 | own 0.000 ms a decode | with callees 12.967 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/mlcodec/_tables.py:434(job)
+PY | calls 3150 | own 0.000 ms a decode | with callees 0.000 ms | {built-in method builtins.len}
+PY | calls 330 | own 0.000 ms a decode | with callees 0.067 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:3325(prod)
+PY | calls 2580 | own 0.000 ms a decode | with callees 0.000 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/numpy/_core/_internal.py:316(data)
+PY | calls 60 | own 0.000 ms a decode | with callees 0.700 ms | /opt/hostedtoolcache/Python/3.12.16/arm64/lib/python3.12/site-packages/mlcodec/_fdlr.py:116(unrank)
+PY | calls 2220 | own 0.000 ms a decode | with callees 0.000 ms | {built-in method time.perf_counter_ns}
+JOB DONE
+FILES: ints_results_where.txt 

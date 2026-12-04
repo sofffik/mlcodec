@@ -583,7 +583,7 @@ def encode(a, level=1, threads=None, noise=NOISE, effort=1, forms=("grid", "rule
     if str(v.dtype) not in _DT:
         raise TypeError("mlcodec.rules handles float32 and float64; got %s" % v.dtype)
     head = MAGIC + struct.pack("<BBB", VERSION, _DT[str(v.dtype)], len(shape)) + b"".join(struct.pack("<Q", s) for s in shape)
-    tail = struct.pack("<I", zlib.crc32(v.tobytes()) & 0xFFFFFFFF)   # of the original bytes: any damaged part shows on decode
+    tail = struct.pack("<I", ints.crc32(v))   # of the original bytes: any damaged part shows on decode
     if v.size == 0:
         return head + struct.pack("<BBB", 0, 0, 0) + struct.pack("<Q", 0) + tail
     row = shape[-1] if len(shape) >= 2 else 0   # a grid: the integer coder predicts from the row above as well
@@ -734,7 +734,7 @@ def _decode(blob, threads, check):
         raise
     except Exception as e:                         # a damaged length or code makes numpy / struct fail in many ways
         raise ValueError("rule stream: damaged data (%s)" % type(e).__name__)
-    if check and zlib.crc32(np.ascontiguousarray(out)) & 0xFFFFFFFF != struct.unpack("<I", bytes(b[-4:]))[0]:
+    if check and ints.crc32(out) != struct.unpack("<I", bytes(b[-4:]))[0]:
         raise ValueError("rule stream: checksum mismatch of the decoded values")
     return out
 

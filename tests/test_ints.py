@@ -151,6 +151,21 @@ def test_versions():
     print("[PASS] versions 2 and 3 both decode exactly (%d / %d bytes over %d streams); %d damaged copies: %d refused, 0 wrong" % (sizes[2], sizes[3], len(cases), tried, refused))
 
 
+def test_crc32():
+    """ints.crc32 (hardware CRC where the CPU has it) gives zlib.crc32's value for every length, offset and start value"""
+    import zlib
+    r = np.random.default_rng(21); big = r.integers(0, 256, 1 << 20, dtype=np.uint8).tobytes(); bad = 0
+    for t in range(5000):
+        n = int(r.integers(0, 5000)) if t % 3 else int(r.choice([0, 1, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129, 4096]))
+        o = int(r.integers(0, 64)); b = big[o:o + n]; v = int(r.choice([0, 1, 0xFFFFFFFF, int(r.integers(0, 1 << 32))]))
+        bad += ints.crc32(b, v) != zlib.crc32(b, v)
+    a = r.integers(0, 1 << 30, (300, 7)).astype(np.int64)[:, ::2]          # a strided array: read as its C-order bytes
+    bad += ints.crc32(a) != zlib.crc32(np.ascontiguousarray(a).tobytes())
+    bad += ints.crc32(big) != zlib.crc32(big)
+    assert bad == 0, bad
+    print("[PASS] crc32: 5002 cases equal to zlib.crc32")
+
+
 if __name__ == "__main__":
-    test_round_trips(); test_bars(); test_grid(); test_damaged(); test_copy_mode(); test_rank_form(); test_versions()
+    test_round_trips(); test_bars(); test_grid(); test_damaged(); test_copy_mode(); test_rank_form(); test_versions(); test_crc32()
     print("integer coder tests passed")

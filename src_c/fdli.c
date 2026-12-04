@@ -1168,3 +1168,115 @@ FDLI_API int fdli_unrank(const void *vals, const uint32_t *cnt, size_t nv, const
     free(a); free(b); free(tab);
     return rc;
 }
+
+/* ---- CRC-32 (the zlib / IEEE polynomial; the same value as zlib.crc32) at hardware speed -----------------------------
+   The rules front end keeps a CRC-32 of every rebuilt file (format-v1); zlib's portable code ran at 3-4.5 GB/s, 11 % of
+   the sao decode (research/intcoder/speed, W1). x86-64: carry-less multiply folding (PCLMULQDQ; the method and the
+   constants of Intel's "Fast CRC computation for generic polynomials using PCLMULQDQ", as in Chromium's zlib);
+   AArch64: the CRC32X instruction; elsewhere, or without them, slicing by 8. Chosen at run time. */
+static uint32_t CRCT[8][256];
+static int crc_ready;
+static void crc_init(void)
+{
+    if (crc_ready) return;
+    for (uint32_t i = 0; i < 256; i++) {
+        uint32_t c = i;
+        for (int k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+        CRCT[0][i] = c;
+    }
+    for (uint32_t i = 0; i < 256; i++)
+        for (int t = 1; t < 8; t++) CRCT[t][i] = CRCT[0][CRCT[t - 1][i] & 255] ^ (CRCT[t - 1][i] >> 8);
+    crc_ready = 1;
+}
+static uint32_t crc_soft(uint32_t c, const uint8_t *p, size_t n)    /* c: the running register (already inverted) */
+{
+    for (; n >= 8; p += 8, n -= 8) {
+        uint32_t a, b; memcpy(&a, p, 4); memcpy(&b, p + 4, 4); a ^= c;
+        c = CRCT[7][a & 255] ^ CRCT[6][(a >> 8) & 255] ^ CRCT[5][(a >> 16) & 255] ^ CRCT[4][a >> 24]
+          ^ CRCT[3][b & 255] ^ CRCT[2][(b >> 8) & 255] ^ CRCT[1][(b >> 16) & 255] ^ CRCT[0][b >> 24];
+    }
+    while (n--) c = CRCT[0][(c ^ *p++) & 255] ^ (c >> 8);
+    return c;
+}
+
+#if defined(__x86_64__) || defined(_M_X64)
+#include <immintrin.h>
+__attribute__((target("pclmul,sse4.1")))
+static uint32_t crc_clmul(uint32_t crc, const uint8_t *buf, size_t len)   /* len >= 64, a multiple of 16; crc: register */
+{
+    const __m128i k1k2 = _mm_set_epi64x(0x01c6e41596ll, 0x0154442bd4ll), k3k4 = _mm_set_epi64x(0x00ccaa009ell, 0x01751997d0ll);
+    const __m128i k5k0 = _mm_set_epi64x(0, 0x0163cd6124ll), poly = _mm_set_epi64x(0x01f7011641ll, 0x01db710641ll);
+    __m128i x0, x1, x2, x3, x4, x5, x6, x7, x8;
+    x1 = _mm_loadu_si128((const __m128i *)(buf + 0x00)); x2 = _mm_loadu_si128((const __m128i *)(buf + 0x10));
+    x3 = _mm_loadu_si128((const __m128i *)(buf + 0x20)); x4 = _mm_loadu_si128((const __m128i *)(buf + 0x30));
+    x1 = _mm_xor_si128(x1, _mm_cvtsi32_si128((int)crc));
+    x0 = k1k2; buf += 64; len -= 64;
+    while (len >= 64) {
+        x5 = _mm_clmulepi64_si128(x1, x0, 0x00); x6 = _mm_clmulepi64_si128(x2, x0, 0x00);
+        x7 = _mm_clmulepi64_si128(x3, x0, 0x00); x8 = _mm_clmulepi64_si128(x4, x0, 0x00);
+        x1 = _mm_clmulepi64_si128(x1, x0, 0x11); x2 = _mm_clmulepi64_si128(x2, x0, 0x11);
+        x3 = _mm_clmulepi64_si128(x3, x0, 0x11); x4 = _mm_clmulepi64_si128(x4, x0, 0x11);
+        x1 = _mm_xor_si128(_mm_xor_si128(x1, x5), _mm_loadu_si128((const __m128i *)(buf + 0x00)));
+        x2 = _mm_xor_si128(_mm_xor_si128(x2, x6), _mm_loadu_si128((const __m128i *)(buf + 0x10)));
+        x3 = _mm_xor_si128(_mm_xor_si128(x3, x7), _mm_loadu_si128((const __m128i *)(buf + 0x20)));
+        x4 = _mm_xor_si128(_mm_xor_si128(x4, x8), _mm_loadu_si128((const __m128i *)(buf + 0x30)));
+        buf += 64; len -= 64;
+    }
+    x0 = k3k4;
+    x5 = _mm_clmulepi64_si128(x1, x0, 0x00); x1 = _mm_clmulepi64_si128(x1, x0, 0x11); x1 = _mm_xor_si128(_mm_xor_si128(x1, x2), x5);
+    x5 = _mm_clmulepi64_si128(x1, x0, 0x00); x1 = _mm_clmulepi64_si128(x1, x0, 0x11); x1 = _mm_xor_si128(_mm_xor_si128(x1, x3), x5);
+    x5 = _mm_clmulepi64_si128(x1, x0, 0x00); x1 = _mm_clmulepi64_si128(x1, x0, 0x11); x1 = _mm_xor_si128(_mm_xor_si128(x1, x4), x5);
+    while (len >= 16) {
+        x2 = _mm_loadu_si128((const __m128i *)buf);
+        x5 = _mm_clmulepi64_si128(x1, x0, 0x00); x1 = _mm_clmulepi64_si128(x1, x0, 0x11); x1 = _mm_xor_si128(_mm_xor_si128(x1, x2), x5);
+        buf += 16; len -= 16;
+    }
+    x2 = _mm_clmulepi64_si128(x1, x0, 0x10);
+    x3 = _mm_setr_epi32(~0, 0, ~0, 0);
+    x1 = _mm_srli_si128(x1, 8); x1 = _mm_xor_si128(x1, x2);
+    x0 = k5k0;
+    x2 = _mm_srli_si128(x1, 4); x1 = _mm_and_si128(x1, x3); x1 = _mm_clmulepi64_si128(x1, x0, 0x00); x1 = _mm_xor_si128(x1, x2);
+    x0 = poly;
+    x2 = _mm_and_si128(x1, x3); x2 = _mm_clmulepi64_si128(x2, x0, 0x10);
+    x2 = _mm_and_si128(x2, x3); x2 = _mm_clmulepi64_si128(x2, x0, 0x00);
+    x1 = _mm_xor_si128(x1, x2);
+    return (uint32_t)_mm_extract_epi32(x1, 1);
+}
+#include <cpuid.h>
+static int crc_hw(void)                                 /* CPUID leaf 1, ECX: bit 1 PCLMULQDQ, bit 19 SSE4.1 */
+{
+    static int h = -1;
+    if (h < 0) { unsigned a, b, c, d; h = __get_cpuid(1, &a, &b, &c, &d) && (c >> 1 & 1) && (c >> 19 & 1); }
+    return h;
+}
+#elif defined(__aarch64__) && defined(__linux__)
+#include <sys/auxv.h>
+static inline uint32_t crc_x(uint32_t c, uint64_t v) { __asm__(".arch_extension crc\n\tcrc32x %w0, %w0, %x1" : "+r"(c) : "r"(v)); return c; }
+static inline uint32_t crc_b(uint32_t c, uint8_t v) { __asm__(".arch_extension crc\n\tcrc32b %w0, %w0, %w1" : "+r"(c) : "r"((uint32_t)v)); return c; }
+static int crc_hw(void) { static int h = -1; if (h < 0) h = (getauxval(AT_HWCAP) & (1ul << 7)) != 0; return h; }   /* HWCAP_CRC32 */
+static uint32_t crc_arm(uint32_t c, const uint8_t *p, size_t n)
+{
+    for (; n >= 32; p += 32, n -= 32) {
+        uint64_t a, b, d, e; memcpy(&a, p, 8); memcpy(&b, p + 8, 8); memcpy(&d, p + 16, 8); memcpy(&e, p + 24, 8);
+        c = crc_x(crc_x(crc_x(crc_x(c, a), b), d), e);
+    }
+    for (; n >= 8; p += 8, n -= 8) { uint64_t a; memcpy(&a, p, 8); c = crc_x(c, a); }
+    while (n--) c = crc_b(c, *p++);
+    return c;
+}
+#else
+static int crc_hw(void) { return 0; }
+#endif
+
+/* crc: the value so far (0 to start), as zlib.crc32(data, crc) takes it */
+FDLI_API uint32_t fdli_crc32(const void *data, size_t n, uint32_t crc)
+{
+    const uint8_t *p = (const uint8_t *)data; uint32_t c = ~crc;
+    crc_init();
+#if defined(__x86_64__) || defined(_M_X64)
+    if (n >= 64 && crc_hw()) { size_t m = n & ~(size_t)15; c = crc_clmul(c, p, m); p += m; n -= m; }
+#elif defined(__aarch64__) && defined(__linux__)
+    if (crc_hw()) return ~crc_arm(c, p, n);
+#endif
+    return ~crc_soft(c, p, n);
+}

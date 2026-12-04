@@ -257,3 +257,130 @@ Predictions:
 5. HELD: 71 streams, 0 differences; version 2 bytes identical to the old library.
 Regressions seen in the same job: one-byte tensors in direct mode 0.88 x (2.48 -> 2.81 ns: the token-to-value pass
 the stepped decoder added), uint16 ids 0.95 x.
+
+## R1. sao against OpenZL trained on more machines (format-v1, dev 9b11aa9; jobs 5-8 on x86, job 5 on ARM)
+
+One measurement so far (run 47125638176, EPYC 9V45): ours 2,085,613 bytes at 647 MB/s, OpenZL trained 2,210,422 at
+583-593 MB/s. Each job now measures both on its own machine (ours without phase timers, best of 15 decodes).
+Predictions:
+1. Sizes are the same on every machine (2,085,613; OpenZL's training may vary by a few hundred bytes).
+2. x86 (Intel Xeon and AMD EPYC classes): ours faster than OpenZL trained on every job, by 5-20 %.
+3. ARM (if the runner exists for this repository): the order may flip - ours has no SIMD either way, OpenZL's
+   decoders are tuned for x86 as well as ARM; I give it even odds.
+What it decides: if 2 holds on all x86 jobs, the sao row can go on the front page as "smaller and faster to decode
+than OpenZL trained, measured on N machines"; any x86 job where OpenZL is faster turns the claim into a range.
+
+### Outcome of R1 (runs 47139941805 x86, 47139986842 ARM; results/runR1x86, runR1arm)
+
+| machine | ours bytes | ours decode (best of 15) | OpenZL trained bytes | OpenZL decode (best of 3, its report) | ours vs OpenZL time |
+|---|---|---|---|---|---|
+| AMD EPYC 7763 | 2,085,613 | 17.43 ms, 416 MB/s | 2,229,687 | 17.19 ms, 422 MB/s | 1.4 % slower |
+| AMD EPYC 7763 | 2,085,613 | 17.56 ms, 413 MB/s | 2,214,061 | 17.33 ms, 419 MB/s | 1.3 % slower |
+| AMD EPYC 9V74 | 2,085,613 | 17.43 ms, 416 MB/s | 2,229,328 | 14.27 ms, 508 MB/s | 22 % slower |
+| Intel Xeon 6975P-C | 2,085,613 | 16.05 ms, 452 MB/s | 2,215,789 | 13.86 ms, 523 MB/s | 16 % slower |
+| ARM (Neoverse, part 0xd49) | 2,085,613 | 21.49 ms, 338 MB/s | 2,214,217 | 15.78 ms, 460 MB/s | 36 % slower |
+| AMD EPYC 9V45 (rules-c, run 47125638176) | 2,085,613 | 11.21 ms, 647 MB/s | 2,210,422 | 12.22 ms, 593 MB/s | 9 % faster |
+Ours encode 11.7-16.7 MB/s; OpenZL trained compress 69-81 MB/s (earlier runs). Every decode exact.
+1. HELD: our size is the same on every machine; OpenZL's training varies (2,210,422-2,229,687). Ours 5.6-6.5 % smaller.
+2. FAILED: OpenZL trained decodes faster on 3 of 4 x86 jobs (tie on two EPYC 7763, 16-22 % faster on 9V74 and Xeon).
+3. OpenZL faster on ARM by 36 %.
+Cause of the miss: I predicted from one machine (9V45), and the ratio between the two codecs moves by 1.5 x from
+machine to machine (ours 11.2-17.6 ms on x86, OpenZL 12.2-17.3). What in our decode depends so much on the CPU is
+measured next (R2: the split on each machine).
+
+## R2. Where our sao decode time goes on each machine (jobs 9-12 x86 + one ARM, no OpenZL)
+Prediction: the C integer coder part scales like OpenZL across machines (within 20 %); the Python part (rules front
+end + ints containers, about 4.5 ms on 9V45) is what grows to 8-10 ms on the slower machines and on ARM.
+What it decides: if the Python part is the cause, the fix is in the front end and the containers (C for the per-column
+glue), not in the coder; if the coder part is, the fix is the vectorised decoder (format 2).
+
+### Outcome of R2 (runs 47144571101 x86, 47144617220 ARM; results/runR2x86, runR2arm; library with phase timers)
+
+| machine | our decode | inside fdli_decode | everything else (rules front end, ints containers, C rank step) | fdli streams vs pcodec on the same numbers |
+|---|---|---|---|---|
+| AMD EPYC 9V45 | 11.22 ms | 5.84 ms (52.6 %) | 5.38 ms | 2.54 x |
+| AMD EPYC 7763 | 17.86 ms | 8.75 ms (49.7 %) | 8.98 ms | 2.23 x |
+| AMD EPYC 9V74 | 18.85 ms | 9.74 ms (52.2 %) | 9.01 ms | 2.22 x |
+| Intel Xeon 8573C | 20.56 ms | 9.11 ms (44.9 %) | 11.32 ms | 2.31 x |
+| ARM (aarch64) | 18.94 ms | 8.70 ms (47.0 %) | 9.98 ms | 2.04 x |
+FAILED: the two halves scale TOGETHER (45-53 % in the coder on every machine). The 9V45 runs both our C coder and our
+Python part about 1.6-1.8 x faster than the other machines, while OpenZL gains only about 1.17 x there; that is why
+9V45 alone put us ahead. Cause of my miss: I assumed the machine difference sat in the Python part; it sits in how
+much faster the 9V45 runs plain scalar code of every kind, ours and Python's, compared with OpenZL's.
+Consequence: to be faster than OpenZL trained on every machine we need about 1.25 x on Xeon and 9V74 and 1.4 x on ARM
+on the WHOLE decode. Neither half alone gets there: removing the whole non-coder half would be needed for 1.4 x if the
+coder stayed; a vectorised coder (format 2) would take roughly 25-30 % off the total at most (the coder is ~50 %).
+
+## W1. Every millisecond of the sao decode (jobs 13-14 x86 + 13 ARM; sao_where_job.py)
+Sofi (2026-12-04): "somewhere there is a mistake, it should be better". Laptop check on synthetic records first: of
+3.0 ms, 1.2 ms in C functions and 1.8 ms in Python and numpy; zlib.crc32 of the whole rebuilt file 0.6 ms (a second
+checksum on top of the integer coder's own per-stream checksums), 75 astype calls, 50 cumsum calls a decode.
+Predictions for real sao on the runner (9V74-class, about 17.5 ms a decode):
+1. C functions about 9.5-11 ms (fdli_decode about 9.7, the rest of fdlr C under 1.5); Python + numpy 6-8 ms.
+2. zlib.crc32 alone 1-1.5 ms (7.25 MB at 5-7 GB/s), the single largest avoidable item.
+3. ints.decode's per-call container work (struct, cumsum, empty, pools) and the astype copies together 1.5-3 ms.
+What it decides: items that repeat checks already done, or copy data only to change its type, are mistakes to remove;
+if they add up to over 3 ms, removing them alone puts us level with OpenZL on 9V74 / Xeon.
+
+### Outcome of W1 (runs 47308846796 x86 EPYC 9V74 x2, 47308879916 ARM; results/runW1x86, runW1arm)
+
+Per decode, best of 30 (no wrappers): 14.25 / 14.37 ms on EPYC 9V74, 14.30 ms on ARM.
+| item | EPYC 9V74 | ARM |
+|---|---|---|
+| fdli_decode (19 streams, integer coder) | 7.41 | 7.44 |
+| fdlr_unrank (rules, C) | 1.15 | 0.69 |
+| fdli_unrank (integer coder, C) | 0.82 | 0.95 |
+| fdlr_apply (rule back to floats, C) | 0.72 | 0.65 |
+| fdlr_join (columns into records, C) | 0.58 | 1.11 |
+| fdlr_ints_into + lookup_into + addblk | 0.52 | 0.53 |
+| zlib.crc32 of the whole rebuilt file (Python) | 1.63 | 1.50 |
+| the rest of Python and numpy | 1.8 | 1.8 |
+1. HELD for C (11.2 / 11.4 ms), FAILED for Python: 3.4 / 3.3 ms, not 6-8.
+2. HELD: crc32 1.5-1.6 ms, the largest single non-coder item.
+3. FAILED on the high side: container work + astype together under 1 ms.
+NEW and larger than any item: the same machines decoded in 14.3 ms here but 17.4 ms (9V74) and 21.5 ms (ARM) in R1,
+where the timing was the best of 15 decodes right after the encode; here it is the best of 30 after one decode.
+
+## W2. Does our decode speed up with repetition, and why (jobs 15-16 x86 + 15 ARM; sao_warm_job.py)
+Prediction: decodes 1-15 are 15-40 % slower than decodes 16-60, with 2,000-4,000 minor page faults each in the early
+ones (the output and column arrays, 7-15 MB, mapped fresh from the system every time) and near 0 later; with glibc told
+to keep freed memory the early decodes are as fast as the late ones.
+What it decides: if so, (a) every earlier one-shot speed of ours was taken partly cold, OpenZL's one-shot numbers
+included, so the comparison must be redone with the same method for both; (b) our decode should reuse its buffers or
+allocate once, so that a single decode is as fast as a warm one - that is a real defect to fix.
+
+### Outcome of W2 (runs 47309455358 x86, 47309500695 ARM; results/runW2x86, runW2arm)
+FAILED: there is no warm-up. Decodes 3-60 have 0-2 page faults and the same time (EPYC 9V74 14.2-14.6 ms, EPYC 7763
+17.4-18.5, ARM 14.5-16.1); only decode no. 2 has 488 faults (+0.5-1 ms); glibc's keep-freed-memory setting changes nothing.
+So R1 (17.4 ms on a 9V74, 21.5 on ARM) and W1/W2 (14.3 on a 9V74 and on ARM) differ because they ran on DIFFERENT
+hosts of the same CPU name: the same code on the same CPU model varies by 20-50 % between runner hosts. A comparison
+is only valid inside one job, and one job per CPU model is too few; OpenZL must be measured in turn with ours.
+
+## W3. Fast CRC-32 (fdli_crc32), then ours and OpenZL measured in turn (jobs 0 + 17-20 x86, 0 + 13 + 17 ARM)
+Change (no change to stored bytes; tests/test_format_frozen.py passes): every CRC-32 of the package (the rebuilt file,
+the columns, the copy and rank pieces) through fdli_crc32 = carry-less multiply folding on x86-64, the CRC32X
+instruction on AArch64, slicing by 8 elsewhere; the .tobytes() copies before the CRC removed. Laptop: equal to zlib on
+20,000 + 5,002 cases; 7.25 MB in 0.40 ms against zlib's 3.61 ms.
+Predictions:
+1. crc32 1.5-1.6 ms -> 0.15-0.35 ms on the runner (x86 and ARM); the ARM instruction path passes the test there.
+2. sao decode 14.3 -> 12.8-13.2 ms on a 9V74 / ARM host (-1.1 to -1.5 ms).
+3. Paired, 5 rounds a machine: OpenZL trained still faster on most x86 hosts and on ARM, by 5-20 % instead of 16-36 %.
+What it decides: if 3 holds, the remaining gap is the coder itself (about half the decode, 2.2-2.5 x pcodec on the
+same numbers) - format 2 with a vectorised symbol loop; the front-end C items (unrank, apply, join: 2-3 ms) next.
+
+### Outcome of W3 (runs 47310974484 x86, 47311013207 ARM; results/runW3x86, runW3arm)
+Tests pass on x86 and ARM, crc32 equal to zlib on both (the ARM path uses the CRC32X instruction).
+1. HELD on ARM: the whole-file CRC 1.50 -> 0.39 ms (W3 job 13; ARM sao decode 14.30 -> 13.33 ms there, -0.97 ms).
+2. HELD in direction: ARM -0.97 ms; the x86 hosts are other hosts, so no same-host before/after for them.
+3. FAILED in our favour. Paired, 5 rounds a machine, our decode and OpenZL's decompress in turn on the same host:
+| host | ours, median of 5 | OpenZL trained, median of 15 | ours faster | rounds where ours was faster |
+|---|---|---|---|---|
+| AMD EPYC 9V74 | 13.16 ms | 14.34 ms (2,226,655 B) | +9.0 % | 5 / 5 |
+| AMD EPYC 7763 | 16.39 ms | 16.88 ms (2,228,353 B) | +3.0 % | 5 / 5 |
+| AMD EPYC 7763 | 16.51 ms | 18.17 ms (2,229,575 B) | +10.0 % | 5 / 5 |
+| AMD EPYC 7763 | 16.09 ms | 18.58 ms (2,213,155 B) | +15.5 % | 5 / 5 |
+| ARM (part 0xd49) | 16.17 ms | 15.99 ms (2,214,656 B) | -1.1 % | 0 / 5 |
+Ours 2,085,613 bytes on every host (5.8-6.4 % smaller). Every decode exact.
+Post-mortem of R1 (where OpenZL looked 16-36 % faster): two causes, both measured. (a) Host variance: the same CPU
+name differs by 20-50 % between hosts, and R1 measured the two codecs minutes apart once each. (b) The whole-file CRC
+ran in zlib's portable code (1.5-1.6 ms of 14 ms). Sofi was right that there was a mistake: (b) was one.

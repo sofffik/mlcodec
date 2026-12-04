@@ -1,0 +1,7 @@
+mode ints job 16 | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16 | package tree: HEAD + integer coder of 363704c
+compiler for the timed library: Ubuntu clang version 21.1.8 (6ubuntu1)
+WARM | as is, process 1 | ms (minor faults) for decode no. 1: 18.88 (4) 2: 19.52 (488) 3: 18.49 (1) 5: 17.71 (0) 10: 18.22 (1) 15: 17.66 (1) 20: 17.71 (0) 30: 17.75 (0) 60: 17.93 (1) | best of 1-15 17.66, best of 16-60 17.51, median of 31-60 17.77 ms
+WARM | glibc keeps freed memory (MALLOC_MMAP_THRESHOLD_=256M, MALLOC_TRIM_THRESHOLD_=512M) | ms (minor faults) for decode no. 1: 18.47 (2) 2: 18.10 (169) 3: 17.95 (1) 5: 17.87 (0) 10: 18.12 (0) 15: 17.96 (0) 20: 18.16 (0) 30: 17.61 (0) 60: 18.56 (0) | best of 1-15 17.70, best of 16-60 17.56, median of 31-60 18.52 ms
+WARM | as is, process 3 | ms (minor faults) for decode no. 1: 18.85 (4) 2: 18.58 (488) 3: 18.38 (1) 5: 17.85 (0) 10: 18.00 (2) 15: 17.69 (0) 20: 18.24 (0) 30: 18.28 (0) 60: 17.98 (1) | best of 1-15 17.67, best of 16-60 17.40, median of 31-60 17.71 ms
+JOB DONE
+FILES: ints_results_warm.txt 
