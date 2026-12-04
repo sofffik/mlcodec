@@ -1,0 +1,35 @@
+mode phase job 1 | 2026-12-03T15:42:34Z | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+Ubuntu clang version 21.1.8 (6ubuntu1)
+zipnn 0.5.4
+PH AMD EPYC 9V74 80-Core Processor | 4 cpus
+PH gpt2 float32 single | 548 MB | dev (before) | 0.7614 of raw | encode 962 | decode 2352 | hash64 alone 29053 | memcpy 16980 MB/s | block forms: 3:109 9:19 10:3
+PH gpt2 float32 single | 548 MB | fused check | 0.7614 of raw | encode 945 | decode 2292 | hash64 alone 23924 | memcpy 16872 MB/s | block forms: 3:109 9:19 10:3
+PH gpt2 float32 single | 548 MB | no checksum check | 0.7614 of raw | encode 959 | decode 2330 | hash64 alone 23938 | memcpy 17113 MB/s | block forms: 3:109 9:19 10:3
+PH gpt2 float32 single | 548 MB | dev (before) | 0.7614 of raw | encode 813 | decode 2352 | hash64 alone 29018 | memcpy 17000 MB/s | block forms: 3:109 9:19 10:3
+PH gpt2 float32 single | 548 MB | fused check | 0.7614 of raw | encode 958 | decode 2295 | hash64 alone 23949 | memcpy 16879 MB/s | block forms: 3:109 9:19 10:3
+PH gpt2 float32 single | ZipNN one call a tensor | 0.7595 of raw | decode 3046 MB/s
+PH gpt2 float32 single | ZipNN one call on the whole buffer | 0.7606 of raw | decode 1886 MB/s
+PH pythia-70m float32 pair | 282 MB | dev (before) | 0.3041 of raw | encode 624 | decode 854 | hash64 alone 28963 | memcpy 14436 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | 282 MB | fused check | 0.3041 of raw | encode 614 | decode 847 | hash64 alone 23820 | memcpy 14704 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | 282 MB | no checksum check | 0.3041 of raw | encode 615 | decode 881 | hash64 alone 23921 | memcpy 14799 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | 282 MB | dev (before) | 0.3041 of raw | encode 624 | decode 855 | hash64 alone 28440 | memcpy 14830 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | 282 MB | fused check | 0.3041 of raw | encode 615 | decode 847 | hash64 alone 23934 | memcpy 14688 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | ZipNN one call a tensor | 0.3509 of raw | decode 753 MB/s
+PH pythia-70m float32 pair | ZipNN one call on the whole buffer | 0.3510 of raw | decode 678 MB/s
+PH multiberts float32 pair | 534 MB | dev (before) | 0.8003 of raw | encode 532 | decode 1089 | hash64 alone 29030 | memcpy 16190 MB/s | block forms: 2:128
+PH multiberts float32 pair | 534 MB | fused check | 0.8003 of raw | encode 528 | decode 1079 | hash64 alone 23867 | memcpy 16020 MB/s | block forms: 2:128
+PH multiberts float32 pair | 534 MB | no checksum check | 0.8003 of raw | encode 527 | decode 1079 | hash64 alone 23927 | memcpy 16162 MB/s | block forms: 2:128
+PH multiberts float32 pair | 534 MB | dev (before) | 0.8003 of raw | encode 532 | decode 1090 | hash64 alone 29050 | memcpy 16150 MB/s | block forms: 2:128
+PH multiberts float32 pair | 534 MB | fused check | 0.8003 of raw | encode 525 | decode 1080 | hash64 alone 23891 | memcpy 16100 MB/s | block forms: 2:128
+PH multiberts float32 pair | ZipNN one call a tensor | 0.8099 of raw | decode 1250 MB/s
+PH multiberts float32 pair | ZipNN one call on the whole buffer | 0.8099 of raw | decode 718 MB/s
+PH smollm2 bf16 fine-tune pair | 724 MB | dev (before) | 0.4607 of raw | encode 621 | decode 917 | hash64 alone 28969 | memcpy 17626 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | fused check | 0.4607 of raw | encode 618 | decode 908 | hash64 alone 23888 | memcpy 17407 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | no checksum check | 0.4607 of raw | encode 624 | decode 912 | hash64 alone 23915 | memcpy 17599 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | dev (before) | 0.4607 of raw | encode 628 | decode 917 | hash64 alone 28803 | memcpy 17311 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | fused check | 0.4607 of raw | encode 621 | decode 908 | hash64 alone 23875 | memcpy 17105 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | ZipNN one call a tensor | 0.5325 of raw | decode 1239 MB/s
+PH smollm2 bf16 fine-tune pair | ZipNN one call on the whole buffer | 0.5325 of raw | decode 608 MB/s
+ALL DONE
+FILES: result.txt 

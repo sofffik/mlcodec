@@ -1,0 +1,23 @@
+mode phase job 0 | 2026-12-03T15:34:44Z | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+Ubuntu clang version 21.1.8 (6ubuntu1)
+AttributeError: module 'zipnn' has no attribute '__version__'
+PH AMD EPYC 9V74 80-Core Processor | 4 cpus
+PH gpt2 float32 single | 548 MB | as shipped | 0.7614 of raw | encode 754 | decode 1827 | hash64 alone 22796 | memcpy 16793 MB/s
+PH gpt2 float32 single | 548 MB | no checksum check | 0.7614 of raw | encode 752 | decode 1991 | hash64 alone 22737 | memcpy 17072 MB/s
+PH gpt2 float32 single | ZipNN one call a tensor | 0.7595 of raw | decode 2469 MB/s
+PH gpt2 float32 single | ZipNN one call on the whole buffer | 0.7606 of raw | decode 1542 MB/s
+PH pythia-70m float32 pair | 282 MB | as shipped | 0.3041 of raw | encode 488 | decode 664 | hash64 alone 22749 | memcpy 15100 MB/s
+PH pythia-70m float32 pair | 282 MB | no checksum check | 0.3041 of raw | encode 488 | decode 683 | hash64 alone 22777 | memcpy 14943 MB/s
+PH pythia-70m float32 pair | ZipNN one call a tensor | 0.3509 of raw | decode 619 MB/s
+PH pythia-70m float32 pair | ZipNN one call on the whole buffer | 0.3510 of raw | decode 553 MB/s
+PH multiberts float32 pair | 534 MB | as shipped | 0.8003 of raw | encode 416 | decode 846 | hash64 alone 22835 | memcpy 17534 MB/s
+PH multiberts float32 pair | 534 MB | no checksum check | 0.8003 of raw | encode 399 | decode 879 | hash64 alone 22834 | memcpy 17534 MB/s
+PH multiberts float32 pair | ZipNN one call a tensor | 0.8099 of raw | decode 1035 MB/s
+PH multiberts float32 pair | ZipNN one call on the whole buffer | 0.8099 of raw | decode 595 MB/s
+PH smollm2 bf16 fine-tune pair | 724 MB | as shipped | 0.4607 of raw | encode 489 | decode 708 | hash64 alone 22767 | memcpy 17421 MB/s
+PH smollm2 bf16 fine-tune pair | 724 MB | no checksum check | 0.4607 of raw | encode 489 | decode 739 | hash64 alone 22805 | memcpy 17642 MB/s
+PH smollm2 bf16 fine-tune pair | ZipNN one call a tensor | 0.5325 of raw | decode 977 MB/s
+PH smollm2 bf16 fine-tune pair | ZipNN one call on the whole buffer | 0.5325 of raw | decode 497 MB/s
+ALL DONE
+FILES: result.txt 

@@ -11,3 +11,4 @@ research/finish/ulpack/*.dll
 research/finish/ulpack/*.so
 research/finish/ulpack/*.pdb
 research/finish/ulpack/*.lib
+research/finish/payload_extra/

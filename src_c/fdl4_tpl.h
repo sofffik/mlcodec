@@ -52,11 +52,61 @@ static size_t FN(emit_fast)(Scratch *S, const uint8_t *T, const uint8_t *R, size
     memset(out + o, 0, 8);
     return o;
 }
+#if FD_W == 32 && defined(PL_X86) && !defined(FDL4_NO_FX)
+/* AVX2 build of read_fast's unchecked stretch for the 32-bit DELTA form (decode only, 2026-12-03; measured on servers in
+   research/decode_speed: 1.11-1.29x on AMD Zen 4 / Zen 5; the same idea for the SINGLE form was slower there and is not
+   used). The NLF = 8 streams of a group sit side by side, one 64-bit lane each in two registers (streams 0-3, 4-7); the
+   group's eight values are consecutive, so they leave in one 32-byte store. Same arithmetic as the scalar loop, done
+   modulo 2^32, which is what the scalar ordv / unord pair amounts to, so the same values. The code table is read with
+   32-bit gathers at 2-byte steps and masked to 16 bits; its last entry reads 2 bytes past it, which stay inside Scratch. */
+static const int FX_PERM[8] = { 0, 2, 4, 6, 1, 3, 5, 7 };
+__attribute__((target("avx2,bmi2"))) static inline __m256i fx_lo32(__m256i a, __m256i b)            /* low halves of 2 x 4 64-bit lanes -> 8 x 32 */
+{
+    const __m256i p = _mm256_loadu_si256((const __m256i *)FX_PERM);
+    return _mm256_permute2x128_si256(_mm256_permutevar8x32_epi32(a, p), _mm256_permutevar8x32_epi32(b, p), 0x20);
+}
+__attribute__((target("avx2,bmi2")))
+static void fx_delta32(const uint8_t *const *lp, size_t *bp, const uint16_t *htd, const uint32_t *off, const uint8_t *R, uint8_t *restrict T, size_t g)
+{
+    const uint8_t *b0 = lp[0]; size_t k;
+    const __m256i oA = _mm256_setr_epi64x((long long)(lp[0] - b0), (long long)(lp[1] - b0), (long long)(lp[2] - b0), (long long)(lp[3] - b0));
+    const __m256i oB = _mm256_setr_epi64x((long long)(lp[4] - b0), (long long)(lp[5] - b0), (long long)(lp[6] - b0), (long long)(lp[7] - b0));
+    const __m256i one = _mm256_set1_epi64x(1), seven = _mm256_set1_epi64x(7), zero = _mm256_setzero_si256();
+    const __m256i k255 = _mm256_set1_epi32(255), k16 = _mm256_set1_epi32(0xFFFF), k1 = _mm256_set1_epi32(1), mag = _mm256_set1_epi32(0x7FFFFFFF), lowb = _mm256_set1_epi32((1 << HMAXD) - 1);
+    __m256i pA = _mm256_loadu_si256((const __m256i *)bp), pB = _mm256_loadu_si256((const __m256i *)(bp + 4));
+    for (k = 0; k < g; k++, T += 32, R += 32) {
+        __m256i r = _mm256_loadu_si256((const __m256i *)R), base, wA, wB, e, cl, L, rl, cA, cB, rA, rB, nA, nB, zA, zB, dA, dB, o;
+        base = _mm256_i32gather_epi32((const int *)off, _mm256_and_si256(_mm256_srli_epi32(r, ESHIFT), k255), 4);
+        wA = _mm256_i64gather_epi64((const long long *)b0, _mm256_add_epi64(oA, _mm256_srli_epi64(pA, 3)), 1);
+        wB = _mm256_i64gather_epi64((const long long *)b0, _mm256_add_epi64(oB, _mm256_srli_epi64(pB, 3)), 1);
+        wA = _mm256_srlv_epi64(wA, _mm256_and_si256(pA, seven)); wB = _mm256_srlv_epi64(wB, _mm256_and_si256(pB, seven));
+        e = _mm256_and_si256(_mm256_i32gather_epi32((const int *)htd, _mm256_add_epi32(base, _mm256_and_si256(fx_lo32(wA, wB), lowb)), 2), k16);
+        cl = _mm256_srli_epi32(e, 8); L = _mm256_and_si256(e, k255); rl = _mm256_sub_epi32(L, _mm256_min_epu32(L, k1));
+        cA = _mm256_cvtepu32_epi64(_mm256_castsi256_si128(cl)); cB = _mm256_cvtepu32_epi64(_mm256_extracti128_si256(cl, 1));
+        rA = _mm256_cvtepu32_epi64(_mm256_castsi256_si128(rl)); rB = _mm256_cvtepu32_epi64(_mm256_extracti128_si256(rl, 1));
+        nA = _mm256_cvtepu32_epi64(_mm256_castsi256_si128(_mm256_min_epu32(L, k1))); nB = _mm256_cvtepu32_epi64(_mm256_extracti128_si256(_mm256_min_epu32(L, k1), 1));
+        zA = _mm256_or_si256(_mm256_sllv_epi64(nA, rA), _mm256_and_si256(_mm256_srlv_epi64(wA, cA), _mm256_sub_epi64(_mm256_sllv_epi64(one, rA), one)));
+        zB = _mm256_or_si256(_mm256_sllv_epi64(nB, rB), _mm256_and_si256(_mm256_srlv_epi64(wB, cB), _mm256_sub_epi64(_mm256_sllv_epi64(one, rB), one)));
+        pA = _mm256_add_epi64(pA, _mm256_add_epi64(cA, rA)); pB = _mm256_add_epi64(pB, _mm256_add_epi64(cB, rB));
+        dA = _mm256_xor_si256(_mm256_srli_epi64(zA, 1), _mm256_sub_epi64(zero, _mm256_and_si256(zA, one)));
+        dB = _mm256_xor_si256(_mm256_srli_epi64(zB, 1), _mm256_sub_epi64(zero, _mm256_and_si256(zB, one)));
+        o = _mm256_xor_si256(r, _mm256_and_si256(_mm256_srai_epi32(r, 31), mag));                  /* ordv, modulo 2^32 */
+        o = _mm256_add_epi32(o, fx_lo32(dA, dB));
+        o = _mm256_xor_si256(o, _mm256_and_si256(_mm256_srai_epi32(o, 31), mag));                  /* unord */
+        _mm256_storeu_si256((__m256i *)T, o);
+    }
+    _mm256_storeu_si256((__m256i *)bp, pA); _mm256_storeu_si256((__m256i *)(bp + 4), pB);
+}
+#endif
 static int FN(read_fast)(Scratch *S, const uint8_t *in, size_t blen, const uint8_t *R, uint8_t *restrict T, size_t n, const uint8_t *map, int delta)
 {
     size_t i, bp[NLF], lim[NLF], bad = 0, at = 4 * NLF; const uint8_t *lp[NLF]; int q; const uint16_t (*restrict ht)[1 << HMAXD] = (const uint16_t (*)[1 << HMAXD])S->htd; uint32_t l32;
     if (blen < at) return 1;
     for (q = 0; q < NLF; q++) { memcpy(&l32, in + 4 * q, 4); if (l32 > blen - at) return 1; lp[q] = in + at; at += l32; bp[q] = 0; lim[q] = (size_t)l32 * 8; }
+#if FD_W == 32 && defined(PL_X86) && !defined(FDL4_NO_FX)
+    int vx = delta && pl_cpu() && sizeof(size_t) == 8; uint32_t off[256];
+    if (vx) for (q = 0; q < 256; q++) off[q] = (uint32_t)map[q] << HMAXD;
+#endif
     /* positions are checked once per group of NLF values; a stream can run at most 5 bytes past its end before that,
        and the caller guarantees PADB readable bytes after every block */
     if (delta) {
@@ -65,6 +115,9 @@ static int FN(read_fast)(Scratch *S, const uint8_t *in, size_t blen, const uint8
             size_t g = (n - i) / NLF, k;
             for (q = 0; q < NLF; q++) { size_t rem = bp[q] < lim[q] ? (lim[q] - bp[q]) / (HMAXD + FD_W) : 0; if (rem < g) g = rem; }
             if (g < 8) break;
+#if FD_W == 32 && defined(PL_X86) && !defined(FDL4_NO_FX)
+            if (vx) { fx_delta32(lp, bp, (const uint16_t *)S->htd, off, R + 4 * i, T + 4 * i, g); i += g * NLF; continue; }
+#endif
 #pragma clang loop vectorize(disable) interleave(disable)
             for (k = 0; k < g; k++, i += NLF)
                 for (q = 0; q < NLF; q++) {
