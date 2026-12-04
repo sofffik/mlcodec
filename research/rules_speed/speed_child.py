@@ -11,6 +11,8 @@ import mlcodec  # noqa: E402
 from mlcodec import _fdlr, rules  # noqa: E402
 
 assert os.path.dirname(mlcodec.__file__).startswith(os.path.abspath(tree)), mlcodec.__file__
+lib = os.path.abspath(_fdlr._load()._name)
+assert lib.startswith(os.path.abspath(tree)), "C library from outside the tree: " + lib
 blob = open(blobf, "rb").read()
 orig = open(origf, "rb").read()
 NAMES = [n for n in ("unrank", "apply", "join", "lookup_into", "apply_into", "ints_into") if hasattr(_fdlr, n)]

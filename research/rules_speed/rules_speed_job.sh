@@ -8,6 +8,7 @@ say() { echo "$@" | tee -a $R; }
 PY=${PY:-python3}
 say "JOB rulesspeed | $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2) | $(uname -m) | $(nproc) logical CPUs | $($PY -V 2>&1)"
 W=$PWD; ROUNDS=${ROUNDS:-12}; K=${K:-10}
+unset FDL4_LIB_DIR                                # each tree must load the library it built
 for t in old new; do mkdir -p $t && tar -xzf $t.tgz -C $t && (cd $t && $PY build_lib.py 2>&1 | grep -E "built .*fdlr|failed" | sed "s/^/$t: /" | tee -a ../$R); done
 $PY -m pip install -q numpy > pip.log 2>&1 || tail -2 pip.log
 D=${WORK:-$W/work}; mkdir -p "$D"
