@@ -50,3 +50,30 @@ the most on gpt2 on Intel); it stays on.
 Tests: four platforms (run 47144437786): frozen-format test and every test file pass; the same digest on all four
 (6d5ff9fc0688b7e1); Linux x86 also with ASan + UBSan, 0 reports. macOS / Windows / Linux ARM lack torch for
 test_distributed_resharded.py (as in earlier runs). Laptop: 23/23 with the AVX2 loop, 12/12 damaged files caught.
+
+## bf16 fine-tune pairs (form 8), branch `decode-bf16` (2026-12-04)
+
+Profile (run 47309398833): the raw low bits took 0.54-0.59 of a form-8 decode. Change, decode only
+(`src_c/fdl4_tpl.h`, `pl_rawz_avx2`): eight values at a time; bit positions by a prefix sum of k (k depends on the
+reference only); raw words by two 16-byte loads and a byte shuffle; k from two 16-byte shuffle tables (gather only when
+an exponent is outside the table: under 0.003 % of groups). Bytes unchanged. Switch `FX_RAWZ` (1 gathers, 2, 3 default)
+and `FDL4_NO_FX` / `FDL4_SCALAR=1` turn it off.
+
+A first version with gathers (run 47310676584) gave 1.22x on Intel 8573C and nothing on AMD Zen 3 (gathers cost as much
+as the scalar loop there): `PREDICTION_rawz.md`. The gather-free version, 14 runners (runs 47313394364, 47314749127),
+one thread, ZipNN 0.5.4 one call a tensor on the same machine:
+
+| CPU | new / dev | ours / ZipNN SmolLM2-360M | ours / ZipNN Qwen2.5-0.5B |
+|---|---|---|---|
+| AMD EPYC 7763 (Zen 3) x4 | 1.31-1.34 | 1.12-1.15 | 1.37-1.40 |
+| AMD EPYC 9V74 (Zen 4) x6 | 1.37-1.44 | 1.04-1.08 | 1.22-1.26 |
+| AMD EPYC 9V45 (Zen 5) x1 | 1.22-1.24 | 0.94 | 1.19 |
+| Intel Xeon 6973P-C / 6975P-C x2 | 1.24-1.28 | 1.28-1.32 | 1.40-1.47 |
+| Intel Xeon 8573C x1 | 1.06 | 1.26 | 1.36 |
+
+Faster than dev on all 14, faster than ZipNN in 27 of 28 results (not SmolLM2 on Zen 5). On the 8573C the gather version
+is 13 % faster than the default; kept one path (details and post-mortem: `PREDICTION_rawz2.md`).
+
+Tests: four platforms (run 47316253489): same digest 6d5ff9fc0688b7e1 on all four, frozen-format test and every test
+file pass (macOS / Windows / Linux ARM lack torch for test_distributed_resharded.py, as before); Linux x86 ASan + UBSan,
+0 reports, robustness 133/133. Laptop: 23/23, 12/12 damaged form-8 files caught.

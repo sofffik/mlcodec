@@ -373,9 +373,94 @@ __attribute__((target("bmi2"))) static void pl_pack_bmi2(const uint32_t *restric
         for (end = j + g; j < end; j++) { uint32_t v = km[(rd16(Rc, j) >> 7) & 255], mk = v >> 8, w; memcpy(&w, raw + (pos >> 3), 4); zc[j] = (uint32_t)sy[j] * (mk + 1) + ((w >> (pos & 7)) & mk); pos += v & 255; } \
     } \
     *posp = pos; return 0;
+#if defined(FDL4_PROF)
+#include <time.h>
+#endif
+#if defined(FDL4_PROF)                       /* measurement builds only (research/decode_speed): seconds in each pass of form 8, one thread */
+double fdl4_prof[6]; static double prof_last;
+static double prof_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + 1e-9 * t.tv_nsec; }
+#define PROF_AT(k) do { double t_ = prof_now(); if ((k) >= 0) fdl4_prof[(k)] += t_ - prof_last; prof_last = t_; } while (0)
+#define PROF_MISS (fdl4_prof[5] += 1)
+#define PROF_GRP (fdl4_prof[4] += 1)
+#else
+#define PROF_AT(k) do { } while (0)
+#define PROF_MISS ((void)0)
+#define PROF_GRP ((void)0)
+#endif
 static inline __attribute__((always_inline)) int pl_rawz_c(const uint8_t *restrict Rc, const uint8_t *restrict sy, size_t n, const uint32_t *restrict km, const uint8_t *restrict raw, size_t lim, size_t *posp, uint32_t *restrict zc) { PL_RAWZ_BODY }
 #if defined(PL_X86)
 __attribute__((target("bmi2"))) static int pl_rawz_bmi2(const uint8_t *restrict Rc, const uint8_t *restrict sy, size_t n, const uint32_t *restrict km, const uint8_t *restrict raw, size_t lim, size_t *posp, uint32_t *restrict zc) { PL_RAWZ_BODY }
+#if !defined(FDL4_NO_FX)
+#ifndef FX_RAWZ
+#define FX_RAWZ 3                 /* 1: both lookups by gathers; 2: raw words by byte shuffles; 3: also k by shuffles (measured, research/decode_speed) */
+#endif
+/* AVX2 form of the same loop (decode only, 2026-12-04): eight values at a time. k depends on the reference only, so the
+   eight bit positions are the running position plus a prefix sum of the eight k. Default (FX_RAWZ 3): the raw words come
+   from two 16-byte loads and a byte shuffle, k from two 16-byte shuffle tables; gathers only where an exponent is out of
+   the table (gathers cost as much as the scalar loop on AMD Zen 3). Same values; the same unchecked stretches (16 bits a
+   value), so the second load ends at most 8 bytes past the raw bits, inside the PADB bytes every block has. */
+__attribute__((target("avx2,bmi2"))) static int pl_rawz_avx2(const uint8_t *restrict Rc, const uint8_t *restrict sy, size_t n, const uint32_t *restrict km, const uint8_t *restrict raw, size_t lim, size_t *posp, uint32_t *restrict zc)
+{
+    size_t pos = *posp, j;
+    const __m256i k255 = _mm256_set1_epi32(255), k7 = _mm256_set1_epi32(7), hi = _mm256_setr_epi32(0, 0, 0, 0, -1, -1, -1, -1), b3 = _mm256_set1_epi32(3);
+#if FX_RAWZ >= 2
+    const __m256i bcast = _mm256_setr_epi8(0, 0, 0, 0, 4, 4, 4, 4, 8, 8, 8, 8, 12, 12, 12, 12, 0, 0, 0, 0, 4, 4, 4, 4, 8, 8, 8, 8, 12, 12, 12, 12), seq = _mm256_set1_epi32(0x03020100), sel04 = _mm256_setr_epi32(0, 0, 0, 0, 4, 4, 4, 4);
+#endif
+#if FX_RAWZ >= 3
+    /* k of the 32 exponents up to the chunk's largest one (a zero must not move the window): two 16-byte shuffles instead of a gather; a group of eight
+       with an exponent outside that window takes the gather */
+    uint8_t ktab[32]; unsigned emin = 0, q;
+    {   __m256i m = _mm256_setzero_si256(); const __m256i ff = _mm256_set1_epi16(255);
+        for (j = 0; j + 16 <= n; j += 16) m = _mm256_max_epu16(m, _mm256_and_si256(_mm256_srli_epi16(_mm256_loadu_si256((const __m256i *)(Rc + 2 * j)), 7), ff));
+        m = _mm256_max_epu16(m, _mm256_permute2x128_si256(m, m, 1)); m = _mm256_max_epu16(m, _mm256_srli_si256(m, 8));
+        m = _mm256_max_epu16(m, _mm256_srli_si256(m, 4)); m = _mm256_max_epu16(m, _mm256_srli_si256(m, 2));
+        emin = (unsigned)_mm256_extract_epi16(m, 0) & 255;
+        for (; j < n; j++) { unsigned e1 = (rd16(Rc, j) >> 7) & 255; emin = e1 > emin ? e1 : emin; } emin = emin > 31 ? emin - 31 : 0; }
+    for (q = 0; q < 32; q++) ktab[q] = (uint8_t)(emin + q < 256 ? km[emin + q] & 255 : 0);
+    const __m256i tlo = _mm256_broadcastsi128_si256(_mm_loadu_si128((const __m128i *)ktab)), thi = _mm256_broadcastsi128_si256(_mm_loadu_si128((const __m128i *)(ktab + 16)));
+    const __m256i vbase = _mm256_set1_epi32((int)emin), k15 = _mm256_set1_epi32(15), k16 = _mm256_set1_epi32(16), k31 = _mm256_set1_epi32(31), hiset = _mm256_set1_epi32((int)0xFFFFFF00u), one = _mm256_set1_epi32(1);
+#endif
+    for (j = 0; j < n;) {
+        size_t g = (lim - pos) / 16, end;
+        if (g > n - j) g = n - j;
+        if (!g) { uint32_t v = km[(rd16(Rc, j) >> 7) & 255], mk = v >> 8, w; if (pos + (v & 255) > lim) return 1; memcpy(&w, raw + (pos >> 3), 4); zc[j] = (uint32_t)sy[j] * (mk + 1) + ((w >> (pos & 7)) & mk); pos += v & 255; j++; continue; }
+        end = j + g;
+        for (; j + 8 <= end; j += 8) {
+            __m256i e = _mm256_and_si256(_mm256_srli_epi32(_mm256_cvtepu16_epi32(_mm_loadu_si128((const __m128i *)(Rc + 2 * j))), 7), k255);
+            __m256i k, mk, x, p, w, s;
+            PROF_GRP;
+#if FX_RAWZ >= 3
+            __m256i lo = _mm256_sub_epi32(e, vbase);
+            if (!_mm256_movemask_epi8(_mm256_or_si256(_mm256_cmpgt_epi32(lo, k31), _mm256_cmpgt_epi32(_mm256_setzero_si256(), lo)))) {
+                __m256i a = _mm256_andnot_si256(_mm256_cmpgt_epi32(lo, k15), _mm256_shuffle_epi8(tlo, _mm256_or_si256(lo, hiset)));
+                __m256i b = _mm256_shuffle_epi8(thi, _mm256_or_si256(_mm256_sub_epi32(lo, k16), hiset));       /* lo < 16: byte 0 has bit 7 set, so 0 */
+                k = _mm256_or_si256(a, b); mk = _mm256_sub_epi32(_mm256_sllv_epi32(one, k), one);
+            } else
+#endif
+            { PROF_MISS; __m256i v = _mm256_i32gather_epi32((const int *)km, e, 4); k = _mm256_and_si256(v, k255); mk = _mm256_srli_epi32(v, 8); }
+            x = _mm256_add_epi32(k, _mm256_slli_si256(k, 4)); x = _mm256_add_epi32(x, _mm256_slli_si256(x, 8));      /* prefix sums within each half */
+            x = _mm256_add_epi32(x, _mm256_and_si256(_mm256_permutevar8x32_epi32(x, b3), hi));                        /* carry the low half's total */
+            p = _mm256_add_epi32(_mm256_set1_epi32((int)pos), _mm256_sub_epi32(x, k));                                 /* bit position of each value */
+#if FX_RAWZ >= 2
+            {   /* the eight words lie in two windows of at most 12 bytes: values 0-3 from pos / 8, values 4-7 from the fifth position / 8 */
+                size_t b0 = pos >> 3, b4 = (pos + (uint32_t)_mm256_extract_epi32(x, 3)) >> 3;
+                __m256i win = _mm256_inserti128_si256(_mm256_castsi128_si256(_mm_loadu_si128((const __m128i *)(raw + b0))), _mm_loadu_si128((const __m128i *)(raw + b4)), 1);
+                __m256i pb = _mm256_srli_epi32(p, 3), off = _mm256_sub_epi32(pb, _mm256_permutevar8x32_epi32(pb, sel04));
+                w = _mm256_shuffle_epi8(win, _mm256_add_epi32(_mm256_shuffle_epi8(off, bcast), seq));
+            }
+#else
+            w = _mm256_i32gather_epi32((const int *)raw, _mm256_srli_epi32(p, 3), 1);
+#endif
+            w = _mm256_and_si256(_mm256_srlv_epi32(w, _mm256_and_si256(p, k7)), mk);
+            s = _mm256_sllv_epi32(_mm256_cvtepu8_epi32(_mm_loadl_epi64((const __m128i *)(sy + j))), k);              /* sy * (mk + 1) = sy << k */
+            _mm256_storeu_si256((__m256i *)(zc + j), _mm256_add_epi32(s, w));
+            pos += (uint32_t)_mm256_extract_epi32(x, 7);
+        }
+        for (; j < end; j++) { uint32_t v = km[(rd16(Rc, j) >> 7) & 255], mk = v >> 8, w; memcpy(&w, raw + (pos >> 3), 4); zc[j] = (uint32_t)sy[j] * (mk + 1) + ((w >> (pos & 7)) & mk); pos += v & 255; }
+    }
+    *posp = pos; return 0;
+}
+#endif
 #endif
 
 /* codes of n symbols: PSEG stream lengths (u32), then the streams. Four codes go into the bit buffer per store. */
@@ -610,16 +695,25 @@ static int dec_planes16(Scratch *S, const uint8_t *in, size_t blen, const uint8_
         raw = in + o; o += rl; lim = (size_t)rl * 8;
         sl = ((uint64_t)ne * 17 + 7) / 8; if (sl > blen - o) return 1;
         side = in + o; o += (size_t)sl; left = ne;
+        PROF_AT(-1);
         if (pl_get_codes(S, in + o, blen - o, &used, sym, n)) return 1;
+        PROF_AT(0);
         for (i0 = 0; i0 < n; i0 += PCH) {
             size_t mm = n - i0 < PCH ? n - i0 : PCH; const uint8_t *restrict Rc = R + 2 * i0, *restrict sy = sym + i0; uint8_t *restrict Tc = T + 2 * i0;
 #if defined(PL_X86)
+#if !defined(FDL4_NO_FX)
+            if (pl_cpu() ? pl_rawz_avx2(Rc, sy, mm, km, raw, lim, &pos, zc) : pl_rawz_c(Rc, sy, mm, km, raw, lim, &pos, zc)) return 1;
+#else
             if (pl_cpu() ? pl_rawz_bmi2(Rc, sy, mm, km, raw, lim, &pos, zc) : pl_rawz_c(Rc, sy, mm, km, raw, lim, &pos, zc)) return 1;
+#endif
 #else
             if (pl_rawz_c(Rc, sy, mm, km, raw, lim, &pos, zc)) return 1;
 #endif
+            PROF_AT(1);
             if (left) { const uint8_t *p = sy, *pe = sy + mm; while (left && (p = (const uint8_t *)memchr(p, PESC, (size_t)(pe - p))) != NULL) { uint32_t w; memcpy(&w, side + (spos >> 3), 4); zc[p - sy] = (w >> (spos & 7)) & 0x1FFFFu; spos += 17; left--; p++; } }
+            PROF_AT(2);
             pl_undiff16(zc, Rc, mm, Tc);
+            PROF_AT(3);
         }
         return 0;
     }

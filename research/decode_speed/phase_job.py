@@ -9,7 +9,9 @@ HERE = os.path.dirname(os.path.abspath(__file__)); W = os.environ.get("WORK", "/
 SETS = [("gpt2 float32 single", "openai-community/gpt2", "main", None, None, "F32"),
         ("pythia-70m float32 pair", "EleutherAI/pythia-70m", "step101000", "EleutherAI/pythia-70m", "step100000", "F32"),
         ("multiberts float32 pair", None, None, None, None, "F32"),
-        ("smollm2 bf16 fine-tune pair", "HuggingFaceTB/SmolLM2-360M-Instruct", "main", "HuggingFaceTB/SmolLM2-360M", "main", "BF16")]
+        ("smollm2 bf16 fine-tune pair", "HuggingFaceTB/SmolLM2-360M-Instruct", "main", "HuggingFaceTB/SmolLM2-360M", "main", "BF16"),
+        ("qwen2.5-0.5b bf16 fine-tune pair", "Qwen/Qwen2.5-0.5B-Instruct", "main", "Qwen/Qwen2.5-0.5B", "main", "BF16")]
+SETS = [x for x in SETS if not os.environ.get("PH_SETS") or any(w in x[0] for w in os.environ["PH_SETS"].split(","))]
 
 
 def st(repo, rev, dt):
@@ -47,13 +49,13 @@ def zn(xs, refs, dt, whole):
 
 def main():
     cpu = subprocess.run("lscpu | grep -m1 'Model name' | sed 's/.*: *//'", shell=True, capture_output=True, text=True).stdout.strip()
-    builds = [("phase_sc", PKG, ["-DFDL4_NO_FX"]), ("phase", PKG, []), ("phase_nv", PKG, ["-DFDL4_NO_VERIFY"])]
+    builds = [("phase_r1", PKG, ["-DFX_RAWZ=1"]), ("phase_r2", PKG, ["-DFX_RAWZ=2"]), ("phase", PKG, []), ("phase_prof", PKG, ["-DFDL4_PROF"])]
     if os.path.exists(os.path.join(HERE, "base_src.tar.gz")):                  # the decoder as on dev (format-v1 tag), for a same-machine before/after
         os.makedirs(os.path.join(W, "base"), exist_ok=True); subprocess.run(["tar", "-xzf", os.path.join(HERE, "base_src.tar.gz"), "-C", os.path.join(W, "base")], check=True)
         builds.insert(0, ("phase_base", os.path.join(W, "base"), []))
     for tag, src, flags in builds:
         subprocess.run(os.environ.get("CC", "clang").split() + ["-O3", "-ffp-contract=off", "-pthread", '-DFDL4_SRC="%s"' % os.path.join(src, "src_c", "fdl4.c")] + flags + ["-o", os.path.join(W, tag + EXE), os.path.join(HERE, "phase.c")], check=True, cwd=HERE)
-    tags = [b[0] for b in builds]; NAMES = {"phase_base": "dev (before)", "phase_sc": "new, AVX2 off (FDL4_NO_FX)", "phase": "new (AVX2 delta loop)", "phase_nv": "new, no checksum check"}
+    tags = [b[0] for b in builds]; NAMES = {"phase_base": "dev (before)", "phase_sc": "new, AVX2 off (FDL4_NO_FX)", "phase": "new default (FX_RAWZ=3: words and k by shuffles)", "phase_nv": "new, no checksum check", "phase_prof": "new, pass timers", "phase_r1": "raw bits: gathers (FX_RAWZ=1)", "phase_r2": "raw bits: shuffled words, k by gather (FX_RAWZ=2)"}
     print("PH %s | %d cpus" % (cpu, os.cpu_count()), flush=True)
     for name, repo, rev, rrepo, rrev, dt in SETS:
         try:
@@ -64,7 +66,7 @@ def main():
             X = np.concatenate(xs); X.tofile(os.path.join(W, "t.raw"))
             if refs: np.concatenate(refs).tofile(os.path.join(W, "r.raw"))
             w = "32" if dt == "F32" else "16"; mb = X.nbytes / 1e6
-            for tag in tags + [t for t in tags if t != "phase_nv"]:            # before/after twice, alternated
+            for tag in tags + [t for t in tags if t not in ("phase_nv", "phase_prof")]:            # before/after twice, alternated
                 args = [os.path.join(W, tag + EXE), w, "0", os.path.join(W, "t.raw")] + ([os.path.join(W, "r.raw")] if refs else [])
                 out = subprocess.run(args, capture_output=True, text=True).stdout.strip()
                 print("PH %s | %.0f MB | %s | %s" % (name, mb, NAMES[tag], out), flush=True)
