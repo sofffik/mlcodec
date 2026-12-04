@@ -1,310 +1,251 @@
 # mlcodec
 
-Lossless codec for machine-learning tensors, checkpoints and fine-tunes.
+**Lossless compression for machine-learning models: checkpoints, fine-tunes, quantised repositories.**
+A model hub keeps ten quantisations of the same weights; a training run saves almost the same checkpoint hundreds of
+times. mlcodec notices, stores the difference, and gives back every bit — a restored `.safetensors` file has the same
+SHA-256 as the original.
 
-Status: local prototype, version 0.2.11. Not published. Name not final. Licence: PolyForm Noncommercial 1.0.0, any commercial use needs a written licence ([LICENSE.md](LICENSE.md)).
+By **Sofia Budman** ([sofffik](https://github.com/sofffik)). Free for personal, research and noncommercial use;
+commercial use needs a licence from the author ([details](#licence)). The file format is frozen as version 1.
 
-Docs: [SPEC.md](SPEC.md) · [PERFORMANCE.md](PERFORMANCE.md) · [benchmarks](benchmarks/README.md)
+## Why
+
+- **Training writes the same model again and again.** Each checkpoint is the model plus its optimizer state — about
+  3x the model for Adam — and a run saves hundreds of them.
+- **Fine-tunes are mostly their base.** Most of their numbers moved only slightly, yet each one is stored in full.
+- **A GGUF repository is one set of weights in ten disguises.** Q4_K_M, Q6_K and Q8_0 are all computed from the same
+  float tensors.
+- **zip, zstd and xz see bytes, not numbers.** They cannot tell that two floats are neighbours.
+
+## How it works
+
+mlcodec reads tensors as numbers and codes each one against the closest thing it already has: the previous
+checkpoint, the base model, the original float weights. The exponent and top bits of a float carry structure and go
+to an entropy coder; the low mantissa bits are close to random and travel cheaply. For GGUF files it goes further: it
+re-runs llama.cpp's quantiser — reproducing even which multiply-adds the uploader's compiler fused — and stores only
+the bytes that come out different. And when floats turn out to be whole numbers times a hidden step, it finds the
+step and stores the whole numbers.
+
+## Where it stands
+
+Measured on GitHub-hosted servers unless noted; every round trip checked bit for bit. Sizes are a share of the
+original: lower is better.
+
+| case | mlcodec | best other, same data |
+|---|---|---|
+| a checkpoint against the previous one: the six rows of ULPack's own benchmark | smaller than the published ULPack on 6 of 6 | ULPack re-implemented here and run on the same machine: smaller than mlcodec on 1 of 6 rows; mlcodec decodes 2.6-3.1x faster |
+| a fine-tune against its base, bfloat16 | 44.9-45.8 % (true fine-tunes 6-47 %, median about 24 %) | ZipNN 54.4-54.9 % |
+| one model on its own, bfloat16 | 65.1-66.4 % | ZipNN 65.5-66.6 % (a tie); Hugging Face Xet 84.5-86.8 % |
+| 11 public GGUF repositories, 109 GB | **14.6 %** | Xet 81.3 % |
+| GGUF repositories when the original weights and the importance matrix are available | **0.03-0.15 %** | ggufpacker, which keeps the float file inside: 9.5-11.3 % |
+| an exact checkpoint after every optimizer step | about 1.1 bytes per parameter | 6.4-7.1 for a plain difference |
+
+## Quick start
 
 ```bash
-pip install .                       # builds the bundled C libraries (fdl4, fdli, mlreplay, ggufq)
-pip install '.[all]'                # optional torch/safetensors/lightning/zstd adapters
-python -m pytest -q                 # or run tests/test_*.py directly
-python tests/test_robustness.py     # corruption, truncation, byte flips, wrong dtype/shape/prev
+pip install mlcodec        # not on PyPI yet
 ```
 
-## What it is for
+### Command line
 
-- Compress `float32`, `float16` and `bfloat16` NumPy arrays or PyTorch tensors.
-- Losslessly code integer and boolean tensors too (`mlcodec.ints`, an integer coder of its own).
-- Save state dicts and **full training checkpoints** — model, optimizer, scheduler, step counters, arbitrary Python metadata.
-- Code a checkpoint as a change against the previous checkpoint or a base model.
-- Restore files byte for byte, including `safetensors` files.
+```bash
+# a fine-tune stored against its base model
+mlcodec compress fine.safetensors -b base.safetensors -o fine.fdlt
+mlcodec decompress fine.fdlt -b base.safetensors -o fine.safetensors     # the identical file back
 
-## Quickstart
+# a model on its own
+mlcodec compress model.safetensors -o model.fdlt
+
+# try it first: compress, decompress, compare, print size and speed; writes nothing
+mlcodec check fine.safetensors -b base.safetensors
+
+# profiles: default = fast to load; --compact = smallest; --storage 100 = whatever loads fastest at 100 MB/s
+mlcodec compress fine.safetensors -b base.safetensors --storage 100
+```
+
+### Training checkpoints (PyTorch)
+
+```python
+import mlcodec
+
+writer = mlcodec.torch_ckpt.TorchCheckpointWriter(ref_dir="/local/scratch")   # each save coded against the previous
+for step in range(num_steps):
+    train_step()
+    if step % 1000 == 0:
+        writer.save(f"ckpt_{step}.fdlt", {"model": model.state_dict(),
+                                          "optimizer": optimizer.state_dict(),
+                                          "step": step})
+writer.close()
+
+first = mlcodec.torch_load("ckpt_0.fdlt", map_location="cpu")
+second = mlcodec.torch_load("ckpt_1000.fdlt", prev=first, map_location="cpu")
+model.load_state_dict(second["model"])
+```
+
+PyTorch Lightning and Hugging Face Trainer callbacks: `mlcodec.hooks` (`LightningMLCodecCallback`,
+`HuggingFaceMLCodecCallback`).
 
 ### Tensors
 
 ```python
 import numpy as np, mlcodec
 
-a = np.random.default_rng(0).standard_normal((1024, 1024)).astype(np.float32)
-b = (a * 1.0001).astype(np.float32)
+old = np.random.default_rng(0).standard_normal(1_000_000).astype(np.float32)
+new = (old * np.float32(0.999)).astype(np.float32)
 
-blob = mlcodec.compress(b, ref=a)                 # delta against a
-b2 = mlcodec.decompress(blob, b.dtype, b.shape, ref=a)
-assert b2.tobytes() == b.tobytes()
+blob = mlcodec.compress(new, ref=old)                       # NumPy arrays or PyTorch tensors
+back = mlcodec.decompress(blob, new.dtype, new.shape, ref=old)
+assert back.tobytes() == new.tobytes()
 ```
 
-### State dict / previous checkpoint in memory
-
-```python
-mlcodec.save_state("step1000.fdls", state)
-mlcodec.save_state("step1001.fdls", next_state, prev=state)
-state2 = mlcodec.load_state("step1001.fdls", prev=state)
-```
-
-```python
-w = mlcodec.CheckpointWriter()
-w.save("step1000.fdls", state)
-w.save("step1001.fdls", next_state)       # no old file read
-```
-
-### Full PyTorch checkpoint
-
-```python
-state = {
-    "model": model.state_dict(),
-    "optimizer": optimizer.state_dict(),
-    "scheduler": scheduler.state_dict(),
-    "step": step,
-}
-mlcodec.torch_save("step1000.fdls", state)
-
-next_state = {**state, "step": step + 1}
-w = mlcodec.TorchCheckpointWriter()
-w.save("step1000.fdls", state)
-w.save("step1001.fdls", next_state)       # delta, previous state kept in RAM
-
-restored = mlcodec.torch_load("step1001.fdls", prev=state)
-# decode tensor leaves directly onto a torch device when one is available
-restored = mlcodec.torch_load("step1001.fdls", prev=state, map_location="cuda:0")
-```
-
-All tensor leaves are coded. Other values are JSON by default, so loading an untrusted file cannot
-execute code. For trusted checkpoints with arbitrary Python objects, use `allow_pickle=True` on both
-`torch_save` and `torch_load`. Without `map_location`, tensors are restored as CPU numpy arrays
-(bfloat16 as a torch tensor). An explicit `map_location` returns torch tensors on that device.
-Gradient flags and tensor sharing/aliasing are not preserved.
-
-### Random access
-
-A checkpoint file carries an index in its footer. You can inspect and decode one tensor without
-reading or rebuilding the rest:
-
-```python
-mlcodec.list_tensors("step1000.fdls")
-w = mlcodec.load_tensor("step1000.fdls", ("model", "layers", 0, "weight"))
-```
-
-A dotted string such as `"model.layers.0.weight"` is also accepted; tuple paths are safer when keys
-contain dots. Delta tensors still need `prev=`. `load_tensor(..., map_location=...)` returns one
-tensor directly on the requested torch device.
-
-### Raw tensors larger than RAM
-
-For one tensor stored as a raw binary file, the streaming codec reads and writes one block at a
-time. It never holds the whole tensor or the whole bitstream in memory:
-
-```python
-mlcodec.stream_compress("weight.bin", "weight.fdl4strm", "float32", (16384, 16384))
-mlcodec.stream_decompress("weight.fdl4strm", "weight_out.bin")
-info = mlcodec.stream_info("weight.fdl4strm")
-
-# delta against another raw file of exactly the same size
-mlcodec.stream_compress("step1.bin", "step1.fdl4strm", "float32", (16384, 16384),
-                        ref="step0.bin", block_values=1 << 19)
-mlcodec.stream_decompress("step1.fdl4strm", "step1_out.bin", "float32", (16384, 16384), ref="step0.bin")
-```
-
-`block_values` defaults to 2^20 values. Each block has a BLAKE2b digest of its coded payload and,
-when a reference is used, of the raw reference block. Both are checked before the C decoder runs,
-so corrupted streams and wrong references fail early. This is a separate file-to-file path from
-the in-memory `compress`/`decompress` API; wrapper formats still use `load_tensor` for random access.
-
-### Safetensors files
-
-```python
-mlcodec.compress_file("base.safetensors", "base.fdlt")
-mlcodec.compress_file("fine.safetensors", "fine.fdlt", base="base.safetensors")
-mlcodec.decompress_file("fine.fdlt", "fine_out.safetensors", base="base.safetensors")
-```
-
-The restored file is byte-identical to the original.
-
-### Framework adapters
-
-`mlcodec.integrations` provides lazy adapters; heavy dependencies are imported only when used.
-
-```python
-from mlcodec.integrations import save_pretrained, load_pretrained
-
-save_pretrained(model, "model.fdls", base=base_state_dict)   # delta when base matches
-load_pretrained(model, "model.fdls", base=base_state_dict)
-```
-
-```python
-from mlcodec.integrations import (
-    save_safetensors_model, load_safetensors_model,
-    save_lightning_checkpoint, load_lightning_checkpoint,
-    compress_checkpoint_dir, decompress_checkpoint_dir,
-)
-
-save_safetensors_model(model, "model.fdlt", base="base.safetensors")
-load_safetensors_model(model, "model.fdlt", base="base.safetensors")
-
-save_lightning_checkpoint(ckpt, "step1000.fdls", prev=None)
-ckpt = load_lightning_checkpoint("step1000.fdls")
-
-compress_checkpoint_dir("checkpoint-1000", "checkpoint-1000.fdlt",
-                        base_dir="checkpoint-0")                # sharded directory
-decompress_checkpoint_dir("checkpoint-1000.fdlt", "restored",
-                          base_dir="checkpoint-0")
-```
-
-`mlcodec.hooks` adds duck-typed callback adapters for framework save paths:
-
-```python
-from mlcodec.hooks import (
-    HuggingFaceMLCodecCallback, LightningMLCodecCallback,
-    save_fsdp_model, load_fsdp_model,
-    save_resharded_state, load_resharded_state,
-    save_deepspeed_resharded_model, load_deepspeed_resharded_model,
-)
-
-# Lightning: path_fn keeps one file per checkpoint instead of overwriting one path
-trainer.callbacks.append(LightningMLCodecCallback(
-    path_fn=lambda trainer, module, ckpt: "step-%s.fdls" % ckpt["global_step"],
-    allow_pickle=True,                  # only for a trusted checkpoint dict
-))
-
-# Hugging Face Trainer: writes checkpoint-<step>/model.fdls under output_dir
-trainer.add_callback(HuggingFaceMLCodecCallback(base=base_state_dict))
-
-# FSDP: materialise a FULL_STATE_DICT on rank 0, then code it normally
-save_fsdp_model(model, "step1000.fdls", base=base_state_dict)
-load_fsdp_model(model, "step1000.fdls", prev=base_state_dict)
-
-# Reshardable model + optimizer state (official torch DCP API); call on every rank
-save_resharded_state(model, optimizer, "step1000.fdls", base=base_state_dict)
-load_resharded_state(model, optimizer, "step1000.fdls", prev=base_state_dict)
-
-# DeepSpeed ZeRO: consolidate FP32 master weights with DeepSpeed's own converter
-save_deepspeed_resharded_model("checkpoint-1000", "model.fdls")
-load_deepspeed_resharded_model(model, "model.fdls")
-```
-
-These are still adapters, not full framework integration. They do not replace
-`Trainer.save_checkpoint` or save optimizer/scheduler/config/tokenizer state for Hugging Face.
-`save_resharded_state` / `load_resharded_state` use
-`torch.distributed.checkpoint.state_dict` canonical names, so the reader may use a different
-parallel layout, but GPU/distributed behaviour has not been validated locally. The DeepSpeed helper
-uses `get_fp32_state_dict_from_zero_checkpoint` and recovers FP32 master weights only; it does not
-preserve optimizer moments, scheduler state or DeepSpeed metadata. Lightning callbacks use
-`allow_pickle=True` only for trusted checkpoints because real Lightning dicts often contain callback
-objects. `load_pretrained` and the hook loaders honour `map_location` for the decoded temporary
-state dict but do not move the model itself; `model.load_state_dict` copies into the parameters
-wherever they already live. The directory adapter preserves paths, checks sizes and SHA-256 on
-restore, and uses same-relative-path files from `base_dir` as references.
-
-### CLI
+### Check it on your own files
 
 ```bash
-mlcodec compress model.safetensors -b base.safetensors -o model.fdlt --compact -t 8
-mlcodec decompress model.fdlt -b base.safetensors -o model.safetensors
-mlcodec check model.safetensors -b base.safetensors
-mlcodec info model.fdlt
-mlcodec tensors checkpoint.fdls
-mlcodec tensor checkpoint.fdls --path model.layers.0.weight
-mlcodec stream-compress weight.bin weight.fdl4strm --dtype float32 --shape 16384x16384
-mlcodec stream-decompress weight.fdl4strm weight_out.bin
+python bench.py model.safetensors                            # mlcodec fast and compact, zstd -19, ZipNN if installed
+python bench.py fine.safetensors --base base.safetensors     # a fine-tune against its base
 ```
 
-`check` prints size and speed and verifies the restored file with SHA-256. `info` reads only the footer.
-`tensors` lists the random-access index; `tensor` decodes and hashes one tensor. `info` also
-recognises `FDL4STRM` files. Both streaming commands accept `--ref`; compression also accepts
-`--block-values`.
+`bench.py` checks every round trip bit for bit and the restored file by SHA-256.
 
-## Profiles
+---
 
-| level | what |
+## Measured results
+
+### 1. Checkpoint against the previous checkpoint
+
+The pairs of Table 2 of **ULPack** (arXiv 2610.14184), the strongest published lossless checkpoint coder found. ULPack
+has no public code, so it was re-implemented from the paper and run on the same runner; the re-implementation lands
+0.0016-0.0027 under the paper's own sizes. FM-Delta and ZipNN were run too.
+
+| pairs | mlcodec compact | ULPack (paper) | ULPack (re-implemented, same machine) | FM-Delta | ZipNN |
+|---|---|---|---|---|---|
+| BLOOM-176B, 10k steps apart (8) | **0.5504** | 0.5705 | 0.5683 | 0.6129 | 0.6197 |
+| BLOOM-176B, 5k steps apart (8) | **0.5126** | 0.5267 | 0.5245 | 0.5679 | 0.5880 |
+| BLOOM-176B, 1k steps apart (3) | **0.3221** | 0.3255 | 0.3236 | 0.3677 | 0.4483 |
+| Amber (LLM360) | **0.4095** | 0.4167 | 0.4147 | 0.4660 | 0.5152 |
+| MultiBERTs, 80k → 100k | **0.7820** | 0.7920 | 0.7904 | 0.8116 | 0.8099 |
+| Pythia-70m, 100k → 101k | 0.5994 | 0.6012 | **0.5985** | 0.6412 | 0.6756 |
+
+One thread, same runner: mlcodec compact decodes 2.6-3.1x faster than the ULPack re-implementation (126-258 MB/s) and
+5-11x faster than FM-Delta (42-66 MB/s).
+
+### 2. Full training checkpoints, optimizer state included
+
+Pythia-70m with AdamW, each checkpoint against the one before: **29.5 %** (1 step apart), 35.6 % (10), 41.5 % (100).
+On a click-through model with large embedding tables (Criteo logs), the optimizer rules cut an Adam / AdamW checkpoint
+difference by 60-74 % at 1-10 steps and 31-40 % at 100. On dense large-scale pre-training (a 6.9B model) every value
+moves every step and the rules find nothing: the optimizer state compresses like a plain difference.
+
+### 3. Fine-tunes against their base
+
+Public fine-tunes as served in bfloat16, stored against their base; share of the fine-tune's own size.
+
+| fine-tune (base) | mlcodec fast | mlcodec compact | ZipNN, also against the base |
+|---|---|---|---|
+| trantam31 smollm2-360m lr 1e-5 (SmolLM2-360M) | 9.4 % | **6.3 %** | – |
+| NuExtract-1.5-tiny (Qwen2.5-0.5B) | 11.6 % | **7.9 %** | – |
+| smol-sft-test (SmolLM2-360M) | 19.3 % | **18.3 %** | 31.6 % |
+| Qwen2.5-1.5B-Instruct | 28.4 % | **27.4 %** | 40.6 % |
+| Qwen2.5-7B-Instruct (Colab) | 31.2 % | **30.1 %** | – |
+| SmolLM2-360M-Instruct | 46.1 % | **43.7 %** | 54.4 % |
+| Qwen2.5-0.5B-Instruct | 47.1 % | **44.6 %** | 54.9 % |
+| models re-trained almost entirely (Qwen2.5-Coder / Math, Sailor2) | 66.5-66.7 % | 66.1-66.4 % | 68.6-69.5 % |
+
+A model listed as a fine-tune but re-trained from scratch has nothing to share with its base; mlcodec then codes it on
+its own, with no loss.
+
+### 4. Against ZipNN, every case on one machine
+
+128 cases on one machine: in 88 mlcodec is smaller and ZipNN faster; in 7 ZipNN is smaller — all on one bfloat16 file
+on its own, by 0.008-0.012 points (77 KB of 988 MB, less than mlcodec's own code tables). On differences between files
+mlcodec is 1-9.5 points smaller. **Decode speed against ZipNN is not settled**: ZipNN's own speed moved 1.6x between
+two runs on the same machine type, and in one run it decoded 1.3-2.2x faster than mlcodec's fast profile.
+
+### 5. GGUF repositories
+
+A published quantisation is a deterministic function of the float tensor, the importance matrix and the quantiser
+binary. mlcodec re-runs that function and stores what differs. Every file below was rebuilt SHA-256-identical.
+
+| what | result |
 |---|---|
-| `0` / default | fast: length-limited prefix codes, 8 bit streams, one pass. Against a reference it also marks unchanged values and writes small steps as one byte code each (block modes 11, 12). That is a speed trade: a light fine-tune decodes 2.2-2.6x faster and costs 2.4-3.1 points of raw more than under `2` |
-| `1` / compact | rANS, the smallest: about 0.3–0.9% smaller on single files and checkpoints, up to a third smaller than `0` on light fine-tunes; slower to decode |
-| `2` | `0` without block modes 11-12: on a light fine-tune 0.0701 of raw where `0` writes 0.0936, at 349 against 893 MB/s decode on one thread; the same file as `0` on everything else |
-| `"auto:<MB/s>"` | per block, whichever of `0` / `1` loads sooner from storage of that speed |
+| 11 public Hub repositories, 109 GB, the original float weights named as the reference | 14.6 % of raw; Hugging Face Xet (its own tool) 81.3 % |
+| seven importance-matrix repositories of three uploaders, 6.5-25.3 GB, original weights and matrix named | 0.03-0.15 % of raw; 882 files byte-identical |
+| ggufpacker's own showcase repository (bartowski/Llama-3.2-1B-Instruct-GGUF) and a second one (Qwen2.5-1.5B) | float file kept inside: ggufpacker 11.26 / 9.51 %, mlcodec 12.21 / 10.36 % — **ggufpacker is about 1 point smaller**. Original weights named outside: mlcodec 0.03 %. Rebuild 1.4-1.7x faster than ggufpacker |
 
-## Formats
+What it had to copy to get there: which products the uploader's compiler fused (a 64-bit mask per tensor, found by
+search; masks belong to a build, not a compiler), that llama.cpp keeps some levels in unsigned bytes, that the
+quantiser read an F16 file, the quantiser's unrounded scale, and the stable tie order of one sort. The idea of storing
+a recipe instead of each quantised file was published first by **ggufpacker** (2026-07) and arXiv 2610.19498; what
+differs here is that no uploader binary or recorded build is needed, and the float source can stay outside the
+archive.
 
-- `FDLS0001`: state dict; JSON footer, per-tensor entries, optional reference tensors.
-- `FDLT0001`: safetensors file wrapper; memory-mapped, tensor by tensor.
-- `FDLT2CKP` version 2: full checkpoint wrapper; JSON (or explicit pickle) metadata, tensor payloads, JSON footer.
-  A wrong `prev` (right shape, other values) is refused: the decoder verifies a 64-bit checksum of
-  every decoded block.
-- That same per-block checksum, kept inside the fdl4 stream and checked in the codec's own threads,
-  catches damaged payloads in `FDLS0001`, `FDLT0001`, `FDLT2CKP`, and (for the `FDL4STRM` fourth format,
-  below, via its BLAKE2b digests) `FDL4STRM`. The C decoder checks its input and does not read or
-  write out of bounds on damaged files. The checksum is not cryptographic. Files written by earlier
-  versions (with BLAKE2b digests in the footer) remain readable; version-0 fdl4 streams are read without
-  a checksum.
-- `FDL4STRM` version 1: streaming container of ordinary fdl4 block payloads, with a 48-byte header
-  and a 48-byte index entry per block holding offset, length, value count, payload digest and
-  reference-block digest. The per-block fdl4 checksum is not stored; integrity is the two BLAKE2b digests,
-  and readers rebuild a version-0 one-block header. It is local and new in 0.2.2.
+### 6. Hidden whole numbers
 
-`mlcodec.ints` (`FDLI` version 2 integer coder, `src_c/fdli.c`) and `mlcodec.rules` (`FDLRULE1` version 3),
-`mlcodec.replay` (`MLRSTEP1`), `mlcodec.versions` (`MLCVERS1`), and `mlcodec.gguf_repo` (`FDLGGUF1` versions 5-7)
-add further formats; see `SPEC.md`.
+Many float tables are really whole numbers times an exact step. `mlcodec.rules` finds the step from the values alone
+and rebuilds every float bit for bit.
 
-The `fdl4` bitstream is not frozen in 0.2.x: format version 1 (a per-block checksum) was added in 0.2.7, and block
-forms and wrappers were added (block modes 9-13, kind-4 dictionary; a reader from before a form rejects it); readers
-accept format versions 0 and 1 and reject unknown versions. Separately, checkpoint footer `kind`s `same` / `fdli` /
-`raw` and `ref_cast` / `pred` fields were added; readers reject unknown versions.
+| data | mlcodec | best other, same data |
+|---|---|---|
+| Silesia `sao`, the star catalogue OpenZL uses as its showcase | 2,085,613 bytes | OpenZL trained on this very file: 2,210,422; mlcodec decodes 3-15 % faster on 4 of 4 x86 servers, level on ARM |
+| ERA5 weather reanalysis, 720 fields | 5.6-5.8 bits a value | the best pcodec setting per field: 8.7-9.5 |
+| SDSS survey images, 11 frames | 4.64 bits a pixel | the archive 8.92; pcodec 10.45 |
 
-## Measured standing (do not treat as marketing until independently reproduced)
+Where floats hide no whole numbers it is level with pcodec and OpenZL, and pcodec decodes 3-4x faster. The same effect
+in pcodec was reported to its maintainer ([pcodec#435](https://github.com/pcodec/pcodec/issues/435)); a fix is in
+preparation. Write-up: [docs/HIDDEN_WHOLE_NUMBERS.md](docs/HIDDEN_WHOLE_NUMBERS.md).
 
-**Current full picture (all directions, closed ones included, today's test run): see [STATUS.md](STATUS.md).** The rows below are the 2026-11-24 snapshot.
+### 7. Exact checkpoints after every step (experimental, `mlcodec.replay`)
 
-On public runner CPUs, 2026-11-24, ZipNN timings exclude its input copies:
+The optimizer step is replayed in C — matching the arithmetic of PyTorch's fused AdamW kernel — and only the
+correction against the GPU's real result is stored, with the step's gradient: about 1.1 bytes per parameter per step,
+against 6.4-7.1 for a plain difference. Replay bits are identical on Linux x86-64, Linux ARM64, macOS and Windows.
 
-| data | mlcodec | ZipNN |
-|---|---:|---:|
-| fp32 checkpoint against the previous one | 76.9% | 79.2% |
-| fp32 single file | 83.15% | 83.16% |
-| 16-bit checkpoint against the previous one | 60.3% | 67.9% |
-| bf16 fine-tune vs base | 44.9–45.8% | 54.4–54.9% |
-| fp32 change, 4 threads | 1699 / 3480 MB/s | 608 / 1228 MB/s |
-| 16-bit single decode, 4 threads | 8062 MB/s | 9667 MB/s |
+### 8. Many fine-tunes of one base on one GPU (experimental, `mlcodec.versions`)
 
-A separate 1-thread A/B after the 0.2.5 short-code decoder path measured
-2375 -> 2563 MB/s median on 70 M float16 values, with identical compressed bytes and
-`code_hash` (`benchmarks/results/short8-ab-single.json`). This is not a direct
-replacement for the older 4-thread row above.
+The base stays on the card; each other version is a compact difference a Triton kernel turns back into the exact
+weights. Switching a SmolLM2-360M version takes 7.9-9.7 ms against 58.7 ms to upload a full copy (L4); a light
+fine-tune costs 12.6 % of a full copy, an instruction-tuned one 58.4 %. Serving throughput rises only 1.07-1.25x: the
+gain is memory, not speed.
 
-Real application, Pythia-410m 1.6 GB: plain write 5.07 s save / 4.60 s load;
-mlcodec single 42.2%, 3.82 / 2.31 s; delta 28.6%, 2.74 / 2.19 s, exact.
+### 9. Reliability
 
-New local reproduction, Pythia-70m 281.7 MB safetensors, step 101000 against step 100000:
-`mlcodec check` reported **30.3%**, 81 MB/s encode, 28 MB/s decode, restored file identical.
-`benchmarks/run_checkpoint_benchmark.py` on the same pair reported mlcodec **30.3%**,
-106/41 MB/s and zstd level 3 **58.5%**, 63/329 MB/s, both bit-exact. Generated Adam-like
-optimizer state from the same model: single 83.0%, delta 61.3%, delta 174/343 MB/s.
-This is one model and one spacing; it is a smoke test, not an independent study.
+- The same bytes on Linux x86-64, Linux ARM64, macOS ARM64 and Windows, for any thread count.
+- Every block carries a checksum of its decoded values: damaged data, or loading against the wrong base, raises an
+  error instead of returning numbers.
+- Address, undefined-behaviour and thread sanitizers on damaged inputs every release; a frozen-format test checks that
+  today's code reads version-1 files byte for byte.
 
-A clean Linux container with a locally built ZipNN wheel was also used for a new synthetic
-five-case reproduction (`benchmarks/results/docker-zipnn.json`, 800,000-byte cases, 3 repetitions,
-all rows bit-exact). At that small scale ZipNN matched `mlcodec` on fp32 size and was faster on
-fp32 decode, but `mlcodec` decoded true fp16 about 1.6x and bf16 fine-tune about 1.4x faster.
-This is a reproducibility check, not a replacement for full-size numbers.
+---
 
-A second clean-container run (`benchmarks/results/checkpoints-pt-multi.json`, four local real
-`.pt` checkpoints from two model families, spacings 1/5/8 epochs, 3 repetitions, all rows bit-exact)
-measured delta size ratios: mlcodec **75.6–83.5%**, zstd level 3 **91.9–92.6%**, ZipNN byte mode
-**82.8–83.4%**. Generated Adam-like state over the same models was **93.6–94.1%** single and
-**71.5–71.8%** delta. These are local reproducibility numbers on one machine, not an independent study;
-ZipNN here is a whole-file byte baseline, not tensor-aware delta.
+## Limitations
 
-## Limits / roadmap
+- Lossless only. For a smaller model at a quality cost, use quantisation.
+- A file coded against a previous checkpoint or a base needs that same reference to decode.
+- One file on its own is a tie with ZipNN, and ZipNN often decodes faster.
+- With the float file kept inside, ggufpacker is about 1 point smaller on its own repositories.
+- On dense large-scale pre-training the optimizer state gains little beyond a plain difference.
+- GGUF: one uploader's codebook files leave 1-2 % of blocks to a patch list (near-ties in the quantiser's search; cause
+  not pinned down). Exact re-quantisation of codebook types runs at 3-10 MB/s.
+- The Safetensors header (names, shapes, metadata) has no checksum of its own; `examples/safetensors_exact.py` stores
+  the file's SHA-256 next to it.
+- Framework hooks for FSDP, DeepSpeed and torch DCP are tested on CPU only.
+- Not a serving engine: GPU-side decoders that keep weights compressed while a model runs (DFloat11 and others) solve a
+  different problem.
 
-- No stable public format yet: no final name, patent decision or published spec.
-- Framework support uses callbacks plus official DCP/DeepSpeed state-dict APIs; it still does not replace native trainer writers or recover arbitrary DeepSpeed optimizer shards. CPU `gloo` resharding is validated locally, but GPU/NCCL and CPU FSDP full-state dicts are not. GPU tensor saves work, and loads accept an explicit torch `map_location`.
-- Random access is per tensor inside wrapper files; raw single-tensor files larger than RAM use the separate `FDL4STRM` path.
-- Optimizer state at normal 1,000-step spacing is near the noise floor; gains there are small.
-- Big-lab demand is unmeasured; storage arithmetic is real, willingness to pay is not proven.
-- Remaining speed loss on 16-bit single decode versus ZipNN is in the C entropy decoder, not the Python wrapper.
+## For coding agents
 
-The format-neutral 8-state decode experiment was run locally and rejected: it kept the compressed bytes
-identical but was slower, especially at four threads (`PERFORMANCE.md`, `benchmarks/results/decode-ab.json`).
+[AGENTS.md](AGENTS.md) tells coding agents when mlcodec fits a task, the exact commands and the licence rule;
+[llms.txt](llms.txt) gives the same in the llms.txt format. Type stubs: [`typing/mlcodec/`](typing/mlcodec).
 
-Next targets: public benchmark runner, independent reproduction, format freeze, patent decision,
-native replacement of framework writers, GPU/distributed validation and arbitrary DeepSpeed optimizer-state recovery.
+## Licence
+
+Copyright (c) 2026 Sofia Budman.
+
+- **Free** for personal use, study, research, and noncommercial organisations, under the
+  [PolyForm Noncommercial License 1.0.0](LICENSE.md).
+- **Commercial use needs a paid licence from the author**, including internal use inside a company and hosted
+  services: see [COMMERCIAL.md](COMMERCIAL.md), or reach the author through GitHub ([sofffik](https://github.com/sofffik)).
+- One table in the C sources comes from ggml (MIT); its notice is in [LICENSE.md](LICENSE.md).
+
+If you use mlcodec in published work, please cite it ([CITATION.cff](CITATION.cff)).
+Code written with AI coding assistants under the author's direction.
