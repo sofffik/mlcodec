@@ -321,3 +321,30 @@ Predictions for real sao on the runner (9V74-class, about 17.5 ms a decode):
 3. ints.decode's per-call container work (struct, cumsum, empty, pools) and the astype copies together 1.5-3 ms.
 What it decides: items that repeat checks already done, or copy data only to change its type, are mistakes to remove;
 if they add up to over 3 ms, removing them alone puts us level with OpenZL on 9V74 / Xeon.
+
+### Outcome of W1 (runs 47308846796 x86 EPYC 9V74 x2, 47308879916 ARM; results/runW1x86, runW1arm)
+
+Per decode, best of 30 (no wrappers): 14.25 / 14.37 ms on EPYC 9V74, 14.30 ms on ARM.
+| item | EPYC 9V74 | ARM |
+|---|---|---|
+| fdli_decode (19 streams, integer coder) | 7.41 | 7.44 |
+| fdlr_unrank (rules, C) | 1.15 | 0.69 |
+| fdli_unrank (integer coder, C) | 0.82 | 0.95 |
+| fdlr_apply (rule back to floats, C) | 0.72 | 0.65 |
+| fdlr_join (columns into records, C) | 0.58 | 1.11 |
+| fdlr_ints_into + lookup_into + addblk | 0.52 | 0.53 |
+| zlib.crc32 of the whole rebuilt file (Python) | 1.63 | 1.50 |
+| the rest of Python and numpy | 1.8 | 1.8 |
+1. HELD for C (11.2 / 11.4 ms), FAILED for Python: 3.4 / 3.3 ms, not 6-8.
+2. HELD: crc32 1.5-1.6 ms, the largest single non-coder item.
+3. FAILED on the high side: container work + astype together under 1 ms.
+NEW and larger than any item: the same machines decoded in 14.3 ms here but 17.4 ms (9V74) and 21.5 ms (ARM) in R1,
+where the timing was the best of 15 decodes right after the encode; here it is the best of 30 after one decode.
+
+## W2. Does our decode speed up with repetition, and why (jobs 15-16 x86 + 15 ARM; sao_warm_job.py)
+Prediction: decodes 1-15 are 15-40 % slower than decodes 16-60, with 2,000-4,000 minor page faults each in the early
+ones (the output and column arrays, 7-15 MB, mapped fresh from the system every time) and near 0 later; with glibc told
+to keep freed memory the early decodes are as fast as the late ones.
+What it decides: if so, (a) every earlier one-shot speed of ours was taken partly cold, OpenZL's one-shot numbers
+included, so the comparison must be redone with the same method for both; (b) our decode should reuse its buffers or
+allocate once, so that a single decode is as fast as a warm one - that is a real defect to fix.
