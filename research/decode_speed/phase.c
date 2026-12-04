@@ -24,6 +24,10 @@ int main(int argc, char **argv)
     { uint64_t nb, bs, o64; size_t j, cnt[256] = {0}; int f; memcpy(&bs, out + 16, 8); nb = bs ? (n + bs - 1) / bs : 0;    /* first byte of every block */
       for (j = 0; j < nb; j++) { memcpy(&o64, out + 24 + 20 * j, 8); cnt[out[o64]]++; }
       for (f = 0; f < 256; f++) if (cnt[f]) printf(" %d:%zu", f, cnt[f]);
+#if defined(FDL4_PROF)
+      { double tt; memset(fdl4_prof, 0, sizeof(fdl4_prof)); tt = now(); fdl4_decode2(W, out, len, R, back, n, 1); tt = now() - tt;
+        printf(" | form 8 passes, share of one decode: codes %.3f raw bits %.3f escapes %.3f undiff %.3f | k by gather %.0f of %.0f groups", fdl4_prof[0] / tt, fdl4_prof[1] / tt, fdl4_prof[2] / tt, fdl4_prof[3] / tt, fdl4_prof[5], fdl4_prof[4]); }
+#endif
       printf("\n"); }
     return 0;
 }

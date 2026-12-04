@@ -1,0 +1,47 @@
+mode phase job pair | 2026-12-04T09:53:08Z | 4 cpus |  INTEL(R) XEON(R) PLATINUM 8573C | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+Ubuntu clang version 21.1.8 (6ubuntu1)
+zipnn 0.5.4
+PH INTEL(R) XEON(R) PLATINUM 8573C | 4 cpus
+PH pythia-70m float32 pair | 282 MB | dev (before) | 0.3041 of raw | encode 468 | decode 747 | hash64 alone 8478 | memcpy 12467 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | 282 MB | new, AVX2 off (FDL4_NO_FX) | 0.3041 of raw | encode 468 | decode 745 | hash64 alone 8393 | memcpy 12341 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | 282 MB | new (AVX2 delta loop) | 0.3041 of raw | encode 464 | decode 803 | hash64 alone 8415 | memcpy 12326 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | 282 MB | new, no checksum check | 0.3041 of raw | encode 460 | decode 876 | hash64 alone 8339 | memcpy 12326 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | 282 MB | new, pass timers | 0.3041 of raw | encode 460 | decode 806 | hash64 alone 8373 | memcpy 12356 MB/s | block forms: 130:68 | form 8 passes, share of one decode: codes 0.071 raw bits 0.157 escapes 0.009 undiff 0.059
+PH pythia-70m float32 pair | 282 MB | dev (before) | 0.3041 of raw | encode 466 | decode 742 | hash64 alone 8497 | memcpy 12423 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | 282 MB | new, AVX2 off (FDL4_NO_FX) | 0.3041 of raw | encode 465 | decode 744 | hash64 alone 8332 | memcpy 12321 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | 282 MB | new (AVX2 delta loop) | 0.3041 of raw | encode 460 | decode 807 | hash64 alone 8406 | memcpy 12491 MB/s | block forms: 130:68
+PH pythia-70m float32 pair | ZipNN one call a tensor | 0.3509 of raw | decode 588 MB/s
+PH pythia-70m float32 pair | ZipNN one call on the whole buffer | 0.3510 of raw | decode 523 MB/s
+PH multiberts float32 pair | 534 MB | dev (before) | 0.8003 of raw | encode 414 | decode 991 | hash64 alone 8428 | memcpy 12376 MB/s | block forms: 2:128
+PH multiberts float32 pair | 534 MB | new, AVX2 off (FDL4_NO_FX) | 0.8003 of raw | encode 421 | decode 926 | hash64 alone 8290 | memcpy 12094 MB/s | block forms: 2:128
+PH multiberts float32 pair | 534 MB | new (AVX2 delta loop) | 0.8003 of raw | encode 428 | decode 992 | hash64 alone 8379 | memcpy 12236 MB/s | block forms: 2:128
+PH multiberts float32 pair | 534 MB | new, no checksum check | 0.8003 of raw | encode 428 | decode 1100 | hash64 alone 8251 | memcpy 12155 MB/s | block forms: 2:128
+PH multiberts float32 pair | 534 MB | new, pass timers | 0.8003 of raw | encode 429 | decode 988 | hash64 alone 8299 | memcpy 12121 MB/s | block forms: 2:128 | form 8 passes, share of one decode: codes 0.000 raw bits 0.000 escapes 0.000 undiff 0.000
+PH multiberts float32 pair | 534 MB | dev (before) | 0.8003 of raw | encode 433 | decode 996 | hash64 alone 8365 | memcpy 12095 MB/s | block forms: 2:128
+PH multiberts float32 pair | 534 MB | new, AVX2 off (FDL4_NO_FX) | 0.8003 of raw | encode 428 | decode 928 | hash64 alone 8395 | memcpy 12403 MB/s | block forms: 2:128
+PH multiberts float32 pair | 534 MB | new (AVX2 delta loop) | 0.8003 of raw | encode 421 | decode 990 | hash64 alone 8278 | memcpy 12148 MB/s | block forms: 2:128
+PH multiberts float32 pair | ZipNN one call a tensor | 0.8099 of raw | decode 875 MB/s
+PH multiberts float32 pair | ZipNN one call on the whole buffer | 0.8099 of raw | decode 569 MB/s
+PH smollm2 bf16 fine-tune pair | 724 MB | dev (before) | 0.4607 of raw | encode 496 | decode 866 | hash64 alone 8271 | memcpy 12166 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | new, AVX2 off (FDL4_NO_FX) | 0.4607 of raw | encode 496 | decode 868 | hash64 alone 8595 | memcpy 12406 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | new (AVX2 delta loop) | 0.4607 of raw | encode 500 | decode 1065 | hash64 alone 8495 | memcpy 12424 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | new, no checksum check | 0.4607 of raw | encode 481 | decode 1179 | hash64 alone 8374 | memcpy 12364 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | new, pass timers | 0.4607 of raw | encode 490 | decode 1056 | hash64 alone 8553 | memcpy 12458 MB/s | block forms: 0:7 8:339 | form 8 passes, share of one decode: codes 0.188 raw bits 0.406 escapes 0.090 undiff 0.154
+PH smollm2 bf16 fine-tune pair | 724 MB | dev (before) | 0.4607 of raw | encode 497 | decode 871 | hash64 alone 8411 | memcpy 12453 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | new, AVX2 off (FDL4_NO_FX) | 0.4607 of raw | encode 493 | decode 865 | hash64 alone 8385 | memcpy 12399 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | new (AVX2 delta loop) | 0.4607 of raw | encode 497 | decode 1065 | hash64 alone 8475 | memcpy 12456 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | ZipNN one call a tensor | 0.5325 of raw | decode 715 MB/s
+PH smollm2 bf16 fine-tune pair | ZipNN one call on the whole buffer | 0.5325 of raw | decode 464 MB/s
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | dev (before) | 0.4707 of raw | encode 486 | decode 845 | hash64 alone 8393 | memcpy 12195 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | new, AVX2 off (FDL4_NO_FX) | 0.4707 of raw | encode 472 | decode 847 | hash64 alone 8450 | memcpy 12303 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | new (AVX2 delta loop) | 0.4707 of raw | encode 483 | decode 1028 | hash64 alone 8374 | memcpy 12144 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | new, no checksum check | 0.4707 of raw | encode 468 | decode 1140 | hash64 alone 8471 | memcpy 12205 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | new, pass timers | 0.4707 of raw | encode 470 | decode 1017 | hash64 alone 8372 | memcpy 12056 MB/s | block forms: 0:18 8:454 | form 8 passes, share of one decode: codes 0.175 raw bits 0.384 escapes 0.086 undiff 0.146
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | dev (before) | 0.4707 of raw | encode 485 | decode 847 | hash64 alone 8300 | memcpy 12158 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | new, AVX2 off (FDL4_NO_FX) | 0.4707 of raw | encode 482 | decode 846 | hash64 alone 8368 | memcpy 12095 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | new (AVX2 delta loop) | 0.4707 of raw | encode 488 | decode 1031 | hash64 alone 8372 | memcpy 12186 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | ZipNN one call a tensor | 0.5383 of raw | decode 670 MB/s
+PH qwen2.5-0.5b bf16 fine-tune pair | ZipNN one call on the whole buffer | 0.5383 of raw | decode 458 MB/s
+ALL DONE
+FILES: result.txt 

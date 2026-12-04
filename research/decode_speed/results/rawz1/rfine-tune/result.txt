@@ -1,0 +1,27 @@
+mode phase job fine-tune | 2026-12-04T09:53:08Z | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+Ubuntu clang version 21.1.8 (6ubuntu1)
+zipnn 0.5.4
+PH AMD EPYC 7763 64-Core Processor | 4 cpus
+PH smollm2 bf16 fine-tune pair | 724 MB | dev (before) | 0.4607 of raw | encode 530 | decode 800 | hash64 alone 17179 | memcpy 18922 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | new, AVX2 off (FDL4_NO_FX) | 0.4607 of raw | encode 535 | decode 800 | hash64 alone 16816 | memcpy 19793 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | new (AVX2 delta loop) | 0.4607 of raw | encode 519 | decode 805 | hash64 alone 16779 | memcpy 18736 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | new, no checksum check | 0.4607 of raw | encode 521 | decode 836 | hash64 alone 17013 | memcpy 19161 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | new, pass timers | 0.4607 of raw | encode 527 | decode 803 | hash64 alone 17302 | memcpy 19559 MB/s | block forms: 0:7 8:339 | form 8 passes, share of one decode: codes 0.152 raw bits 0.600 escapes 0.065 undiff 0.101
+PH smollm2 bf16 fine-tune pair | 724 MB | dev (before) | 0.4607 of raw | encode 528 | decode 801 | hash64 alone 17766 | memcpy 19483 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | new, AVX2 off (FDL4_NO_FX) | 0.4607 of raw | encode 529 | decode 801 | hash64 alone 17830 | memcpy 19582 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | new (AVX2 delta loop) | 0.4607 of raw | encode 516 | decode 806 | hash64 alone 17063 | memcpy 18860 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | ZipNN one call a tensor | 0.5325 of raw | decode 941 MB/s
+PH smollm2 bf16 fine-tune pair | ZipNN one call on the whole buffer | 0.5325 of raw | decode 426 MB/s
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | dev (before) | 0.4707 of raw | encode 502 | decode 780 | hash64 alone 16452 | memcpy 19287 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | new, AVX2 off (FDL4_NO_FX) | 0.4707 of raw | encode 506 | decode 780 | hash64 alone 17121 | memcpy 19420 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | new (AVX2 delta loop) | 0.4707 of raw | encode 509 | decode 784 | hash64 alone 17123 | memcpy 19176 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | new, no checksum check | 0.4707 of raw | encode 504 | decode 817 | hash64 alone 15883 | memcpy 19497 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | new, pass timers | 0.4707 of raw | encode 505 | decode 784 | hash64 alone 17146 | memcpy 19493 MB/s | block forms: 0:18 8:454 | form 8 passes, share of one decode: codes 0.143 raw bits 0.575 escapes 0.063 undiff 0.097
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | dev (before) | 0.4707 of raw | encode 514 | decode 781 | hash64 alone 17379 | memcpy 19382 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | new, AVX2 off (FDL4_NO_FX) | 0.4707 of raw | encode 509 | decode 780 | hash64 alone 16400 | memcpy 19181 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | new (AVX2 delta loop) | 0.4707 of raw | encode 510 | decode 785 | hash64 alone 17114 | memcpy 18932 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | ZipNN one call a tensor | 0.5383 of raw | decode 752 MB/s
+PH qwen2.5-0.5b bf16 fine-tune pair | ZipNN one call on the whole buffer | 0.5383 of raw | decode 427 MB/s
+ALL DONE
+FILES: result.txt 

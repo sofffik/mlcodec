@@ -1,0 +1,29 @@
+mode phase job bf16 | 2026-12-04T10:19:06Z | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
+mlcodec 0.2.11 integer coder True
+Ubuntu clang version 21.1.8 (6ubuntu1)
+zipnn 0.5.4
+PH AMD EPYC 9V74 80-Core Processor | 4 cpus
+PH smollm2 bf16 fine-tune pair | 724 MB | dev (before) | 0.4607 of raw | encode 622 | decode 917 | hash64 alone 28864 | memcpy 17382 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | raw bits: gathers (FX_RAWZ=1) | 0.4607 of raw | encode 622 | decode 1070 | hash64 alone 28953 | memcpy 17343 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | raw bits: shuffled words, k by gather (FX_RAWZ=2) | 0.4607 of raw | encode 627 | decode 1255 | hash64 alone 28972 | memcpy 16865 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | new default (FX_RAWZ=3: words and k by shuffles) | 0.4607 of raw | encode 627 | decode 1279 | hash64 alone 29009 | memcpy 17187 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | new, pass timers | 0.4607 of raw | encode 622 | decode 1249 | hash64 alone 28930 | memcpy 16939 MB/s | block forms: 0:7 8:339 | form 8 passes, share of one decode: codes 0.188 raw bits 0.468 escapes 0.090 undiff 0.146 | k by gather 2 of 44305656 groups
+PH smollm2 bf16 fine-tune pair | 724 MB | dev (before) | 0.4607 of raw | encode 625 | decode 916 | hash64 alone 29064 | memcpy 17217 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | raw bits: gathers (FX_RAWZ=1) | 0.4607 of raw | encode 624 | decode 1072 | hash64 alone 29038 | memcpy 17374 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | raw bits: shuffled words, k by gather (FX_RAWZ=2) | 0.4607 of raw | encode 623 | decode 1252 | hash64 alone 29017 | memcpy 17342 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | 724 MB | new default (FX_RAWZ=3: words and k by shuffles) | 0.4607 of raw | encode 625 | decode 1281 | hash64 alone 28921 | memcpy 17440 MB/s | block forms: 0:7 8:339
+PH smollm2 bf16 fine-tune pair | ZipNN one call a tensor | 0.5325 of raw | decode 1194 MB/s
+PH smollm2 bf16 fine-tune pair | ZipNN one call on the whole buffer | 0.5325 of raw | decode 610 MB/s
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | dev (before) | 0.4707 of raw | encode 601 | decode 896 | hash64 alone 28903 | memcpy 17172 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | raw bits: gathers (FX_RAWZ=1) | 0.4707 of raw | encode 603 | decode 1039 | hash64 alone 28809 | memcpy 16832 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | raw bits: shuffled words, k by gather (FX_RAWZ=2) | 0.4707 of raw | encode 601 | decode 1206 | hash64 alone 28271 | memcpy 16997 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | new default (FX_RAWZ=3: words and k by shuffles) | 0.4707 of raw | encode 596 | decode 1229 | hash64 alone 28822 | memcpy 16939 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | new, pass timers | 0.4707 of raw | encode 604 | decode 1210 | hash64 alone 28828 | memcpy 16967 MB/s | block forms: 0:18 8:454 | form 8 passes, share of one decode: codes 0.174 raw bits 0.442 escapes 0.086 undiff 0.138 | k by gather 1614 of 59389313 groups
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | dev (before) | 0.4707 of raw | encode 600 | decode 897 | hash64 alone 28974 | memcpy 17102 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | raw bits: gathers (FX_RAWZ=1) | 0.4707 of raw | encode 606 | decode 1041 | hash64 alone 28874 | memcpy 16992 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | raw bits: shuffled words, k by gather (FX_RAWZ=2) | 0.4707 of raw | encode 598 | decode 1189 | hash64 alone 28744 | memcpy 16773 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | 988 MB | new default (FX_RAWZ=3: words and k by shuffles) | 0.4707 of raw | encode 601 | decode 1234 | hash64 alone 28923 | memcpy 17027 MB/s | block forms: 0:18 8:454
+PH qwen2.5-0.5b bf16 fine-tune pair | ZipNN one call a tensor | 0.5383 of raw | decode 1014 MB/s
+PH qwen2.5-0.5b bf16 fine-tune pair | ZipNN one call on the whole buffer | 0.5383 of raw | decode 598 MB/s
+ALL DONE
+FILES: result.txt 
