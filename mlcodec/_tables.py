@@ -433,7 +433,10 @@ def _decode_records(b, threads):
     def field(off, fd, k, part, extra):
         def job():
             if k == 0:
-                col = R._decode(part, 1, False)            # the CRC of the whole record stream covers it
+                # the CRC of the whole record stream covers it; rank and rule bodies write straight into the records
+                col = R._decode(part, 1, False, (fd, rec, rs, off, nrec) if nrec else None)
+                if col is None:
+                    return
                 if col.shape != (nrec,) or col.dtype.itemsize != fd.itemsize:
                     raise ValueError("record stream: a float field of another shape")
                 col = col.astype(fd, copy=False)
