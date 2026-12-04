@@ -70,7 +70,8 @@ def _load():
 
 def crc32(data, value=0):
     """zlib.crc32(data, value) of the bytes of data (bytes, bytearray, memoryview or a numpy array, read without a copy),
-    with the CPU's carry-less multiply or CRC instructions where it has them (fdli_crc32): the same value, 5-10x faster"""
+    with the CPU's carry-less multiply or CRC instructions where it has them (fdli_crc32): the same value, about 3x
+    faster than zlib (7.25 MB: 0.51 ms against 1.63 ms, AMD EPYC 9V74)"""
     a = np.ascontiguousarray(data).reshape(-1).view(np.uint8) if isinstance(data, np.ndarray) else np.frombuffer(data, np.uint8)
     try:
         lib = _load()
