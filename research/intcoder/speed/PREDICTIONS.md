@@ -348,3 +348,22 @@ to keep freed memory the early decodes are as fast as the late ones.
 What it decides: if so, (a) every earlier one-shot speed of ours was taken partly cold, OpenZL's one-shot numbers
 included, so the comparison must be redone with the same method for both; (b) our decode should reuse its buffers or
 allocate once, so that a single decode is as fast as a warm one - that is a real defect to fix.
+
+### Outcome of W2 (runs 47309455358 x86, 47309500695 ARM; results/runW2x86, runW2arm)
+FAILED: there is no warm-up. Decodes 3-60 have 0-2 page faults and the same time (EPYC 9V74 14.2-14.6 ms, EPYC 7763
+17.4-18.5, ARM 14.5-16.1); only decode no. 2 has 488 faults (+0.5-1 ms); glibc's keep-freed-memory setting changes nothing.
+So R1 (17.4 ms on a 9V74, 21.5 on ARM) and W1/W2 (14.3 on a 9V74 and on ARM) differ because they ran on DIFFERENT
+hosts of the same CPU name: the same code on the same CPU model varies by 20-50 % between runner hosts. A comparison
+is only valid inside one job, and one job per CPU model is too few; OpenZL must be measured in turn with ours.
+
+## W3. Fast CRC-32 (fdli_crc32), then ours and OpenZL measured in turn (jobs 0 + 17-20 x86, 0 + 13 + 17 ARM)
+Change (no change to stored bytes; tests/test_format_frozen.py passes): every CRC-32 of the package (the rebuilt file,
+the columns, the copy and rank pieces) through fdli_crc32 = carry-less multiply folding on x86-64, the CRC32X
+instruction on AArch64, slicing by 8 elsewhere; the .tobytes() copies before the CRC removed. Laptop: equal to zlib on
+20,000 + 5,002 cases; 7.25 MB in 0.40 ms against zlib's 3.61 ms.
+Predictions:
+1. crc32 1.5-1.6 ms -> 0.15-0.35 ms on the runner (x86 and ARM); the ARM instruction path passes the test there.
+2. sao decode 14.3 -> 12.8-13.2 ms on a 9V74 / ARM host (-1.1 to -1.5 ms).
+3. Paired, 5 rounds a machine: OpenZL trained still faster on most x86 hosts and on ARM, by 5-20 % instead of 16-36 %.
+What it decides: if 3 holds, the remaining gap is the coder itself (about half the decode, 2.2-2.5 x pcodec on the
+same numbers) - format 2 with a vectorised symbol loop; the front-end C items (unrank, apply, join: 2-3 ms) next.

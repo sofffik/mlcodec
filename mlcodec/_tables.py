@@ -146,7 +146,7 @@ def encode_table(a, level=1, threads=None, effort=1, explain=None):
     nrows, ncols = v.shape
     t = _threads(threads)
     head = TABLE_MAGIC + struct.pack("<BQII", 1, nrows, ncols, BLOCK)
-    tail = struct.pack("<I", zlib.crc32(cols.tobytes()) & 0xFFFFFFFF)
+    tail = struct.pack("<I", ints.crc32(cols))
     notes = [""] * ncols
     if nrows == 0 or ncols == 0:
         return head + b"\0" + tail
@@ -229,7 +229,7 @@ def decode_table(blob, threads=None):
         raise
     except Exception as e:
         raise ValueError("rule table: damaged data (%s)" % type(e).__name__)
-    if zlib.crc32(out.tobytes()) & 0xFFFFFFFF != struct.unpack("<I", bytes(b[-4:]))[0]:
+    if ints.crc32(out) != struct.unpack("<I", bytes(b[-4:]))[0]:
         raise ValueError("rule table: checksum mismatch of the decoded values")
     return np.ascontiguousarray(out.T)
 
@@ -396,7 +396,7 @@ def encode_records(data, dtype, offset=0, level=1, threads=None, effort=1, expla
         explain.extend(text for _, text in sorted(notes))
     tailb = data[offset + nrec * rs:]
     return (RECORD_MAGIC + struct.pack("<BQQQIH", 1, len(data), offset, nrec, rs, len(fields)) + data[:offset] + struct.pack("<I", len(tailb)) + tailb
-            + b"".join(parts) + struct.pack("<I", zlib.crc32(data) & 0xFFFFFFFF))
+            + b"".join(parts) + struct.pack("<I", ints.crc32(data)))
 
 
 def decode_records(blob, threads=None):
@@ -411,7 +411,7 @@ def decode_records(blob, threads=None):
         raise
     except Exception as e:
         raise ValueError("record stream: damaged data (%s)" % type(e).__name__)
-    if zlib.crc32(out) & 0xFFFFFFFF != struct.unpack("<I", bytes(b[-4:]))[0]:
+    if ints.crc32(out) != struct.unpack("<I", bytes(b[-4:]))[0]:
         raise ValueError("record stream: checksum mismatch of the decoded bytes")
     return out
 
@@ -535,7 +535,7 @@ def encode_calibrated(img, gain, back=None, form="sdss", level=1, threads=None, 
     body = _put(n.ravel(), level, _threads(threads), effort, stride=a.shape[1])
     exc = struct.pack("<Q", k) + (_put(np.diff(idx, prepend=0), level, 1, effort) + _put(R._ordi(a.ravel()[idx]), level, 1, effort) if k else b"")
     return (CAL_MAGIC + struct.pack("<BBBBQQ", 1, f, drop, int(g.ndim == 2) | (2 if b is not None else 0), a.shape[0], a.shape[1]) + body + exc
-            + struct.pack("<I", zlib.crc32(a.tobytes()) & 0xFFFFFFFF))
+            + struct.pack("<I", ints.crc32(a)))
 
 
 def decode_calibrated(blob, gain, back=None, threads=None):
@@ -570,7 +570,7 @@ def decode_calibrated(blob, gain, back=None, threads=None):
         raise
     except Exception as e:
         raise ValueError("calibrated image: damaged data (%s)" % type(e).__name__)
-    if zlib.crc32(out.tobytes()) & 0xFFFFFFFF != struct.unpack("<I", bytes(bm[-4:]))[0]:
+    if ints.crc32(out) != struct.unpack("<I", bytes(bm[-4:]))[0]:
         raise ValueError("calibrated image: checksum mismatch (damaged stream, or another calibration than the one it was written with)")
     return out.reshape(H, W)
 
