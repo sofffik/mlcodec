@@ -40,10 +40,19 @@ original: lower is better.
 | GGUF repositories when the original weights and the importance matrix are available | **0.03-0.15 %** | ggufpacker, which keeps the float file inside: 9.5-11.3 % |
 | an exact checkpoint after every optimizer step | about 1.1 bytes per parameter | 6.4-7.1 for a plain difference |
 
+## Where the code is
+
+This branch (`main`) is the front page. **The library, the C sources and the tests live on the
+[`dev`](https://github.com/sofffik/mlcodec/tree/dev) branch** — start there to read or build it.
+
 ## Quick start
 
 ```bash
-pip install mlcodec        # not on PyPI yet
+pip install mlcodec        # not on PyPI yet; until it is, install from source:
+
+git clone -b dev https://github.com/sofffik/mlcodec.git && cd mlcodec
+pip install .              # compiles the C libraries (clang, gcc or zig; on Windows: pip install ziglang)
+python -c "import mlcodec; print(mlcodec.__version__)"
 ```
 
 ### Command line
