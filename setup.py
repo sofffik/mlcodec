@@ -24,6 +24,10 @@ class BuildPyWithLib(build_py):
         stale = os.path.join(self.build_lib, 'mlcodec', '_lib')   # files left by an earlier build must not ship
         if os.path.isdir(stale):
             shutil.rmtree(stale)
+        # The package-data globs were expanded in finalize_options(), BEFORE build_lib.py existed to fill
+        # mlcodec/_lib, so that list holds no libraries and the wheel would ship without them. Expand them
+        # again now that the libraries are on disk. A tree that happened to hold a previous build hid this.
+        self.data_files = self.get_data_files()
         super().run()
 
 
