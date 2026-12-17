@@ -48,10 +48,7 @@ This branch (`main`) is the front page. **The library, the C sources and the tes
 ## Quick start
 
 ```bash
-pip install mlcodec        # not on PyPI yet; until it is, install from source:
-
-git clone -b dev https://github.com/sofffik/mlcodec.git && cd mlcodec
-pip install .              # compiles the C libraries (clang, gcc or zig; on Windows: pip install ziglang)
+pip install mlcodec        # source distribution: pip compiles the C libraries (needs clang or gcc; on Windows the build fetches zig itself)
 python -c "import mlcodec; print(mlcodec.__version__)"
 ```
 

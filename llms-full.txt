@@ -22,7 +22,7 @@ Free for personal, research and noncommercial use. **Any commercial use needs a 
 ([details](#licence)).
 
 ```bash
-pip install mlcodec        # not on PyPI yet: until it is published, ask the author for a wheel
+pip install mlcodec        # source distribution: pip compiles the C libraries (needs clang or gcc; on Windows the build fetches zig itself)
 ```
 
 New here? [GUIDE.md](GUIDE.md) explains in plain words what it is for, how to use it, what was found and what the
@@ -434,7 +434,7 @@ mlcodec 65-66%, ZipNN 65-67%. The large savings always come from a second, relat
 ### Install
 
 ```bash
-pip install mlcodec            # not on PyPI yet: until then, install from a wheel you were given
+pip install mlcodec            # source distribution: pip compiles the C libraries (needs clang or gcc; on Windows the build fetches zig itself)
 pip install "mlcodec[torch]"   # for PyTorch checkpoints
 ```
 
@@ -645,7 +645,7 @@ state, and fine-tunes stored as a difference to their base model. Restored files
 ## Install
 
 ```bash
-pip install mlcodec                # not on PyPI yet (ask the author for a wheel); wheels for Linux x86-64/ARM64, macOS, Windows; needs numpy
+pip install mlcodec                # source distribution: pip compiles the C libraries (needs clang or gcc; on Windows the build fetches zig itself); needs numpy
 pip install "mlcodec[torch]"       # PyTorch checkpoint support
 ```
 

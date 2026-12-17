@@ -26,7 +26,7 @@ state, and fine-tunes stored as a difference to their base model. Restored files
 ## Install
 
 ```bash
-pip install mlcodec                # not on PyPI yet (ask the author for a wheel); wheels for Linux x86-64/ARM64, macOS, Windows; needs numpy
+pip install mlcodec                # source distribution: pip compiles the C libraries (needs clang or gcc; on Windows the build fetches zig itself); needs numpy
 pip install "mlcodec[torch]"       # PyTorch checkpoint support
 ```
 

@@ -58,7 +58,7 @@ mlcodec 65-66%, ZipNN 65-67%. The large savings always come from a second, relat
 ### Install
 
 ```bash
-pip install mlcodec            # not on PyPI yet: until then, install from a wheel you were given
+pip install mlcodec            # source distribution: pip compiles the C libraries (needs clang or gcc; on Windows the build fetches zig itself)
 pip install "mlcodec[torch]"   # for PyTorch checkpoints
 ```
 

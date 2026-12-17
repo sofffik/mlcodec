@@ -6,7 +6,7 @@
 > Free for personal, research and noncommercial use (PolyForm Noncommercial 1.0.0); any commercial use,
 > including internal company use, requires a written licence from the author, Sofia Budman.
 
-Install: `pip install mlcodec` (optional extras: `mlcodec[torch]`; not on PyPI yet: until it is published, ask the author for a wheel). CLI: `mlcodec compress fine.safetensors -b
+Install: `pip install mlcodec` (optional extras: `mlcodec[torch]`; on PyPI as a source distribution: pip compiles the C libraries (needs clang or gcc; on Windows the build fetches zig itself)). CLI: `mlcodec compress fine.safetensors -b
 base.safetensors -o fine.fdlt`, then `mlcodec decompress fine.fdlt -b base.safetensors -o fine.safetensors`.
 
 ```python
