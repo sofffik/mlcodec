@@ -29,30 +29,25 @@ jobs:
           grep -q 'src_c/fdl4.c' files.txt
           ! grep -qE '\.(dll|so|dylib|lib|pdb)$' files.txt
           echo "sdist contents checked"
-      - name: diagnose the native build on this platform
-        run: |
-          set -x
-          which clang cc gcc || true
-          mkdir -p /tmp/x && tar -xzf dist/*.tar.gz -C /tmp/x
-          cd /tmp/x/mlcodec-*
-          python build_lib.py; echo "build_lib.py exit=$?"
-          ls -la mlcodec/_lib/ || echo "NO _lib DIRECTORY"
       - name: install it from scratch and round-trip
+        # Run the check from /tmp: started in the checkout, Python imports the mlcodec/ source
+        # folder beside it (no built libraries there) instead of the package that was installed.
         run: |
           python -m venv /tmp/v
           /tmp/v/bin/python -m pip install --upgrade pip
           /tmp/v/bin/python -m pip install numpy
           /tmp/v/bin/python -m pip install --no-cache-dir dist/*.tar.gz
-          ls -la /tmp/v/lib/python3.12/site-packages/mlcodec/_lib/ || echo "NO _lib IN THE INSTALLED PACKAGE"
+          cd /tmp
           /tmp/v/bin/python - <<'PY'
           import numpy as np, mlcodec
+          assert "site-packages" in mlcodec.__file__, "imported the checkout, not the installed package: " + mlcodec.__file__
           rng = np.random.default_rng(0)
           base = rng.standard_normal(200000).astype(np.float32)
           fine = base + rng.standard_normal(200000).astype(np.float32) * 0.01
           blob = mlcodec.compress(fine, ref=base)
           back = mlcodec.decompress(blob, fine.dtype, fine.shape, ref=base)
           assert back.tobytes() == fine.tobytes(), "round trip not bit-exact"
-          print("installed, imported, bit-exact:", mlcodec.__version__)
+          print("installed, imported from", mlcodec.__file__, "- bit-exact:", mlcodec.__version__)
           PY
       - uses: actions/upload-artifact@v4
         with:

@@ -24,11 +24,6 @@ class BuildPyWithLib(build_py):
         stale = os.path.join(self.build_lib, 'mlcodec', '_lib')   # files left by an earlier build must not ship
         if os.path.isdir(stale):
             shutil.rmtree(stale)
-        # setuptools computes build_py.data_files lazily and caches it, and egg_info reads it BEFORE this
-        # method runs, while mlcodec/_lib is still empty on a clean checkout. The cached list then holds no
-        # libraries and the wheel ships without them. Drop the cache so the package-data globs are expanded
-        # again now that the libraries are on disk. A tree that already held an earlier build hid this.
-        self.__dict__.pop('data_files', None)
         super().run()
 
 
