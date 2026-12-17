@@ -1,9 +1,8 @@
-# The sdist must carry everything `pip install mlcodec` needs to build the native libraries,
-# and none of the built libraries themselves: those belong only in a platform wheel.
+# The sdist must carry everything `pip install mlcodec` needs to build the native libraries.
+# Nothing here may exclude mlcodec/_lib: setuptools applies these rules to the WHEEL as well,
+# and the wheel is the only place the built libraries travel. CI asserts the sdist holds none.
 include build_lib.py
 recursive-include src_c *.c *.h
 include LICENSE.md COMMERCIAL.md AUTHORS CHANGELOG.md SPEC.md
 recursive-include tests *.py
 prune .github
-prune mlcodec/_lib
-global-exclude *.dll *.so *.dylib *.lib *.pdb *.exp *.obj *.o *.pyc
