@@ -29,6 +29,14 @@ jobs:
           grep -q 'src_c/fdl4.c' files.txt
           ! grep -qE '\.(dll|so|dylib|lib|pdb)$' files.txt
           echo "sdist contents checked"
+      - name: diagnose the native build on this platform
+        run: |
+          set -x
+          which clang cc gcc || true
+          mkdir -p /tmp/x && tar -xzf dist/*.tar.gz -C /tmp/x
+          cd /tmp/x/mlcodec-*
+          python build_lib.py; echo "build_lib.py exit=$?"
+          ls -la mlcodec/_lib/ || echo "NO _lib DIRECTORY"
       - name: install it from scratch and round-trip
         run: |
           python -m venv /tmp/v
