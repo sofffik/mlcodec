@@ -64,3 +64,5 @@ w.save("step1.fdlt", state1); w.save("step2.fdlt", state2); w.close()
 - `torch_load` without `map_location` returns float32 / float16 / integer tensors as NumPy arrays (same bytes); pass
   `map_location="cpu"` (or a device) for PyTorch tensors.
 - Metadata is JSON by default; `allow_pickle=True` only for trusted files.
+
+Code written with AI coding assistants under the author's direction.
