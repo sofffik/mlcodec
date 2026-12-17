@@ -348,7 +348,7 @@ tensor arithmetic: 2.8 s to switch, against 1.3 s to upload a full copy. 7B has 
 
 ## For coding agents
 
-[AGENTS.md](AGENTS.md), the same text as [CLAUDE.md](CLAUDE.md) and [GEMINI.md](GEMINI.md), tells coding agents
+[AGENTS.md](AGENTS.md) tells coding agents
 when mlcodec fits a task, the exact commands, and the licence rule. [llms.txt](llms.txt) gives the same in the
 llms.txt format, and [llms-full.txt](llms-full.txt) holds all of this documentation in one file.
 
@@ -613,7 +613,7 @@ internal use inside a company, needs a written licence from the author, Sofia Bu
 [COMMERCIAL.md](COMMERCIAL.md).
 
 ====================================================================================================
-## Notes for coding agents (same text as CLAUDE.md and GEMINI.md)
+## Notes for coding agents (the text of AGENTS.md)
 Source: AGENTS.md
 ====================================================================================================
 
