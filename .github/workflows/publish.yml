@@ -43,6 +43,7 @@ jobs:
           /tmp/v/bin/python -m pip install --upgrade pip
           /tmp/v/bin/python -m pip install numpy
           /tmp/v/bin/python -m pip install --no-cache-dir dist/*.tar.gz
+          ls -la /tmp/v/lib/python3.12/site-packages/mlcodec/_lib/ || echo "NO _lib IN THE INSTALLED PACKAGE"
           /tmp/v/bin/python - <<'PY'
           import numpy as np, mlcodec
           rng = np.random.default_rng(0)
