@@ -1,6 +1,0 @@
-03:44:05 === 6 jobs
-03:44:13 started wait_big_exact_12 attempt 1
-04:15:06 done wait_big_exact_12 in 31 min
-04:15:26 started big_VF_11 attempt 1
-04:48:29 done big_VF_11 in 33 min
-04:48:35 started big_W12_11 attempt 1

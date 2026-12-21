@@ -1,8 +1,7 @@
-# The sdist must carry everything `pip install mlcodec` needs to build the native libraries:
-# the build script and the C sources. Built libraries do not belong in it; the publish
-# workflow builds from a clean checkout and asserts that no compiled file rides along.
-include build_lib.py
-recursive-include src_c *.c *.h
-include LICENSE.md COMMERCIAL.md AUTHORS CHANGELOG.md SPEC.md
+include GUIDE.md
+recursive-include benchmarks *.py
+recursive-include docs *.md *.json
+recursive-include examples *.py *.ipynb
 recursive-include tests *.py
-prune .github
+include rust/Cargo.toml rust/Cargo.lock rust/benchmark.py rust/build.py
+recursive-include rust/src *.rs

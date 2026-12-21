@@ -1,7 +1,0 @@
-# Which part of T12m8 costs the steps: one part at a time, seed 11; then the second seed. The first line waits for big_exact_12, which the previous runner started on this machine.
-wait_big_exact_12|while pgrep -f "big_scratc[h].py" > /dev/null; do sleep 30; done
-big_VF_11|python /content/prep_wiki.py && ARM=VF SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
-big_W12_11|python /content/prep_wiki.py && ARM=W12 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
-big_M8_11|python /content/prep_wiki.py && ARM=M8 SEED=11 STEPS=4000 python /content/big_scratch.py /content/big_out
-big_exact_12|grep -qx big_exact_12 /content/jobs/done.txt || (python /content/prep_wiki.py && ARM=exact SEED=12 STEPS=4000 python /content/big_scratch.py /content/big_out)
-big_T12m8_12|python /content/prep_wiki.py && ARM=T12m8 SEED=12 STEPS=4000 python /content/big_scratch.py /content/big_out

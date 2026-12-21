@@ -1,2 +1,0 @@
-import subprocess
-print(subprocess.run("date +%H:%M:%S; uptime; nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv,noheader; ps aux | grep -E '[b]ig_scratch|[p]rep_wiki' | awk '{print $2,$10,$12,$13,$14}' ; free -g | head -2; df -h /content | tail -1; ls -la /content/ck_* /content/big_out 2>&1 | tail -6; tail -c 400 /content/jobs/big_T12m8_11.log; cat /content/jobs/done.txt /content/jobs/failed.txt 2>&1", shell=True, capture_output=True, text=True).stdout)

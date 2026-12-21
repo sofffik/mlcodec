@@ -1,34 +1,0 @@
-system: Linux-x86_64
-cpu: AMD EPYC 9V74 80-Core Processor, 4 threads
-[transformers] PyTorch was not found. Models won't be available and only tokenizers, configuration and file/data utilities can be used.
-Generating test split:   0%|          | 0/4358 [00:00<?, ? examples/s]Generating test split: 100%|██████████| 4358/4358 [00:00<00:00, 767274.35 examples/s]
-Generating train split:   0%|          | 0/1801350 [00:00<?, ? examples/s]Generating train split:   8%|▊         | 140000/1801350 [00:00<00:01, 1396130.13 examples/s]Generating train split:  16%|█▌        | 289000/1801350 [00:00<00:01, 1445095.00 examples/s]Generating train split:  24%|██▍       | 435000/1801350 [00:00<00:00, 1446567.98 examples/s]Generating train split:  32%|███▏      | 581000/1801350 [00:00<00:00, 1449297.14 examples/s]Generating train split:  42%|████▏     | 753000/1801350 [00:00<00:00, 1543346.94 examples/s]Generating train split:  55%|█████▍    | 989675/1801350 [00:00<00:00, 1493952.75 examples/s]Generating train split:  63%|██████▎   | 1140675/1801350 [00:00<00:00, 1494893.03 examples/s]Generating train split:  76%|███████▋  | 1374675/1801350 [00:00<00:00, 1517733.68 examples/s]Generating train split:  89%|████████▉ | 1608675/1801350 [00:01<00:00, 1529251.95 examples/s]Generating train split:  98%|█████████▊| 1764675/1801350 [00:01<00:00, 1534810.12 examples/s]Generating train split: 100%|██████████| 1801350/1801350 [00:01<00:00, 1503822.35 examples/s]
-Generating validation split:   0%|          | 0/3760 [00:00<?, ? examples/s]Generating validation split: 100%|██████████| 3760/3760 [00:00<00:00, 1065220.06 examples/s]
-[transformers] Token indices sequence length is longer than the specified maximum sequence length for this model (7349561 > 131072). Running this sequence through the model will result in indexing errors
-### Qwen/Qwen2.5-0.5B-Instruct: 7.35 M ids, vocabulary seen 150565, stored as uint32 = 29.4 MB
-   zstd -19  28.26% (2.1 MB/s) | zstd -9  32.60% (54 MB/s) | xz -9  24.82% (1.6 MB/s)
-   fitted on the same data (OPTIMISTIC, the model's own cost is not paid): order-0 10.43 bits = 32.58%
-   sequential adaptive, cost of the model included: order-0 10.51 bits = 32.83%
-   sequential adaptive order-1, context hashed to   1024 buckets: 11.31 bits = 35.34%
-   sequential adaptive order-1, context hashed to   4096 buckets: 11.60 bits = 36.25%
-   sequential adaptive order-1, context hashed to  16384 buckets: 11.75 bits = 36.72%
-   sequential adaptive order-1, context hashed to  65536 buckets: 11.80 bits = 36.87%
-   sequential adaptive order-1, context hashed to 262144 buckets: 11.80 bits = 36.89%
-   held-out order-1 (counts from the first half, cost on the second): 11.74 bits = 36.69%
-   note: a 32-bit slot per id is how datasets store them; against a 17-bit packing of this vocabulary the shares are 1.88x larger
-TOKENS DONE
-[transformers] PyTorch was not found. Models won't be available and only tokenizers, configuration and file/data utilities can be used.
-[transformers] Token indices sequence length is longer than the specified maximum sequence length for this model (7501928 > 8192). Running this sequence through the model will result in indexing errors
-### HuggingFaceTB/SmolLM2-360M: 7.50 M ids, vocabulary seen 49152, stored as uint32 = 30.0 MB
-   zstd -19  27.52% (2.2 MB/s) | zstd -9  31.66% (54 MB/s) | xz -9  24.09% (1.7 MB/s)
-   fitted on the same data (OPTIMISTIC, the model's own cost is not paid): order-0 10.35 bits = 32.34%
-   sequential adaptive, cost of the model included: order-0 10.38 bits = 32.43%
-   sequential adaptive order-1, context hashed to   1024 buckets: 10.01 bits = 31.30%
-   sequential adaptive order-1, context hashed to   4096 buckets: 10.26 bits = 32.07%
-   sequential adaptive order-1, context hashed to  16384 buckets: 10.40 bits = 32.51%
-   sequential adaptive order-1, context hashed to  65536 buckets: 10.44 bits = 32.62%
-   sequential adaptive order-1, context hashed to 262144 buckets: 10.44 bits = 32.62%
-   held-out order-1 (counts from the first half, cost on the second): 10.41 bits = 32.52%
-   note: a 32-bit slot per id is how datasets store them; against a 17-bit packing of this vocabulary the shares are 1.88x larger
-TOKENS DONE
-ALL DONE

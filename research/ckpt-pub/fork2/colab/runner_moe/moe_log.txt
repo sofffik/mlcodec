@@ -1,7 +1,0 @@
-
-==== start 2026-11-26 21:02 | NVIDIA L4 | data edu | variants ['exact', 'T12m8'] | seeds [11]
-
-==== start 2026-11-26 21:06 | NVIDIA L4 | data edu | variants ['exact', 'T12m8'] | seeds [11]
-WikiText-103 tokenised on this machine
-FineWeb-Edu: 60.0 M training tokens, 2.0 M held-out tokens (first 2000 documents held out)
-model: 559 M weights in total, 453 M in experts, about 219 M used per token; 16 x 512 tokens per step, 600 steps

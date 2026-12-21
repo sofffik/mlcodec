@@ -1,8 +1,0 @@
-mode lawopt job 2 | 4 cpus |  Intel(R) Xeon(R) 6975P-C | Python 3.12.16 | free GB: /   91G /mnt   91G
-mlcodec 0.2.11 integer coder True
-Fetching 25 files:   0%|          | 0/25 [00:00<?, ?it/s]Fetching 25 files:   4%|▍         | 1/25 [00:06<02:37,  6.54s/it]Fetching 25 files:   8%|▊         | 2/25 [00:10<01:53,  4.95s/it]Fetching 25 files:  12%|█▏        | 3/25 [00:13<01:31,  4.14s/it]Fetching 25 files:  16%|█▌        | 4/25 [00:16<01:14,  3.56s/it]Fetching 25 files:  20%|██        | 5/25 [00:16<00:50,  2.51s/it]Fetching 25 files:  24%|██▍    
-unsloth/Qwen3.5-0.8B-GGUF: 25 file(s), 14.08 GB | outside reference: None
-LAWOPT unsloth/Qwen3.5-0.8B-GGUF | laws=predict | container 12.14 % of raw (1.709 GB) | pack 191 s = 73.7 MB/s | rebuild 120 s = 117.1 MB/s | EXACT (sha256)
-LAWOPT unsloth/Qwen3.5-0.8B-GGUF | laws=fast    | container 12.33 % of raw (1.735 GB) | pack 143 s = 98.4 MB/s | rebuild 79 s = 179.2 MB/s | EXACT (sha256)
-LAWOPT DONE
-FILES: result.txt 

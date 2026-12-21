@@ -1,8 +1,0 @@
-=== 2026-11-30 22:19 | Tesla T4 | torch 2.14.1+cu130 | kernel triton
---- base Qwen2.5-1.5B: 1544 M 16-bit values (3.09 GB)
-   Qwen2.5-1.5B-Instruct                  ladder 4-8-16      37.6% of a full copy, exact both ways (checksums), packed in 120 s; float32 extras 0, missing 0
-   Qwen2.5-Math-1.5B                      ladder whole      100.0% of a full copy, exact both ways (checksums), packed in 78 s; float32 extras 0, missing 0
-   on the card: base 3.09 GB + versions 4.25 GB; a full copy each would take 6.17 GB
-   switch with the kernel: Qwen2.5-1.5B-Instr 37.3 ms, Qwen2.5-Math-1.5B 36.7 ms | full copy from pinned RAM: 252.6 ms
-   serving 40 requests over 2 versions + base, 16 tokens each: ours 20.4 tok/s, full-copy reload 17.5 tok/s (x1.17); identical outputs: True
-VERSIONS DONE

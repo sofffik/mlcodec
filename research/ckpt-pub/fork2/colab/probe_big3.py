@@ -1,2 +1,0 @@
-import subprocess
-print(subprocess.run("date +%H:%M:%S; uptime; pgrep -fa 'big_scratc[h].py' | cut -c1-120; tail -n 2 /content/big_out/curve.jsonl | cut -c1-120; tail -c 300 /content/jobs/x_exact_12.log; echo; cat /content/jobs/done.txt /content/jobs/failed.txt 2>/dev/null | tr '\n' ' '; nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv,noheader", shell=True, capture_output=True, text=True, executable="/bin/bash").stdout)

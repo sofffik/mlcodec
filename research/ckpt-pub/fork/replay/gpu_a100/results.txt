@@ -1,7 +1,0 @@
-=== 2026-11-26 22:57 | NVIDIA A100-SXM4-40GB | torch 2.14.1+cu130 | CUDA 13.0 | replay lib libreplay.so
-EleutherAI/pythia-160m, 162.3 M parameters, loss 6.307, fused AdamW {"lr": 0.0001, "betas": [0.9, 0.95], "eps": 1e-08, "weight_decay": 0.1}
-   step 20->21, all 162322944 values: C replay = GPU  w 99.7052%  m 59.0725%  v 87.4755%  | replay 1.74 s one thread | gradient values exactly bf16: 99.28%
-   step 21->22, all 162322944 values: C replay = GPU  w 99.7695%  m 58.1918%  v 87.6170%  | replay 1.78 s one thread | gradient values exactly bf16: 99.31%
-   step 22->23, all 162322944 values: C replay = GPU  w 99.6930%  m 52.2550%  v 86.6964%  | replay 1.69 s one thread | gradient values exactly bf16: 99.27%
-RESULT NVIDIA A100-SXM4-40GB: NOT 100% - see above
-DONE

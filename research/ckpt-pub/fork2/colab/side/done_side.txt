@@ -1,4 +1,0 @@
-bench_done
-bench2_done
-bench3_done
-mx_done

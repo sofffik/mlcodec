@@ -1,4 +1,0 @@
-=== 2026-12-01 08:37 | Tesla T4 | torch 2.14.1+cu130 | phase stats
-   lossless full distribution, bf16 logits, vocabulary axis: ours compact 202442 B/token (1.50x; raw 303872 B/token), zstd -19 228575 B/token, round trip exact
-   lossless full distribution, bf16 logits, position axis: ours compact 201321 B/token (1.51x; raw 303872 B/token), zstd -19 217468 B/token, round trip exact
-   lossless full distribution, bf16 logits, position axis, difference to the previous token: ours compact 208266 B/token (1.46x; raw 303872 B/token), zstd -19 225088 B/token, round trip exact

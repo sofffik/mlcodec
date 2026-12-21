@@ -1,92 +1,0 @@
-system: Linux-x86_64
-/dev/root       145G   48G   98G  33% /
-[notice] To update, run: pip install --upgrade pip
-cpu: INTEL(R) XEON(R) PLATINUM 8573C, 4 threads, 15 GB RAM; torch 2.15.0+cpu
-Generating test split:   0%|          | 0/4358 [00:00<?, ? examples/s]Generating test split: 100%|██████████| 4358/4358 [00:00<00:00, 453410.15 examples/s]
-Generating train split:   0%|          | 0/1801350 [00:00<?, ? examples/s]Generating train split:   6%|▌         | 109000/1801350 [00:00<00:01, 1084390.74 examples/s]Generating train split:  13%|█▎        | 228000/1801350 [00:00<00:01, 1142586.34 examples/s]Generating train split:  21%|██        | 373000/1801350 [00:00<00:01, 1275350.32 examples/s]Generating train split:  31%|███       | 555000/1801350 [00:00<00:01, 1240697.54 examples/s]Generating train split:  41%|████▏     | 744000/1801350 [00:00<00:00, 1243824.92 examples/s]Generating train split:  48%|████▊     | 869000/1801350 [00:00<00:00, 1243985.35 examples/s]Generating train split:  59%|█████▊    | 1054675/1801350 [00:00<00:00, 1237438.01 examples/s]Generating train split:  68%|██████▊   | 1231675/1801350 [00:01<00:00, 1215373.97 examples/s]Generating train split:  79%|███████▉  | 1418675/1801350 [00:01<00:00, 1206755.18 examples/s]Generating train split:  86%|████████▌ | 1547675/1801350 [00:01<00:00, 1200619.21 examples/s]Generating train split:  93%|█████████▎| 1671675/1801350 [00:01<00:00, 1209740.94 examples/s]Generating train split: 100%|██████████| 1801350/1801350 [00:01<00:00, 1231560.21 examples/s]Generating train split: 100%|██████████| 1801350/1801350 [00:01<00:00, 1221849.58 examples/s]
-Generating validation split:   0%|          | 0/3760 [00:00<?, ? examples/s]Generating validation split: 100%|██████████| 3760/3760 [00:00<00:00, 794447.79 examples/s]
-[transformers] Token indices sequence length is longer than the specified maximum sequence length for this model (4906342 > 131072). Running this sequence through the model will result in indexing errors
-### (1) KV cache of Qwen/Qwen2.5-0.5B-Instruct over 8192 tokens, as a server would hold it
-[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
-Loading weights:   0%|          | 0/290 [00:00<?, ?it/s]Loading weights:  43%|████▎     | 124/290 [00:00<00:00, 1134.21it/s]Loading weights:  84%|████████▍ | 243/290 [00:00<00:00, 1149.48it/s]Loading weights: 100%|██████████| 290/290 [00:00<00:00, 1218.43it/s]
-[transformers] `past_key_values`/`cache_params` are deprecated. Use `cache` instead.
-   fp16 keys      50.3 MB | ours fast  86.02% ( 940/1624 MB/s) | ours compact  85.97% ( 504/1041) | zstd -19  92.19% ( 5.1/ 738) | exponent byte entropy 3.88 bits
-   fp16 values    50.3 MB | ours fast  85.47% (1031/1540 MB/s) | ours compact  85.38% ( 505/1002) | zstd -19  89.67% ( 5.4/ 809) | exponent byte entropy 3.96 bits
-   fp16 TOTAL   100.7 MB | ours fast 85.74% | ours compact 85.67% | zstd -19 90.93%
-   bf16 keys      50.3 MB | ours fast  67.60% (1041/2203 MB/s) | ours compact  67.35% ( 523/1020) | zstd -19  76.43% ( 2.5/ 352) | exponent byte entropy 2.88 bits
-   bf16 values    50.3 MB | ours fast  67.03% (1043/2159 MB/s) | ours compact  66.81% ( 524/1005) | zstd -19  75.14% ( 2.5/ 467) | exponent byte entropy 2.96 bits
-   bf16 TOTAL   100.7 MB | ours fast 67.31% | ours compact 67.08% | zstd -19 75.78%
-### (2) tokenised training data: 4.9 M token ids of WikiText-103
-   vocabulary 151643, so a dataset stores them as uint32
-   uint32   19.6 MB | zstd -19  28.49% ( 2.1/ 757 MB/s) | zstd -9  32.71% | ours (ids read as floats)  61.20% | order-0 entropy of the ids 10.41 bits ->  32.54% | order-1  6.14 bits ->  19.20%
-   uint16 not possible for this vocabulary
-KV TOKENS DONE
-### (1) KV cache of HuggingFaceTB/SmolLM2-360M over 8192 tokens, as a server would hold it
-[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
-Loading weights:   0%|          | 0/290 [00:00<?, ?it/s]Loading weights:  56%|█████▌    | 161/290 [00:00<00:00, 1567.89it/s]Loading weights: 100%|██████████| 290/290 [00:00<00:00, 1574.64it/s]
-Traceback (most recent call last):
-  File "/home/runner/work/bench-runner/bench-runner/w/kv_tokens.py", line 51, in <module>
-    out = model(x, use_cache=True)
-          ^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
-    return self._call_impl(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
-    return forward_call(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/transformers/utils/deprecation.py", line 178, in wrapped_func
-    return func(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/transformers/utils/generic.py", line 1040, in wrapper
-    output = func(self, *args, **kwargs)
-             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/transformers/models/llama/modeling_llama.py", line 459, in forward
-    outputs: BaseModelOutputWithPast = self.model(
-                                       ^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
-    return self._call_impl(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
-    return forward_call(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/transformers/utils/deprecation.py", line 178, in wrapped_func
-    return func(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/transformers/utils/generic.py", line 1186, in wrapper
-    output = func(self, *args, **kwargs)
-             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/transformers/utils/output_capturing.py", line 361, in wrapper
-    outputs = func(self, *args, **kwargs)
-              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/transformers/models/llama/modeling_llama.py", line 394, in forward
-    hidden_states = decoder_layer(
-                    ^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
-    return self._call_impl(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
-    return forward_call(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/transformers/modeling_layers.py", line 124, in forward_with_checkpointing
-    return forward(self, *args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/transformers/utils/deprecation.py", line 178, in wrapped_func
-    return func(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/transformers/models/llama/modeling_llama.py", line 299, in forward
-    hidden_states, _ = self.self_attn(
-                       ^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1787, in _wrapped_call_impl
-    return self._call_impl(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/torch/nn/modules/module.py", line 1798, in _call_impl
-    return forward_call(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/transformers/utils/deprecation.py", line 178, in wrapped_func
-    return func(*args, **kwargs)
-           ^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/bench-runner/bench-runner/w/env/lib/python3.12/site-packages/transformers/models/llama/modeling_llama.py", line 244, in forward
-    query_states = self.q_proj(hidden_states).view(hidden_shape).transpose(1, 2)
-                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-RuntimeError: cannot reshape tensor of 0 elements into shape [1, 0, -1, 64] because the unspecified dimension size -1 can be any value and is ambiguous
-ALL DONE

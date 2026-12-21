@@ -1,15 +1,0 @@
-Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1628.49it/s]
-=== 2026-11-29 07:47 llama.cpp 918fe46
-convert rc 0 INFO:hf-to-gguf:Model successfully exported to /content/gguf/m-f16.gguf
-quantize Q8_0 rc 0
-quantize Q4_K_M rc 0
-  F16: 0.99 GB file
-  Q8_0: 0.53 GB file
-  Q4_K_M: 0.40 GB file
-llama.cpp F16     cap 0.5 GB: -ngl 25/25 (CUDA buffers 0.00 GB), prefill 12172.1 tok/s, generation 140.10 tok/s (depth 512), perplexity 13.8785 +/- 0.8954
-llama.cpp F16     cap 0.7 GB: -ngl 25/25 (CUDA buffers 0.00 GB), prefill 10694.4 tok/s, generation 138.36 tok/s (depth 512), perplexity 13.8785 +/- 0.8954
-llama.cpp Q8_0    cap 0.5 GB: -ngl 25/25 (CUDA buffers 0.00 GB), prefill 11464.5 tok/s, generation 255.93 tok/s (depth 512), perplexity 13.9350 +/- 0.9007
-llama.cpp Q8_0    cap 0.7 GB: -ngl 25/25 (CUDA buffers 0.00 GB), prefill 9813.9 tok/s, generation 254.89 tok/s (depth 512), perplexity 13.9350 +/- 0.9007
-llama.cpp Q4_K_M  cap 0.5 GB: -ngl 25/25 (CUDA buffers 0.00 GB), prefill 8284.7 tok/s, generation 277.28 tok/s (depth 512), perplexity 14.2649 +/- 0.9285
-llama.cpp Q4_K_M  cap 0.7 GB: -ngl 25/25 (CUDA buffers 0.00 GB), prefill 9011.8 tok/s, generation 276.84 tok/s (depth 512), perplexity 14.2649 +/- 0.9285
-LLAMA DONE

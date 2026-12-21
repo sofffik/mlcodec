@@ -1,4 +1,0 @@
-first moments: 162.3 M values, 6.0% exact zeros
-   mlcodec fast      80.99% of float32 = 25.92 bits per value  (1050 MB/s, exact round trip)
-   mlcodec compact   80.89% of float32 = 25.89 bits per value  (949 MB/s, exact round trip)
-   zstd -19           88.59% of float32 = 28.35 bits per value

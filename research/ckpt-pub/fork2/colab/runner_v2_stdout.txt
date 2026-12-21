@@ -1,3 +1,0 @@
-08:30:29 === 17 jobs (the list is re-read before every job, so lines can be appended while it runs)
-08:33:51 could not get A100 - e3cc38c8........&variant=GPU&accelerator=A100: Service Unavailable
-08:33:51 no machine available, waiting 5 min

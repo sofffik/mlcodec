@@ -1,2 +1,0 @@
-import subprocess
-print(subprocess.run("nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader; nvidia-smi --query-gpu=utilization.gpu,clocks.sm,clocks.max.sm,temperature.gpu,power.draw,clocks_throttle_reasons.active --format=csv,noheader; ps aux --sort=-%cpu | awk 'NR<=6{print $2,$3,$4,$11,$12,$13,$14}'; uptime", shell=True, capture_output=True, text=True, executable="/bin/bash").stdout)

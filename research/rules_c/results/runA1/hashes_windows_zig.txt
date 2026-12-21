@@ -1,8 +1,0 @@
-HASH | offset rule, float32 field   |    82069 bytes | d5c58bb87acfaa76
-HASH | ranks, float32 field         |    60026 bytes | 9fbd921fea623fb5
-HASH | plain rule, float64 angles   |    86599 bytes | d1cb7b9e2f86fbe5
-HASH | plain rule, signed float64   |   162841 bytes | 77d8ede4c87d657e
-HASH | decimal grid                 |    64705 bytes | f842d11aaa8011eb
-HASH | no rule                      |    71026 bytes | a50cb925bb17c9fb
-HASH | table                        |    94899 bytes | 4884e9f654ea2aca
-HASH | effort 0                     |    82069 bytes | d5c58bb87acfaa76

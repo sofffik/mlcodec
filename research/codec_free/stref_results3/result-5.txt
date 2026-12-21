@@ -1,12 +1,0 @@
-mode stref job 5 | 4 cpus |  AMD EPYC 9V45 96-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
-mlcodec 0.2.11 integer coder True
-Fetching 3 files:   0%|          | 0/3 [00:00<?, ?it/s]Fetching 3 files:  33%|███▎      | 1/3 [00:05<00:10,  5.03s/it]Fetching 3 files:  67%|██████▋   | 2/3 [00:05<00:02,  2.36s/it]Fetching 3 files: 100%|██████████| 3/3 [00:43<00:00, 18.62s/it]Fetching 3 files: 100%|██████████| 3/3 [00:43<00:00, 14.50s/it]
-HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced: 3 GGUF files, 7.81 GB | upstream: google/gemma-4-12B-it | 1 of 1 safetensors files, 23.92 GB, chain HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced -> google/gemma-4-12B-it
-without upstream: 95.29 % of raw | pack 63 s = 124 MB/s
-  upstream weights: 233 of 719 tensors paired with a tensor of model.safetensors
-   Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf     96.82 % ->  79.56 % of its size
-   mmproj-Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced-BF16.gg  40.37 % ->  33.90 % of its size
-   mtp-gemma-4-12B-it.gguf                                     88.46 % ->  88.46 % of its size
-STREPO HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced | upstream google/gemma-4-12B-it (23.92 GB, named, not stored) | without it 95.29 % of raw -> with it 78.83 % | pack 18 MB/s (without: 124) | rebuild EXACT (all 3 files, sha256), 56 MB/s | total 818 s
-STREF DONE
-FILES: result.txt 

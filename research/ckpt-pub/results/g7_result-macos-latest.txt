@@ -1,2 +1,0 @@
-system: Darwin arm64
-not needed on this system

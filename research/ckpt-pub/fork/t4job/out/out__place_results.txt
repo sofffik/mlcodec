@@ -1,1 +1,0 @@
-=== 2026-11-29 07:28, torch 2.14.1+cu130, Tesla T4, 15.6 GB card; Qwen/Qwen2.5-7B: 28 layers, width 3584, 28/4 heads, ffn 18944, vocab 152064, tied False

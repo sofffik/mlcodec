@@ -1,9 +1,0 @@
-system: MINGW64_NT-10.0-26100-x86_64
-Successfully installed mlcodec-0.2.11
-machine: Windows AMD64, python 3.12.10, mlcodec 0.2.11, replay lib replay.dll
-fused   497551 values: replay hash 385c69acd9571cc1 (SAME AS laptop) | correction hash 2f3023d7b198a86a (SAME AS laptop) | laptop's corrections decode bit-exact: True | replay = GPU: w 100.0000% m 100.0000% v 100.0000%
-foreach 497551 values: replay hash 7ffe9ebb532425a2 (SAME AS laptop) | correction hash 2bed74b009aca59e (SAME AS laptop) | laptop's corrections decode bit-exact: True | replay = GPU: w 100.0000% m 100.0000% v 100.0000%
-timing fused   one thread: 6.26 ns per value -> 1.02 s per step for 162M parameters
-timing foreach one thread: 5.49 ns per value -> 0.89 s per step for 162M parameters
-ALL CHECKS PASSED
-ALL DONE

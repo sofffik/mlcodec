@@ -1,13 +1,0 @@
-mode stref job 9 | 4 cpus |  Intel(R) Xeon(R) 6975P-C | Python 3.12.16 | free GB: /   91G /mnt   91G
-mlcodec 0.2.11 integer coder True
-Fetching 8 files:   0%|          | 0/8 [00:00<?, ?it/s]Fetching 8 files:  12%|█▎        | 1/8 [00:07<00:51,  7.30s/it]Fetching 8 files:  25%|██▌       | 2/8 [00:09<00:24,  4.09s/it]Fetching 8 files:  38%|███▊      | 3/8 [00:09<00:11,  2.31s/it]Fetching 8 files:  50%|█████     | 4/8 [00:13<00:11,  2.86s/it]Fetching 8 files:  62%|██████▎   | 5/8 [00:14<00:07,  2.34s/it]Fetching 8 files:  75%|███████▌  | 6/8 [00:
-Serveurperso/OmniVoice-GGUF: 8 GGUF files, 6.40 GB | upstream: k2-fsa/OmniVoice | 2 of 2 safetensors files, 3.26 GB, chain Serveurperso/OmniVoice-GGUF -> k2-fsa/OmniVoice
-without upstream: 38.71 % of raw | pack 85 s = 75 MB/s
-  upstream weights: 797 of 798 tensors paired with a tensor of model.safetensors, up1__model.safetensors
-   omnivoice-base-F32.gguf                                     81.81 % ->   0.06 % of its size
-   omnivoice-tokenizer-F32.gguf                                62.21 % ->   2.17 % of its size
-   omnivoice-tokenizer-BF16.gguf                                2.71 % ->   0.00 % of its size
-   omnivoice-base-BF16.gguf                                     0.02 % ->   0.00 % of its size
-STREPO Serveurperso/OmniVoice-GGUF | upstream k2-fsa/OmniVoice (3.26 GB, named, not stored) | without it 38.71 % of raw -> with it 0.28 % | pack 67 MB/s (without: 75) | rebuild EXACT (all 8 files, sha256), 168 MB/s | total 275 s
-STREF DONE
-FILES: result.txt 

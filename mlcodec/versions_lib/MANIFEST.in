@@ -1,7 +1,0 @@
-include GUIDE.md
-recursive-include benchmarks *.py
-recursive-include docs *.md *.json
-recursive-include examples *.py *.ipynb
-recursive-include tests *.py
-include rust/Cargo.toml rust/Cargo.lock rust/benchmark.py rust/build.py
-recursive-include rust/src *.rs

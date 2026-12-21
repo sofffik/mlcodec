@@ -1,9 +1,0 @@
-mode zdiag job 0 | 2026-12-03T13:21:31Z | 4 cpus |  AMD EPYC 9V74 80-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
-mlcodec 0.2.11 integer coder True
-ZD file Qwen/Qwen2.5-0.5B bf16: raw 988.1 MB | ours fast 66.6158 % | ZipNN 66.6080 % | difference +0.0078 points = +76795 bytes
-ZD tensors <= 1M           96 tensors     88.1 MB | ours 67.4066 % | ZipNN 67.3646 % | ours - ZipNN +36961 bytes
-ZD tensors <= 64K values  121 tensors      0.1 MB | ours 82.8845 % | ZipNN 65.8640 % | ours - ZipNN +24357 bytes
-ZD tensors > 1M            73 tensors    899.8 MB | ours 66.5358 % | ZipNN 66.5341 % | ours - ZipNN +15477 bytes
-ZD our stream headers and indexes 21100 bytes | blocks by form {1: 1, 6: 48, 7: 610, 14: 48} | bytes in blocks of other forms 79309
-ZD form-7 blocks, 493982720 values: raw plane 493982720 bytes (8 bits a value) | code-length tables 78514 | segment lengths 19520 | codes 164026460 = 2.6564 bits a value against the order-0 entropy 2.6142 (prefix-code loss +2604468 bytes)
-FILES: result.txt 

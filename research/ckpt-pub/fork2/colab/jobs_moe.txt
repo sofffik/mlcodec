@@ -1,5 +1,0 @@
-# MoE from scratch (Sofi's 2+3), exact vs T12m8, 600 steps x 16 x 512 tokens, both held-out sets
-moe_wiki_11|DATA=wiki SEEDS=11 STEPS=600 python /content/moe_scratch.py /content/moe_out
-moe_edu_11|DATA=edu SEEDS=11 STEPS=600 python /content/moe_scratch.py /content/moe_out
-moe_wiki_12|DATA=wiki SEEDS=12 STEPS=600 python /content/moe_scratch.py /content/moe_out
-moe_edu_12|DATA=edu SEEDS=12 STEPS=600 python /content/moe_scratch.py /content/moe_out

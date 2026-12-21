@@ -1,13 +1,0 @@
-mode stref job 11 | 4 cpus |  AMD EPYC 7763 64-Core Processor | Python 3.12.16 | free GB: /   87G /mnt   87G
-mlcodec 0.2.11 integer coder True
-Fetching 24 files:   0%|          | 0/24 [00:00<?, ?it/s]Fetching 24 files:   4%|▍         | 1/24 [00:02<00:49,  2.15s/it]Fetching 24 files:   8%|▊         | 2/24 [00:03<00:31,  1.42s/it]Fetching 24 files:  12%|█▎        | 3/24 [00:03<00:23,  1.14s/it]Fetching 24 files:  17%|█▋        | 4/24 [00:06<00:34,  1.73s/it]Fetching 24 files:  21%|██        | 5/24 [00:08<00:37,  1.98s/it]Fetching 24 files:  25%|██▌    
-bartowski/Qwen2.5-0.5B-Instruct-GGUF: 24 GGUF files, 9.85 GB | upstream: Qwen/Qwen2.5-0.5B-Instruct | 1 of 1 safetensors files, 0.99 GB, chain bartowski/Qwen2.5-0.5B-Instruct-GGUF -> Qwen/Qwen2.5-0.5B-Instruct
-without upstream: 9.20 % of raw | pack 146 s = 67 MB/s
-  upstream weights: 290 of 290 tensors paired with a tensor of model.safetensors
-   Qwen2.5-0.5B-Instruct-f16.gguf                              84.31 % ->   0.16 % of its size
-   Qwen2.5-0.5B-Instruct-IQ2_M.gguf                             3.75 % ->   3.72 % of its size
-   Qwen2.5-0.5B-Instruct-IQ3_M.gguf                             1.42 % ->   1.42 % of its size
-   Qwen2.5-0.5B-Instruct-IQ3_XS.gguf                            0.00 % ->   0.00 % of its size
-STREPO bartowski/Qwen2.5-0.5B-Instruct-GGUF | upstream Qwen/Qwen2.5-0.5B-Instruct (0.99 GB, named, not stored) | without it 9.20 % of raw -> with it 0.70 % | pack 66 MB/s (without: 67) | rebuild EXACT (all 24 files, sha256), 169 MB/s | total 398 s
-STREF DONE
-FILES: result.txt 
