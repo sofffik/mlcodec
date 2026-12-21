@@ -4497,6 +4497,16 @@ Matching bytes alone cannot establish that positions, masks and hidden states pe
 
 ### Reproduce the measurements
 
+To try a real edit, start with two small nonempty files. Supply the older file first.
+The script reads local bytes without executing the contents. It prints the median time
+for each method and checks the model outputs. A lower `local` time than `prefix` means
+searching beyond the first difference paid for itself on this pair.
+
+```bash
+python -m pip install numpy
+python benchmarks/bench_dsc_attention.py --files before.py after.py
+```
+
 For the four synthetic cases, run these commands from the repository root in a POSIX shell.
 
 ```bash
@@ -4641,6 +4651,27 @@ Source: docs/DSC.ru.md
 со случайными весами. Помощник в редакторе может использовать другую модель.
 Если она учитывает весь предыдущий текст или точную позицию слова, совпадения
 самого текста уже недостаточно.
+
+## Как попробовать на своём коде
+
+Сохраните две версии одного небольшого файла, например до и после исправления
+функции. Из корня этой ветки репозитория запустите команды ниже. Вместо
+`before.py` и `after.py` укажите пути к старой и новой версиям. Скрипт читает
+их локально как данные. Он не выполняет код из файлов и не меняет их.
+
+```bash
+python -m pip install numpy
+python benchmarks/bench_dsc_attention.py --files before.py after.py
+```
+
+Сравните время `local` с `prefix`. Если `local` меньше, поиск фрагментов
+окупился на этой правке. Строка `full` показывает время полного расчёта,
+а `dictionary` — предыдущего способа поиска. Для пробы без своих файлов
+замените `--files before.py after.py` на `--scenarios`.
+
+Скрипт сверяет результаты вычислений и измеряет время. Чтобы он помогал
+настоящему ИИ-ревьюеру, ещё нужно подключить обученную модель, учесть позиции
+слов и проверить качество ответов и расход памяти на серии правок.
 
 ## Что показал секундомер
 

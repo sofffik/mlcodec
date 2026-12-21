@@ -170,6 +170,16 @@ Matching bytes alone cannot establish that positions, masks and hidden states pe
 
 ### Reproduce the measurements
 
+To try a real edit, start with two small nonempty files. Supply the older file first.
+The script reads local bytes without executing the contents. It prints the median time
+for each method and checks the model outputs. A lower `local` time than `prefix` means
+searching beyond the first difference paid for itself on this pair.
+
+```bash
+python -m pip install numpy
+python benchmarks/bench_dsc_attention.py --files before.py after.py
+```
+
 For the four synthetic cases, run these commands from the repository root in a POSIX shell.
 
 ```bash

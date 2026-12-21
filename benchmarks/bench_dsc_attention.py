@@ -1,6 +1,7 @@
 """Time a new revision with full, prefix-only and local attention computation.
 
-Use --scenarios for a quick check or --history REPO for real file revisions.
+Use --files BEFORE AFTER for your own files, --scenarios for a quick check,
+or --history REPO for real file revisions.
 CSV rows contain seconds. The summary goes to stderr.
 """
 import argparse
@@ -76,6 +77,11 @@ def measure(pairs, output, repeats=4):
         del cached
     if not count:
         raise ValueError("no revision pairs")
+    if count == 1:
+        print(f"All layers matched the full pass. Median edit time over {repeats} runs:", file=sys.stderr)
+        for name in methods:
+            print(f"{name}: {1000 * totals[name]:.3f} ms", file=sys.stderr)
+        return
     print(f"{count} pairs, {repeats} repeats. Times in seconds sum the median for each edit.",
           file=sys.stderr)
     print("The original was measured once per pair.", file=sys.stderr)
@@ -85,13 +91,27 @@ def measure(pairs, output, repeats=4):
     print(f"Local reuse beat prefix reuse in {wins} of {count} pairs.", file=sys.stderr)
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--files", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
+                        help="two nonempty local files, older version first")
     inputs.add_argument("--history", metavar="REPO", help="full mlcodec clone with dev history")
     inputs.add_argument("--scenarios", action="store_true", help="four small synthetic edits")
-    args = parser.parse_args()
-    if args.scenarios:
+    args = parser.parse_args(argv)
+    if args.files:
+        try:
+            old, new = (path.read_bytes() for path in args.files)
+        except OSError as exc:
+            parser.error(str(exc))
+        if not old or not new:
+            parser.error("both files must be nonempty")
+        measure([("local", "edited", old, new)], sys.stdout)
+    elif args.scenarios:
         measure(scenarios(), sys.stdout, repeats=8)
     else:
         measure(history_pairs(args.history), sys.stdout)
+
+
+if __name__ == "__main__":
+    main()
