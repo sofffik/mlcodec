@@ -6,10 +6,12 @@ Replay stores each gradient, predicts the update with a deterministic C implemen
 then encodes any differences from the optimizer's actual output. A prediction can differ
 from the original kernel without losing any bits.
 
-[Open the GPU experiment in Google Colab](https://colab.research.google.com/github/sofffik/mlcodec/blob/26677556d0c9d19b93913c242f5932128e1537dd/replay/Replay_Colab.ipynb) · [Notebook source](Replay_Colab.ipynb)
+[Open the GPU experiment in Google Colab](https://colab.research.google.com/github/sofffik/mlcodec/blob/b962c8c9adf70ccbe5fd1556dc1d1bf50a6e788b/replay/Replay_Colab.ipynb) · [Notebook source](Replay_Colab.ipynb)
 
-The notebook checks every parameter, Adam moment and counter, measures bytes per step,
-then verifies a branch, rollback and repeated update. It labels CPU runs separately.
+The notebook trains a second model with plain AdamW on identical batches and checks
+every weight, moment and counter against both models. It reports bytes for gradients,
+corrections and headers, times a full restore, then verifies a branch and rollback.
+CPU runs are labeled separately. The pinned notebook uses Replay 0.2.1.
 
 ## Install
 
