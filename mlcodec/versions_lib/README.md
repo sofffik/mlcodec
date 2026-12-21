@@ -25,9 +25,9 @@ python -m pip install ".[safetensors]"
 
 The standalone package uses PyTorch and NumPy. It runs independently of the main
 mlcodec package and its C libraries. During installation setuptools tries to build a
-small C++ extension for the CPU scan and bit packing in `add()`. Without a working compiler it falls
+small C++ extension for packing and decoding CPU deltas. Without a working compiler it falls
 back to NumPy. On CUDA a compatible Triton installation enables the fused kernel.
-PyTorch operations handle CPU and CUDA without Triton.
+PyTorch handles switches when the accelerated path is unavailable.
 
 ## Try it without a download
 

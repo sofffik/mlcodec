@@ -21,9 +21,10 @@ versions took 7.9-9.7 ms on an L4 against 58.7 ms to upload a full copy from pin
     other = VersionStore.load(fresh_base, "versions.mlcv")
 
 Parameters that are not 16-bit (float32 norms, ...) are kept as full copies per version when they differ.
-Without Triton (CPU, or a GPU without it) the same switch runs as torch operations: correct, slower.
+CUDA uses Triton when available. CPU builds can use a C++ decoder. PyTorch is the fallback.
 Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md)."""
 import hashlib, itertools, json, os, struct
+from collections import OrderedDict
 import numpy as np
 import torch
 
@@ -206,8 +207,60 @@ def _deltas(rec, n):
         yield values
 
 
+def _streams(rec, device):
+    levels = [(w, n, torch.from_numpy(c).to(device), torch.from_numpy(o).to(device))
+              for w, n, c, o in rec["levels"]]
+    return levels, torch.from_numpy(rec["top"]).to(device)
+
+
+def _host_chunks(rec, n):
+    """Decode host deltas independently of their GPU residency."""
+    if rec is None:
+        for _ in range(0, n, CH):
+            yield None
+        return
+    if not hasattr(_native, "decode"):
+        for x in _deltas({"dev": _streams(rec, "cpu")}, n):
+            yield x.numpy().astype(np.int16, copy=False)
+        return
+    levels = rec["levels"]
+    width, _, first, offsets = levels[0]
+    if width == 16:
+        for i in range(0, n, CH):
+            yield first.view(np.int16)[i:i + CH]
+        return
+    nxt = rec["top"]
+    for w, length, codes, _ in reversed(levels[1:]):
+        out = np.empty(length, dtype=np.int16)
+        _native.decode(codes, w, nxt, out)
+        nxt = out
+    per = 8 // width
+    for i in range(0, n, CH):
+        j = min(i + CH, n)
+        end = offsets[j // BLK] if j < n else len(nxt)
+        out = np.empty(j - i, dtype=np.int16)
+        _native.decode(first[i // per:(j + per - 1) // per], width, nxt[offsets[i // BLK]:end], out)
+        yield out
+
+
+def _switch_cpu(flat, before, after):
+    n = flat.numel()
+    raw = flat.numpy().view(np.uint16)
+    for i, old, new in zip(range(0, n, CH), _host_chunks(before, n), _host_chunks(after, n)):
+        x = raw[i:i + CH]
+        ordered = x ^ ((x >> 15) * 0x7FFF)
+        if old is not None:
+            ordered -= old.view(np.uint16)
+        if new is not None:
+            ordered += new.view(np.uint16)
+        x[:] = ordered ^ ((ordered >> 15) * 0x7FFF)
+
+
 def _switch(flat, before, after):
     """A -> B in one pass over the weights. The base has delta zero."""
+    if (flat.device.type == "cpu" and hasattr(_native, "decode")
+            and all(r is None or "levels" in r for r in (before, after))):
+        return _switch_cpu(flat, before, after)
     kernels = _kernels() if flat.is_cuda else False
     if kernels:
         with torch.cuda.device(flat.device):
@@ -248,7 +301,15 @@ def _read_one(f, k):
 class VersionStore:
     """Versions of one base model, held as packed differences next to it, switched in place (see the module doc)."""
 
-    def __init__(self, model):
+    def __init__(self, model, *, cache_bytes=None):
+        """A byte limit enables on-demand LRU residency of packed 16-bit deltas."""
+        if cache_bytes is not None and (type(cache_bytes) is not int or cache_bytes <= 0):
+            raise VersionError("cache_bytes must be a positive integer or None")
+        self.cache_bytes = cache_bytes
+        self._resident = OrderedDict()
+        self._used = 0
+        self._pairs = {}
+        self._stats = dict(hits=0, misses=0, evictions=0, via_base=0, pair_switches=0)
         self.model = model; self._layout = []; self._other = {}; off = 0; dev = None
         for name, p in model.named_parameters():
             if p.dtype in (torch.bfloat16, torch.float16):
@@ -273,6 +334,8 @@ class VersionStore:
         """Pack a version (source: state dict, safetensors file, or directory of shards) and keep it on the device."""
         if name is None:
             raise VersionError("None is reserved for the base")
+        if not isinstance(name, (str, int, float)) or (isinstance(name, float) and not np.isfinite(name)):
+            raise VersionError("use a string or a finite number for a version name")
         if name in self.versions: raise VersionError("version %r exists" % name)
         if self.current is not None: self.use(None)
         get = _open_source(source)
@@ -300,8 +363,25 @@ class VersionStore:
                 if t.shape != p.shape:
                     raise VersionError("%s has shape %s, expected %s" % (k, tuple(t.shape), tuple(p.shape)))
                 t = t.to(device=p.device, dtype=p.dtype)
-                if not torch.equal(t, self._base_other[k]):
+                if not torch.equal(t.contiguous().view(-1).view(torch.uint8),
+                                   self._base_other[k].contiguous().view(-1).view(torch.uint8)):
                     other[k] = t.clone()
+        rec = self._pack(d, counts)
+        rec.update(check=(s1, s2), other=other, missing=missing)
+        self._to_device(rec)
+        self.versions[name] = rec
+        if verify:
+            try:
+                self.use(name, verify=True)
+                self.use(None, verify=True)
+            except VersionError:
+                del self.versions[name]
+                if self._resident.pop(id(rec), None) is not None:
+                    self._used -= rec["size"]
+                raise
+        return self.info(name)
+
+    def _pack(self, d, counts):
         ws = min(LADDERS, key=lambda w: _cost(self.n, counts, w))
         if _cost(self.n, counts, ws) >= self.n * 2:
             # not a fine-tune of this base (e.g. independently trained weights): any ladder costs more than a copy, so the
@@ -313,21 +393,75 @@ class VersionStore:
                 codes, offs, rest = _pack_level(cur, w, counts[w])
                 levels.append((w, cur.size, codes, offs))
                 cur = rest
-        rec = {"ladder": list(ws), "levels": levels, "top": cur, "check": (s1, s2), "other": other, "missing": missing}
-        self._to_device(rec)
-        self.versions[name] = rec
-        if verify:
-            try:
-                self.use(name, verify=True)
-                self.use(None, verify=True)
-            except VersionError:
-                del self.versions[name]
-                raise
-        return self.info(name)
+        return {"ladder": list(ws), "levels": levels, "top": cur}
 
     def _to_device(self, rec):
-        rec["dev"] = ([(w, n, torch.from_numpy(c).to(self.device), torch.from_numpy(o).to(self.device))
-                       for w, n, c, o in rec["levels"]], torch.from_numpy(rec["top"]).to(self.device))
+        """Register host storage. A bounded store defers uploads until the first use."""
+        rec["size"] = sum(c.nbytes + o.nbytes for _, _, c, o in rec["levels"]) + rec["top"].nbytes
+        if self.cache_bytes is None:
+            rec["dev"] = _streams(rec, self.device)
+        elif rec["size"] > self.cache_bytes:
+            raise VersionError(f"delta needs {rec['size']} bytes, cache limit is {self.cache_bytes}")
+        else:
+            # Changed FP32 extras are copied directly from host on activation.
+            rec["other"] = {k: t.cpu() for k, t in rec.get("other", {}).items()}
+
+    def _ensure(self, rec):
+        if rec is None or self.cache_bytes is None:
+            return
+        key = id(rec)
+        if key in self._resident:
+            self._resident.move_to_end(key)
+            self._stats["hits"] += 1
+            return
+        self._stats["misses"] += 1
+        while self._used + rec["size"] > self.cache_bytes:
+            _, victim = self._resident.popitem(last=False)
+            del victim["dev"]
+            self._used -= victim["size"]
+            self._stats["evictions"] += 1
+        rec["dev"] = _streams(rec, self.device)
+        self._resident[key] = rec
+        self._used += rec["size"]
+
+    def cache_info(self):
+        """Packed data only, excluding the working model, scratch buffers and FP32 copies."""
+        total = self.memory_bytes() + sum(p["size"] for p in self._pairs.values())
+        used = total if self.cache_bytes is None else self._used
+        return dict(self._stats, limit_bytes=self.cache_bytes, resident_bytes=used,
+                    packed_bytes=total, resident_versions=[k for k, v in self.versions.items() if "dev" in v],
+                    resident_pairs=[p["path"] for p in self._pairs.values() if "dev" in p])
+
+    def add_pair(self, a, b):
+        """Pack B minus A once on the host. Both directions share this optional shortcut."""
+        if a == b or a not in self.versions or b not in self.versions:
+            raise VersionError("a pair needs two different registered versions")
+        key = frozenset((a, b))
+        if key in self._pairs:
+            raise VersionError("pair already registered")
+        d = np.empty(self.n, np.int16)
+        counts = dict.fromkeys(_LIM, 0)
+        src = _host_chunks(self.versions[a], self.n)
+        dst = _host_chunks(self.versions[b], self.n)
+        for start, old, new in zip(range(0, self.n, CH), src, dst):
+            part = d[start:start + CH]
+            np.subtract(new, old, out=part, dtype=np.int16)
+            magnitude = np.abs(part.astype(np.int32))
+            for width, limit in _LIM.items():
+                counts[width] += int(np.count_nonzero(magnitude > limit))
+        rec = self._pack(d, counts)
+        rec["path"] = (a, b)
+        self._to_device(rec)
+        self._pairs[key] = rec
+        return {"path": (a, b), "bytes": rec["size"], "share_of_copy": rec["size"] / (2 * self.n)}
+
+    def remove_pair(self, a, b):
+        """Drop a shortcut without touching either version or the active weights."""
+        rec = self._pairs.pop(frozenset((a, b)), None)
+        if rec is None:
+            raise VersionError("unknown pair")
+        if self._resident.pop(id(rec), None) is not None:
+            self._used -= rec["size"]
 
     # -- switching
     def use(self, name, verify=False):
@@ -336,13 +470,31 @@ class VersionStore:
         if name is not None and name not in self.versions: raise VersionError("no version %r" % (name,))
         before = self.versions.get(self.current)
         after = self.versions.get(name)
-        _switch(self.flat, before, after)
+        pair = self._pairs.get(frozenset((self.current, name))) if self._pairs else None
+        if pair is not None:
+            self._ensure(pair)
+            if self.current == pair["path"][0]:
+                _switch(self.flat, None, pair)
+            else:
+                _switch(self.flat, pair, None)
+            self._stats["pair_switches"] += 1
+        else:
+            if (self.cache_bytes is not None and before is not None and after is not None
+                    and before["size"] + after["size"] > self.cache_bytes):
+                # Only one delta fits. Undo the current version before evicting it.
+                self._stats["via_base"] += 1
+                self.use(None, verify=verify)
+                return self.use(name, verify=verify)
+            self._ensure(before)
+            self._ensure(after)
+            _switch(self.flat, before, after)
         old_other = before["other"] if before is not None else {}
         new_other = after["other"] if after is not None else {}
         if verify:
             expected = self.base_check if after is None else tuple(after["check"])
             if _checksum_dev(self.flat) != expected:
                 if after is not None:
+                    self._ensure(after)
                     _switch(self.flat, after, None)
                 for k in old_other:
                     self._other[k].data.copy_(self._base_other[k])
@@ -357,13 +509,13 @@ class VersionStore:
     # -- reporting
     def info(self, name):
         rec = self.versions[name]
-        nb = sum(c.size + o.size * 4 for _, _, c, o in rec["levels"]) + rec["top"].size * 2
+        nb = rec["size"]
         lad = "whole" if list(rec["ladder"]) == [16] else "-".join(map(str, list(rec["ladder"]) + [16]))
         return {"name": name, "ladder": lad, "bytes": nb,
                 "share_of_copy": nb / (self.n * 2), "other_tensors": len(rec["other"]), "missing": len(rec["missing"])}
 
     def memory_bytes(self):
-        return sum(self.info(k)["bytes"] for k in self.versions)
+        return sum(rec["size"] for rec in self.versions.values())
 
     # -- files
     def save(self, path):
@@ -390,36 +542,15 @@ class VersionStore:
             for b in blobs: f.write(b)
 
     @classmethod
-    def load(cls, model, path, verify=True):
-        """Attach the versions in `path` to `model`, which must hold the SAME base (checked) as when they were saved."""
-        with open(path, "rb") as f: buf = f.read()
-        if len(buf) < 20 or buf[:8] != MAGIC: raise VersionError("not an mlcodec versions file")
-        hl = struct.unpack("<I", buf[8:12])[0]
-        if 12 + hl + 8 > len(buf): raise VersionError("header length out of range")
-        hb = buf[12:12 + hl]
-        if hashlib.blake2b(hb, digest_size=8).digest() != buf[12 + hl:20 + hl]: raise VersionError("header checksum mismatch")
-        try: head = json.loads(hb)
-        except ValueError as e: raise VersionError("header is not valid JSON") from e
-        if not isinstance(head, dict) or head.get("format") != FORMAT: raise VersionError("unsupported versions format")
-        store = cls(model)
-        lay = [[nm, n, str(p.dtype).replace("torch.", "")] for nm, p, a, n in store._layout]
-        if head.get("layout") != lay or head.get("n") != store.n: raise VersionError("the model's parameters differ from the saved base (names, sizes or types)")
-        if tuple(head.get("base_check", ())) != store.base_check: raise VersionError("the model holds a DIFFERENT base than the one these versions were made against")
-        pos = 20 + hl
-        for v in head["versions"]:
-            if v["name"] is None or v["name"] in store.versions:
-                raise VersionError("reserved or duplicate version name")
-            nb = v["bytes"]
-            if not isinstance(nb, int) or nb < 0 or pos + nb > len(buf): raise VersionError("version %r runs past the end of the file" % v.get("name"))
-            payload = buf[pos:pos + nb]; pos += nb
-            if hashlib.blake2b(payload, digest_size=16).hexdigest() != v["digest"]: raise VersionError("version %r: data checksum mismatch" % v["name"])
-            store.versions[v["name"]] = store._parse(v, payload)
-        if pos != len(buf): raise VersionError("trailing bytes after the last version")
-        if verify:
-            for name in store.versions: store.use(name, verify=True); store.use(None, verify=True)
-        return store
+    def load(cls, model, path, verify=True, *, loader="auto", cache_bytes=None):
+        """Attach a verified .mlcv archive to its original base, optionally using Rust."""
+        if __package__:
+            from .mlcodec_loader import load_versions
+        else:
+            from mlcodec_loader import load_versions
+        return load_versions(cls, model, path, verify, loader=loader, cache_bytes=cache_bytes)
 
-    def _parse(self, v, payload):
+    def _parse(self, v, payload, validate_level=None):
         """rebuild one version from its bytes and VALIDATE its structure, so the kernel can never read out of range"""
         levels, p, expect_n = [], 0, self.n
         ladder = v.get("ladder")
@@ -434,8 +565,12 @@ class VersionStore:
         for (w, n, nc, no), lw in ([] if ladder == [16] else zip(v["levels"], ladder)):
             if w != lw or n != expect_n: raise VersionError("level sizes inconsistent")
             if nc != (n + 8 // w - 1) // (8 // w) or no != (n + BLK - 1) // BLK: raise VersionError("level byte counts inconsistent")
-            c = np.frombuffer(payload, np.uint8, nc, p); p += nc
+            c = np.frombuffer(payload, np.uint8, nc, p).copy(); p += nc
             o = np.frombuffer(payload, np.int32, no, p).copy(); p += no * 4
+            if validate_level is not None:
+                expect_n = validate_level(c, o, n, w)
+                levels.append((w, n, c, o))
+                continue
             per = 8 // w; cnts = []                                   # the true escape counts, block by block, in chunks
             for i in range(0, n, CH):
                 j = min(n, i + CH)
@@ -444,15 +579,17 @@ class VersionStore:
             cnt = np.concatenate(cnts) if cnts else np.zeros(0, np.int64)
             want = np.concatenate(([0], np.cumsum(cnt)[:-1])) if n else np.zeros(0, np.int64)
             if not np.array_equal(o.astype(np.int64), want): raise VersionError("block offsets do not match the codes")
-            levels.append((w, n, c.copy(), o)); expect_n = int(cnt.sum())
+            levels.append((w, n, c, o)); expect_n = int(cnt.sum())
         if v["top"] != expect_n: raise VersionError("top stream size does not match the escapes")
         top = np.frombuffer(payload, np.int16, v["top"], p).copy(); p += v["top"] * 2
         other = {}
         for k, dt, shape, nb in v["other"]:
-            if k not in self._other or dt not in ("float32", "float64", "bfloat16", "float16"): raise VersionError("unknown extra tensor %r" % k)
-            t = torch.frombuffer(bytearray(payload[p:p + nb]), dtype=torch.uint8).view(getattr(torch, dt)).reshape(shape); p += nb
+            if k not in self._other or dt != str(self._other[k].dtype).split(".")[-1]:
+                raise VersionError("unknown extra tensor %r" % k)
+            t = torch.frombuffer(bytearray(payload[p:p + nb]), dtype=torch.uint8).view(self._other[k].dtype).reshape(shape)
+            p += nb
             if t.shape != self._other[k].shape: raise VersionError("extra tensor %r has the wrong shape" % k)
-            other[k] = t.to(self._other[k].device)
+            other[k] = t if self.cache_bytes is not None else t.to(self._other[k].device)
         if p != len(payload): raise VersionError("version %r: payload size mismatch" % v["name"])
         rec = {"ladder": ladder, "levels": levels, "top": top, "check": tuple(v["check"]), "other": other, "missing": []}
         self._to_device(rec); return rec

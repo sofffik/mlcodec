@@ -46,6 +46,8 @@ def main():
         t.view(torch.int16)[:, ::997] -= 513
     store = versions.VersionStore(model.to(args.device))
     backend = "Triton" if cuda and versions._kernels() else "PyTorch"
+    if not cuda and hasattr(versions._native, "decode"):
+        backend = "C++/NumPy"
     print(f"{args.elements:,} FP16 values, {args.device}, {backend}, median of {args.repeats}")
     if cuda:
         print(torch.cuda.get_device_name())

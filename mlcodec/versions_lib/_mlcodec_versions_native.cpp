@@ -147,7 +147,69 @@ PyObject *pack_level(PyObject *, PyObject *args) {
     Py_RETURN_NONE;
 }
 
+// The caller passes the exact escape slice for this range. Decode in order,
+// consuming one value per escape without a rank array or an expanded code array.
+template<int W>
+bool unpack(const Buffer &codes, const Buffer &next, Buffer &out) {
+    constexpr int per = 8 / W;
+    constexpr int mask = (1 << W) - 1;
+    constexpr int escape = W == 8 ? 128 : mask;
+    auto src = static_cast<const unsigned char *>(codes.view.buf);
+    auto tail = static_cast<const char *>(next.view.buf);
+    auto dst = static_cast<char *>(out.view.buf);
+    const Py_ssize_t n = out.view.len / 2, available = next.view.len / 2;
+    Py_ssize_t used = 0;
+    for (Py_ssize_t i = 0; i < n; ++i) {
+        const int c = (src[i / per] >> ((i % per) * W)) & mask;
+        std::int16_t value;
+        if (c == escape) {
+            if (used == available) return false;
+            std::memcpy(&value, tail + 2 * used, 2);
+            ++used;
+        } else {
+            value = W == 1 ? 0 : W == 2 ? (c == 2 ? -1 : c) :
+                    W == 4 ? c - 7 : (c >= 128 ? c - 256 : c);
+        }
+        std::memcpy(dst + 2 * i, &value, 2);
+    }
+    return used == available;
+}
+
+PyObject *decode(PyObject *, PyObject *args) {
+    PyObject *src, *tail, *dst;
+    int w;
+    if (!PyArg_ParseTuple(args, "OiOO:decode", &src, &w, &tail, &dst)) return nullptr;
+    if (w != 1 && w != 2 && w != 4 && w != 8) {
+        PyErr_SetString(PyExc_ValueError, "width must be 1, 2, 4 or 8");
+        return nullptr;
+    }
+    Buffer codes, next, out;
+    if (!codes.acquire(src, 'B') || !next.acquire(tail, 'h') || !out.acquire(dst, 'h', true))
+        return nullptr;
+    const Py_ssize_t n = out.view.len / 2, per = 8 / w;
+    if (codes.view.len != (n + per - 1) / per || next.view.len > out.view.len ||
+        out.overlaps(codes) || out.overlaps(next)) {
+        PyErr_SetString(PyExc_ValueError, "invalid ladder buffer lengths or overlap");
+        return nullptr;
+    }
+    bool ok;
+    Py_BEGIN_ALLOW_THREADS
+    switch (w) {
+        case 1: ok = unpack<1>(codes, next, out); break;
+        case 2: ok = unpack<2>(codes, next, out); break;
+        case 4: ok = unpack<4>(codes, next, out); break;
+        default: ok = unpack<8>(codes, next, out);
+    }
+    Py_END_ALLOW_THREADS
+    if (!ok) {
+        PyErr_SetString(PyExc_ValueError, "incorrect ladder escape count");
+        return nullptr;
+    }
+    Py_RETURN_NONE;
+}
+
 PyMethodDef methods[] = {
+    {"decode", decode, METH_VARARGS, "Decode one 1/2/4/8-bit ladder level into an int16 buffer."},
     {"pack_level", pack_level, METH_VARARGS, "Pack one 1/2/4/8-bit ladder level."},
     {"analyze", analyze, METH_VARARGS, "Write 16-bit deltas and return escape counts and checksums."},
     {nullptr, nullptr, 0, nullptr}

@@ -1,7 +1,5 @@
-"""Allow a source-only run from the full codec checkout, without installing either wheel."""
-import importlib.util
+"""When developing, exercise these sources even if an older distribution is installed."""
 from pathlib import Path
 import sys
 
-if importlib.util.find_spec("mlcodec_versions") is None:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
