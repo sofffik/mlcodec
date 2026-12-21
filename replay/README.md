@@ -8,8 +8,9 @@ from the original kernel without losing any bits.
 
 [Open the GPU experiment in Google Colab](https://colab.research.google.com/github/sofffik/mlcodec/blob/033132eb7b8f2fc2f7dc560235389a85a1929e3f/replay/Replay_Colab.ipynb) · [Notebook source](Replay_Colab.ipynb)
 
-For a multi-step comparison with **Replay 0.5.0**, try
-[`explore()`](#compare-training-branches) or run `python -m mlcodec_replay.explore_demo` locally.
+For a multi-step comparison with **Replay 0.5.0**, try the
+[exploration notebook](Replay_Explore.ipynb) or run
+`python -m mlcodec_replay.explore_demo` locally. See [the API example](#compare-training-branches).
 The existing GPU benchmark stays pinned to 0.4.0 and 0.3.0 for reproducibility.
 
 The notebook trains a second model with plain AdamW on identical batches and checks
