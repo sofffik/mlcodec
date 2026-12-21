@@ -13,7 +13,7 @@ Allow extra memory for decoding, activations and serving caches.
 [Read the practical guide and the math](GUIDE.md) for deployment examples, memory estimates,
 bit-exact switching and the cost of frequent version changes.
 
-[Open the Colab demo](https://colab.research.google.com/github/sofffik/mlcodec/blob/extract-mlcodec-versions/mlcodec/versions_lib/examples/Colab.ipynb) · [Run locally](examples/Colab.ipynb) · [See CPU results](docs/results.md)
+[Open the Colab demo](https://colab.research.google.com/github/sofffik/mlcodec/blob/mlcodec-versions/examples/Colab.ipynb) · [Run locally](examples/Colab.ipynb) · [See CPU results](docs/results.md)
 
 ## Choose a workflow
 
@@ -28,13 +28,27 @@ bit-exact switching and the cost of frequent version changes.
 
 ## Install
 
-Install PyTorch for your hardware first. From this directory run the following.
+With PyTorch installed, get the standalone package directly from the public archive.
+You can skip this step in [Colab](https://colab.research.google.com/github/sofffik/mlcodec/blob/mlcodec-versions/examples/Colab.ipynb). Select **Run all** to run the checks and download the results.
 
 ```sh
+python -m pip install "https://github.com/sofffik/mlcodec/archive/refs/heads/mlcodec-versions.zip"
+```
+
+For a local copy with the examples, tests and benchmarks, clone just this branch.
+
+```sh
+git clone --depth 1 --single-branch --branch mlcodec-versions https://github.com/sofffik/mlcodec.git mlcodec-versions
+cd mlcodec-versions
 python -m pip install .
 # For .safetensors files and directories of shards
 python -m pip install ".[safetensors]"
 ```
+
+This distribution branch puts the library at the repository root. It shares Git
+history with MLCodec. Keep changes to the full project in its
+[versions_lib directory](https://github.com/sofffik/mlcodec/tree/extract-mlcodec-versions/mlcodec/versions_lib).
+Do not merge this branch into the full project.
 
 The standalone package uses PyTorch and NumPy. It runs independently of the main
 mlcodec package and its C libraries. During installation setuptools tries to build a

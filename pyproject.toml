@@ -21,7 +21,7 @@ benchmark = ["transformers>=4.57,<5", "safetensors>=0.4", "accelerate>=1,<2"]
 vllm = ["vllm>=0.30,<0.31", "safetensors>=0.4"]
 
 [project.urls]
-Homepage = "https://github.com/sofffik/mlcodec"
+Homepage = "https://github.com/sofffik/mlcodec/tree/mlcodec-versions"
 Issues = "https://github.com/sofffik/mlcodec/issues"
 
 [tool.setuptools]
