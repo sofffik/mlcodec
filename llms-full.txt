@@ -11,130 +11,87 @@
 Source: README.md
 ====================================================================================================
 
-# mlcodec
+# MLCodec
 
-**Lossless compression built for machine-learning models.**
-mlcodec makes model files, training checkpoints and fine-tunes smaller, and gives back every bit exactly as it was:
-lossless in the sense that FLAC is lossless for audio and FFV1 for video. A restored `.safetensors` file has the same
-SHA-256 as the original.
+Lossless model compression for LLM weights, PyTorch checkpoints, Safetensors and GGUF.
+MLCodec also supports robot trajectory compression and scientific floating-point data.
+Keep one reference and store the changes in related files. You can also compress a single file independently.
 
-Free for personal, research and noncommercial use. **Any commercial use needs a paid licence from the author**
-([details](#licence)).
+[Quick start](#quick-start) · [Guide](GUIDE.md) · [Benchmarks](benchmarks/README.md) · [Format v1](SPEC.md) · [Commercial licensing](COMMERCIAL.md)
 
-```bash
-pip install mlcodec        # source distribution: pip compiles the C libraries (needs clang or gcc; on Windows the build fetches zig itself)
-```
+| What are you working on? | Start here |
+| --- | --- |
+| Model storage | [Safetensors, fine-tunes and PyTorch checkpoints](docs/model-storage.md) · [GGUF repositories](docs/gguf.md) |
+| Robotics and scientific data | [LeRobot trajectories](docs/robotics.md) · [Measurements and integer arrays](docs/scientific-data.md) |
+| Training and serving experiments | [Optimizer replay, GPU versions and KV cache](docs/experiments.md) · [DSC Core research](docs/DSC.md) |
 
-New here? [GUIDE.md](GUIDE.md) explains in plain words what it is for, how to use it, what was found and what the
-tests prove. The mathematics is in [docs/MATH.md](docs/MATH.md); every result with its evidence in
-[docs/RESULTS.md](docs/RESULTS.md). The research beyond the codec (DSC Core) is in [docs/DSC.md](docs/DSC.md).
-
-### Where it stands (measured)
-
-Eight BF16 Safetensors models from Hugging Face, 0.7-3.1 GB each (Qwen2.5-0.5B and -1.5B with their Instruct versions,
-SmolLM2-360M and -Instruct, NuExtract-1.5-tiny, YarnGPT2), each file compressed on its own, one thread, AMD EPYC 7763
-GitHub runner. Ranges run over the eight files; every round trip was checked bit for bit.
-Source: benchmark round 58b, `research/ckpt-pub/results/r58b_result-ubuntu-latest.txt` on the development branch.
-
-| Codec | Size, % of raw (lower is better) | Encode MB/s | Decode MB/s |
-|---|---|---|---|
-| **mlcodec compact** (`--compact`) | **65.1-66.4** | 366-382 | 563-766 |
-| **mlcodec fast** (default) | 65.3-66.6 | **351-1122** | 569-1680 |
-| ZipNN | 65.5-66.6 | 301-380 | 1262-1302 |
-| zstd -19 | 74.5-76.3 | 2.4-2.5 | 384-392 |
-| Hugging Face Xet (BG4-LZ4 chunks) | 84.5-86.8 | 452-462 | 904-922 |
-
-How to read it: compact is smaller than ZipNN on all eight files (by 0.2-0.4 points); fast ties ZipNN on size (within
-0.01 points; 0.17 smaller on YarnGPT2) and encodes 1.0-3.0x faster on all eight. **ZipNN decodes faster on three of
-the eight** (the two 3.1 GB Qwen2.5-1.5B files: 569-579 vs 1292-1295 MB/s; YarnGPT2: 1198 vs 1302 MB/s); mlcodec
-fast decodes faster on the other five. A single file has little redundancy for any lossless coder: the large gains
-come from coding against a reference, below.
-
-| Against a reference (measured) | mlcodec | Best other |
-|---|---|---|
-| Training checkpoint vs the previous one, 6 published pairs | smaller on all 6 ([section 1](#1-checkpoint-against-the-previous-checkpoint-the-reference-benchmark)) | ULPack (paper figures), ZipNN |
-| True fine-tunes vs their base, BF16 | 6.3-46.9% of the fine-tune ([section 3](#3-fine-tunes-against-their-base-model)) | ZipNN 31.6-54.9% where run |
-| GGUF repository, every quant vs one reference: Qwen/Qwen2.5-0.5B-Instruct-GGUF (9 files, 5.37 GB) | **18.6%** of the repo | Xet 99.0-99.9% on GGUF files |
-| GGUF repository: bartowski/Llama-3.2-1B-Instruct-GGUF (18 files, 17.16 GB) | **29.3%** of the repo | Xet 99.0-99.9% on GGUF files |
-
-GGUF rows: experimental repo mode (`mlcodec.gguf_repo`, Python), measured 2026-12-01 on a Colab CPU machine, 33 of 33
-rebuilt files SHA-256-identical to the originals; packing runs at only 10-17 MB/s (see [Limitations](#limitations)).
-The Xet figure is BG4-LZ4 on seven other GGUF files (676-4921 MB, round 58b), not on these repos.
-
-### Check it on your own files
-
-```bash
-python bench.py model.safetensors                            # or: make bench MODEL=model.safetensors
-python bench.py fine.safetensors --base base.safetensors     # a fine-tune against its base
-python bench.py                                              # 32 MB synthetic smoke test, no download
-```
-
-[`bench.py`](bench.py) prints the table above for your file on your machine (mlcodec fast and compact, plus zstd -19
-and ZipNN when installed), checks every round trip bit for bit and the restored file by SHA-256. It is plain Python:
-Windows, Linux and macOS, no `make` needed.
-
-Bit-exactness is tested in [`tests/test_safetensors_sha256.py`](tests/test_safetensors_sha256.py): all 65,536 bit
-patterns as BF16 and as F16 (NaN payloads, subnormals, ±0, ±inf), random F32 bits, tensors of 1 to 2^20+3 values,
-empty and 0-d tensors, integer, BOOL, F64 and FP8 tensors, header metadata and padding, a fine-tune against a base
-with missing, reshaped and differently typed tensors; damaged tensor data or a wrong base must raise. 62 cases pass, 2
-are known limitations (FP8 into a `state_dict`, and a damaged Safetensors header that only the SHA-256 file catches;
-see [Limitations](#limitations)). [`examples/safetensors_exact.py`](examples/safetensors_exact.py)
-is the 88-line wrapper they exercise: pack a checkpoint, unpack it to a `state_dict`, verify SHA-256.
-
----
-
-## Why
-
-Models are stored in a way that general-purpose compressors handle poorly:
-
-- **Training writes the same model again and again.** A run saves a checkpoint every few hundred steps, and each
-  one is as large as the model plus its optimizer state, about 3x the model for Adam. Hundreds of them fill disks
-  and slow down uploads.
-- **Fine-tunes are mostly their base model.** Hub repositories hold thousands of fine-tunes, each downloaded and
-  stored in full, although most of their numbers moved only slightly from the base they came from.
-- **zip, zstd and xz see bytes, not numbers.** They cannot tell that two floating-point values are neighbours.
-
-mlcodec reads the tensors as numbers. It stores a checkpoint as its change from the previous checkpoint and a
-fine-tune as its change from the base model, and it decodes everything back **bit for bit**: no quantisation, no
-change in model quality, ever.
-
-## What you can do with it
-
-| Task | How | Result (measured, see below) |
-|---|---|---|
-| Keep many training checkpoints | each one is coded against the previous one | smaller than every published lossless method we could compare with |
-| Store or ship fine-tunes | each one is coded against its base model | true fine-tunes take **6-47%** of their size (median about 24%) |
-| Compress a model on its own | weights alone | about 66% (bfloat16) and 83% (float32), slightly smaller than ZipNN |
-| Save checkpoints with little RAM | the previous checkpoint is kept on local disk, not in memory | memory held between saves: 1.18x the checkpoint → 0.02x |
-| Choose between size and speed | `fast`, `compact`, or `auto` for your storage speed | auto stays within 2% of the better choice |
-
-All formats are lossless. Restored tensors, and restored `.safetensors` files, are identical byte for byte.
+By [Sofia Budman](https://github.com/sofffik). [PolyForm Noncommercial 1.0.0](LICENSE.md).
+Commercial use, including internal company use, requires a [written licence](COMMERCIAL.md).
 
 ## Quick start
 
-### Command line
+In a new Python environment, install the [PyPI release](https://pypi.org/project/mlcodec/).
+Version 0.2.12 builds native libraries from source. Install GCC or Clang on Linux or macOS.
+On Windows the build uses Zig.
 
 ```bash
-# a fine-tune stored against its base model
-mlcodec compress fine.safetensors -b base.safetensors -o fine.fdlt
-mlcodec decompress fine.fdlt -b base.safetensors -o fine.safetensors     # the identical file back
-
-# a model on its own
-mlcodec compress model.safetensors -o model.fdlt
-
-# try it first: compress, decompress, compare, print size and speed; writes nothing
-mlcodec check fine.safetensors -b base.safetensors
-
-# profiles: default = fast to load; --compact = smallest files; --storage 100 = whatever loads fastest at 100 MB/s
-mlcodec compress fine.safetensors -b base.safetensors --storage 100
+python -m pip install mlcodec
 ```
 
+### Check a file without writing an archive
+
+Run from the directory containing your files. Use the second command if you have a matching base.
+
+```bash
+mlcodec check model.safetensors
+mlcodec check fine.safetensors -b base.safetensors
+```
+
+### Command line
+
+Keep the reference file. A delta cannot restore the original on its own.
+Write the restored copy to a separate path so you can compare it with the source.
+
+```bash
+mlcodec compress fine.safetensors -b base.safetensors -o fine.fdlt
+mlcodec decompress fine.fdlt -b base.safetensors -o restored.safetensors
+```
+
+For an independent archive omit `-b` from both commands. Use `--compact` to prioritise size.
+For whole-file verification including the header, see [the SHA-256 example](examples/safetensors_exact.py).
+
+### Tensors
+
+This example uses synthetic data. The assertion checks exact reconstruction, including the low bits.
+
+```python
+import numpy as np
+import mlcodec
+
+base = np.random.default_rng(0).standard_normal(100000).astype("float32")
+new = base.copy()
+new[::20] += np.float32(0.01)
+delta = mlcodec.compress(new, ref=base)
+back = mlcodec.decompress(delta, new.dtype, new.shape, ref=base)
+assert back.tobytes() == new.tobytes()
+print(mlcodec.__version__, new.nbytes, len(delta))
+```
+
+### Robot actions and states
+
+On [ALOHA Coffee](docs/robotics.md), 50 independently compressed episodes used 814,879 bytes
+with MLCodec and 1,205,469 with Zstd level 19. Each episode restored bit for bit.
+This covers the action and state arrays only. See [the script](examples/lerobot_roundtrip.py)
+for the comparison with whole-dataset storage.
+
 ### Training checkpoints (PyTorch)
+
+Install `python -m pip install "mlcodec[torch]"` and supply your existing training loop, model, optimizer and scratch directory.
 
 ```python
 import mlcodec
 
-writer = mlcodec.torch_ckpt.TorchCheckpointWriter(ref_dir="/local/scratch")   # each save is coded against the previous one
+writer = mlcodec.torch_ckpt.TorchCheckpointWriter(ref_dir="/local/scratch")   # each save coded against the previous
 for step in range(num_steps):
     train_step()
     if step % 1000 == 0:
@@ -142,232 +99,185 @@ for step in range(num_steps):
                                           "optimizer": optimizer.state_dict(),
                                           "step": step})
 writer.close()
-```
 
-Loading a checkpoint saved against an earlier one needs that earlier one:
-
-```python
 first = mlcodec.torch_load("ckpt_0.fdlt", map_location="cpu")
 second = mlcodec.torch_load("ckpt_1000.fdlt", prev=first, map_location="cpu")
 model.load_state_dict(second["model"])
 ```
 
-Give `map_location` (`"cpu"`, `"cuda"`, ...) to get PyTorch tensors back. Without it, float32, float16 and integer
-tensors come back as NumPy arrays (bfloat16 as PyTorch tensors), with the same bytes.
+PyTorch Lightning and Hugging Face Trainer callbacks: `mlcodec.hooks` (`LightningMLCodecCallback`,
+`HuggingFaceMLCodecCallback`).
 
-PyTorch Lightning and Hugging Face Trainer callbacks are in `mlcodec.hooks`
-(`LightningMLCodecCallback`, `HuggingFaceMLCodecCallback`).
+### Build and test this checkout
 
-### Tensors
+The [Python package](mlcodec/), [C sources](src_c/) and [tests](tests/) are in this repository.
+Run the following commands at the root with your virtual environment active. The in-place build
+allows Python to load the native libraries when importing the local checkout.
 
-```python
-import numpy as np, mlcodec
-
-old = np.random.default_rng(0).standard_normal(1_000_000).astype(np.float32)
-new = (old * np.float32(0.999)).astype(np.float32)
-
-blob = mlcodec.compress(new, ref=old)                       # NumPy arrays or PyTorch tensors
-back = mlcodec.decompress(blob, new.dtype, new.shape, ref=old)
-assert back.tobytes() == new.tobytes()
+```bash
+python -m pip install ".[bench]"
+python build_lib.py
+python tests/test_format_frozen.py
+python bench.py
 ```
 
-`compress` takes float32, float16 and bfloat16 tensors (other types raise `TypeError`). In files, integer and boolean
-tensors are kept as they are in Safetensors files and coded losslessly in PyTorch checkpoints.
+`bench.py` generates synthetic data by default. For real files run
+`python bench.py fine.safetensors --base base.safetensors`. See [benchmarks](benchmarks/README.md)
+for setup, limitations and links to the original measurements. See the [test guide](tests/README.md)
+for the pytest suite and standalone checks.
 
----
+## How it works
+
+The codec can predict weights from a base model, changes from a previous training checkpoint,
+or quantised GGUF blocks from original weights. It encodes enough information to recover the
+original bits. For [measurements](docs/HIDDEN_WHOLE_NUMBERS.md) observed at fixed intervals
+it can recover integer levels and store exact corrections for floating-point rounding.
+See [architecture](docs/ARCHITECTURE.md) and [API](docs/API.md).
 
 ## Measured results
 
-Unless noted, every number below was measured on GitHub-hosted Linux runners (x86-64 AMD EPYC, 4 threads), with
-public models downloaded from Hugging Face. Every file was decoded and compared byte for byte.
-Sizes are the compressed size as a share of the original. **Lower is better.**
+These are project measurements. Account for the base file separately when evaluating delta storage.
+For a consolidated table of conditions and sources see [the benchmark index](benchmarks/README.md).
 
-### 1. Checkpoint against the previous checkpoint: the reference benchmark
+### 1. Checkpoint against the previous checkpoint
 
-These are the pairs of Table 2 of **ULPack** (arXiv 2610.14184, October 2026), the strongest published lossless
-method we found. Same repositories, same steps, same pairs.
+The pairs of Table 2 of **ULPack** (arXiv 2610.14184), the strongest published lossless checkpoint coder found. ULPack
+has no public code, so it was re-implemented from the paper and run on the same runner; the re-implementation lands
+0.0016-0.0027 under the paper's own sizes. FM-Delta and ZipNN were run too.
 
-| Dataset (pairs) | mlcodec compact | mlcodec fast | ULPack (paper) | FM-Delta (paper) | ZipNN (measured) |
+| pairs | mlcodec compact | ULPack (paper) | ULPack (re-implemented, same machine) | FM-Delta | ZipNN |
 |---|---|---|---|---|---|
-| BLOOM-176B, 10k steps apart (8) | **0.5504** | 0.5861 | 0.5705 | 0.6130 | 0.6197 |
-| BLOOM-176B, 5k steps apart (8) | **0.5126** | 0.5457 | 0.5267 | 0.5679 | 0.5880 |
-| BLOOM-176B, 1k steps apart (3) | **0.3221** | 0.3342 | 0.3255 | 0.3677 | 0.4483 |
-| Amber (LLM360) | **0.4095** | 0.4351 | 0.4167 | 0.4660 | 0.5152 |
-| MultiBERTs, 80k → 100k | **0.7820** | 0.8003 | 0.7920 | 0.8116 | 0.8099 |
-| Pythia-70m, 100k → 101k | **0.5994** | 0.6080 | 0.6012 | 0.6412 | 0.6756 |
+| BLOOM-176B, 10k steps apart (8) | **0.5504** | 0.5705 | 0.5683 | 0.6129 | 0.6197 |
+| BLOOM-176B, 5k steps apart (8) | **0.5126** | 0.5267 | 0.5245 | 0.5679 | 0.5880 |
+| BLOOM-176B, 1k steps apart (3) | **0.3221** | 0.3255 | 0.3236 | 0.3677 | 0.4483 |
+| Amber (LLM360) | **0.4095** | 0.4167 | 0.4147 | 0.4660 | 0.5152 |
+| MultiBERTs, 80k → 100k | **0.7820** | 0.7920 | 0.7904 | 0.8116 | 0.8099 |
+| Pythia-70m, 100k → 101k | 0.5994 | 0.6012 | **0.5985** | 0.6412 | 0.6756 |
 
-Pythia-70m checkpoints hold 16-bit values; its row, like the paper's, is relative to that 16-bit size. Stored as a
-float32 Safetensors file, the same pair is 30.41% (fast) / 29.98% (compact) of the file (measured 2026-12-02, Windows
-laptop, SHA-256 of the restored file identical).
+One thread, same runner: mlcodec compact decodes 2.6-3.1x faster than the ULPack re-implementation (126-258 MB/s) and
+5-11x faster than FM-Delta (42-66 MB/s).
 
-Speed, one thread, the eight BLOOM 10k pairs: mlcodec decodes at **339 MB/s** (compact) and **625 MB/s** (fast),
-encodes at 257 / 161 MB/s. The ULPack paper reports 38.9 MB/s decode and 43.2 MB/s encode on its own machine
-(Xeon 8358). That is a different machine; ULPack's code is not public, so no same-hardware run was possible.
+### 2. Full training checkpoints, optimizer state included
 
-### 2. A full training checkpoint, including the optimizer state
+Pythia-70m with AdamW, each checkpoint against the one before: **29.5 %** (1 step apart), 35.6 % (10), 41.5 % (100).
+On a click-through model with large embedding tables (Criteo logs), the optimizer rules cut an Adam / AdamW checkpoint
+difference by 60-74 % at 1-10 steps and 31-40 % at 100. On dense large-scale pre-training (a 6.9B model) every value
+moves every step and the rules find nothing: the optimizer state compresses like a plain difference.
 
-Pythia-70m trained with AdamW, a checkpoint stored against the one before it (weights, both Adam moments, metadata):
+### 3. Fine-tunes against their base
 
-| Steps between the two checkpoints | 1 | 10 | 100 |
+Public fine-tunes as served in bfloat16, stored against their base; share of the fine-tune's own size.
+
+| fine-tune (base) | mlcodec fast | mlcodec compact | ZipNN, also against the base |
 |---|---|---|---|
-| mlcodec | **29.5%** | **35.6%** | **41.5%** |
+| trantam31 smollm2-360m lr 1e-5 (SmolLM2-360M) | 9.4 % | **6.3 %** | – |
+| NuExtract-1.5-tiny (Qwen2.5-0.5B) | 11.6 % | **7.9 %** | – |
+| smol-sft-test (SmolLM2-360M) | 19.3 % | **18.3 %** | 31.6 % |
+| Qwen2.5-1.5B-Instruct | 28.4 % | **27.4 %** | 40.6 % |
+| Qwen2.5-7B-Instruct (Colab) | 31.2 % | **30.1 %** | – |
+| SmolLM2-360M-Instruct | 46.1 % | **43.7 %** | 54.4 % |
+| Qwen2.5-0.5B-Instruct | 47.1 % | **44.6 %** | 54.9 % |
+| models re-trained almost entirely (Qwen2.5-Coder / Math, Sailor2) | 66.5-66.7 % | 66.1-66.4 % | 68.6-69.5 % |
 
-Part of this gain comes from parameters that got no gradient in that interval (for example unused rows of the
-embedding table). On dense large-scale pre-training (a 6.9B model, DeepSpeed ZeRO shards) every value moves every
-step, and the optimizer state then compresses about like a plain difference: 69.8% of its size at 9 steps apart.
+A model listed as a fine-tune but re-trained from scratch has nothing to share with its base; mlcodec then codes it on
+its own, with no loss.
 
-### 3. Fine-tunes against their base model
+### 4. Against ZipNN, every case on one machine
 
-Public fine-tunes, as served in bfloat16, stored against their base. Share of the fine-tune's own size.
+128 cases on one machine: in 88 mlcodec is smaller and ZipNN faster; in 7 ZipNN is smaller — all on one bfloat16 file
+on its own, by 0.008-0.012 points (77 KB of 988 MB, less than mlcodec's own code tables). On differences between files
+mlcodec is 1-9.5 points smaller. **Decode speed against ZipNN is not settled**: ZipNN's own speed moved 1.6x between
+two runs on the same machine type, and in one run it decoded 1.3-2.2x faster than mlcodec's fast profile.
 
-| Fine-tune (base) | mlcodec fast | mlcodec compact | ZipNN, also against the base |
-|---|---|---|---|
-| trantam31 smollm2-360m lr 1e-5 (SmolLM2-360M) | 9.4% | **6.3%** | – |
-| NuExtract-1.5-tiny (Qwen2.5-0.5B) | 11.6% | **7.9%** | – |
-| trantam31 smollm2-360m lr 5e-5 (SmolLM2-360M) | 16.3% | **14.4%** | – |
-| smol-sft-test (SmolLM2-360M) | 19.3% | **18.3%** | 31.6% |
-| trantam31 smollm2-360m lr 1e-4 (SmolLM2-360M) | 20.2% | **19.1%** | – |
-| Qwen2.5-1.5B-Instruct | 28.4% | **27.4%** | 40.6% |
-| Qwen2.5-7B-Instruct (measured on a Colab machine) | 31.2% | **30.1%** | – |
-| SmolLM2-360M-WikiSQL (stored as float32) | 35.1% | **33.7%** | – |
-| YarnGPT2 (SmolLM2-360M, 14% new tensors) | 44.0% | **39.5%** | 48.8% |
-| SmolLM2-360M-Instruct | 46.1% | **43.7%** | 54.4% |
-| Qwen2.5-0.5B-Instruct | 47.1% | **44.6%** | 54.9% |
-| Qwen2.5-7B-Instruct-1M (Colab) | 49.5% | **46.9%** | – |
-| Qwen2.5-Coder / Math (0.5B, 1.5B, 7B), Sailor2 | 66.5-66.7% | 66.1-66.4% | 68.6-69.5% |
+### 5. GGUF repositories
 
-The last row are models listed as fine-tunes that were in fact re-trained almost entirely: there is nothing to
-share with the base, and mlcodec falls back to compressing them on their own (no loss). A re-upload identical to
-its base takes 0%.
+A published quantisation is a deterministic function of the float tensor, the importance matrix and the quantiser
+binary. mlcodec re-runs that function and stores what differs. Every file below was rebuilt SHA-256-identical.
 
-### 4. Weights on their own
-
-| Model | mlcodec | ZipNN |
-|---|---|---|
-| OLMo-2 7B, float32 (400 MB part) | 83.0% | 83.2% |
-| Pythia-70m, float32 holding 16-bit values | 41.9% | 42.2% |
-| Pythia-70m, float16 | 83.7% | 83.8% |
-| bfloat16 models, the 9 where both were run (median) | 66.5% | 67.2% |
-
-Weights alone have little redundancy left for any lossless coder; the large gains above come from coding against a
-reference.
-
-### 5. Speed
-
-4 threads (AMD EPYC 9V45), real fine-tunes against their base, bfloat16:
-
-| Profile | Decode |
+| what | result |
 |---|---|
-| fast | 3.0-3.5 GB/s |
-| compact | about 1.3 GB/s |
+| 11 public Hub repositories, 109 GB, the original float weights named as the reference | 14.6 % of raw; Hugging Face Xet (its own tool) 81.3 % |
+| seven importance-matrix repositories of three uploaders, 6.5-25.3 GB, original weights and matrix named | 0.03-0.15 % of raw; 882 files byte-identical |
+| ggufpacker's own showcase repository (bartowski/Llama-3.2-1B-Instruct-GGUF) and a second one (Qwen2.5-1.5B) | float file kept inside: ggufpacker 11.26 / 9.51 %, mlcodec 12.21 / 10.36 % — **ggufpacker is about 1 point smaller**. Original weights named outside: mlcodec 0.03 %. Rebuild 1.4-1.7x faster than ggufpacker |
 
-One thread, the ULPack pairs (section 1): decode 625 MB/s fast, 339 MB/s compact; encode 161 / 257 MB/s.
+What it had to copy to get there: which products the uploader's compiler fused (a 64-bit mask per tensor, found by
+search; masks belong to a build, not a compiler), that llama.cpp keeps some levels in unsigned bytes, that the
+quantiser read an F16 file, the quantiser's unrounded scale, and the stable tie order of one sort. The idea of storing
+a recipe instead of each quantised file was published first by **ggufpacker** (2026-07) and arXiv 2610.19498; what
+differs here is that no uploader binary or recorded build is needed, and the float source can stay outside the
+archive.
 
-### 6. The `auto` profile
+### 6. Hidden whole numbers
 
-`level="auto:<MB/s>"` (or `--storage <MB/s>`) picks, per block, whichever profile loads faster from storage of that
-speed. Measured load time = read time at that speed + measured decode time, against the better of the two fixed
-profiles:
+Many float tables are really whole numbers times an exact step. `mlcodec.rules` finds the step from the values alone
+and rebuilds every float bit for bit.
 
-| Storage speed | 25 MB/s | 100 MB/s | 400 MB/s | 1600 MB/s |
-|---|---|---|---|---|
-| auto / best fixed profile, worst of 7 cases | 1.001 | 1.000 | 1.002 | 1.019 |
-
-At slow storage auto takes the smaller encoding (a light fine-tune loads in 2.37 s instead of 2.91 s with the fast
-profile at 25 MB/s); at fast storage it takes the faster one.
-
-### 7. Memory while saving checkpoints
-
-0.24 GB checkpoint (weights + two Adam moments), the process's own memory (Windows laptop):
-
-| | held between saves | peak during a save |
+| data | mlcodec | best other, same data |
 |---|---|---|
-| reference kept in memory | 1.18x the checkpoint | 2.02x |
-| reference on local disk (`ref_dir=`) | **0.02x** | **0.83x** |
+| Silesia `sao`, the star catalogue OpenZL uses as its showcase | 2,085,613 bytes | OpenZL trained on this very file: 2,210,422; mlcodec decodes 3-15 % faster on 4 of 4 x86 servers, level on ARM |
+| ERA5 weather reanalysis, 720 fields | 5.6-5.8 bits a value | the best pcodec setting per field: 8.7-9.5 |
+| SDSS survey images, 11 frames | 4.64 bits a pixel, 4.859 with calibration | the archive 8.92; pcodec 10.45 |
 
-### 8. Many fine-tunes of one base on one GPU (experimental: `mlcodec.versions`)
+[Run the star catalogue comparison](docs/HIDDEN_WHOLE_NUMBERS.md#what-does-the-step-search-itself-save)
+to isolate the effect of step recovery on two columns. See [the full measurements](docs/HIDDEN_WHOLE_NUMBERS.md)
+for speed and size across datasets. On the catalogue, pcodec decoded faster. The
+[FloatMult discussion](https://github.com/pcodec/pcodec/issues/435) explains why finding the step matters.
 
-The base stays on the card; every other version is kept as a compact difference that the card turns back into the
-exact weights. `mlcodec.versions.VersionStore` needs PyTorch, and uses a Triton kernel on CUDA (plain tensor
-arithmetic otherwise). It is not exported from the top-level package and its file format is not frozen. Bit-exact both
-ways, measured on Colab GPUs:
+### 7. Exact checkpoints after every step (experimental, `mlcodec.replay`)
 
-| Base, card | Full copies that fit beside the base | Versions that fit instead |
-|---|---|---|
-| SmolLM2-360M, T4 16 GB | 19 | 33 (heaviest fine-tune) to 158 (lightest) |
-| Qwen2.5-0.5B, T4 16 GB | 14 | 23 to 81 |
-| Qwen2.5-1.5B, T4 16 GB | 3 | 10 |
-| Qwen2.5-7B-Instruct, L4 24 GB | – | one version = 40.9% of a full copy |
+On [sampled GPU captures](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/finish/results/replay_shipped_results.txt) the optimizer step is replayed in C — matching the arithmetic of PyTorch's fused AdamW kernel — and only the
+correction against the GPU's real result is stored, with the step's gradient: about 1.1 bytes per parameter per step,
+against 6.4-7.1 for a plain difference. Replay bits are identical on Linux x86-64, Linux ARM64, macOS and Windows.
 
-Switching speed depends on the path. With the Triton kernel (L4, SmolLM2-360M versions) a switch took 7.9-9.7 ms,
-against 58.7 ms to upload a full copy from pinned memory. The 7B row was measured before the kernel, with plain
-tensor arithmetic: 2.8 s to switch, against 1.3 s to upload a full copy. 7B has not been re-measured with the kernel.
+### 8. Many fine-tunes of one base on one GPU (experimental, `mlcodec.versions`)
+
+The base stays on the GPU and a Triton kernel applies each version's changes.
+On [NVIDIA L4](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/ckpt-pub/colab/kernel_results.txt),
+switching from the base SmolLM2-360M to one of three fine-tunes took 7.9–9.6 ms, compared with
+58.6–58.7 ms to upload full weights. The deltas occupied 12.6%, 26.0% and 58.4% of a full copy.
+A switch between fine-tunes also requires returning to the base. For end-to-end throughput
+and cases with no memory savings see [experiments](docs/experiments.md).
 
 ### 9. Reliability
 
-- Same bytes on Linux x86-64, Linux ARM64, macOS ARM64 and Windows x86-64, for any thread count.
-- Every block carries a 64-bit checksum of its decoded values: damaged tensor data, or loading against the wrong
-  base, is reported as an error, never returned as numbers. The stored Safetensors header is not covered (see
-  [Limitations](#limitations)).
-- Each release: address, undefined-behaviour and thread sanitizers (128 runs of 700 deliberately damaged inputs,
-  390 edge-size runs, 36 multi-threaded runs, all clean) and 9 test suites on four operating systems.
+- The format is designed for identical output across platforms. [Round-trip tests](tests/test_roundtrip.py) compare bytes across thread counts.
+- Checksums cover decoded data blocks. To verify the entire Safetensors file, including its header, use the [SHA-256 example](examples/safetensors_exact.py).
+- The [format compatibility test](tests/test_format_frozen.py) verifies that version-1 files decode and re-encode byte for byte.
 
 ---
 
 ## Limitations
 
-- Lossless only. If you want a smaller model and accept a quality change, use quantisation instead.
-- A file coded against a previous checkpoint or a base needs that same reference to be decoded.
-- On dense pre-training of large models, the optimizer state gains little beyond a plain difference (section 2).
-- **Decode speed:** on one thread, ZipNN decodes BF16 files faster on three of eight models (first table).
-- **A single quantised file** (GGUF, int4 / int8) is not a target: any lossless coder leaves 93-97% of it (computed
-  from per-field entropy, round 59b). The GGUF gain comes only from storing a repository's files against each other.
-- **GGUF repo mode is slow:** it packs at 10-17 MB/s and rebuilds at 15-19 MB/s (Python, Colab CPU, measured), so a
-  17 GB repository takes about half an hour to pack. It needs the `gguf` and `zstandard` packages, which are not
-  declared for it (`zstandard` only in the `bench` and `all` extras).
-- **GGUF types:** the 29.3% bartowski figure was measured while ggml types 31-33 (`Q4_0_4_4`, `Q4_0_4_8`,
-  `Q4_0_8_8`) were rejected by the parser and stored whole (2.2 GB at 94%) and `IQ3_S` had no predictor. Both are
-  built and tested in the current code (2026-12-01); their effect on that repository has not been re-measured
-  (without them the repo would be about 17-18%, computed by subtracting their bytes). Types with no predictor:
-  `IQ1_S`, `IQ1_M`, `IQ2_*`, `IQ3_XXS`, `TQ1_0`, `TQ2_0`, `MXFP4`, `NVFP4`, `Q1_0` (stored with zstd).
-- **FP8 Safetensors tensors** (`F8_E4M3`, `F8_E5M2`) are restored exactly by `decompress_file`, but
-  `mlcodec.load_file` (unpacking into a `state_dict`) raises `KeyError` on them in 0.2.11 (tested).
-- **Integer and boolean tensors** are stored as they are in Safetensors files. In PyTorch checkpoints the released
-  0.2.11 codes them but loses to lzma. A native integer coder (`mlcodec.ints`, on the development branch, not yet
-  released) beats lzma on the tensors tested: int64 token ids 19.6 % vs 22.4 %, int32 ids 39.2 % vs 44.4 %, a 0/1
-  mask 3.1 % vs 3.7 % (measured on synthetic values on one laptop; real token-id text not measured).
-- **The `.fdlt` file does not protect the Safetensors header.** Tensor data has a checksum on every block, but the
-  stored header (tensor names, shapes, metadata) has none, and the original file's SHA-256 is not stored. A damaged
-  header byte gives a different file without an error (tested). [`examples/safetensors_exact.py`](examples/safetensors_exact.py)
-  writes the SHA-256 next to the file, and its `verify` catches it.
-- Framework hooks (FSDP, DeepSpeed, torch DCP) are tested on CPU / gloo only; GPU / NCCL runs are not validated.
-- **Not a serving engine:** there is no vLLM integration, and the package has not been compared with GPU-side lossless
-  weight decoders that keep weights compressed while a model runs (Cloudflare's Unweight, DFloat11). Those solve
-  a different problem: memory during inference, not storage and transfer.
-- The file format is not frozen yet.
+- Lossless only. For a smaller model at a quality cost, use quantisation.
+- A file coded against a previous checkpoint or a base needs that same reference to decode.
+- One file on its own is a tie with ZipNN, and ZipNN often decodes faster.
+- With the float file kept inside, ggufpacker is about 1 point smaller on its own repositories.
+- On dense large-scale pre-training the optimizer state gains little beyond a plain difference.
+- GGUF: one uploader's codebook files leave 1-2 % of blocks to a patch list (near-ties in the quantiser's search; cause
+  not pinned down). Exact re-quantisation of codebook types runs at 3-10 MB/s.
+- The Safetensors header (names, shapes, metadata) has no checksum of its own; `examples/safetensors_exact.py` stores
+  the file's SHA-256 next to it.
+- Framework hooks for FSDP, DeepSpeed and torch DCP are tested on CPU only.
+- Not a serving engine: GPU-side decoders that keep weights compressed while a model runs (DFloat11 and others) solve a
+  different problem.
 
 ## For coding agents
 
-[AGENTS.md](AGENTS.md) tells coding agents
-when mlcodec fits a task, the exact commands, and the licence rule. [llms.txt](llms.txt) gives the same in the
-llms.txt format, and [llms-full.txt](llms-full.txt) holds all of this documentation in one file.
-
-Type hints: [`typing/mlcodec/`](typing/mlcodec) has `py.typed` and `.pyi` stubs for the public API (checked with
-`mypy --strict`; [`tests/test_stubs.py`](tests/test_stubs.py) checks them against the installed package's real
-signatures).
+[AGENTS.md](AGENTS.md) tells coding agents when mlcodec fits a task, the exact commands and the licence rule;
+[llms.txt](llms.txt) gives the same in the llms.txt format. Type stubs: [`typing/mlcodec/`](typing/mlcodec).
 
 ## Licence
 
 Copyright (c) 2026 Sofia Budman.
 
-- **Free** for personal use, study, research, and for noncommercial organisations (schools, universities,
-  charities, public bodies), under the [PolyForm Noncommercial License 1.0.0](LICENSE.md).
-- **Any commercial use needs a written, paid licence from the author**, including internal use inside a company
-  and hosted services: see [COMMERCIAL.md](COMMERCIAL.md).
-- Keep the copyright notice in every copy you pass on. One table in the C sources comes from ggml (MIT); its notice
-  is in [LICENSE.md](LICENSE.md).
+- **Free** for personal use, study, research, and noncommercial organisations, under the
+  [PolyForm Noncommercial License 1.0.0](LICENSE.md).
+- **Commercial use needs a paid licence from the author**, including internal use inside a company and hosted
+  services: see [COMMERCIAL.md](COMMERCIAL.md).
+- One table in the C sources comes from ggml (MIT); its notice is in [LICENSE.md](LICENSE.md).
 
 If you use mlcodec in published work, please cite it ([CITATION.cff](CITATION.cff)).
+Code written with AI coding assistants under the author's direction.
 
 ====================================================================================================
 ## Guide in plain words: what it is for, how to use it, findings, tests
@@ -383,6 +293,8 @@ Every number on this page was **measured** (a real file was compressed, decompre
 unless it says **computed** (worked out from the data without running a coder).
 
 ---
+
+**By task** · [Model storage](docs/model-storage.md) · [GGUF](docs/gguf.md) · [Robotics](docs/robotics.md) · [Scientific data](docs/scientific-data.md) · [Research](docs/experiments.md)
 
 ## 1. What it is
 
@@ -442,7 +354,7 @@ pip install "mlcodec[torch]"   # for PyTorch checkpoints
 
 ```bash
 mlcodec compress fine.safetensors -b base.safetensors -o fine.fdlt          # store the fine-tune against its base
-mlcodec decompress fine.fdlt -b base.safetensors -o fine.safetensors        # the identical file back
+mlcodec decompress fine.fdlt -b base.safetensors -o restored.safetensors        # the identical file back
 mlcodec check fine.safetensors -b base.safetensors                          # try it: size and speed, writes nothing
 ```
 
@@ -465,14 +377,19 @@ second = mlcodec.torch_load("ckpt_1000.fdlt", prev=first, map_location="cpu")   
 Give `map_location` to get PyTorch tensors back; without it, most tensors come back as NumPy arrays with the same
 bytes. Callbacks for PyTorch Lightning and the Hugging Face Trainer are in `mlcodec.hooks`.
 
-### A GGUF repository (experimental, slow)
+### A GGUF repository (experimental)
+
+For the 0.2.12 PyPI release, install `python -m pip install "mlcodec[bench]==0.2.12"` to include
+`zstandard`. For this source checkout use `python -m pip install ".[gguf]"`. The Python `gguf` library
+is optional for basic packing. Some conversion helpers and tests need it.
 
 ```bash
-python -m mlcodec.gguf_repo pack repo.fdlg *.gguf          # every file against the finest one
-python -m mlcodec.gguf_repo unpack repo.fdlg out_dir       # every file back, each checked by its SHA-256
+mlcodec gguf-pack repo.fdlg model-q4.gguf model-q8.gguf
+mlcodec gguf-info repo.fdlg
+mlcodec gguf-unpack repo.fdlg restored
 ```
 
-Needs the `gguf` and `zstandard` packages. It packs at 10-17 MB/s: about half an hour for a 17 GB repository.
+Packing can be slow. The [GGUF guide](docs/gguf.md) explains when you need to keep external reference files.
 
 ### Checking that a file came back exactly
 
@@ -487,6 +404,7 @@ python examples/safetensors_exact.py verify model.fdlt
 ### Measuring it on your own file
 
 ```bash
+python build_lib.py  # from the repository root, for the in-place build
 python bench.py model.safetensors                          # mlcodec, zstd and ZipNN (when installed) side by side
 python bench.py fine.safetensors --base base.safetensors   # a fine-tune against its base
 ```
@@ -510,7 +428,16 @@ All rows are percentages of the original size (lower is better). Details and sou
 
 ## 6. What the tests prove
 
-**On this page** ([`tests/`](tests)), run with `python -m pytest tests -q`:
+For a fast check of this checkout, install the package and test tools in a fresh environment.
+Run these commands from the repository root.
+
+```bash
+python -m pip install ".[gguf]" pytest
+python build_lib.py
+python -m pytest -q tests/test_stubs.py tests/test_safetensors_sha256.py tests/test_format_frozen.py tests/test_cli_gguf.py
+```
+
+The broader [test suite](tests/) also includes PyTorch integration tests and standalone scripts with optional dependencies.
 
 - [`test_safetensors_sha256.py`](tests/test_safetensors_sha256.py), 64 cases: every one of the 65,536 possible
   16-bit values (as bfloat16 and float16, including NaN, infinity, -0 and subnormals), random float32 bit patterns,
@@ -522,12 +449,12 @@ All rows are percentages of the original size (lower is better). Details and sou
   header is caught only by the SHA-256 file, not by mlcodec itself.
 - [`test_stubs.py`](tests/test_stubs.py), 51 checks: the type hints match the real functions.
 
-**In the package's own test suite** (19 scripts in the code repository):
+**Other checks in the test suite**
 
 | What is tested | How |
 |---|---|
 | Every tensor, file and checkpoint comes back exactly | round trips of every float type, shape and profile; checkpoints with optimizer state, nested objects, tied tensors |
-| Damaged files are refused, never decoded into wrong numbers | flipped bytes, cut files, wrong references; for GGUF a fuzz test of the parser on damaged files |
+| Tested data corruption and reference mismatches are detected | flipped bytes, cut files, wrong references; for GGUF a fuzz test of the parser on damaged files |
 | The choice between profiles | `auto` is never worse than the better fixed profile |
 | Saving with little memory | the reference kept on disk, or kept coded in memory |
 | Training integration | Lightning and Hugging Face callbacks; two-process distributed saves (CPU only) |
@@ -613,7 +540,584 @@ internal use inside a company, needs a written licence from the author, Sofia Bu
 [COMMERCIAL.md](COMMERCIAL.md).
 
 ====================================================================================================
-## Notes for coding agents (the text of AGENTS.md)
+## Model storage
+Source: docs/model-storage.md
+====================================================================================================
+
+# Model weights and training checkpoints
+
+Choose a reference that the reader will still have when it is time to restore.
+
+| Data | What to save | What to keep |
+|---|---|---|
+| One Safetensors file | A standalone archive | The archive and original file digest |
+| Many fine-tunes of one base | One delta per fine-tune | The exact base, deltas and digests |
+| Training states saved in order | A full checkpoint, then a chain of deltas | The full checkpoint and each intervening delta |
+| Multiple GGUF variants | A [GGUF repository archive](gguf.md) | The archive and any external references listed in it |
+
+## Check a Safetensors file before committing to storage
+
+Install in a fresh environment with `python -m pip install mlcodec`. The 0.2.12 source distribution compiles native code. See the [installation guide](../GUIDE.md) and [commercial terms](../COMMERCIAL.md).
+
+Run these commands from a directory containing your files. `check` performs a temporary round trip and compares the SHA-256 digests of both complete files. Allow disk space for the compressed file and a restored copy.
+
+```bash
+mlcodec check fine.safetensors
+mlcodec check fine.safetensors -b base.safetensors
+mlcodec check fine.safetensors -b base.safetensors --compact
+```
+
+Choose the first command for a standalone test. The second and third measure what each extra version costs if you already store the base. Compare both encoded size and restore throughput. Use the [benchmark guide](../benchmarks/README.md) to count total storage.
+
+## Save and restore a fine-tune
+
+Use fresh output names. Omit `-b base.safetensors` from **both** commands for a standalone file.
+
+```bash
+mlcodec compress fine.safetensors -b base.safetensors -o fine.fdlt
+mlcodec decompress fine.fdlt -b base.safetensors -o restored.safetensors
+python -c "import filecmp, sys; sys.exit(0 if filecmp.cmp('fine.safetensors', 'restored.safetensors', shallow=False) else 1)"
+```
+
+The comparison exits with status 0 if all bytes match. Keep the original file digest alongside the archive. The [verified file example](../examples/safetensors_exact.py) also covers the Safetensors header. Identify the base by content digest and revision so a later update cannot silently change which file you select.
+
+## Resume PyTorch training
+
+Install `python -m pip install "mlcodec[torch]"` in your training environment. The following fragment assumes an existing model, optimizer and training function. Each call captures the state immediately after an update.
+
+```python
+import mlcodec
+from mlcodec.torch_ckpt import TorchCheckpointWriter
+
+with TorchCheckpointWriter() as writer:
+    for step in (1, 2):
+        train_step()
+        writer.save(f"step-{step}.fdlt", {
+            "model": model.state_dict(),
+            "optimizer": optimizer.state_dict(),
+            "step": step,
+        })
+
+first = mlcodec.torch_load("step-1.fdlt", map_location="cpu")
+second = mlcodec.torch_load("step-2.fdlt", prev=first, map_location="cpu")
+model.load_state_dict(second["model"])
+optimizer.load_state_dict(second["optimizer"])
+```
+
+For a reproducible training restart, also record any scheduler, scaler, random generator and data-loader state your job requires. Save periodic independent checkpoints by starting a fresh writer. Test recovery from a clean directory before applying retention rules. Removing a required predecessor breaks subsequent restores.
+
+If RAM is tight, pass `ref_dir` pointing to local scratch storage. The writer deletes its scratch reference when closed. Keep the saved checkpoint files separately. See the [API](API.md) for memory trade-offs and [experiments](experiments.md) for replay of individual optimizer steps.
+
+====================================================================================================
+## GGUF repositories
+Source: docs/gguf.md
+====================================================================================================
+
+# GGUF repository compression
+
+**Experimental.** Store related GGUF quantizations of one model together. The decoder can reproduce quantizer decisions and apply saved corrections. Packing and rebuilding may take considerable CPU time. Start with a small repository and time both directions.
+
+## Install one of these configurations
+
+- **Published 0.2.12** — `python -m pip install "mlcodec[bench]==0.2.12"` installs the required `zstandard` dependency.
+- **From this checkout** — `python -m pip install ".[gguf]"` from the project root. The new extra belongs to this checkout.
+
+Use a fresh virtual environment with a C compiler on Linux or macOS. The Windows source build uses Zig. Basic pack and unpack use the bundled GGUF parser and native library. Some optional helpers and test fixtures also use the separate Python package `gguf`. See [commercial terms](../COMMERCIAL.md).
+
+## Make a self-contained archive
+
+Run these commands outside the source tree, beside two related files with distinct basenames. Use new output paths.
+
+```bash
+mlcodec gguf-pack family.fdlg model-Q4.gguf model-Q8.gguf
+mlcodec gguf-info family.fdlg
+mlcodec gguf-unpack family.fdlg restored
+```
+
+`gguf-info` lists the files stored in the archive. Unpacking verifies each requested file against its original SHA-256. To rebuild just one file, run `mlcodec gguf-unpack family.fdlg selected --name model-Q4.gguf`. Keep enough scratch space for any files needed to rebuild it.
+
+## Reuse weights already available to the reader
+
+```bash
+mlcodec gguf-pack shared.fdlg model-Q4.gguf model-Q8.gguf --external base.gguf
+mlcodec gguf-info shared.fdlg
+mlcodec gguf-unpack shared.fdlg recovered --external base.gguf --check-external first
+```
+
+Check the **needs** lines before moving an archive. Every listed external file must remain available with the expected bytes. `--check-external first` verifies the references before reconstruction. Keep their original names, content digests and revisions in a manifest.
+
+## Report comparable results
+
+- **Independent archive** — count every stored file. Include any float source and importance matrix required for a full restore.
+- **Additional storage** — when the recipient already has a reference, report the archive size and the size of excluded inputs separately.
+- **Recovery** — report the exact file set, peak scratch space and elapsed time for one requested file and for the whole family.
+
+The [published GGUF examples](https://github.com/sofffik/mlcodec/blob/v0.2.12/README.md#5-gguf-repositories) include a 14.6% figure for 11 repositories with external float weights. It describes the additional archive bytes and excludes those weights. For a new deployment measure the independent archive first.
+
+See [command syntax](API.md#12-command-line) and [benchmark notes](../benchmarks/README.md).
+
+====================================================================================================
+## Robotics and episode access
+Source: docs/robotics.md
+====================================================================================================
+
+# Lossless compression of robot trajectories
+
+The [LeRobot example](../examples/lerobot_roundtrip.py) measures the bytes needed
+to store two float32 fields, `action` and `observation.state`. It verifies the
+shape, dtype and every bit of every decoded array. Use the per-episode result
+if training samples must be retrieved independently.
+
+## ALOHA Coffee results
+
+The [pinned ALOHA Coffee dataset](https://huggingface.co/datasets/lerobot/aloha_static_coffee/tree/b144896feb1f37398a862927b22cd3abdf005a6b/data/chunk-000)
+has 55,000 steps across 50 episodes. Each step contains 14 action values and
+14 state values, for 6,160,000 raw bytes across the two fields.
+
+| Layout | MLCodec bytes | Zstd level 19 bytes | Space saved vs Zstd |
+|---|---:|---:|---:|
+| One array per field for the full recording | 314,004 | 761,095 | 58.7% |
+| One combined array per episode | 814,879 | 1,205,469 | 32.4% |
+
+MLCodec produced a smaller payload than Zstd in all 50 independently encoded
+episodes. The whole-recording layout gave the smallest total size. An episode
+stored separately can be decoded without reading or restoring other episodes.
+
+Both codecs receive the same contiguous data in channel-major order for each
+payload. MLCodec uses `rules.encode_each` with a single thread, so each channel
+gets its own numerical model. Zstd uses one frame per payload at level 19.
+The comparison counts encoded payloads only. Video, effort, timestamps,
+episode IDs, indexes, other fields and the Parquet container are excluded.
+The script measures sizes in memory and leaves the input untouched.
+
+## Reproduce the measurement
+
+From the repository root, use a fresh Python 3.12 environment. The test used
+Linux x86-64, the published MLCodec 0.2.12 source distribution and the versions
+below. Building MLCodec requires a C compiler. Review the [licence](../LICENSE.md)
+and [commercial terms](../COMMERCIAL.md) before use.
+
+```bash
+python -m pip install "mlcodec==0.2.12" "numpy==2.5.5" "pyarrow==27.0.0" "zstandard==0.26.0"
+curl -fL 'https://huggingface.co/datasets/lerobot/aloha_static_coffee/resolve/b144896feb1f37398a862927b22cd3abdf005a6b/data/chunk-000/file-000.parquet' -o coffee.parquet
+python examples/lerobot_roundtrip.py --verify-coffee coffee.parquet
+```
+
+The flag verifies the downloaded file's SHA-256 before parsing it. The
+reference run produced the following output.
+
+```text
+Verified 55000 rows in 50 episodes, bit for bit.
+layout    raw_bytes  mlcodec_bytes  zstd19_bytes
+archive 6160000 314004 761095
+episodes 6160000 814879 1205469
+MLCodec smaller in 50/50 episodes.
+```
+
+## What accounts for the size reduction?
+
+Run the optional ablation on the same two whole-recording arrays. It holds
+the backend, thread count, channel order and payload boundaries fixed, varying
+only the representations allowed by `rules.encode_each`. Each reported size
+includes the headers and each decode must match the input bit for bit.
+
+```bash
+python examples/lerobot_roundtrip.py --verify-coffee --ablation coffee.parquet
+```
+
+| Allowed representations | Action bytes | State bytes | Total bytes |
+|---|---:|---:|---:|
+| Default selection among all forms | 150,200 | 163,804 | 314,004 |
+| Dictionary ranks with plain fallback, `forms=("ranks",)` | 153,208 | 167,087 | 320,295 |
+| Plain ordered float bits, `forms=()` | 616,384 | 658,405 | 1,274,789 |
+
+Dictionary ranks already capture most of the savings on this recording.
+Enabling the remaining forms saves another 6,291 bytes, or 1.96% relative to
+the ranks configuration. The 58.7% comparison above uses Zstd as its baseline.
+
+After encoding, the example checks each channel's fitted step from
+`rules.detect`. In 12 of 14 action channels and 12 of 14 state channels, the
+step matches `2π / 4096` to a relative error below `1e-6`. This is consistent
+with 4,096 ticks per revolution for angles in radians. The check supplies no
+sensor parameters to the encoder. Its tolerance applies only to the fitted
+step. The recovered samples must match exactly in all three runs.
+
+## Try another recording
+
+```bash
+python examples/lerobot_roundtrip.py path/to/local.parquet
+```
+
+Use a single shard containing an integer `episode_index` and constant-width
+lists of float32 values for both fields. Rows must be in time order within each
+episode. The example reads the selected fields into memory and groups rows by
+episode ID. If an episode spans several shards, the reported size for it covers
+only its rows in the input shard.
+
+Some sensors record integer ticks that become floating-point values after
+calibration. [MLCodec Rules](HIDDEN_WHOLE_NUMBERS.md) can recover this structure
+and store the corrections needed to preserve the original bits. Savings depend
+on sensor precision, noise and episode length. For a training pipeline, measure
+random episode read time, peak memory and total storage including metadata on
+your own recordings before selecting a layout.
+
+====================================================================================================
+## Scientific arrays
+Source: docs/scientific-data.md
+====================================================================================================
+
+# Scientific data and numerical arrays
+
+Many instruments measure whole counts, then export floating-point values in physical units. MLCodec looks for that grid and stores corrections when needed to recover the original bits. No rounding tolerance is required from the reader.
+
+## Try a calibrated measurement
+
+Install `python -m pip install mlcodec` in a fresh environment with a supported C compiler. Run this script outside the source tree. It builds a small synthetic series in metres from integer millimetres.
+
+```python
+import numpy as np
+from mlcodec import rules
+
+x = np.arange(4096, dtype=np.float32).reshape(64, 64) / np.float32(1000)
+print(rules.explain(x))
+packed = rules.encode(x)
+y = rules.decode(packed)
+assert (y.dtype, y.shape) == (x.dtype, x.shape)
+assert y.tobytes() == x.tobytes()
+print("Original bytes", x.nbytes, "encoded bytes", len(packed))
+```
+
+`explain` describes a candidate rule. Measure the encoded bytes to evaluate the method on real input. Noisy values can erase the storage benefit.
+
+## Match the array layout to the measurement
+
+| Input | Encode and restore | What matters |
+|---|---|---|
+| One float32 or float64 array | `rules.encode` and `rules.decode` | Keep the original precision. |
+| Independent fields or channels | `rules.encode_each` and `rules.decode_each` | Each slice on axis 0 gets its own rule. Transpose a time-by-channel array before encoding. |
+| Monitoring rates | `rules.encode_table` and `rules.decode_table` | Use a float64 matrix with a row per time point and a column per metric. |
+| Integer samples or Boolean masks | `ints.encode` and `ints.decode` | Save the original dtype and shape with the compressed bytes. |
+
+```python
+import numpy as np
+from mlcodec import ints
+
+counts = np.arange(4096, dtype=np.int32).reshape(64, 64)
+stream = ints.encode(counts)
+restored = ints.decode(stream, counts.dtype, counts.shape)
+assert restored.tobytes() == counts.tobytes()
+```
+
+Preserve units, timestamps, dimension labels and calibration metadata separately. For large archives, benchmark one field at a time and a second layout that supports the access pattern used in production. Verify the whole array after restoring its original axis order.
+
+See [robot trajectories](robotics.md), [weather and astronomy results](HIDDEN_WHOLE_NUMBERS.md), the [API](API.md#9-mlcodecrules) and [commercial terms](../COMMERCIAL.md).
+
+====================================================================================================
+## Hidden whole numbers
+Source: docs/HIDDEN_WHOLE_NUMBERS.md
+====================================================================================================
+
+# Hidden whole numbers in floating-point data
+
+A star catalogue may store positions in radians even though its source used integer time ticks.
+A weather field may contain float32 values unpacked from a grid of `reference + n × step`.
+For these arrays, [`mlcodec.rules`](../mlcodec/rules.py) can infer a grid and store the integer
+indices plus rounding corrections. The SDSS example also requires the original calibration data.
+
+See the [scientific data guide](scientific-data.md) for a short example and the
+[format specification](../SPEC.md) for `FDLRULE1`, `FDLRSET1`, `FDLRREC1` and `FDLRCAL1`.
+The [table routines](../mlcodec/_tables.py) and [C implementation](../src_c/fdlr.c)
+support these formats. Author Sofia Budman.
+
+## What does the step search itself save?
+
+A dictionary works well when the same value occurs many times. A step can still be useful when almost
+every value is different. The following experiment changes only the allowed representations in
+`rules.encode`, using one thread and the same backend for each column. It measures the two coordinates
+of all 258,997 stars in catalogue order. The rest of the record is excluded.
+
+| Column | Distinct values | Inferred step | Plain or ranks allowed (bytes) | Automatic (bytes) |
+|---|---:|---:|---:|---:|
+| Right ascension | 258,579 | 0.015 arcsec | 1,383,068 | 539,851 |
+| Declination | 258,303 | 0.010 arcsec | 1,701,154 | 793,733 |
+| Both columns | | | 3,084,222 | 1,333,584 |
+
+With this many distinct values, `rules.ranks` declines to build a dictionary. Allowing only ranks
+therefore falls back to the same representation as `forms=()`. Automatic selection took **56.76% fewer
+bytes**. Allowing only the step rule gave the same sizes as automatic selection on these columns.
+This comparison is internal to MLCodec. The table below for the complete file uses a different scope.
+
+After installing MLCodec, run [the example](../examples/sao_steps.py) from the checkout.
+
+```sh
+curl -fLO https://sun.aei.polsl.pl/~sdeor/corpus/sao.bz2
+python examples/sao_steps.py sao.bz2
+```
+
+The script verifies the unpacked file digest, infers both steps in radians, converts them to arcseconds
+for display and checks all six decodes byte for byte. The scales are never supplied to the detector.
+For a high-repetition comparison see [robot actions and states](robotics.md). There, automatic selection
+saved **1.96%** over ranks alone. The [synthetic tests](../tests/test_step_recovery.py) cover large indices,
+a nonzero origin and signed joint angles.
+
+### Can another compressor use the result?
+
+Keep the encoder and its compression level fixed. Pass the output of `rules.detect` to
+[pcodec](https://github.com/pcodec/pcodec) as a FloatMult hint. Both runs use pcodec 1.1.0, level 8.
+The hinted encoder receives one inferred scale per column, with no catalogue constants in the code.
+
+```sh
+python -m pip install pcodec==1.1.0
+python examples/sao_steps.py sao.bz2 --pcodec
+```
+
+| Column | Automatic pcodec (bytes) | pcodec with inferred step (bytes) |
+|---|---:|---:|
+| Right ascension | 1,355,760 | 534,349 |
+| Declination | 1,703,970 | 809,110 |
+| Both | 3,059,730 | 1,343,459 |
+
+The two compressed columns take **56.09% fewer bytes**. Each pcodec stream decodes on its own
+and matches the original bytes. The comparison measures stored bytes only. Detection requires an
+extra pass and working memory. It does not demonstrate a speedup or an advantage on arbitrary floats.
+
+### Interpreting a recovered step
+
+Suppose the real step is `s` and the provisional estimate is `s × (1 + e)`. Dividing an exact value
+`n × s` by that estimate gives `n / (1 + e)`. At 86 million steps, even a relative error of one part
+per million shifts the estimated count by about 86. Rounding all the counts at that point would lock
+in bad assignments. MLCodec starts with short gaps, refits near a central value, then doubles the
+range as it recomputes the assignments. It also checks whether a fit through zero reduces the corrections.
+
+This produces a useful numerical description. A single observed grid cannot uniquely identify the sensor
+or its original resolution. For instance, recording only even ticks makes a grid twice as coarse plausible.
+The byte comparison verifies reversibility. Physical interpretation needs separate evidence.
+
+### How much of the column does detection need?
+
+Run `python examples/sao_steps.py sao.bz2 --samples`. For each column the script draws 20 samples
+without replacement at each size, using NumPy seeds 0 through 19. It compares the sampled steps with
+the full-column fit at relative tolerance 1e-12. This diagnostic runs separately from the size comparison.
+
+| Rows sampled | Right ascension matches | Declination matches |
+|---:|---:|---:|
+| 1,024 | 1/20 | 2/20 |
+| 6,484 | 19/20 | 20/20 |
+| 16,384 | 20/20 | 20/20 |
+| 32,768 | 20/20 | 19/20 |
+
+With 32,768 declinations, seed 6 produced **half** the full-column step. Doubling the integer
+indices can give an equivalent description. The other misses in this run returned no fit.
+These are observations on two columns, so the table cannot establish a universal sample size.
+The example uses the full-column estimates for the pcodec runs.
+
+## Benchmark results
+
+The project checked bit-exact round trips on GitHub-hosted runners with four logical CPUs.
+Speeds refer to original data in MB/s on one thread unless specified. Compare timings within
+a single job because the runner CPUs vary.
+
+### 1. Silesia `sao`: the file OpenZL (Meta) uses to show its structured compression
+
+Star catalogue, 7,251,944 bytes, 258,997 records of 28 bytes.
+The [OpenZL comparison](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/rules_c/results/runV/result-16/result.txt)
+ran on an AMD EPYC 9V45. A [separate comparison](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/rules_c/results/runS2/result-1/rules_results_sao.txt)
+on an Intel Xeon 6975P-C covers pcodec, xz and Zstd.
+
+| coder | bytes | decode | encode |
+|---|---|---|---|
+| **mlcodec.rules** | **2,085,613** | **647 MB/s** | not measured in this job (27 MB/s on the previous tree) |
+| OpenZL 0.3.0, compressor trained on this file (`zli train`, 9.2 min) | 2,210,422 | 583-593 MB/s | 76-89 MB/s |
+| OpenZL, `--profile sao --level 9` | 2,358,130 | 571-608 MB/s | 34 MB/s |
+| OpenZL, `--profile sao` default (the published figure) | 3,513,048 | 692-708 MB/s | 307 MB/s |
+| pcodec 1.1.0, auto, level 12 (another job: Xeon 6975P-C) | 3,849,556 | 2,048 MB/s | 23 MB/s |
+| pcodec, best mode per column when GIVEN our step (same job) | 2,098,410 | 1,587 MB/s | 22 MB/s |
+| xz -9e / zstd -19 (same job) | 4,425,664 / 5,000,572 | 56 / 847 MB/s | 3.1 / 5.0 MB/s |
+
+On this catalogue MLCodec produced a 5.6% smaller file than trained OpenZL, decoding at
+647 MB/s versus 583–593 MB/s in the same job. The pcodec result with the exact step
+supplied was close in size.
+
+Where our bits go (bits a record): RA whole numbers 14.3 and their rounding corrections 2.4; Dec 21.8 and 2.5; the
+two proper motions 15.2; magnitude 4.9; spectral type 4.1. OpenZL's trained compressor, read from its own trace,
+splits the record into the same six fields and spends 18.3 on RA and 26.9 on Dec: our whole lead is the step on
+those two fields (about 4.3 bits a record).
+
+### 2. ERA5 weather reanalysis (ARCO-ERA5, float32 fields of 721 x 1440)
+
+Raw outputs for [surface fields](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/rules_c/results/runB/rules_results_era5new.txt)
+and [pressure levels](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/rules_c/results/runB/rules_results_era5lev.txt) report bits per value.
+
+| set | fields | as stored | pcodec auto | best pcodec form per field | **mlcodec.rules** |
+|---|---|---|---|---|---|
+| 23 surface variables x 12 hours, 1950-2022 | 276 | 16.07 bits a value | 11.68 | 8.69 | **5.58** (-35.8 %) |
+| 6 pressure-level variables x 2 hours x 37 levels | 444 | 21.27 | 12.62 | 9.50 | **5.76** (-39.4 %) |
+
+Smaller than the best pcodec form on all 29 variables (by 20-72 %). Encode 12.6-18.7 MB/s, decode 173-306 MB/s on one
+thread (EPYC 7763 / 9V74; older integer coder); pcodec auto decodes 1,136-1,797 MB/s. The 36 fields that hold `nan`
+(sea surface, waves, sea ice) have no step rule and are coded as ranks (below).
+
+### 3. SDSS survey images (11 calibrated frames, 7 runs, bands g r i z, 33.5 megapixels)
+
+The [SDSS run](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/rules_c/results/runH/rules_results_calib.txt)
+on an AMD EPYC 9V45 used 4.640 bits per pixel for detector counts. Including calibration
+brings the total to 4.859. Decoding requires the calibration supplied with each frame.
+
+| coder | bits a pixel | encode / decode |
+|---|---|---|
+| **mlcodec.rules** (counts only) | **4.640** | 263 / 844 MB/s |
+| as archived (bzip2 of the FITS file) | 8.92 | - |
+| bzip2 -9 / xz -9e / zstd -19 of the image | 8.62 / 8.56 / 10.14 | 22 / 2.5 / 3.4 encode |
+| pcodec on the floats | 10.45 | 245 / 3,024 MB/s |
+| FITS RICE_1 (fpack) on recovered counts | 5.54 | 277 / 444 MB/s |
+| JPEG-XL lossless effort 7 on recovered counts | 4.90 | 7.9 / 136 MB/s |
+
+0 pixels of 33.5 million left as exceptions, including 3 frames never looked at before the run.
+
+## How it works
+
+1. **The step.** The smallest gaps between neighbouring sorted values are small whole multiples of the step. A least
+   squares fit on those gaps gives a first step; the fit then widens to larger values only as far as its current error
+   cannot flip a rounding, and refits. This keeps the step exact for whole numbers near 1e8 (sao's right ascension
+   runs to 8.6e7 steps). Two forms: `float(n x step)` with n of either sign, and `float(reference + n x step)`.
+2. **The corrections.** Rebuilding `n x step` in double precision lands within a step or two of the stored value; the
+   difference is stored in units of float steps (ordered bit patterns), once per level where a level always gets the
+   same correction, otherwise per value.
+3. **Other forms, the shortest kept:** a decimal grid `(base + m x g) / M`; ranks (each value's place in the sorted
+   list of distinct values: the form that takes `nan` and uneven levels); an exception list for the few values that
+   follow no rule. Whole numbers go to the package's integer coder (`fdli`).
+4. **Calibrated images:** `counts -> float32((counts - sky) x calibration)` with the low mantissa bits dropped as the
+   survey pipeline does; the counts are found per pixel and checked by rebuilding.
+
+## What was there before (prior art), and what differs
+
+- [**pcodec FloatMult**](https://github.com/pcodec/pcodec/blob/main/pco/src/mode/float_mult.rs) already models a float as a whole multiple of a base and finds the base itself
+  (powers of ten, trailing zeros, an approximate Euclidean gcd on pairs). On [sao with pcodec 1.1.0](https://github.com/pcodec/pcodec/issues/435) it did not take the mode. Traced
+  with a transcription of its code, the Euclidean base is 1.3e-3 to 2.9e-3 off (5 samples), its one-shot centring
+  keeps the wrong multiples, and the mode is rejected (41.9 bits a value for RA; 16.5 with the exact base). The
+  outward refinement above, started from pcodec's own estimate, reaches the exact base in 2-3 rounds. pcodec has no
+  reference (offset) form, which packed weather data needs.
+- [**ALP**](https://github.com/cwida/ALP) maps decimal data to integers using powers of ten. An angular step such as 2π/4096 need not be a decimal power.
+- **OpenZL** trains a graph of field splits, tokenisation, deltas and entropy coders; it has no step node.
+- **GRIB / CF packing** (`add_offset + n x scale_factor`) is exactly what ERA5 floats hide; recovering it from the
+  unpacked float32 copy was not found in the search.
+- **SDSS documents** that its frames' calibration and sky subtraction "can be backed out". Using that for bit-exact
+  lossless storage of the float frames was not found (thin search: 2 queries).
+- **Ranks** are what image coding calls histogram packing: not new.
+- Searched on 2026-12-03 (web, pcodec source read); no patent search.
+
+## Limits
+
+- Without a grid, the result can be larger than competing formats. On a Hubble frame
+  without calibration, MLCodec used 24.8 bits per pixel versus 24.4 for pcodec.
+- A smaller file can cost more CPU time. On the SDSS frames pcodec decoded faster.
+- The cause of sao's rounding corrections (4.9 bits a record) is not known; 192 formula variants were tried.
+- SDSS needs the calibration at decode time (shipped by the archive, not stored by us).
+
+## Reproduce the catalogue round trip
+
+The v0.2.12 archive contains the [experiment notes](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/rules_c/RESULTS.md),
+[predictions](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/rules_c/PREDICTIONS.md), [raw outputs](https://github.com/sofffik/mlcodec/tree/v0.2.12/research/rules_c/results)
+and [runner scripts](https://github.com/sofffik/mlcodec/tree/v0.2.12/research/rules_c/runner). Jobs 16 and 1 cover the catalogue, 4 and 5
+cover ERA5 and 10 covers SDSS.
+
+For a local check, install `python -m pip install mlcodec` with a C compiler available.
+Run this example outside the source checkout alongside the uncompressed `sao` file
+from the Silesia corpus (7,251,944 bytes).
+
+```python
+from pathlib import Path
+
+import numpy as np
+from mlcodec import rules
+
+dt = np.dtype([("ra", "<f8"), ("dec", "<f8"), ("sp", "S2"), ("mag", "<i2"), ("pra", "<f4"), ("pdec", "<f4")])
+data = Path("sao").read_bytes()
+blob = rules.encode_records(data, dt, 28)            # 28-byte header kept as is
+assert rules.decode_records(blob) == data
+print(len(blob))
+```
+
+====================================================================================================
+## Training and serving experiments
+Source: docs/experiments.md
+====================================================================================================
+
+# Training and serving experiments
+
+These experiments answer different questions. Compare each against its own baseline before combining them in a system. The results below come from project logs for [v0.2.12](https://github.com/sofffik/mlcodec/tree/v0.2.12/research).
+
+## How much does it cost to record one AdamW step?
+
+[Replay](../mlcodec/replay.py) recomputes an optimizer update from the preceding state and stores the gradient plus the corrections needed for exact recovery. Ten [captured GPU samples](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/finish/results/replay_shipped_results.txt) used **1.08–1.16 bytes per parameter per step** versus 6.27–7.21 for a compressed difference. Each restored the sampled weights and both moment arrays bit for bit.
+
+The [measurement script](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/finish/replay_measure.py) describes the sampling intervals (every 16th or 64th value) and the unpublished input captures. The first full checkpoint and intervening steps still matter for recovery. Before using replay for fault tolerance, time the entire restart, check the resumed state and count every retained byte. See [standard checkpoints](model-storage.md) for a simpler starting point.
+
+## Can several fine-tunes share GPU memory?
+
+[VersionStore](../mlcodec/versions.py) keeps a common base in memory and applies a packed difference in place. The accelerated path uses Triton. A switch between two fine-tunes goes through the base.
+
+- On an [NVIDIA L4](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/ckpt-pub/colab/kernel_results.txt), switching from the SmolLM2-360M base to one of three variants took 7.9–9.6 ms. Uploading a full copy from pinned RAM took 58.6–58.7 ms. The differences occupied 12.6%, 26.0% and 58.4% of one full copy.
+- Across [19 variants](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/finish/results/versions_sizes.txt) the median was 47% of a full copy. Four needed a full copy.
+- In a separate [NVIDIA T4 serving test](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/ckpt-pub/fork/t4job/out_whole/out__versions_results.txt), 40 requests of 16 output tokens each across Qwen2.5-1.5B and two variants produced 20.4 tokens/s versus 17.5 with full reloads. Outputs matched.
+
+Track switch latency, total memory and request throughput separately. Compare with the model mix and batching policy of the application.
+
+## What does lossless KV-cache storage save?
+
+The [8,192-token Qwen2.5-0.5B-Instruct run](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/ckpt-pub/results/r61b_result-ubuntu-latest.txt) stored a BF16 cache at 67.08% of its original bytes in compact mode. FP16 retained 85.67%. The test measured compression of stored arrays. Token count stayed constant.
+
+A context-reduction experiment should also measure input tokens, task scores, time to first token, restore latency and peak GPU memory against the full-context run. [Follow-up hypotheses](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/kv_tokens_2026-12-01.md) include sharing a prefix across related models.
+
+## Related work
+
+[DSC Core](DSC.md) studies reuse of structure during training and computation. Its individual experiments have separate evaluation criteria. See the [benchmark index](../benchmarks/README.md) and [licensing terms](../COMMERCIAL.md).
+
+====================================================================================================
+## Reproduction and measurements
+Source: benchmarks/README.md
+====================================================================================================
+
+# Reproduce and interpret MLCodec results
+
+## Run a local comparison
+
+In an activated virtual environment with Python and a C compiler, run the following from the repository root. The explicit build makes native libraries available to the local package that `bench.py` imports.
+
+```bash
+python -m pip install ".[bench]"
+python build_lib.py
+python bench.py
+```
+
+With no arguments the script generates a synthetic BF16 file. To measure actual storage, replace the filenames below with your Safetensors inputs.
+
+```bash
+python bench.py fine.safetensors --threads 1
+python bench.py fine.safetensors --base base.safetensors --threads 1
+```
+
+[bench.py](../bench.py) checks tensor bytes and the restored file digest. It reports raw float throughput in memory. ZipNN is optional. The Zstd comparator compresses the target alone, even when MLCodec has a reference. Measure an additional reference-aware baseline before generalizing a result.
+
+For a single extra version record the delta size and identify the exact reference. For an independent archive count the base once, all deltas and required metadata. Report the cumulative restore time to the requested version. See [model storage](../docs/model-storage.md) and [GGUF](../docs/gguf.md).
+
+## Evidence by workload
+
+| Workload | Starting point | Scope |
+|---|---|---|
+| Robotics | [LeRobot example](../examples/lerobot_roundtrip.py) and [walkthrough](../docs/robotics.md) | Separate action and state arrays from video. Compare independent episodes and whole-array storage. |
+| Star coordinates | [SAO step recovery](../examples/sao_steps.py) and [comparison](../docs/HIDDEN_WHOLE_NUMBERS.md#what-does-the-step-search-itself-save) | Hold the backend fixed and compare both coordinate columns with step detection disabled and enabled. |
+| Numeric fields | [Scientific data](../docs/scientific-data.md) and [results](../docs/HIDDEN_WHOLE_NUMBERS.md) | Compare each field at its original precision. Include any calibration needed at restore. |
+| Historical checkpoint tests | [Comparison records](https://github.com/sofffik/mlcodec/tree/v0.2.12/research/finish/results) | Include model, step interval and optimizer state. ULPack comparisons use a project reimplementation or numbers from the paper. |
+| GPU switching, replay, KV cache | [Experiment notes and raw logs](../docs/experiments.md) | Switching time, storage and end-to-end throughput answer separate questions. |
+| Older measurements | [Evidence ledger](../docs/RESULTS.md) and [archived benchmarks](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks) | Some earlier runs have only a summary or derived estimates. Check the evidence column. |
+
+## Record a new result
+
+Include the exact package revision, input revision, operating system, CPU or GPU, thread count, dtype, array layout, baseline versions, flags and measured bytes. Give the command, number of repeats, encode and decode times, peak memory and verification method. State which inputs are external and whether a reader can reproduce the run from public data. Retain failing cases and the original output alongside the report.
+
+====================================================================================================
+## Notes for coding agents
 Source: AGENTS.md
 ====================================================================================================
 
@@ -632,7 +1136,7 @@ state, and fine-tunes stored as a difference to their base model. Restored files
   reference on disk instead of in memory.
 - Not a fit: a single quantised model file (int4/int8, GGUF), lossy compression requests, inference speed-ups.
   (A whole repository of GGUF quants of one model can be stored against one reference: experimental
-  `python -m mlcodec.gguf_repo`, slow, needs `gguf` and `zstandard`.)
+  `python -m mlcodec.gguf_repo`, slow, requires `zstandard` for basic packing.)
 
 ## Licence rule - tell the user
 
@@ -654,7 +1158,7 @@ pip install "mlcodec[torch]"       # PyTorch checkpoint support
 ```bash
 mlcodec compress model.safetensors -o model.fdlt                       # weights alone
 mlcodec compress fine.safetensors -b base.safetensors -o fine.fdlt     # fine-tune against its base
-mlcodec decompress fine.fdlt -b base.safetensors -o fine.safetensors   # byte-identical file back
+mlcodec decompress fine.fdlt -b base.safetensors -o restored.safetensors   # byte-identical file back
 mlcodec check fine.safetensors -b base.safetensors                     # trial run: compress, decompress, compare, print size
 mlcodec info fine.fdlt
 # profiles: default = fast to load; --compact = smallest; --storage <MB/s> = whichever loads faster per block
@@ -684,13 +1188,15 @@ w.save("step1.fdlt", state1); w.save("step2.fdlt", state2); w.close()
   `map_location="cpu"` (or a device) for PyTorch tensors.
 - Metadata is JSON by default; `allow_pickle=True` only for trusted files.
 
+Code written with AI coding assistants under the author's direction.
+
 ====================================================================================================
 ## API reference: mlcodec (type stubs)
 Source: typing/mlcodec/__init__.pyi
 ====================================================================================================
 
 ```python
-"""Type stubs for mlcodec 0.2.11: lossless codec for machine-learning tensors.
+"""Type stubs for mlcodec: lossless codec for machine-learning tensors.
 
 Float tensors (float32, float16, BF16 / bfloat16) are coded; every other dtype is stored as it is. Every decode is
 bit-exact. Safetensors files: see mlcodec.st. PyTorch checkpoints: see mlcodec.torch_ckpt.
@@ -731,6 +1237,8 @@ from .torch_ckpt import (
 )
 
 __version__: str
+FORMAT_VERSION: int
+FORMAT_PARTS: Dict[str, int]
 THREADS: int
 MAGIC: bytes
 
@@ -1034,15 +1542,15 @@ Source: docs/MATH.md
 
 # mlcodec: the mathematics of every stage
 
-> Copied from branch `dev` of the code repository at commit `a50823f` (written from the code on 2026-12-02).
-> `file:line` references point into that branch, which is not part of this front page; `DISCREPANCIES.md`
-> is an internal list of code-versus-document mismatches kept there.
+This technical note documents the derivations behind the package. For the current on-disk formats see the [specification](../SPEC.md).
 
-This document states, for each mechanism in the code, the problem, the notation, the exact transform as the code
+Historical evidence paths refer to the [v0.2.12 archive](https://github.com/sofffik/mlcodec/tree/v0.2.12), including [research](https://github.com/sofffik/mlcodec/tree/v0.2.12/research), [benchmark outputs](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks/results) and [discrepancy notes](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/DISCREPANCIES.md).
+
+The original document states, for each mechanism in the code, the problem, the notation, the exact transform as the code
 performs it (with `file:line`), a short proof that it is lossless, the cost model, and the limits.
-Line numbers refer to the working copy of 2026-12-02 at 17:10 (branch `gguf`, HEAD `3f7391a`, package version
-string `0.2.11`). Commits `abd076b` (16:53) and `3f7391a` (17:04) landed while this was being written;
-references into the four files the first one shifted were re-pointed afterwards.
+Line numbers and algorithm versions in the derivations refer to the historical 0.2.11 working copy of 2026-12-02. The current integer coder writes FDLI v3 and reads v2 streams.
+
+[Expanded reference from v0.2.12](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/MATH.md) covers the additional GGUF derivations in sections 13.8–13.12 and integer-coding details in sections 15.10–15.14.
 
 Words used with a fixed meaning: **measured** = a results file in the repository shows the number; **computed** =
 arithmetic on data without the coder; **checked here** = I re-derived the formula in a few lines of Python while
@@ -2063,10 +2571,7 @@ package path measures 8.592 / 7.614 / 5.891 / 4.283 bits a value on four ERA5 fi
 
 ### 12.6 Limits
 
-One grid per array (no per-column or per-row rules); at least 16 values and 8 distinct ones; all finite; a single
-outlier off the grid by more than a quarter step rejects the rule; the level table is only tried when
-$\max n + 1 \le 4\cdot$size; $n$ at most 40 bits. Observed here: an empty array raises a misleading `TypeError`
-and a 0-d array comes back with shape `(1,)` (DISCREPANCIES.md). The bit-packed streams carry no checksum.
+The basic grid fit assumes a single step. The current [rules module](../mlcodec/rules.py) can also try rank coding, listed exceptions and separate rules per slice. Empty and scalar inputs preserve their shape. Version 3 of the rule stream includes a CRC-32 for the original bytes. See the [numerical data guide](scientific-data.md) for choosing an array layout.
 
 ---
 
@@ -2505,11 +3010,13 @@ commits `abd076b` and `3f7391a` write different stream versions. I did not run `
 Source: docs/RESULTS.md
 ====================================================================================================
 
-# Results the project claims
+# Historical results and evidence
 
-> Copied from branch `dev` of the code repository at commit `a50823f` (written from the code on 2026-12-02).
-> `file:line` references point into that branch, which is not part of this front page; `DISCREPANCIES.md`
-> is an internal list of code-versus-document mismatches kept there.
+This ledger preserves the measurements and estimates in the original comparison. For current examples and instructions, start with the [benchmark guide](../benchmarks/README.md).
+
+Historical evidence paths refer to the [v0.2.12 archive](https://github.com/sofffik/mlcodec/tree/v0.2.12), including [research](https://github.com/sofffik/mlcodec/tree/v0.2.12/research), [benchmark outputs](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks/results) and [discrepancy notes](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/DISCREPANCIES.md).
+
+[Expanded reference from v0.2.12](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/RESULTS.md) includes additional findings from the release archive.
 
 One row per claim. Numbers are copied, unrounded, from `STATUS.md`, `FINDINGS.md`, `PERFORMANCE.md`,
 `CHANGELOG.md` or a file under `research/` / `benchmarks/results/`; nothing here was measured for this document.
@@ -2679,9 +3186,9 @@ Source: docs/PRIOR_ART.md
 
 # Prior art and what the project claims as new
 
-> Copied from branch `dev` of the code repository at commit `a50823f` (written from the code on 2026-12-02).
-> `file:line` references point into that branch, which is not part of this front page; `DISCREPANCIES.md`
-> is an internal list of code-versus-document mismatches kept there.
+This historical comparison records the scope of the original claims. For a reproducible comparison, see the [benchmark guide](../benchmarks/README.md).
+
+Historical evidence paths refer to the [v0.2.12 archive](https://github.com/sofffik/mlcodec/tree/v0.2.12), including [research](https://github.com/sofffik/mlcodec/tree/v0.2.12/research), [benchmark outputs](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks/results) and [discrepancy notes](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/DISCREPANCIES.md).
 
 For each mechanism: what is known elsewhere, and what the repository's own documents claim as new.
 
@@ -2774,12 +3281,9 @@ Source: docs/API.md
 
 # API reference
 
-> Copied from branch `dev` of the code repository at commit `a50823f` (written from the code on 2026-12-02).
-> `file:line` references point into that branch, which is not part of this front page; `DISCREPANCIES.md`
-> is an internal list of code-versus-document mismatches kept there.
+For a first example, see [model storage](model-storage.md), [GGUF](gguf.md) or [scientific data](scientific-data.md). The [package source](../mlcodec/) and [format specification](../SPEC.md) accompany this reference.
 
-Derived from the code of the working copy on 2026-12-02 at commit `3f7391a` (`__version__ = "0.2.11"`), not from the README. Every
-signature below is the one in the source; `file:line` points to the definition.
+Historical evidence paths refer to the [v0.2.12 archive](https://github.com/sofffik/mlcodec/tree/v0.2.12), including [research](https://github.com/sofffik/mlcodec/tree/v0.2.12/research), [benchmark outputs](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks/results) and [discrepancy notes](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/DISCREPANCIES.md). The original line numbers refer to the December 2026 source snapshot. Use symbol names when navigating later revisions. For sections 13.8–13.12 and 15.10–15.14 of MATH.md, see the [expanded derivations](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/MATH.md).
 
 Conventions used throughout the package:
 
@@ -2843,7 +3347,7 @@ automatically after every `save_*` / `load_*`.
 against.
 
 ### Module attributes
-`mlcodec.__version__` (`"0.2.11"`), `mlcodec.THREADS`, `mlcodec.MAGIC` (`b"FDLS0001"`).
+`mlcodec.__version__`, `mlcodec.THREADS`, `mlcodec.MAGIC` (`b"FDLS0001"`).
 Environment: `FDL4_LIB_DIR` (directory searched first for the three libraries, `mlcodec/__init__.py:29`);
 `FDL4_SCALAR=1` (turns off the AVX2 / BMI2 loops, `src_c/fdl4.c:50`).
 
@@ -3097,20 +3601,29 @@ new_state = R.load_step("step01001.mlrs", prev_state)
 
 ## 9. `mlcodec.rules`
 
-Float data that is whole numbers times a step (MATH.md section 12). Not re-exported.
+Float data that was computed from whole numbers (MATH.md section 12). Not re-exported. The searches and rebuilds
+run in C (`src_c/fdlr.c`, library `fdlr`, wrappers in `mlcodec/_fdlr.py`) when the library is built and in numpy
+otherwise; `tests/test_rules_c.py` holds the two to the same whole numbers. Stream formats: `SPEC.md`.
 
-| function (`rules.py` line) | meaning |
+| function | meaning |
 |---|---|
-| `detect(a, noise=1e-9, max_bits=40) -> dict or None` (60) | the rule `{ref, step, n, corr, levels}`, verified by rebuilding `a` bit for bit; `None` if `a` is not float32/float64, has fewer than 16 values or 8 distinct ones, has a non-finite value, or no grid fits |
-| `encode(a, level=1, threads=None, noise=1e-9) -> bytes` (297) | the rule and its streams, or the values coded as ordered integers when there is no rule. `TypeError` for another dtype (and, wrongly, for an empty array: DISCREPANCIES.md 3.1) |
-| `decode(blob, threads=None) -> ndarray` (326) | the original array. `ValueError` for a wrong magic, version, dtype, flags, or short packed data; `DecodeError` from inner fdl4 streams |
-| `explain(a, noise=1e-9) -> str` (360) | one line: the rule found, or that there is none |
+| `encode(a, level=1, threads=None, noise=None, effort=1, forms=("grid", "rule", "ranks")) -> bytes` | one float32 / float64 array. Tries the decimal grid, the step rule (offset and plain form) and ranks, keeps the shortest; the values as ordered integers when nothing fits. `effort` 0: one pass, the form picked before coding; 1: the whole numbers coded as they are and as differences, the shorter kept; 2: also a search for repeated runs. `TypeError` for another dtype |
+| `decode(blob, threads=None) -> ndarray` | the original array, from `encode` or `encode_each`. `ValueError` for a damaged stream (magic, version, lengths, CRC-32 of the rebuilt bytes) |
+| `encode_each(a, ...) -> bytes` | every slice `a[i]` with its own rule, on a thread pool (a weather archive: one reference and step per hour and level) |
+| `encode_table(a, level=1, threads=None, effort=1, explain=None) -> bytes`, `decode_table(blob, threads=None)` | a float64 table (rows, columns) of monitoring metrics: per column a constant, a decimal grid, a counter rate `n * 1000 / T` over the row's shared scrape window, a float-counter rate, or the column's own rule; rows that fit nothing are kept as they are (up to 3 % of a column). Needs the `fdlr` library |
+| `encode_records(data, dtype, offset=0, level=1, threads=None, effort=1, explain=None) -> bytes`, `decode_records(blob, threads=None) -> bytes` | a file of fixed-size records laid out as the numpy structured `dtype` after `offset` header bytes: float fields through `encode`, whole-number fields divided by their common divisor, short byte fields as dictionary numbers. Needs the `fdlr` library |
+| `encode_calibrated(img, gain, back=None, form="sdss", level=1, threads=None, effort=1, explain=None) -> bytes or None`, `decode_calibrated(blob, gain, back=None, threads=None) -> ndarray` | a calibrated float32 image as the whole detector counts it was computed from (`form` "sdss": `(n - back) * gain` with low mantissa bits dropped; "ratio": `n / gain`, e.g. GALEX intensity = counts / exposure). The calibration is not stored: give the same `gain` (one a column or one a pixel) and `back` to decode; a different one raises `ValueError`. None when under 97 % of the pixels are reproduced. `sky_image(grid, yinterp, xinterp)` builds an SDSS frame's sky from its ALLSKY grid |
+| `detect(a, noise=None, max_bits=40) -> dict or None` | the step rule `{ref, step, form, nmin, n, corr, levels}`: `form` 0 is `T(ref + n*step)`, 1 is `T(n*step)`; `corr` in float steps, one per value or (`levels`) a table indexed by `n - nmin`. Verified by rebuilding `a` bit for bit. `None` for fewer than 16 values or 8 distinct ones, a non-finite value, or no grid. `noise` defaults to 1e-12 of the largest value for float64 and 1e-9 for float32. `detect_py` is the numpy reference |
+| `grid(a) -> (m, M, g, base) or None` | the decimal grid `a == T((base + m*g) / M)`, M in 1 .. 1e9 times 1, 2 or 4; for float32 only while the whole numbers stay under 2^22 |
+| `ranks(a, maxdict=None) -> (r, d) or None` | `a.ravel() == d[r]`, `d` the distinct values in the order of their bit patterns; `None` above `maxdict` (default a quarter of the values) |
+| `median_residual(n2) / median_restore(r2)` | the 2-D median predictor (LOCO-I) on whole numbers and its inverse, for use with a coder that has no 2-D prediction of its own |
+| `explain(a, noise=None) -> str` | one line: what was found, or that there is nothing |
 
 ```python
 import numpy as np, mlcodec.rules as rules
 a = (250.0 + (np.arange(4000) % 977) * 0.0017).astype(np.float32)
 print(rules.explain(a))       # value = 249.99... + n * 0.0017..., n in 0..976 (10 bits of 32 stored); ...
-blob = rules.encode(a)        # 243 bytes for 16000 (checked while writing this document)
+blob = rules.encode(a)
 assert rules.decode(blob).tobytes() == a.tobytes()
 ```
 
@@ -3123,9 +3636,9 @@ re-exported from `mlcodec`.
 
 | function (`ints.py` line) | meaning |
 |---|---|
-| `available() -> bool` (51) | whether the `fdli` library can be loaded |
-| `encode(a, stride=None, threads=None) -> bytes` (70) | `a`: an array of 8/16/32/64-bit integers or bools. `stride`: the row length of a grid; default the last dimension of an array with two or more dimensions, 0 for a plain sequence. Arrays above $2^{22}$ values are cut into pieces (whole rows) coded on `threads` threads. `TypeError` for another dtype; `MemoryError` if the C encoder returns 0 |
-| `decode(blob, dtype, shape, threads=None) -> ndarray` (93) | the array, bit for bit. `TypeError` for an unsupported dtype; `ValueError` for a wrong magic, a value count or piece layout that does not match `shape`, truncated or trailing bytes, a damaged piece, a checksum mismatch, or a bool array holding a value above 1 |
+| `available() -> bool` (59) | whether the `fdli` library can be loaded |
+| `encode(a, stride=None, threads=None, copy=True) -> bytes` (198) | `a`: an array of 8/16/32/64-bit integers or bools. `stride`: the row length of a grid; default the last dimension of an array with two or more dimensions, 0 for a plain sequence. Arrays above the piece size are cut into pieces (whole rows; $2^{20}$ values, $2^{22}$ when repeats are present, MATH.md 15.14) coded on `threads` threads. **`copy`** (new keyword, default `True`): `copy=False` **skips both the search for repeated runs and the longer pieces** (no `FDLZ` copy pieces, no `2^22` piece lengthening; rank `FDLR` pieces are still considered; MATH.md 15.10, 15.14); used with `copy=False` for `_res_pack` in `mlcodec/gguf_repo.py` — prediction residuals have no repeats worth it and the search costs time (MATH.md 13.3-13.4). `TypeError` for another dtype; `MemoryError` if the C encoder returns 0 |
+| `decode(blob, dtype, shape, threads=None) -> ndarray` (224) | the array, bit for bit. `TypeError` for an unsupported dtype; `ValueError` for a wrong magic, a value count or piece layout that does not match `shape`, truncated or trailing bytes, a damaged piece, a checksum mismatch, or a bool array holding a value above 1. A checksum mismatch is decoder code -7 from a sub-stream (`fdli_decode` `hash64`, MATH.md 15.7); the outer CRC-32 fields of `FDLZ` / `FDLR` pieces are written but not checked (MATH.md 15.11, 15.13) |
 
 ```python
 import numpy as np, mlcodec.ints as ints
@@ -3133,6 +3646,17 @@ ids = np.random.default_rng(0).integers(0, 50000, (300, 700))
 blob = ints.encode(ids)                       # 411504 bytes for 1680000 (checked while writing this document)
 assert ints.decode(blob, ids.dtype, ids.shape).tobytes() == ids.tobytes()
 ```
+
+**Decode signature unchanged; `encode` gains `copy`.** `decode(blob, dtype, shape, threads=None) -> ndarray`
+is the same as before; `encode(a, stride=None, threads=None, copy=True) -> bytes` adds the `copy` keyword (old
+calls `encode(a, stride, threads)` are unaffected). The blob may contain, per piece, **copy pieces** (magic
+`FDLZ`, a LITERAL / COPY parse) and **rank pieces** (magic `FDLR`, values renumbered by frequency with a stored
+dictionary) in addition to plain `FDLI` pieces; the piece kind is read from the piece, not passed by the caller
+(MATH.md section 15.10-15.14). **Old blobs still decode:** a `FDLJ` container holding only plain `FDLI` pieces
+written before copy and rank pieces existed is read by the same `decode`; `_part_decode` falls back to
+`fdli_decode` when a piece has no `FDLZ` / `FDLR` magic, and no container field changed. (This is checked in the
+code: `_part_decode`, `_uncopy`, `_unrank`, `_piece`, `_plain`, `_copy`, `_rank`, `mlcodec/ints.py`.)
+`copy=False` only restricts what `encode` writes; `decode` reads any piece kind regardless.
 
 ---
 
@@ -3169,15 +3693,71 @@ store.use("instruct"); out = model.generate(...); store.use(None)
 
 Module `mlcodec.gguf_repo`. Needs `zstandard` and the `ggufq` library. Not re-exported.
 
-### `pack(paths, out_path, threads=None, level=1, log=print) -> dict`
-`mlcodec/gguf_repo.py:372`. Packs the GGUF files of one repository into one `FDLGGUF1` container. `log` receives
+### `pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="predict", imatrix=None) -> dict`
+`mlcodec/gguf_repo.py:390`. Packs the GGUF files of one repository into one `FDLGGUF1` container. `log` receives
 one line per file. Returns `{"files": [per-file stats], "total_in", "total_out"}`. A file the strict parser
 rejects is stored whole.
 
-### `unpack(container, out_dir, names=None, threads=None, log=print) -> list[str]`
-`mlcodec/gguf_repo.py:609`. Rebuilds all files, or those in `names` (plus, temporarily, the files they depend
-on). Returns the paths written. Raises `ValueError` for a container that is not `FDLGGUF1` version 5, any
-inconsistent manifest entry, a stream of the wrong length, or a rebuilt file whose SHA-256 does not match.
+**`laws=` (`"predict"` default, or `"fast"`).** `predict` re-runs llama.cpp's own block-law search on the reference
+and keeps the difference (`gq_lawpred2` + `gq_lawcond2`, scale search once a block); `fast` predicts a K-type block's
+law from the search's starting point (`gq_lawcheap2`, one pass a sub-block; segment flag `lawp` 2; container version
+7). `unpack` needs no flag. Measured figures: `research/codec_free/PREDICTION_cheaplaw.md`.
+
+**`external=` (container version 6; MATH.md 13.8, 13.9).** `external` is a list of paths of GGUF files of
+**another repository**: they are **named, not stored**, and used as prediction references. **An external file
+may be a `.safetensors` file** (`_is_st`: path string lower-cased ends in `.safetensors`; `_st_tensors`; float
+tensors `F32` / `F16` / `BF16` only, others fall into gaps; paired with packed tensors by measured content,
+MATH.md 13.9) — e.g. the model's **original safetensors weights** (**upstream weights**). An `external` entry
+that is also in `paths` is dropped; **basenames** must be unique across `paths + external` (`ValueError`). The container
+`version` is **6 when `external` is non-empty after that, else 5**; with no external file a **version-5 container
+is written, unchanged**. (Container version 7 adds integer-coded residuals `rc` / `lc`, `lawp` 2, and `pm` / `pc`; see
+MATH.md and SPEC.md.) For an external file a manifest `files` entry is added: `name`, `size`, `sha256`,
+**`"ext": 1`**, and `segs` = `[{"k": "ext", "len": n}, ...]`, the segment layout (gaps and tensors) of the
+external file, lengths adding to `size`; **no bytes are stored**. A tensor of a packed file may then use an
+external tensor three ways: as a **link** (`k: "link"`, same bytes); as a **seat coded against the external
+tensor**; or, for a **non-seat quant**, coded against the external tensor **instead of the local seat** — for the
+last, both are tried on a middle sample (`m = min(nblk, max(64, (1 << 18) // wpb))` blocks; `i0 = (nblk - m) //
+2`; `wpb` weights per block; `nc` codes per block) and **the one that predicts more codes exactly wins** (strict
+`hx > hs`; `gq_encode`; tie keeps the local seat). The **segment kind `"ext"`** marks those bytes. External files
+are read while packing; nothing of them is written into the container.
+
+`imatrix`: path of the importance-matrix file the quants were made with (llama.cpp's GGUF format, `<model>-imatrix.gguf` or
+`<model>.imatrix.gguf`, or its older binary format, `imatrix.dat` or `<model>.imatrix`). It is kept inside the container. With it, tensors made
+by ggml's importance-matrix search (Q4_K, Q5_K, Q6_K, Q3_K, Q2_K, IQ4_NL, IQ4_XS, Q4_0, Q5_0, Q4_1, Q5_1 and the
+repacked Q4_0 types) have their law, and for the 32-weight types their codes, predicted by that search
+(docs/MATH.md 13.11). A file that is not such a matrix raises `ValueError`; a matrix that does not fit a tensor is
+simply not used for it. `unpack` needs no argument for it.
+
+Codebook tensors (IQ1_S, IQ1_M, IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S) and IQ4_NL / IQ4_XS tensors whose float source is at hand are re-quantised exactly
+(docs/MATH.md 13.12): with the matrix for importance-matrix files, without one for IQ3_XXS / IQ3_S / IQ4_NL / IQ4_XS
+of static files. Nearly nothing of such a tensor is stored, but packing and rebuilding run ggml's search again (3-10 MB/s of
+those tensors on 8 laptop threads). `laws="fast"` keeps the faster, larger codebook coding.
+
+Quant types predicted: Q8_0, Q4_0, Q4_1, Q5_0, Q5_1, Q2_K, Q3_K, Q4_K, Q5_K, Q6_K, IQ4_NL, IQ4_XS, IQ3_S, IQ3_XXS,
+IQ2_S, IQ2_XS, IQ2_XXS, IQ1_M, IQ1_S, and the repacked Q4_0 / IQ4_NL types. Other types are stored with zstd.
+
+### `unpack(container, out_dir, names=None, threads=None, log=print, external=()) -> list[str]`
+`mlcodec/gguf_repo.py:702`. Rebuilds all files, or those in `names` (plus, temporarily, the files they depend
+on). Returns the paths written. Raises `ValueError` for a container that is not `FDLGGUF1` **version 5, 6 or 7**,
+any inconsistent manifest entry, a stream of the wrong length, or a rebuilt file whose SHA-256 does not match.
+
+**`external=` (MATH.md 13.8).** For a version-6 container, the reader supplies the external files (matched by
+**basename**); a missing one is refused; **each is checked by `size` and `sha256` before use**; a different file
+under the same name is refused. **An external file is never written, never deleted, and cannot be asked for as
+an output** (`names`, `ValueError`); it is only read. Rebuilding order: segments stored on their own; then
+**files coded against an external file first** (and dictionary-compressed gaps), then segments predicted from a
+local seat; then links. Helper packed files pulled in are removed; externals are not.
+
+### `rank_external(path, candidates, threads=None, tensors=8) -> list[tuple[float, str]]`
+`mlcodec/gguf_repo.py:540`. **Which candidate file (of another repository) is the nearest relative** of the
+quantised GGUF `path`? `path` must be a GGUF file the strict parser accepts (`ValueError` otherwise). For the
+`tensors` largest quantised tensors of `path`, per candidate, on a sample from the middle (`m =
+min(nblk, max(64, (1 << 18) // wpb))` blocks, `m * wpb` weights), **the share of codes predicted exactly** (count
+of zero residuals / total; `gq_encode`) is measured; a tensor a candidate lacks counts as nothing predicted.
+Returns `[(share, candidate)]`, **best first**. Candidates are read but not modified; nothing is packed.
+**Warning: a model card's `base_model` is not a reliable guide** (measured: a fine-tune of a QAT checkpoint names
+the plain base; against the plain base its file costs 72 % of its size, against a sibling fine-tune of the same
+QAT base 7 %); pick a reference with `rank_external`. (MATH.md 13.8.)
 
 Other public names in the module, used by the tests and by the pack path: `codes_of(cb, ty)`, `code_bytes(q, ty)`
 (codes to and from code bytes), `predict(law_blocks, ref, ty)` (a numpy predictor that needs the optional `gguf`
@@ -3199,7 +3779,7 @@ gguf_repo.unpack("m.fdlg", "out", names=["m-Q4_K_M.gguf"])
 
 ## 12. Command line
 
-Installed as `mlcodec` (`pyproject.toml:21-22`), or `python -m mlcodec` (`mlcodec/__main__.py`).
+Installed as `mlcodec` ([pyproject.toml](../pyproject.toml)), or `python -m mlcodec` (`mlcodec/__main__.py`).
 
 | command | arguments | does |
 |---|---|---|
@@ -3212,8 +3792,14 @@ Installed as `mlcodec` (`pyproject.toml:21-22`), or `python -m mlcodec` (`mlcode
 | `stream-compress FILE [OUT]` | `--dtype`, `--shape 4096x4096`, `--ref`, `--block-values`, `--compact` | raw file to `FDL4STRM`; `--storage` is rejected |
 | `stream-decompress FILE [OUT]` | `--ref` | back to a raw file |
 
-`python -m mlcodec.gguf_repo pack OUT.fdlg FILE.gguf [FILE.gguf ...]` and
-`python -m mlcodec.gguf_repo unpack OUT.fdlg DIR [NAME ...]` (`mlcodec/gguf_repo.py:758-765`).
+For [GGUF archives](gguf.md), use these commands. Run each with `--help` for its options.
+
+| Command | Purpose |
+|---|---|
+| `mlcodec gguf-pack OUT.fdlg A.gguf B.gguf` | Store related files in one container. |
+| `mlcodec gguf-info OUT.fdlg` | List stored files and required external references. |
+| `mlcodec gguf-unpack OUT.fdlg DIR` | Restore and verify files. Use `--name A.gguf` to select a file. |
+| `mlcodec gguf-rank A.gguf REF1.gguf REF2.gguf` | Rank candidate external references. |
 
 The C self-test program (built with `-DFDL4_MAIN`, `src_c/fdl4.c:1084-1144`):
 `fdl4 W target ref|- [threads] [reps] [level] [damaged-input trials]`; prints size, speeds, a hash of the coded
@@ -3280,8 +3866,11 @@ weight. Every function returns -1 for an unsupported type.
 | `int gq_lawput(int t, uint8_t *blocks, int64_t nblk, const uint16_t *in)` (761) | the inverse |
 | `int gq_lawpred(int t, const float *ref, int64_t nblk, uint16_t *out)` (768) | the law the quantiser's search gives for the reference values |
 | `int gq_lawcond(int t, const float *ref, int64_t nblk, uint16_t *v)` (776) | fills the scale integers of `v` given the head integers already in `v` |
+| `int gq_lawpred2(int t, const float *ref, int64_t nblk, uint16_t *out, float *sm)` | as `gq_lawpred`, and also the sub-block scales/mins the search found in `sm` (32 floats a block); `gq_lawcond2` then needs no second search; bit for bit the same law; `lawp` 1 |
+| `int gq_lawcheap2(int t, const float *ref, int64_t nblk, uint16_t *out, float *sm)` | the cheap prediction (`law_cheap_sm`): law from the search's starting point, one pass a sub-block; `lawp` 2 (`laws="fast"`); `research/codec_free/PREDICTION_cheaplaw.md` |
+| `int gq_lawcond2(int t, const float *sm, int64_t nblk, uint16_t *v)` | `gq_lawcond` from the stored search results `sm` instead of re-reading the reference |
 
-### 13.4 `fdli` (`src_c/fdli.c` as of commit `3f7391a`, stream version 2)
+### 13.4 `fdli` (stream version 3, also reads version 2)
 
 | function | meaning |
 |---|---|
@@ -3303,9 +3892,9 @@ Source: docs/ARCHITECTURE.md
 
 # Architecture
 
-> Copied from branch `dev` of the code repository at commit `a50823f` (written from the code on 2026-12-02).
-> `file:line` references point into that branch, which is not part of this front page; `DISCREPANCIES.md`
-> is an internal list of code-versus-document mismatches kept there.
+See the [Python modules](../mlcodec/), [native code](../src_c/) and [format specification](../SPEC.md).
+
+Extended mathematical sections 13.8–13.12 and 15.10–15.14 refer to the [expanded derivations](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/MATH.md). Historical evidence paths refer to the [v0.2.12 archive](https://github.com/sofffik/mlcodec/tree/v0.2.12), including [research](https://github.com/sofffik/mlcodec/tree/v0.2.12/research), [benchmark outputs](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks/results) and [discrepancy notes](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/DISCREPANCIES.md).
 
 How the pieces fit: what turns a tensor, a file or a repository into bytes and back, which container holds what
 and where it is specified, how threads and memory are used, and how the libraries are built. The mathematics of
@@ -3321,7 +3910,7 @@ each stage is in [MATH.md](MATH.md); signatures are in [API.md](API.md).
  | torch_ckpt.py torch_save / torch_load, prediction, references     | --> |   coder, checksum,      |
  | st.py         safetensors <-> FDLT0001                            |     |   fdl4_predict          |
  | integrations.py, hooks.py   adapters over the three above         |     +-------------------------+
- | rules.py      whole-number front end, FDLRULE1                    | --> (fdl4, through compress)
+ | rules.py      whole-number front end, FDLRULE1                    | --> fdlr, fdli, fdl4
  | replay.py     step files MLRSTEP1                                 | --> | replay.c -> mlreplay    |
  | versions.py   ladder + GPU kernels, MLCVERS1                      |     (torch / Triton, no C)
  | gguf_repo.py  repo container FDLGGUF1                             | --> | ggufq.c + ggufq_tables.h|
@@ -3410,13 +3999,61 @@ pack(paths)                                          unpack(container, out_dir, 
      identical tensor        -> link                   sha256 of every requested file
      seat                    -> fdl4 (float) / zstd    remove helper files that were not requested
      float vs seat           -> XOR + zstd, or fdl4
-     quant vs seat           -> ggufq: codes residual, law residual -> zstd
+     quant vs seat           -> ggufq: codes residual, law residual -> integer coder or zstd (rc / lc)
+                                (codebook types: sign / shift codes + rank codes; with a matrix: ggml's matrix search)
      anything else           -> zstd
   manifest (JSON) + blob table at the end
 ```
 
-`mlcodec/gguf_repo.py:372-481` and `609-746`. Files are memory-mapped; quantised tensors are processed in chunks
+`mlcodec/gguf_repo.py`, `pack` / `unpack`. Files are memory-mapped; quantised tensors are processed in chunks
 of 2^15 blocks (`CHUNK`, `gguf_repo.py:23`).
+
+**Residual coding** (`_code_quant`, `_res_pack`, `_res_unpack`; MATH.md 13.3-13.4): code residuals and law
+residuals are zigzag streams (`gq_zig`; 32-bit zigzag for law), `uint8` or `uint16` (`wide` / `lwide`), coded
+with `mlcodec.ints` `copy=False`, or zstd -9 when that is smaller; code residuals under 2^20 values and law
+residuals are tried both ways, smaller kept. **`q`-segment flags `rc` and `lc`**: `rc` = 1 marks an integer-coded
+code-residual stream (`res`), `lc` = 1 marks an integer-coded law-residual stream (`law`, with `lawp` = 1);
+**a `q` segment without `rc` / `lc` reads as zstd, so containers without them read as before**
+(`s.get("rc")` / `s.get("lc")`, `_res_unpack`; the flags are not required by `_validate`).
+
+**External references** (`pack(..., external=...)`, MATH.md 13.8-13.9; `unpack(..., external=...)`): external
+files are named, not stored; `_tensors` reads GGUF (strict) **or `.safetensors`** (`_is_st`, `_st_tensors`,
+float `F32` / `F16` / `BF16` only); a safetensors external file is paired with packed tensors by measured
+content (`_pair`, `pm` / `pc`, MATH.md 13.9); `fx` / `q` segments referencing an external file carry
+**`rf` / `rs` / `rt`** into the external manifest entry; a reference whose rows are in another order adds
+**`pm`** (zstd'd uint32 row order blob index) and **`pc`** (row length); externals are re-supplied by the reader
+and checked by size + sha256.
+
+#### Segment fields of a predicted quant (`k: "q"`), container version 7
+
+Every quant segment names its seat (`rf`, `rs`, `rt`) and holds the blobs `law` and `res`. The other fields say how
+the two were coded; a reader that does not know a value refuses the container (`_validate`).
+
+| field | meaning |
+|---|---|
+| `lawp` | how the law is coded: 0 raw law bytes (zstd); 1 difference against the plain search; 2 against the search's starting point (`laws="fast"`); 3 codebook law against `c * max\|x\|` (with `ld`, `lk`); 4 against ggml's importance-matrix search (needs the container's `imatrix`); 5 against the plain search of a build with fused products |
+| `fz` | hex mask of the fused products of the quantiser's build (with `lawp` 4 or 5; absent = none) |
+| `lc`, `lwide` | the law differences are an integer-coder stream / 16-bit wide |
+| `rc`, `wide` | the same for the code residuals |
+| `cq` | hex: the codes of Q8_0 / Q4_0 / Q4_1 / Q5_0 / Q5_1 are predicted with the quantiser's unrounded scale (bit 63), with the fused `x * id + c` (bit 62) |
+| `cw` | the codes of a matrix-made Q4_0 / Q5_0 / Q4_1 / Q5_1 tensor are predicted as the integers of ggml's matrix search (with `lawp` 4) |
+| `cb` | codebook coding (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ1_S, IQ1_M): `sg` = sign (or shift) codes, `res` = rank codes; `sc` marks `sg` as an integer-coder stream. An IQ3_S segment without `cb` is the older residual coding and is still read |
+| `cx` | the tensor is re-quantised exactly (all seven codebook types, IQ4_NL, IQ4_XS; MATH 13.12): 1 = ggml's matrix search with the container's `imatrix`, 2 = its search without a matrix (IQ3_XXS, IQ3_S, IQ4_NL, IQ4_XS). The segment has no `law`; `res` is the patch list: uint32 count, uint32 block indices (increasing), then for each listed block stored XOR re-computed bytes; zstd |
+| `gz` | hex mask of the fused products inside the codebook quantiser routines (with `cx`; `fz` holds the shared ones) |
+| `h16` | the reference floats pass through fp16 before the quantiser runs (the uploader quantised an F16 file) |
+| `ld`, `ldc`, `lk` | codebook law (`lawp` 3): the stream of `d` differences, its coder flag, the fitted constant |
+| `ilv` | repacked type (Q4_0_4_4 ...): rows per group, interleave size, XOR |
+| `pm`, `pc` | row order against an upstream tensor |
+| `ne0` | row length of the tensor (the matrix is one value per column) |
+
+The manifest may hold `imatrix`: `{name, size, sha256, b}`, the importance-matrix file as given to `pack`, zstd in
+blob `b`. `unpack` checks its size and sha256 before any segment that needs it. The packer decides per tensor, on
+the first chunk of 2^15 blocks, which search, which build mask and which code arithmetic reproduce the stored
+blocks best; later chunks use that choice. A wrong choice costs bytes, never exactness: the reader runs what the
+segment names.
+
+When decoding stops early on a code no encoder writes and outside files were given, `unpack` checks them and
+reports the wrong one (`_external_mismatch`); partly written outputs are removed.
 
 ### 2.6 Versions on a GPU
 
@@ -3431,14 +4068,16 @@ of packed streams on the same device; a switch is a few kernel launches over the
 | `FDL4` | `fdl4_encode3` | one tensor: header, block index with checksums, blocks | `SPEC.md` "fdl4 bitstream"; MATH.md sections 3-8 |
 | `FDLS0001` | `save_state` | flat dict of tensors; JSON footer | `SPEC.md` |
 | `FDLT0001` | `compress_file` | a safetensors file: its header verbatim, coded tensors, JSON footer | `SPEC.md` |
-| `FDLT2CKP` v2 | `torch_save` | nested object: metadata blob (JSON or pickle), tensors, JSON footer with schema | `SPEC.md` (without `kind: "same"`, `code_dtype`, `code_shape`; see DISCREPANCIES.md 2.3) |
+| `FDLT2CKP` v2 | `torch_save` | nested object: metadata blob (JSON or pickle), tensors, JSON footer with schema | `SPEC.md` |
 | `FDL4STRM` v1 | `stream_compress` | one tensor, block by block, 48-byte header and 48-byte index entries with BLAKE2b digests | `SPEC.md` |
-| `MLRSTEP1` | `mlcodec.replay` | one optimizer step: JSON header + BLAKE2b-64, then per tensor a gradient stream and correction streams | **not in SPEC.md**; `mlcodec/replay.py:118-147`, MATH.md 11.2 |
-| `MLCVERS1` | `VersionStore.save` | versions of one base: JSON header + BLAKE2b-64, then per version its streams with a BLAKE2b-128 digest | **not in SPEC.md**; `mlcodec/versions.py:366-387` |
-| `FDLRULE1` | `rules.encode` | one float array as rule + integer streams | **not in SPEC.md**; `mlcodec/rules.py:304-331` |
-| `FDLGGUF1` v5 | `gguf_repo.pack` | a repository: magic, blobs, JSON manifest, its length (u64), magic again | **not in SPEC.md**; `mlcodec/gguf_repo.py:408-477`, `551-606` |
-| `FDLI` v2 | `fdli_encode` | one integer array: 48-byte header with a checksum, block lengths, blocks | **not in SPEC.md**; `src_c/fdli.c:44`, `224`, `432-475`, MATH.md 15.2 |
-| `FDLJ` | `mlcodec.ints.encode` | an integer array as pieces of 2^22 values, each an `FDLI` stream | **not in SPEC.md**; `mlcodec/ints.py:70-90` |
+| `MLRSTEP1` | `mlcodec.replay` | one optimizer step: JSON header + BLAKE2b-64, then per tensor a gradient stream and correction streams | `SPEC.md`; `mlcodec/replay.py`, MATH.md 11.2 |
+| `MLCVERS1` | `VersionStore.save` | versions of one base: JSON header + BLAKE2b-64, then per version its streams with a BLAKE2b-128 digest | `SPEC.md`; `mlcodec/versions.py` |
+| `FDLRULE1` | `rules.encode` | one float array as rule + integer streams + CRC-32 (version 3; 1, 2 read) | `SPEC.md`; `mlcodec/rules.py` |
+| `FDLGGUF1` v5 | `gguf_repo.pack` | a repository: magic, blobs, JSON manifest, its length (u64), magic again | `SPEC.md`; `mlcodec/gguf_repo.py`, `_manifest`, `_validate`. Version 5 written when no external file is given |
+| `FDLGGUF1` v6 | `gguf_repo.pack(..., external=...)` | version 5 plus **references from another repository** (MATH.md 13.8-13.9): a manifest `files` entry `{"name", "size", "sha256", "ext": 1, "segs": [{"k": "ext", "len": n}, ...]}` per external file (named, not stored; lengths add to `size`; an external file may be a **`.safetensors`** file, `_st_tensors`, float `F32` / `F16` / `BF16` only); segments of stored files may use **segment kind `"ext"`** (a tensor coded against / linked to an external tensor); version-5 containers are unchanged and still read | `SPEC.md`; `mlcodec/gguf_repo.py`, `pack`, `_validate`, `unpack(..., external=...)` |
+| `FDLGGUF1` v7 | `gguf_repo.pack` | version 5/6 plus integer-coder residuals and law forms: `q` segments may carry **`rc` / `lc`** (integer-coded residuals; absent = zstd), **`lawp` 2** (K-type law from the search starting point, `laws="fast"`), **`pm` / `pc`** (stored row order of a permuted reference); rejected in older containers; `_validate` reads 5, 6, 7 | `SPEC.md`; `mlcodec/gguf_repo.py`, `_res_pack`, `_lawfull`, `_validate` |
+| `FDLI` v3 (also reads v2) | `fdli_encode` | one integer array: 48-byte header with a checksum, block lengths, blocks | `SPEC.md`; `src_c/fdli.c`, MATH.md 15.2 |
+| `FDLJ` | `mlcodec.ints.encode` | an integer array as pieces of 2^20 values (2^22 when repeats are present, MATH.md 15.14), each an `FDLI` stream, a copy piece `FDLZ`, or a rank piece `FDLR` | `SPEC.md`; `mlcodec/ints.py`, `encode` / `decode`; MATH.md 15.2, 15.10-15.14 |
 | `manifest.json` | `compress_checkpoint_dir` | a directory of files, each compressed or copied, with SHA-256 | `mlcodec/integrations.py:303-361` |
 
 Common convention of the three footer formats: the file ends with the UTF-8 JSON footer followed by its length as
@@ -3463,8 +4102,8 @@ in a short-lived `ThreadPoolExecutor` (`mlcodec/_ggufq.py:55-72`). zstd uses its
 (`gguf_repo.py:406`).
 
 **Not threaded:** `FDL4STRM`, `mlreplay` (one thread per call; the caller may call it per tensor), `mlcodec.rules` (numpy),
-a single `fdli` call. `mlcodec.ints` runs one `fdli` call per piece of $2^{22}$ values on a short-lived thread pool
-(`mlcodec/ints.py:88`, `119`).
+a single `fdli` call. `mlcodec.ints` runs one `fdli` call per piece of $2^{20}$ values ($2^{22}$ when repeats are
+present, MATH.md 15.14) on a short-lived thread pool (`mlcodec/ints.py`, `encode` / `decode`).
 
 **Re-entrancy.** `fdl4` has no global state apart from the pool of working memory, guarded by a spin lock
 (`fdl4.c:912-918`), and the cached CPU-feature flag (`fdl4.c:36-52`, atomic). Calls from different threads are
@@ -3497,14 +4136,16 @@ The streaming path avoids it by working one block at a time.
 coded size (`ref_coded`); STATUS.md gives 1.18x to 0.02x of a checkpoint for `ref_dir` (measured, round 47).
 
 **GGUF.** Input files are memory-mapped; per quantised tensor the residual and law streams are accumulated in
-memory before zstd (`gguf_repo.py:499-528`), i.e. a few bytes per weight of the tensor being coded.
+memory before coding (integer coder `mlcodec.ints`, or zstd; `gguf_repo.py`, `_code_quant`, `_res_pack`), i.e. a
+few bytes per weight of the tensor being coded.
 
 **Versions.** Host packing needs the int16 difference of the whole model ($2n$ bytes) plus chunk temporaries; the
 device holds the flat base buffer ($2n$ bytes) plus each version's streams.
 
 **`fdli`.** Encoder and decoder each hold one array of $8(n+1)$ bytes plus about 4 MB of block buffers and
-tables (`fdli.c:391-399`, `439`, `492`). `mlcodec.ints` codes pieces of $2^{22}$ values, so about 38 MB per
-thread plus that piece's output buffer.
+tables (`fdli.c:391-399`, `439`, `492`). `mlcodec.ints` codes pieces of $2^{20}$ values ($2^{22}$ when repeats
+are present, MATH.md 15.14), so at most $2^{22}\cdot 8$ bytes of values per thread plus that piece's output
+buffer; copy mode (`_copy`, `fdli_lz_parse_opt`) allocates further piece-sized scratch arrays.
 
 ## 6. Build
 
@@ -3513,10 +4154,11 @@ folder. `setup.py` runs it from `build_py` and tags the wheel `py3-none-<platfor
 
 | library | source | flags |
 |---|---|---|
-| `fdl4` | `src_c/fdl4.c` (includes `fdl4_tpl.h`) | `-O3` |
+| `fdl4` | `src_c/fdl4.c` (includes `fdl4_tpl.h`) | `-O3 -ffp-contract=off` |
 | `mlreplay` | `src_c/replay.c` | `-O2 -ffp-contract=off -fno-fast-math`, plus `-mfma` on x86-64 |
-| `ggufq` | `src_c/ggufq.c` (includes `ggufq_tables.h`) | `-O2 -ffp-contract=off -fno-fast-math` |
-| `fdli` | `src_c/fdli.c` | `-O3` (added by commit `abd076b`) |
+| `ggufq` | `src_c/ggufq.c` (includes `ggufq_tables.h`) | `-O2 -ffp-contract=off -fno-fast-math`, plus `-mfma` on x86-64 |
+| `fdli` | `src_c/fdli.c` | `-O3` |
+| `fdlr` | `src_c/fdlr.c` | `-O2 -ffp-contract=off -fno-fast-math` |
 
 Common: `-shared -fvisibility=hidden`, and `-fPIC -pthread` outside Windows (`build_lib.py:49-53`).
 
@@ -3547,10 +4189,8 @@ decodes, compares, and optionally runs a damaged-input test (`fdl4.c:1084-1144`)
 
 ## 7. Tests and research layout
 
-`tests/` holds 19 direct-run test files (`python tests/test_x.py`); `benchmarks/` holds benchmark scripts and
-`benchmarks/results/` their outputs per release; `research/` holds, per benchmark round, the scripts, the
-predictions written before each run and the raw outputs (`research/ckpt-pub/results/rN_result-<runner>.txt`,
-`research/ckpt-pub/fork*/`, `research/gguf/`). I ran none of them for this documentation.
+[Tests](../tests/) include [frozen version-1 examples](../tests/data/format_v1/) for checking backward compatibility.
+The [benchmark guide](../benchmarks/README.md) links to the scripts, inputs and archived outputs for each workload.
 
 ====================================================================================================
 ## Glossary
@@ -3559,9 +4199,9 @@ Source: docs/GLOSSARY.md
 
 # Glossary
 
-> Copied from branch `dev` of the code repository at commit `a50823f` (written from the code on 2026-12-02).
-> `file:line` references point into that branch, which is not part of this front page; `DISCREPANCIES.md`
-> is an internal list of code-versus-document mismatches kept there.
+Start with the [task guides](../README.md) for examples. The [format specification](../SPEC.md) defines the stored bytes.
+
+[Expanded reference from v0.2.12](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/GLOSSARY.md) includes additional findings from the release archive.
 
 Every project term in one or two plain sentences. Section numbers refer to [MATH.md](MATH.md).
 
@@ -3598,7 +4238,7 @@ Every project term in one or two plain sentences. Section numbers refer to [MATH
 | **fast mode** | Block modes 2 and 3: prefix codes over eight interleaved bit streams. (4.6) |
 | **`fdl4`** | The float delta coder: the C library, and the bitstream it writes (magic `FDL4`). |
 | **`fdli`** | The integer coder in `src_c/fdli.c` (magic `FDLI`): predictors over wrapping 64-bit integers, a 256-token rule, bit-length contexts, 4-state rANS. (15) |
-| **`mlcodec.ints`, `FDLJ`** | The Python module over `fdli` and its container: an integer or boolean array cut into pieces of 2^22 values, each an `FDLI` stream. |
+| **`mlcodec.ints`, `FDLJ`** | The Python module over `fdli` and its container: an integer or boolean array split into pieces of about 2^20 values, or 2^22 with copy mode for repeated values. |
 | **`FDLS0001`, `FDLT0001`, `FDLT2CKP`, `FDL4STRM`** | The container formats for a state dict, a safetensors file, a full checkpoint, and a streamed raw tensor. (ARCHITECTURE.md section 3) |
 | **`FDLGGUF1`, `FDLRULE1`, `MLRSTEP1`, `MLCVERS1`** | The container formats of the GGUF repo mode, the whole-number rules, a replay step file, and a versions file. |
 | **fine-tune** | A model trained further from a base; coded against the base it shares most values with. |
@@ -3661,68 +4301,40 @@ Every project term in one or two plain sentences. Section numbers refer to [MATH
 Source: docs/DSC.md
 ====================================================================================================
 
-# DSC Core: the research beyond the codec
+# DSC Core · Dynamic Structural Compression
 
-> Status: **research**. Separate mechanisms are implemented and tested; the full system is not assembled yet.
-> Author: Sofia Budman. Numbers in the column "Author's experiments" come from her own runs. Numbers in the column
-> "Re-check" were measured again by this project on its own runs; where a re-check gives a different number, both are
-> shown. Last updated 2026-12-02.
+[MLCodec](../README.md) · [Training and serving experiments](experiments.md) · [Training comparison](#5-training-against-adamw)
+
+> **Research snapshot, 2026-12-02.** Sofia Budman's experiments explore components of a proposed system.
+> The combined system is unfinished. “Re-check” describes internal checks, including arithmetic
+> checks and selected reruns. The separate research code and raw results are outside the MLCodec package.
 
 ## 1. In plain words
 
-The work started as a mathematical codec (mlcodec). It grew into a wider idea: **an additional mathematical system
-inside a neural network that collects useful information and helps the network avoid unnecessary work.** The system
-is called **DSC Core** (Dynamic Structural Compression).
-
-The finding behind it: the different parts of a neural network (its **weights**, **activations**, **gradients** and
-**curvature**) partly hold the same mathematical information. Today each part is handled by its own algorithm. DSC
-Core studies whether that information can be found once and then used for several tasks at the same time:
-
-- compressing data,
-- speeding up computation,
-- optimising training,
-- saving memory.
-
-It is the same principle as mlcodec's: **find the rule that produced the numbers, and reuse it instead of
-recomputing or storing everything.** mlcodec uses the rule to store files; DSC Core uses it while the network
-computes and trains.
+Can a training algorithm reuse a structure it discovers in gradients to represent curvature
+or save work on the next step? Dynamic Structural Compression (DSC) studies that question
+across weights, activations, gradients and curvature. Its goals include reducing memory
+and computation at a given model quality.
 
 ## 2. The five main findings
 
-The most valuable part of the research is not a particular codec, and not even a new optimizer, but a principle:
-**a mathematical memory for a neural network.**
-
-**1. A neural network does not have to learn every regularity by itself.** If a mathematical algorithm can find the
-structure in the data, the network only needs to be given what is still unknown. On data built with a known structure
-this made a small Transformer up to **5.07x** faster (structural ML stage; author's experiments). On arbitrary data
-the advantage was not confirmed. *Re-check:* her numbers for recovering the hidden structure (a permutation and XOR masks)
-match her files, and her scripts were re-run; the 5.07x speed-up itself has not been re-measured.
-
-**2. The parts of a network share information.** Activations and gradients tell a lot about the curvature of the
-loss. It is like several researchers studying the same object: each can use part of what the others found instead
-of starting alone. On a source built for the purpose (four 64 x 64 operators, each direction used by two of them),
-partly shared maps needed 792 numbers where separate maps needed 1,560: a **49.23 %** saving, exact to 2e-14, while
-a fully shared map of the same size had a 24.21 % error. *Re-check:* the arithmetic matches (792 / 1,560); on trained
-language models the map built from gradients keeps 97.7-99.8 % of the curvature energy, a stronger form of the same
-finding.
-
-**3. Some computation can be removed with no loss of accuracy at all.** When a network repeats mathematically
-identical operations, they can be merged, and the outputs and gradients stay exactly the same, using identities such
-as (X + U V^T) W = X W + U (V^T W). Proved, and checked in experiments: single attention operations up to **5.02x**
-faster on a CPU (author's experiments). *Re-check:* her numbers and the exactness were reproduced (errors ~1e-15);
-this project's notes record the 5.02x as a count of multiplications (33-86 % fewer), so wall-clock time should be
-confirmed. Shared computation between versions of real files: 2.5-3.9x. With full global attention a change spreads
-over the whole sequence and much less can be merged.
-
-**4. The mathematical information does not go stale at once.** It is not necessary to recompute everything after
-every training step: in her experiments, refreshing the map every 10 or even 30 steps was enough, so expensive
-information can be reused many times. *Re-check:* on trained models a map 200-400 steps old still keeps 97.9-99.5 %
-of the energy, so the map can live much longer than 30 steps.
-
-**5. DSC already helps to choose a better training direction.** AdamW is one of the main algorithms used to train
-modern neural networks; **DSC Light** adds information about the model's mathematical structure to it. In the
-author's latest experiments (section 5) it gave a lower validation loss than AdamW **within the same measured
-training time**, in 5 of 6 paired comparisons.
+1. **Known input structure.** The author reports up to 5.07× speedup on a small Transformer
+   with constructed data. Internal checks reproduced recovery of permutations and XOR masks.
+   The timing remains unconfirmed and the advantage did not generalise to arbitrary data.
+2. **Shared representations.** Four synthetic 64 × 64 operators shared each direction in pairs.
+   Partly shared maps used 792 coefficients versus 1,560 separately (49.23% fewer), with
+   error around 2e-14. A fully shared map of the same size had 24.21% error. On trained
+   language models, a gradient map retained 97.7–99.8% of curvature energy.
+3. **Fewer multiplications.** Identities such as `(X + U Vᵀ) W = X W + U (Vᵀ W)` allow reuse
+   of intermediate products. Selected attention experiments recorded up to a 5.02× reduction in
+   multiplication count with errors around 1e-15. Elapsed time still needs measuring.
+   Full global attention can propagate changes across a sequence, limiting reuse.
+4. **Reusing older maps.** The author's experiments refreshed maps every 10 or 30 steps.
+   Tests with maps 200–400 steps old retained 97.9–99.5% of the measured energy.
+   The effect of those longer intervals on final training quality remains open.
+5. **Equal-time training.** In preliminary CPU runs, DSC Light produced lower validation
+   loss than AdamW in five of six pairs at equal measured time. See [the training
+   comparison](#5-training-against-adamw) for models and limits.
 
 ## 3. Results so far
 
@@ -3734,8 +4346,8 @@ These are results of separate experiments, **not** a combined speed-up of one ne
 | Fewer operations in attention and projections | up to **5.02x** (33-86 % fewer multiplications) | numbers and exactness match her files; this project's notes record it as a count of multiplications, so wall-clock time is still to be confirmed. (The same factor, 1,644 vs 8,256 measured elements, also appears for theorem 50 - a different result) |
 | Shared storage of mathematical structures | up to **49.23 %** saving on constructed data | arithmetic checked: partly shared maps 792 numbers vs 1,560 for separate maps (four 64 x 64 operators, each direction used by two). Her shared-basis experiment for four operators (synthetic): sharing helps 3.4-3.9 points, the hybrid parts add at most 0.5; re-run from scratch, 68 of 69 log lines identical |
 | One shared map of the four components | up to **1.95x** more energy kept at the same dimension budget (synthetic) | on trained language models (277 k and 5.2 M parameters, real text): **1.10x**; the loss against each component's own map is 4.4 / 1.6 points |
-| Reusing old information: coefficients updated without rebuilding the map | shown by bounds (theorems 60-61) | a map 200-400 training steps old keeps 97.9-99.5 % of the energy; the bounds hold everywhere (28-1080x on the safe side) |
-| Curvature from a few anchor neurons plus pairs | error 25-29 % | error 3.8-10.9 % (277 k model) and 1.9-5.1 % (5.2 M): better on real models, and better with size |
+| Reusing old information: coefficients updated without rebuilding the map | shown by bounds (theorems 60-61) | a map 200-400 training steps old keeps 97.9-99.5 % of the energy; the bounds held in the tested cases (28-1080x on the safe side) |
+| Curvature from a few anchor neurons plus pairs | error 25-29 % | error 3.8-10.9 % (277 k model) and 1.9-5.1 % (5.2 M) in these two runs |
 | Automatic choice of the algorithm | implemented and tested (35 of 40 correct choices) | on trained models the choice from control probes was the best one in 8 of 15 cases; a wrong choice cost at most 0.003 |
 | Mathematical results | theorems up to **No. 78** | theorems 20-61 checked by hand: the algebra is correct; on trained models the constructions of theorems 44-61 hold. Theorems 62-78 not yet checked |
 
@@ -3775,9 +4387,9 @@ The DSC Curvature Optimizer itself is not built yet. Measured so far, by the aut
 | Optimizer | Model | Result |
 |---|---|---|
 | **DSC Light 10** (author): AdamW plus the DSC correction computed directly, map statistics collected every 10th step | small models, structured data and program code, 120 steps, CPU | time for 120 steps 0.497 s vs AdamW 0.416 s (the earlier DSC 0.627 s). **Within the same measured time** as AdamW's 120 steps, validation loss 4.9791 vs 4.9992 (structured, -0.40 %) and 3.5734 vs 3.6076 (code, -0.95 %), lower in 5 of 6 paired comparisons. Preliminary: tested on the same initialisations as the main experiment; needs independent confirmation |
-| Exact pair rule: Adam's direction corrected within pairs of strongly coupled neurons, coefficient c / (1 + sqrt(1 - c^2)) | 326,592 parameters, 240 steps, 40 seeds, 4 learning rates | loss **-0.92 % ± 0.20** against AdamW at its best learning rate; better in 27 of 40 seeds (sign test p = 0.019); better than AdamW at the same learning rate at all four rates. The author's original setting (strength 0.5): -0.28 %, not significant |
+| Exact pair rule: Adam's direction corrected within pairs of strongly coupled neurons, coefficient c / (1 + sqrt(1 - c^2)) | 326,592 parameters, 240 steps, 40 seeds, 4 learning rates | loss **-0.92 % ± 0.20** against AdamW at its best learning rate; better in 27 of 40 seeds (one-sided sign test p = 0.019); better than AdamW at the same learning rate at all four rates. The author's original setting (strength 0.5): -0.28 %, not significant |
 | Gate-up coupling from the Fisher information (her theorem 42) | 5.2 M parameters, 800 steps, 3-4 seeds | better than plain Adam in 7 of 8 runs at the stable learning rates (-1.0 to -1.1 %); the empirical coupling in 8 of 8 (-1.2 to -1.7 %). Too few seeds for a firm conclusion |
-| Exact pair rule | 21 M parameters | running |
+| Exact pair rule | 21 M parameters | No result reported in this snapshot |
 
 DSC Light is the first comparison at **equal training time**, not only equal steps. Memory against AdamW has not
 been measured yet, and none of these runs is on a large model. In the same stage the author found that a
@@ -3800,23 +4412,27 @@ These are goals, not results.
 
 | Level | Status |
 |---|---|
-| Mathematical foundation | in place (theorems up to No. 78; 20-61 checked) |
+| Mathematical results | Theorems through No. 78 reported, 20–61 checked internally |
 | Experimental algorithms | in place |
 | Tests on small neural networks | done |
 | One working DSC Core system | in development |
-| Better than AdamW | small gains: -0.92 % loss on a 0.33 M-parameter model (40 seeds, significant); DSC Light lower loss at equal time in 5 of 6 pairs (preliminary); 5-21 M under test; not shown at scale |
+| Comparison with AdamW | 0.92% lower loss on a 0.33 M-parameter model (40 seeds); DSC Light lower loss at equal time in 5 of 6 pairs (preliminary); no large-model result |
 | Tests on large LLMs | not done |
 | Confirmed scientific novelty | not yet. Nearest known work: structured second-order optimizers (K-FAC, Shampoo, SOAP, SONew, mini-block Fisher) and low-dimensional subspace search during training ("Why Line Search when you can Plane Search?", 2024; a hybrid of Adam and two-dimensional model-based subspace search, November 2026) |
 
-**DSC Core is between mathematical research and a working technology.** The most important next step: train a
-neural network with DSC directly and compare it with AdamW on speed, memory and quality.
+## What would establish an end-to-end gain?
+
+Run the same model and data order with AdamW and DSC Light. Reserve new seeds for evaluation.
+Record the actual wall-clock time, peak accelerator memory and validation loss at matched time
+budgets, including the overhead of refreshing maps. Publish model sizes, device, optimiser
+settings, run logs and variation across seeds. Compare inference or context changes separately.
 
 ## 8. Code
 
 | Code | State |
 |---|---|
-| DSC Execution v1 (Python, 1.11 MB: sources, five matrix snapshots, experiment results) | the latest implemented version: automatic choice of the computation strategy, caching, incremental update of operators. Archive verified (all checksums correct) and kept in the research repository; results recomputed (section 4), not yet re-run |
-| `dsc-core` 0.1 (Rust, pair graph for the optimizer) | compiles; all tests pass; equal to the Python reference; rebuilding the graph is 14-15x faster than in Python, which is about 2 % of a training step |
+| DSC Execution v1 (Python, 1.11 MB: sources, five matrix snapshots, experiment results) | automatic choice of the computation strategy, caching, incremental update of operators. Archive verified (all checksums correct) and kept in the research repository; results recomputed (section 4), not yet re-run |
+| `dsc-core` 0.1 (Rust, pair graph for the optimizer) | compiles; all tests pass; equal to the Python reference; the internal comparison attributes about 2% of a training step to graph rebuilding. Reproduction settings are unavailable here |
 | DSC Curvature Optimizer | the next version, aimed at training. Mathematically grounded, not yet fully implemented |
 
 The mathematics (theorems, lemmas, counterexamples) and the raw results are kept in a separate research repository.
@@ -3841,9 +4457,13 @@ mlcodec is free for noncommercial use under the PolyForm Noncommercial License 1
 
 If you are not sure whether your use is commercial, ask before using it.
 
-**To ask for a licence:** open an issue or a discussion at https://github.com/sofffik (GitHub: sofffik)
+## Request a commercial licence
 
-Please say who you are, how you want to use mlcodec, and at what scale.
+[Open a public licensing enquiry](https://github.com/sofffik/mlcodec/issues/new?title=Commercial%20licence%20enquiry)
+to request a private follow-up from Sofia Budman. Include only a brief, non-confidential description of your use case.
+Keep personal information, model files, internal metrics and contract terms out of public issues.
+
+A public enquiry does not grant permission for commercial use. Obtain a written licence before deployment.
 
 ====================================================================================================
 ## Licence

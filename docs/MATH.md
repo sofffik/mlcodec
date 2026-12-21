@@ -1,14 +1,14 @@
 # mlcodec: the mathematics of every stage
 
-> Copied from branch `dev` of the code repository at commit `a50823f` (written from the code on 2026-12-02).
-> `file:line` references point into that branch, which is not part of this front page; `DISCREPANCIES.md`
-> is an internal list of code-versus-document mismatches kept there.
+This technical note documents the derivations behind the package. For the current on-disk formats see the [specification](../SPEC.md).
 
-This document states, for each mechanism in the code, the problem, the notation, the exact transform as the code
+Historical evidence paths refer to the [v0.2.12 archive](https://github.com/sofffik/mlcodec/tree/v0.2.12), including [research](https://github.com/sofffik/mlcodec/tree/v0.2.12/research), [benchmark outputs](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks/results) and [discrepancy notes](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/DISCREPANCIES.md).
+
+The original document states, for each mechanism in the code, the problem, the notation, the exact transform as the code
 performs it (with `file:line`), a short proof that it is lossless, the cost model, and the limits.
-Line numbers refer to the working copy of 2026-12-02 at 17:10 (branch `gguf`, HEAD `3f7391a`, package version
-string `0.2.11`). Commits `abd076b` (16:53) and `3f7391a` (17:04) landed while this was being written;
-references into the four files the first one shifted were re-pointed afterwards.
+Line numbers and algorithm versions in the derivations refer to the historical 0.2.11 working copy of 2026-12-02. The current integer coder writes FDLI v3 and reads v2 streams.
+
+[Expanded reference from v0.2.12](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/MATH.md) covers the additional GGUF derivations in sections 13.8–13.12 and integer-coding details in sections 15.10–15.14.
 
 Words used with a fixed meaning: **measured** = a results file in the repository shows the number; **computed** =
 arithmetic on data without the coder; **checked here** = I re-derived the formula in a few lines of Python while
@@ -1029,10 +1029,7 @@ package path measures 8.592 / 7.614 / 5.891 / 4.283 bits a value on four ERA5 fi
 
 ### 12.6 Limits
 
-One grid per array (no per-column or per-row rules); at least 16 values and 8 distinct ones; all finite; a single
-outlier off the grid by more than a quarter step rejects the rule; the level table is only tried when
-$\max n + 1 \le 4\cdot$size; $n$ at most 40 bits. Observed here: an empty array raises a misleading `TypeError`
-and a 0-d array comes back with shape `(1,)` (DISCREPANCIES.md). The bit-packed streams carry no checksum.
+The basic grid fit assumes a single step. The current [rules module](../mlcodec/rules.py) can also try rank coding, listed exceptions and separate rules per slice. Empty and scalar inputs preserve their shape. Version 3 of the rule stream includes a CRC-32 for the original bytes. See the [numerical data guide](scientific-data.md) for choosing an array layout.
 
 ---
 

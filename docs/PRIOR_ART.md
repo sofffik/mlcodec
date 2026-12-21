@@ -1,8 +1,8 @@
 # Prior art and what the project claims as new
 
-> Copied from branch `dev` of the code repository at commit `a50823f` (written from the code on 2026-12-02).
-> `file:line` references point into that branch, which is not part of this front page; `DISCREPANCIES.md`
-> is an internal list of code-versus-document mismatches kept there.
+This historical comparison records the scope of the original claims. For a reproducible comparison, see the [benchmark guide](../benchmarks/README.md).
+
+Historical evidence paths refer to the [v0.2.12 archive](https://github.com/sofffik/mlcodec/tree/v0.2.12), including [research](https://github.com/sofffik/mlcodec/tree/v0.2.12/research), [benchmark outputs](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks/results) and [discrepancy notes](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/DISCREPANCIES.md).
 
 For each mechanism: what is known elsewhere, and what the repository's own documents claim as new.
 

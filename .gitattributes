@@ -1,0 +1,6 @@
+tests/data/** -text
+*.gguf -text
+*.fdlg -text
+# Keep the original CRLF bytes from v0.2.12, including the frozen fixture.
+tests/data/format_v1/manifest.json whitespace=cr-at-eol
+tests/test_coded_ref.py -text whitespace=cr-at-eol

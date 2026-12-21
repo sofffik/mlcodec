@@ -1,4 +1,4 @@
-"""Type stubs for mlcodec 0.2.11: lossless codec for machine-learning tensors.
+"""Type stubs for mlcodec: lossless codec for machine-learning tensors.
 
 Float tensors (float32, float16, BF16 / bfloat16) are coded; every other dtype is stored as it is. Every decode is
 bit-exact. Safetensors files: see mlcodec.st. PyTorch checkpoints: see mlcodec.torch_ckpt.
@@ -39,6 +39,8 @@ from .torch_ckpt import (
 )
 
 __version__: str
+FORMAT_VERSION: int
+FORMAT_PARTS: Dict[str, int]
 THREADS: int
 MAGIC: bytes
 

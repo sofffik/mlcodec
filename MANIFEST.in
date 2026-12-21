@@ -1,0 +1,16 @@
+# The sdist must carry everything `pip install mlcodec` needs to build the native libraries:
+# the build script and the C sources. Built libraries do not belong in it; the publish
+# workflow builds from a clean checkout and asserts that no compiled file rides along.
+include build_lib.py
+recursive-include src_c *.c *.h
+include LICENSE.md COMMERCIAL.md AUTHORS CHANGELOG.md SPEC.md
+recursive-include tests *.py
+recursive-include tests/data/format_v1 *.bin manifest.json
+recursive-include tests/data/legacy *.gguf *.fdlg
+recursive-include examples *.py
+recursive-include docs *.md
+include pytest.ini tests/README.md
+include GUIDE.md bench.py benchmarks/README.md
+recursive-include typing/mlcodec *.pyi py.typed
+prune .github
+prune mlcodec/_lib

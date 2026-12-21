@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=61", "wheel", "ziglang; sys_platform == 'win32'"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mlcodec"
+version = "0.2.12"
+description = "Lossless compression for model weights, PyTorch checkpoints, GGUF, robot trajectories and scientific arrays"
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = ["numpy"]
+authors = [{ name = "Sofia Budman" }]
+license = { text = "PolyForm-Noncommercial-1.0.0; commercial use needs a written licence (see LICENSE.md)" }
+keywords = ["compression", "lossless", "lossless-compression", "model-compression", "model-weights", "checkpoint", "gguf", "safetensors", "llm", "pytorch", "delta-compression", "entropy-coding", "codec", "floating-point", "robotics", "lerobot", "scientific-data-compression", "checkpoint-compression", "weight-compression", "llm-compression"]
+classifiers = [
+    "License :: Free for non-commercial use",
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "Topic :: System :: Archiving :: Compression",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: C",
+]
+
+[project.urls]
+Homepage = "https://github.com/sofffik/mlcodec"
+Source = "https://github.com/sofffik/mlcodec/tree/main"
+Documentation = "https://github.com/sofffik/mlcodec/blob/main/GUIDE.md"
+Issues = "https://github.com/sofffik/mlcodec/issues"
+
+[project.optional-dependencies]
+torch = ["torch"]
+safetensors = ["safetensors", "torch"]
+lightning = ["pytorch-lightning", "torch"]
+bench = ["zstandard"]
+gguf = ["zstandard"]
+all = ["torch", "safetensors", "pytorch-lightning", "zstandard"]
+
+[project.scripts]
+mlcodec = "mlcodec.__main__:main"
+
+[tool.setuptools]
+packages = ["mlcodec"]
+
+[tool.setuptools.package-data]
+mlcodec = ["_lib/*"]

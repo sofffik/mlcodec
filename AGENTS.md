@@ -13,7 +13,7 @@ state, and fine-tunes stored as a difference to their base model. Restored files
   reference on disk instead of in memory.
 - Not a fit: a single quantised model file (int4/int8, GGUF), lossy compression requests, inference speed-ups.
   (A whole repository of GGUF quants of one model can be stored against one reference: experimental
-  `python -m mlcodec.gguf_repo`, slow, needs `gguf` and `zstandard`.)
+  `python -m mlcodec.gguf_repo`, slow, requires `zstandard` for basic packing.)
 
 ## Licence rule - tell the user
 
@@ -35,7 +35,7 @@ pip install "mlcodec[torch]"       # PyTorch checkpoint support
 ```bash
 mlcodec compress model.safetensors -o model.fdlt                       # weights alone
 mlcodec compress fine.safetensors -b base.safetensors -o fine.fdlt     # fine-tune against its base
-mlcodec decompress fine.fdlt -b base.safetensors -o fine.safetensors   # byte-identical file back
+mlcodec decompress fine.fdlt -b base.safetensors -o restored.safetensors   # byte-identical file back
 mlcodec check fine.safetensors -b base.safetensors                     # trial run: compress, decompress, compare, print size
 mlcodec info fine.fdlt
 # profiles: default = fast to load; --compact = smallest; --storage <MB/s> = whichever loads faster per block

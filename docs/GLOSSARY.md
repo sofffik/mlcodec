@@ -1,8 +1,8 @@
 # Glossary
 
-> Copied from branch `dev` of the code repository at commit `a50823f` (written from the code on 2026-12-02).
-> `file:line` references point into that branch, which is not part of this front page; `DISCREPANCIES.md`
-> is an internal list of code-versus-document mismatches kept there.
+Start with the [task guides](../README.md) for examples. The [format specification](../SPEC.md) defines the stored bytes.
+
+[Expanded reference from v0.2.12](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/GLOSSARY.md) includes additional findings from the release archive.
 
 Every project term in one or two plain sentences. Section numbers refer to [MATH.md](MATH.md).
 
@@ -39,7 +39,7 @@ Every project term in one or two plain sentences. Section numbers refer to [MATH
 | **fast mode** | Block modes 2 and 3: prefix codes over eight interleaved bit streams. (4.6) |
 | **`fdl4`** | The float delta coder: the C library, and the bitstream it writes (magic `FDL4`). |
 | **`fdli`** | The integer coder in `src_c/fdli.c` (magic `FDLI`): predictors over wrapping 64-bit integers, a 256-token rule, bit-length contexts, 4-state rANS. (15) |
-| **`mlcodec.ints`, `FDLJ`** | The Python module over `fdli` and its container: an integer or boolean array cut into pieces of 2^22 values, each an `FDLI` stream. |
+| **`mlcodec.ints`, `FDLJ`** | The Python module over `fdli` and its container: an integer or boolean array split into pieces of about 2^20 values, or 2^22 with copy mode for repeated values. |
 | **`FDLS0001`, `FDLT0001`, `FDLT2CKP`, `FDL4STRM`** | The container formats for a state dict, a safetensors file, a full checkpoint, and a streamed raw tensor. (ARCHITECTURE.md section 3) |
 | **`FDLGGUF1`, `FDLRULE1`, `MLRSTEP1`, `MLCVERS1`** | The container formats of the GGUF repo mode, the whole-number rules, a replay step file, and a versions file. |
 | **fine-tune** | A model trained further from a base; coded against the base it shares most values with. |

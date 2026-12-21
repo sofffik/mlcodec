@@ -1,0 +1,104 @@
+name: Validate packages and publish tagged source
+
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check release tag against package version
+        if: github.event_name == 'push'
+        run: |
+          python -m pip install packaging
+          python - <<'PY'
+          import os, tomllib
+          from packaging.version import Version
+
+          with open("pyproject.toml", "rb") as f:
+              version = tomllib.load(f)["project"]["version"]
+          if os.environ["GITHUB_REF_NAME"] != "v" + version or Version(version) <= Version("0.2.12"):
+              raise SystemExit("Expected a new version tag matching pyproject.toml after v0.2.12")
+          PY
+      - name: Build and check the source distribution
+        run: |
+          python -m pip install build twine
+          python -m build --sdist
+          python -m twine check dist/*.tar.gz
+      - name: Check documentation and numerical examples
+        run: |
+          python -m pip install numpy pytest zstandard
+          python tools/build_llms_full.py --check
+          python build_lib.py
+          python -m pytest -q tests/test_cli_gguf.py tests/test_step_recovery.py tests/test_stubs.py tests/test_streaming.py
+      - name: Test a clean install from the archive
+        run: |
+          python -m venv "$RUNNER_TEMP/sdist-test"
+          source "$RUNNER_TEMP/sdist-test/bin/activate"
+          python -m pip install --no-cache-dir dist/*.tar.gz
+          python -I tools/check_distribution.py dist/*.tar.gz
+          python -m pip install pytest zstandard
+          python -I -m pytest --import-mode=importlib -q tests/test_cli_gguf.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  wheels:
+    needs: sdist
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdist
+          path: dist
+      - name: Build and test the native wheel from the same source archive
+        shell: bash
+        run: |
+          python -m pip wheel --no-deps --no-cache-dir --wheel-dir wheelhouse dist/*.tar.gz
+          python -m pip install --no-cache-dir wheelhouse/*.whl
+          python -I tools/check_distribution.py dist/*.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-wheel-${{ matrix.os }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+
+  # Host-native wheels are CI artifacts only. Keep the existing source-only
+  # publishing policy until portable wheels have passed compatibility testing.
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [sdist, wheels]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1

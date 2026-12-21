@@ -1,22 +1,109 @@
 # Hidden whole numbers in floating-point data
 
-Many tables of floating-point numbers were never measured as floats. They were computed from whole numbers: a star
-position stored in radians was typed in as whole units of 0.001 s of time; a weather field was packed as
-`reference + n x step` before someone unpacked it to float32; a survey image is detector counts times a calibration.
-`mlcodec.rules` finds those whole numbers from the floats alone, stores them, and rebuilds every float bit for bit.
-On such data a general float coder spends 20-40 bits a value on digits that carry no information.
+A star catalogue may store positions in radians even though its source used integer time ticks.
+A weather field may contain float32 values unpacked from a grid of `reference + n × step`.
+For these arrays, [`mlcodec.rules`](../mlcodec/rules.py) can infer a grid and store the integer
+indices plus rounding corrections. The SDSS example also requires the original calibration data.
 
-Author: Sofia Budman. Code: `mlcodec/rules.py`, `mlcodec/_tables.py`, `src_c/fdlr.c` (C library `fdlr`); formats
-`FDLRULE1`, `FDLRSET1`, `FDLRREC1`, `FDLRCAL1` (SPEC.md; frozen as format version 1).
+See the [scientific data guide](scientific-data.md) for a short example and the
+[format specification](../SPEC.md) for `FDLRULE1`, `FDLRSET1`, `FDLRREC1` and `FDLRCAL1`.
+The [table routines](../mlcodec/_tables.py) and [C implementation](../src_c/fdlr.c)
+support these formats. Author Sofia Budman.
 
-## The measured standing
+## What does the step search itself save?
 
-All numbers below are measured on free GitHub runners (4 logical CPUs), with a bit-exact round trip checked on every
-run. Speeds are on one thread unless stated, and are only compared inside one job (runner CPUs differ by up to 2x).
+A dictionary works well when the same value occurs many times. A step can still be useful when almost
+every value is different. The following experiment changes only the allowed representations in
+`rules.encode`, using one thread and the same backend for each column. It measures the two coordinates
+of all 258,997 stars in catalogue order. The rest of the record is excluded.
+
+| Column | Distinct values | Inferred step | Plain or ranks allowed (bytes) | Automatic (bytes) |
+|---|---:|---:|---:|---:|
+| Right ascension | 258,579 | 0.015 arcsec | 1,383,068 | 539,851 |
+| Declination | 258,303 | 0.010 arcsec | 1,701,154 | 793,733 |
+| Both columns | | | 3,084,222 | 1,333,584 |
+
+With this many distinct values, `rules.ranks` declines to build a dictionary. Allowing only ranks
+therefore falls back to the same representation as `forms=()`. Automatic selection took **56.76% fewer
+bytes**. Allowing only the step rule gave the same sizes as automatic selection on these columns.
+This comparison is internal to MLCodec. The table below for the complete file uses a different scope.
+
+After installing MLCodec, run [the example](../examples/sao_steps.py) from the checkout.
+
+```sh
+curl -fLO https://sun.aei.polsl.pl/~sdeor/corpus/sao.bz2
+python examples/sao_steps.py sao.bz2
+```
+
+The script verifies the unpacked file digest, infers both steps in radians, converts them to arcseconds
+for display and checks all six decodes byte for byte. The scales are never supplied to the detector.
+For a high-repetition comparison see [robot actions and states](robotics.md). There, automatic selection
+saved **1.96%** over ranks alone. The [synthetic tests](../tests/test_step_recovery.py) cover large indices,
+a nonzero origin and signed joint angles.
+
+### Can another compressor use the result?
+
+Keep the encoder and its compression level fixed. Pass the output of `rules.detect` to
+[pcodec](https://github.com/pcodec/pcodec) as a FloatMult hint. Both runs use pcodec 1.1.0, level 8.
+The hinted encoder receives one inferred scale per column, with no catalogue constants in the code.
+
+```sh
+python -m pip install pcodec==1.1.0
+python examples/sao_steps.py sao.bz2 --pcodec
+```
+
+| Column | Automatic pcodec (bytes) | pcodec with inferred step (bytes) |
+|---|---:|---:|
+| Right ascension | 1,355,760 | 534,349 |
+| Declination | 1,703,970 | 809,110 |
+| Both | 3,059,730 | 1,343,459 |
+
+The two compressed columns take **56.09% fewer bytes**. Each pcodec stream decodes on its own
+and matches the original bytes. The comparison measures stored bytes only. Detection requires an
+extra pass and working memory. It does not demonstrate a speedup or an advantage on arbitrary floats.
+
+### Interpreting a recovered step
+
+Suppose the real step is `s` and the provisional estimate is `s × (1 + e)`. Dividing an exact value
+`n × s` by that estimate gives `n / (1 + e)`. At 86 million steps, even a relative error of one part
+per million shifts the estimated count by about 86. Rounding all the counts at that point would lock
+in bad assignments. MLCodec starts with short gaps, refits near a central value, then doubles the
+range as it recomputes the assignments. It also checks whether a fit through zero reduces the corrections.
+
+This produces a useful numerical description. A single observed grid cannot uniquely identify the sensor
+or its original resolution. For instance, recording only even ticks makes a grid twice as coarse plausible.
+The byte comparison verifies reversibility. Physical interpretation needs separate evidence.
+
+### How much of the column does detection need?
+
+Run `python examples/sao_steps.py sao.bz2 --samples`. For each column the script draws 20 samples
+without replacement at each size, using NumPy seeds 0 through 19. It compares the sampled steps with
+the full-column fit at relative tolerance 1e-12. This diagnostic runs separately from the size comparison.
+
+| Rows sampled | Right ascension matches | Declination matches |
+|---:|---:|---:|
+| 1,024 | 1/20 | 2/20 |
+| 6,484 | 19/20 | 20/20 |
+| 16,384 | 20/20 | 20/20 |
+| 32,768 | 20/20 | 19/20 |
+
+With 32,768 declinations, seed 6 produced **half** the full-column step. Doubling the integer
+indices can give an equivalent description. The other misses in this run returned no fit.
+These are observations on two columns, so the table cannot establish a universal sample size.
+The example uses the full-column estimates for the pcodec runs.
+
+## Benchmark results
+
+The project checked bit-exact round trips on GitHub-hosted runners with four logical CPUs.
+Speeds refer to original data in MB/s on one thread unless specified. Compare timings within
+a single job because the runner CPUs vary.
 
 ### 1. Silesia `sao`: the file OpenZL (Meta) uses to show its structured compression
 
-Star catalogue, 7,251,944 bytes, 258,997 records of 28 bytes. One job, AMD EPYC 9V45, one thread:
+Star catalogue, 7,251,944 bytes, 258,997 records of 28 bytes.
+The [OpenZL comparison](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/rules_c/results/runV/result-16/result.txt)
+ran on an AMD EPYC 9V45. A [separate comparison](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/rules_c/results/runS2/result-1/rules_results_sao.txt)
+on an Intel Xeon 6975P-C covers pcodec, xz and Zstd.
 
 | coder | bytes | decode | encode |
 |---|---|---|---|
@@ -28,8 +115,9 @@ Star catalogue, 7,251,944 bytes, 258,997 records of 28 bytes. One job, AMD EPYC 
 | pcodec, best mode per column when GIVEN our step (same job) | 2,098,410 | 1,587 MB/s | 22 MB/s |
 | xz -9e / zstd -19 (same job) | 4,425,664 / 5,000,572 | 56 / 847 MB/s | 3.1 / 5.0 MB/s |
 
-So: 5.6 % smaller than OpenZL trained, and about 9 % faster to decode on the same machine; no training. pcodec decodes
-3-4 times faster; it reaches our size only when it is told the step.
+On this catalogue MLCodec produced a 5.6% smaller file than trained OpenZL, decoding at
+647 MB/s versus 583–593 MB/s in the same job. The pcodec result with the exact step
+supplied was close in size.
 
 Where our bits go (bits a record): RA whole numbers 14.3 and their rounding corrections 2.4; Dec 21.8 and 2.5; the
 two proper motions 15.2; magnitude 4.9; spectral type 4.1. OpenZL's trained compressor, read from its own trace,
@@ -37,6 +125,9 @@ splits the record into the same six fields and spends 18.3 on RA and 26.9 on Dec
 those two fields (about 4.3 bits a record).
 
 ### 2. ERA5 weather reanalysis (ARCO-ERA5, float32 fields of 721 x 1440)
+
+Raw outputs for [surface fields](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/rules_c/results/runB/rules_results_era5new.txt)
+and [pressure levels](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/rules_c/results/runB/rules_results_era5lev.txt) report bits per value.
 
 | set | fields | as stored | pcodec auto | best pcodec form per field | **mlcodec.rules** |
 |---|---|---|---|---|---|
@@ -49,17 +140,18 @@ thread (EPYC 7763 / 9V74; older integer coder); pcodec auto decodes 1,136-1,797 
 
 ### 3. SDSS survey images (11 calibrated frames, 7 runs, bands g r i z, 33.5 megapixels)
 
-The calibration is reversed to the whole detector counts; the image is rebuilt bit for bit from the counts and the
-calibration (which the archive ships next to each frame). AMD EPYC 9V45:
+The [SDSS run](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/rules_c/results/runH/rules_results_calib.txt)
+on an AMD EPYC 9V45 used 4.640 bits per pixel for detector counts. Including calibration
+brings the total to 4.859. Decoding requires the calibration supplied with each frame.
 
 | coder | bits a pixel | encode / decode |
 |---|---|---|
-| **mlcodec.rules** (counts; + the calibration: 4.859) | **4.640** | 263 / 844 MB/s |
+| **mlcodec.rules** (counts only) | **4.640** | 263 / 844 MB/s |
 | as archived (bzip2 of the FITS file) | 8.92 | - |
 | bzip2 -9 / xz -9e / zstd -19 of the image | 8.62 / 8.56 / 10.14 | 22 / 2.5 / 3.4 encode |
 | pcodec on the floats | 10.45 | 245 / 3,024 MB/s |
-| FITS RICE_1 (fpack) on OUR recovered counts | 5.54 | 277 / 444 MB/s |
-| JPEG-XL lossless effort 7 on OUR recovered counts | 4.90 | 7.9 / 136 MB/s |
+| FITS RICE_1 (fpack) on recovered counts | 5.54 | 277 / 444 MB/s |
+| JPEG-XL lossless effort 7 on recovered counts | 4.90 | 7.9 / 136 MB/s |
 
 0 pixels of 33.5 million left as exceptions, including 3 frames never looked at before the run.
 
@@ -80,12 +172,13 @@ calibration (which the archive ships next to each frame). AMD EPYC 9V45:
 
 ## What was there before (prior art), and what differs
 
-- **pcodec FloatMult** (Loncaric et al.) already models a float as a whole multiple of a base and finds the base itself
-  (powers of ten, trailing zeros, an approximate Euclidean gcd on pairs). On sao it does not take the mode: traced
+- [**pcodec FloatMult**](https://github.com/pcodec/pcodec/blob/main/pco/src/mode/float_mult.rs) already models a float as a whole multiple of a base and finds the base itself
+  (powers of ten, trailing zeros, an approximate Euclidean gcd on pairs). On [sao with pcodec 1.1.0](https://github.com/pcodec/pcodec/issues/435) it did not take the mode. Traced
   with a transcription of its code, the Euclidean base is 1.3e-3 to 2.9e-3 off (5 samples), its one-shot centring
   keeps the wrong multiples, and the mode is rejected (41.9 bits a value for RA; 16.5 with the exact base). The
   outward refinement above, started from pcodec's own estimate, reaches the exact base in 2-3 rounds. pcodec has no
   reference (offset) form, which packed weather data needs.
+- [**ALP**](https://github.com/cwida/ALP) maps decimal data to integers using powers of ten. An angular step such as 2π/4096 need not be a decimal power.
 - **OpenZL** trains a graph of field splits, tokenisation, deltas and entropy coders; it has no step node.
 - **GRIB / CF packing** (`add_offset + n x scale_factor`) is exactly what ERA5 floats hide; recovering it from the
   unpacked float32 copy was not found in the search.
@@ -96,23 +189,31 @@ calibration (which the archive ships next to each frame). AMD EPYC 9V45:
 
 ## Limits
 
-- Where the floats hide no whole numbers, this is level with pcodec and OpenZL, not better (a Hubble calibrated frame
-  without its calibration: 24.8 bits a pixel against pcodec's 24.4).
-- Decoding is 3-4 times slower than pcodec; encoding is slower than OpenZL's trained compressor.
+- Without a grid, the result can be larger than competing formats. On a Hubble frame
+  without calibration, MLCodec used 24.8 bits per pixel versus 24.4 for pcodec.
+- A smaller file can cost more CPU time. On the SDSS frames pcodec decoded faster.
 - The cause of sao's rounding corrections (4.9 bits a record) is not known; 192 formula variants were tried.
 - SDSS needs the calibration at decode time (shipped by the archive, not stored by us).
 
-## Reproduce
+## Reproduce the catalogue round trip
 
-Runner jobs in `research/rules_c/runner/` (`launch.sh '[ids]'`, `fetch.sh <run> <dir>`): 16 = sao against OpenZL
-trained on one machine; 1 = sao against pcodec, zstd, xz; 4 and 5 = ERA5 other years and levels; 10 = SDSS. Every
-prediction made before a run and its outcome: `research/rules_c/PREDICTIONS.md`; raw outputs:
-`research/rules_c/results/`. Locally:
+The v0.2.12 archive contains the [experiment notes](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/rules_c/RESULTS.md),
+[predictions](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/rules_c/PREDICTIONS.md), [raw outputs](https://github.com/sofffik/mlcodec/tree/v0.2.12/research/rules_c/results)
+and [runner scripts](https://github.com/sofffik/mlcodec/tree/v0.2.12/research/rules_c/runner). Jobs 16 and 1 cover the catalogue, 4 and 5
+cover ERA5 and 10 covers SDSS.
+
+For a local check, install `python -m pip install mlcodec` with a C compiler available.
+Run this example outside the source checkout alongside the uncompressed `sao` file
+from the Silesia corpus (7,251,944 bytes).
 
 ```python
-import numpy as np, mlcodec.rules as rules
+from pathlib import Path
+
+import numpy as np
+from mlcodec import rules
+
 dt = np.dtype([("ra", "<f8"), ("dec", "<f8"), ("sp", "S2"), ("mag", "<i2"), ("pra", "<f4"), ("pdec", "<f4")])
-data = open("sao", "rb").read()                      # Silesia corpus
+data = Path("sao").read_bytes()
 blob = rules.encode_records(data, dt, 28)            # 28-byte header kept as is
 assert rules.decode_records(blob) == data
 print(len(blob))

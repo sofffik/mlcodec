@@ -6,10 +6,17 @@
 import os, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PARTS = [  # (path, title); CLAUDE.md and GEMINI.md are copies of AGENTS.md and are left out
+PARTS = [  # (path, title)
     ("README.md", "README: what mlcodec does, quick start, measured results, limitations"),
     ("GUIDE.md", "Guide in plain words: what it is for, how to use it, findings, tests"),
-    ("AGENTS.md", "Notes for coding agents (same text as CLAUDE.md and GEMINI.md)"),
+    ("docs/model-storage.md", "Model storage"),
+    ("docs/gguf.md", "GGUF repositories"),
+    ("docs/robotics.md", "Robotics and episode access"),
+    ("docs/scientific-data.md", "Scientific arrays"),
+    ("docs/HIDDEN_WHOLE_NUMBERS.md", "Hidden whole numbers"),
+    ("docs/experiments.md", "Training and serving experiments"),
+    ("benchmarks/README.md", "Reproduction and measurements"),
+    ("AGENTS.md", "Notes for coding agents"),
     ("typing/mlcodec/__init__.pyi", "API reference: mlcodec (type stubs)"),
     ("typing/mlcodec/st.pyi", "API reference: mlcodec.st (Safetensors files)"),
     ("typing/mlcodec/torch_ckpt.pyi", "API reference: mlcodec.torch_ckpt (PyTorch checkpoints)"),

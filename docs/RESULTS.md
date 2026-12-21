@@ -1,8 +1,10 @@
-# Results the project claims
+# Historical results and evidence
 
-> Copied from branch `dev` of the code repository at commit `a50823f` (written from the code on 2026-12-02).
-> `file:line` references point into that branch, which is not part of this front page; `DISCREPANCIES.md`
-> is an internal list of code-versus-document mismatches kept there.
+This ledger preserves the measurements and estimates in the original comparison. For current examples and instructions, start with the [benchmark guide](../benchmarks/README.md).
+
+Historical evidence paths refer to the [v0.2.12 archive](https://github.com/sofffik/mlcodec/tree/v0.2.12), including [research](https://github.com/sofffik/mlcodec/tree/v0.2.12/research), [benchmark outputs](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks/results) and [discrepancy notes](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/DISCREPANCIES.md).
+
+[Expanded reference from v0.2.12](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/RESULTS.md) includes additional findings from the release archive.
 
 One row per claim. Numbers are copied, unrounded, from `STATUS.md`, `FINDINGS.md`, `PERFORMANCE.md`,
 `CHANGELOG.md` or a file under `research/` / `benchmarks/results/`; nothing here was measured for this document.
