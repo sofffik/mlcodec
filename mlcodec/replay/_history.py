@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from ._backend import DecodeError
 from ._diff import diff_states
-from ._step import save_step
+from ._step import _encode_parts
 from ._store import Store, check_number, copy_branch, fingerprint, tip
 from ._torch import TorchStepRecorder, apply_state
 
@@ -178,13 +178,14 @@ class Replay:
                 if any(fingerprint({k: prev[k]}) != fingerprint({k: new[k]}) for k in prev if k not in grads):
                     raise RuntimeError("an optimizer hook changed a parameter without a gradient")
 
-                def write_delta(path):
-                    save_step(path, rec.kind, groups, prev, grads, new, rec.level, rec.threads, fsync=True)
+                def encode_delta():
+                    return _encode_parts(rec.kind, groups, prev, grads, new, rec.level, rec.threads)
 
                 base = row["base"]
                 if self._interval and (number - self._start) % self._interval == 0:
                     base = number
-                node = self._store.append(db, self.name, number, parent, base, new, _settings(rec), write_delta)
+                node = self._store.append(db, self.name, number, parent, base, new, _settings(rec),
+                                          encode_delta, rec.threads)
         except BaseException:
             if updated:
                 self._apply(prev, settings)
@@ -202,8 +203,8 @@ class Replay:
         """Compare two recorded states without touching the live optimizer or cursor."""
         with self._store.transaction() as db:
             branch = self.name if other_branch is None else other_branch
-            a = self._store.read(db, self.name, check_number(first), self._threads)[1]
-            b = self._store.read(db, branch, check_number(second), self._threads)[1]
+            a, b = self._store.read_pair(db, self.name, check_number(first),
+                                         branch, check_number(second), self._threads)
         return diff_states(a, b)
 
     def checkout(self, name):

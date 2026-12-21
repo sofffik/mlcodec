@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mlcodec import replay as R
+from mlcodec.replay import _store
 
 try:
     import torch
@@ -123,6 +124,58 @@ class ReplayHistory(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.h.branch(step=0, name="low-lr")
         self.assertState(_state(self.model, self.opt), original)
+
+    def test_diff_reads_shared_steps_once_and_validates_both_branches(self):
+        self.h = R.Replay.create(self.path.parent / "shared", self.opt,
+                                 self.model.named_parameters(), checkpoint_interval=0)
+        for i in range(1, 5):
+            self.record(i)
+        self.h.branch(3, "fork")
+        self.record(4, scale=4.0)
+        for a, b, other, expected in ((4, 4, "main", 5), (3, 3, "main", 3),
+                                      (4, 3, "fork", 4), (3, 4, "fork", 4)):
+            with patch.object(_store, "load_step", wraps=R.load_step) as steps, \
+                    patch.object(_store, "load_base", wraps=R.load_base) as bases:
+                report = self.h.diff(a, b, other_branch=other)
+                self.assertEqual((bases.call_count, steps.call_count), (1, expected))
+                self.assertEqual(report["changed"] == 0, a == b == 3)
+        self.assertEqual((self.h.name, self.h.step), ("fork", 4))
+        with self.h._store.transaction(write=True) as db:
+            db.execute("DELETE FROM history WHERE branch='main' AND step=2")
+        with self.assertRaises(R.DecodeError):
+            self.h.diff(4, 4, other_branch="main")
+        self.assertEqual(self.h.diff(3, 3)["changed"], 0)
+
+    def test_diff_checks_digest_on_shorter_chain(self):
+        self.record(1)
+        with self.h._store.transaction(write=True) as db:
+            db.execute("UPDATE nodes SET digest=x'00' WHERE id=(SELECT node FROM history WHERE step=0)")
+        for pair in ((0, 1), (1, 0)):
+            with self.assertRaisesRegex(R.DecodeError, "checksum"):
+                self.h.diff(*pair)
+
+    def test_parallel_checksum_failure_preserves_live_state_and_history(self):
+        self.h = R.Replay.create(self.path.parent / "parallel", self.opt,
+                                 self.model.named_parameters(), threads=2)
+        before = _state(self.model, self.opt)
+        _backward(self.model, self.opt)
+        with patch.object(_store, "_PARALLEL_BYTES", 0):
+            with patch.object(_store, "fingerprint", side_effect=OSError("checksum failed")):
+                with self.assertRaisesRegex(OSError, "checksum failed"):
+                    self.h.record()
+            self.assertEqual((self.h.head, self.h.step), (0, 0))
+            self.assertState(_state(self.model, self.opt), before)
+            self.assertFalse(list((self.path.parent / "parallel").rglob("*.mlrs")))
+            one = self.record(1)
+            self.assertState(self.h.restore(1), one)
+
+    def test_single_thread_never_starts_checksum_worker(self):
+        self.h = R.Replay.create(self.path.parent / "serial", self.opt,
+                                 self.model.named_parameters(), threads=1)
+        with patch.object(_store, "_PARALLEL_BYTES", 0), \
+                patch.object(_store, "ThreadPoolExecutor", side_effect=AssertionError):
+            one = self.record(1)
+            self.assertState(self.h.restore(1), one)
 
     def test_rollback_keeps_every_tip_after_reusing_step_numbers(self):
         one = self.record(1)

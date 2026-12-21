@@ -2,6 +2,14 @@
 
 All notable changes to `mlcodec` are recorded here.
 
+## MLCodec Replay 0.2.1 - step sizes and comparisons
+
+- Add `step_stats` for gradient storage types, correction streams and file overhead.
+- Decode common ancestors once during `Replay.diff` across steps or branches.
+- Compute the state checksum alongside encoding when a worker is available for
+  large snapshots. Reduce temporary memory for gradient precision checks.
+  The MLRSTEP1 format and the history schema are unchanged.
+
 ## MLCodec Replay 0.2.0 - persistent training history
 
 - Add `Replay.create` and `Replay.open` with indexed checkpoints and per-step optimizer settings.

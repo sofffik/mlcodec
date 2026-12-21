@@ -99,6 +99,8 @@ Diff totals count just weights. Within `report["tensors"][name]`, each part repo
 `status`, `total`, `changed`, `max_abs` and `mean_abs`. Counts compare bits, including NaN
 payloads and signed zeros. Magnitudes use only finite pairs, including unchanged values.
 A newly initialized moment is marked `added` and has no comparable magnitude.
+When the two histories share a base and some updates, `diff` decodes their common
+files once. It checks the index on both paths and verifies each distinct endpoint.
 
 ### Storage and recovery
 
@@ -113,6 +115,8 @@ A newly initialized moment is marked `added` and has no comparable magnitude.
   restores the live pre-update tensors and clears gradients. Recompute the batch to retry.
 - The high-level API takes CPU snapshots, verifies checksums over the entire state and
   synchronizes disk writes on each update. Time and memory depend on the full model.
+  For snapshots of at least 8 MiB, Replay can compute the new checksum while encoding
+  a delta if the codec has a spare CPU worker. Pass `threads=1` to keep both serial.
   The benchmark below measures the lower-level codec, excluding this history management.
 - Use the same optimizer class, execution modes, names, original shapes and parameter
   groups when reopening. Group settings include numeric learning rates, weight decay
@@ -162,6 +166,25 @@ For a long run, write periodic bases using `save_base` and start from the neares
 one before the target. Use explicit consecutive paths, as above. Missing files then
 raise an error. A glob can silently skip a file. A step header has no sequence number.
 Choose a new output directory when resuming from an earlier step to keep the old history.
+
+### Where the bytes go
+
+`step_stats` reads just the validated index of an existing step, including steps
+written by 0.2.0. It accepts either a path or encoded bytes.
+
+```python
+stats = replay.step_stats(run / "000001.mlrs")
+print(stats["kind"], stats["gradient_values"], stats["corrections"])
+assert stats["total_bytes"] == (
+    stats["gradient_bytes"] + stats["correction_bytes"] + stats["header_bytes"]
+)
+```
+
+`parameters` counts updated values. `gradient_values` splits that count by the
+storage type of each gradient tensor. `corrections` gives compressed byte counts by
+part, including stream headers even for a perfect prediction. Use `load_step` to
+verify the payload against its previous state. To measure the cost of a whole run,
+also count independent bases and the SQLite index.
 
 ## What to save alongside Replay
 

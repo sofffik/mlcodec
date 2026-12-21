@@ -10,11 +10,11 @@ from ._backend import DecodeError
 from ._base import load_base, restore, save_base
 from ._history import Replay
 from ._native import KINDS, _L, choose_kind, replay, scalars
-from ._step import FORMAT, MAGIC, _parse, encode_step, load_step, save_step, step_info
+from ._step import FORMAT, MAGIC, _parse, encode_step, load_step, save_step, step_info, step_stats
 from ._torch import TorchStepRecorder, apply_state
 
 __all__ = [
     "Replay", "load_base", "restore", "save_base",
     "DecodeError", "KINDS", "FORMAT", "MAGIC", "choose_kind", "replay", "scalars",
-    "encode_step", "load_step", "save_step", "step_info", "TorchStepRecorder", "apply_state",
+    "encode_step", "load_step", "save_step", "step_info", "step_stats", "TorchStepRecorder", "apply_state",
 ]

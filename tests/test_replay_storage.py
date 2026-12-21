@@ -103,6 +103,44 @@ class ReplayStorage(unittest.TestCase):
             self.assertEqual(stream.tell(), 20 + struct.unpack_from("<I", blob, 8)[0])
         self.assertEqual(R.step_info(blob)["tensors"][0]["grad_dtype"], "bfloat16")
 
+    def test_step_stats_mixed_gradients_and_header_only(self):
+        kind, groups, prev, grads, new = _update(_base())
+        groups[0]["names"].append("extra")
+        prev["extra"] = {"w": np.zeros(3, np.float32)}
+        grads["extra"] = np.full(3, 0.1, np.float32)
+        new["extra"] = R.replay(kind, groups[0]["scalars"], prev["extra"], grads["extra"])
+        blob = R.encode_step(kind, groups, prev, grads, new)
+        streams = [t["parts"] for t in R.step_info(blob)["tensors"]]
+        sizes = {key: sum(s[key][1] for s in streams) for key in ("w", "m", "v", "g")}
+        gradient_bytes = sizes.pop("g")
+        stats = R.step_stats(blob)
+        self.assertEqual(stats, {
+            "kind": kind, "parameters": 19, "gradient_values": {"float32": 3, "bfloat16": 16},
+            "gradient_bytes": gradient_bytes, "corrections": sizes, "correction_bytes": sum(sizes.values()),
+            "header_bytes": 20 + struct.unpack_from("<I", blob, 8)[0], "total_bytes": len(blob),
+        })
+        path = self.root / "step.mlrs"
+        path.write_bytes(blob)
+        with path.open("rb") as stream, patch("builtins.open") as opened:
+            opened.return_value.__enter__.return_value = stream
+            self.assertEqual(R.step_stats(path), stats)
+            self.assertEqual(stream.tell(), stats["header_bytes"])
+        with self.assertRaises(R.DecodeError):
+            R.step_stats(blob[:-1])
+
+    def test_step_stats_sgd(self):
+        prev = {"p": {"w": np.ones(6, np.float32)}}
+        grads = {"p": np.ones(6, np.float32)}
+        for momentum in (0.0, 0.9):
+            kind = "sgd_foreach"
+            sc = R.scalars(kind, {"lr": 0.01, "momentum": momentum}, first=True)
+            new = {"p": R.replay(kind, sc, prev["p"], grads["p"])}
+            blob = R.encode_step(kind, [{"scalars": sc, "names": ["p"]}], prev, grads, new)
+            stats = R.step_stats(memoryview(blob))
+            self.assertEqual(stats["gradient_values"], {"float32": 0, "bfloat16": 6})
+            self.assertEqual(set(stats["corrections"]), {"w", "buf"} if momentum else {"w"})
+            self.assertEqual(stats["total_bytes"], len(blob))
+
     def test_bad_indexes(self):
         args = _update(_base())
         blob = R.encode_step(*args)
@@ -110,6 +148,8 @@ class ReplayStorage(unittest.TestCase):
                        lambda t: t["parts"].pop("m"), lambda t: t["parts"].update(w=t["parts"]["v"])):
             header = R.step_info(blob)
             change(header["tensors"][0])
+            with self.assertRaises(R.DecodeError):
+                R.step_stats(_reheader(blob, header))
             with self.assertRaises(R.DecodeError):
                 R.load_step(_reheader(blob, header), args[2])
         header = R.step_info(blob)

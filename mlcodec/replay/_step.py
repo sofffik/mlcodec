@@ -95,7 +95,8 @@ def _encode_parts(kind, groups, prev, grads, new, level, threads):
             rp = replay(kind, sc, p, g)
             ent = {"name": name, "group": gi, "shape": list(np.shape(q["w"])), "n": int(g.size), "parts": {}}
             # Only drop a low half when every bit is zero, including NaN payloads.
-            if not np.any(g.view(np.uint32) & 0xFFFF):
+            # Reduce first to avoid a temporary uint32 array as large as the gradient.
+            if not (np.bitwise_or.reduce(g.view(np.uint32), initial=0) & 0xFFFF):
                 ent["grad_dtype"] = "bfloat16"
                 ent["parts"]["g"] = add(as_bf16((g.view(np.uint32) >> 16).astype(np.uint16)))
             else:
@@ -124,6 +125,10 @@ def encode_step(kind, groups, prev, grads, new, level=1, threads=None):
 def save_step(path, kind, groups, prev, grads, new, level=1, threads=None, fsync=False):
     """Atomically save one step. Return the total bytes without joining another full copy."""
     parts = _encode_parts(kind, groups, prev, grads, new, level, threads)
+    return _write_parts(path, parts, fsync)
+
+
+def _write_parts(path, parts, fsync):
     with _atomic_write(path, fsync) as f:
         f.writelines(parts)
         return f.tell()
@@ -208,7 +213,7 @@ def _source(src):
     if isinstance(src, (bytes, bytearray, memoryview)):
         buf = memoryview(src).cast("B")
         h, scs, data = _parse(buf)
-        yield h, scs, lambda off, n: buf[data + off:data + off + n]
+        yield h, scs, data, lambda off, n: buf[data + off:data + off + n]
         return
 
     with open(src, "rb") as f:
@@ -228,13 +233,41 @@ def _source(src):
                 raise DecodeError("replay step file: truncated payload")
             return blob
 
-        yield h, scs, read
+        yield h, scs, data, read
 
 
 def step_info(src):
     """Return the verified header from a path or bytes. Does not read or decode disk payloads."""
-    with _source(src) as (h, _, _read):
+    with _source(src) as (h, _, _data, _read):
         return h
+
+
+def step_stats(src):
+    """Account for the bytes of a step from its verified header alone.
+
+    Only updated parameters contribute to the count. Gradient values are
+    grouped by their storage dtype. Corrections include stream overhead even
+    when the prediction is exact. Payload integrity requires load_step().
+    """
+    with _source(src) as (header, _, header_bytes, _read):
+        values = {"float32": 0, "bfloat16": 0}
+        corrections = {}
+        gradient_bytes = 0
+        for tensor in header["tensors"]:
+            values[tensor["grad_dtype"]] += tensor["n"]
+            for key, (_, size) in tensor["parts"].items():
+                if key == "g":
+                    gradient_bytes += size
+                else:
+                    corrections[key] = corrections.get(key, 0) + size
+        correction_bytes = sum(corrections.values())
+        return {
+            "kind": header["kind"], "parameters": sum(values.values()),
+            "gradient_values": values, "gradient_bytes": gradient_bytes,
+            "corrections": corrections, "correction_bytes": correction_bytes,
+            "header_bytes": header_bytes,
+            "total_bytes": header_bytes + gradient_bytes + correction_bytes,
+        }
 
 
 def _restore_tensor(kind, sc, t, read, prev, threads):
@@ -268,7 +301,7 @@ def _restore_tensor(kind, sc, t, read, prev, threads):
 def load_step(src, prev, threads=None):
     """Restore one file or byte string. Parameters without gradients are shared with prev."""
     out = dict(prev)
-    with _source(src) as (h, scs, read):
+    with _source(src) as (h, scs, _data, read):
         for t in h["tensors"]:
             name = t["name"]
             if name not in prev:

@@ -5,12 +5,29 @@ import hashlib
 import json
 import os
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
+from itertools import zip_longest
 from pathlib import Path
 
-from ._backend import DecodeError
+from ._backend import DecodeError, _MAXBLK
 from ._base import load_base, save_base
-from ._step import load_step
+from ._step import _write_parts, load_step
+
+_PARALLEL_BYTES = 8 << 20
+
+
+def _can_overlap(state, threads):
+    """Use a spare worker only when the codec cannot already occupy it."""
+    workers = threads or os.cpu_count() or 1
+    if workers < 2:
+        return False
+    size = 0
+    for parts in state.values():
+        if parts["w"].size > (workers - 1) * _MAXBLK:
+            return False
+        size += sum(a.nbytes for a in parts.values())
+    return size >= _PARALLEL_BYTES
 
 
 def fingerprint(state, step=None, settings=None):
@@ -96,8 +113,18 @@ class Store:
     def _path(self, node, base):
         return self.objects / ("%016x.%s" % (node, "npz" if base else "mlrs"))
 
-    def append(self, db, branch, step, parent, base, state, settings, write_delta=None):
-        digest = fingerprint(state, step, settings)
+    def append(self, db, branch, step, parent, base, state, settings, encode_delta=None, threads=None):
+        # Only private CPU snapshots cross threads. Keep the codec's scratch buffer
+        # on the calling thread, and finish both operations before creating a file.
+        if base != step and _can_overlap(state, threads):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                checksum = pool.submit(fingerprint, state, step, settings)
+                payload = encode_delta()
+                digest = checksum.result()
+        else:
+            digest = fingerprint(state, step, settings)
+            if base != step:
+                payload = encode_delta()
         cur = db.execute("INSERT INTO nodes(parent,base,digest,settings) VALUES (?,?,?,?)",
                          (parent, base, digest, settings))
         node = cur.lastrowid
@@ -105,7 +132,7 @@ class Store:
         if base == step:
             save_base(path, state, fsync=True)
         else:
-            write_delta(path)
+            _write_parts(path, payload, fsync=True)
         # The payload must exist before the SQLite commit publishes its index entry.
         if os.name == "posix":
             fd = os.open(self.objects, os.O_RDONLY)
@@ -116,8 +143,7 @@ class Store:
         db.execute("INSERT INTO history VALUES (?,?,?)", (branch, step, node))
         return node
 
-    def read(self, db, branch, step, threads):
-        """Decode at most one checkpoint interval. Reject holes and broken parent links."""
+    def _target(self, db, branch, step):
         if step is None:
             step = tip(db, branch)[0]
         check_number(step)
@@ -128,6 +154,10 @@ class Store:
             if first is not None and first <= step <= last:
                 raise DecodeError("missing history entry at step %d" % step)
             raise ValueError("step %d is unavailable on branch %r" % (step, branch))
+        return step, target
+
+    def _chain(self, db, branch, step, target):
+        """Check every index entry, even when another branch shares its files."""
         base = target["base"]
         rows = db.execute("""SELECT step, node, parent, base FROM history JOIN nodes ON node=id
                             WHERE branch=? AND step BETWEEN ? AND ? ORDER BY step""", (branch, base, step))
@@ -136,16 +166,50 @@ class Store:
         for number, node, parent, anchor in rows:
             if number != expected or anchor != base or (number != base and parent != previous):
                 raise DecodeError("broken history before step %d" % number)
-            path = self._path(node, number == base)
-            try:
-                if number == base:
-                    state = load_base(path)
-                else:
-                    state = load_step(path, state, threads=threads)
-            except (DecodeError, FileNotFoundError) as e:
-                raise DecodeError("cannot read step %d on %r: %s" % (number, branch, e)) from e
+            yield number, node, number == base
             previous = node
             expected += 1
-        if previous != target["node"] or fingerprint(state, step, target["settings"]) != target["digest"]:
+        if expected != step + 1 or previous != target["node"]:
+            raise DecodeError("broken history at step %d" % step)
+
+    def _decode(self, branch, row, state, threads):
+        number, node, is_base = row
+        path = self._path(node, is_base)
+        try:
+            return load_base(path) if is_base else load_step(path, state, threads=threads)
+        except (DecodeError, FileNotFoundError) as e:
+            raise DecodeError("cannot read step %d on %r: %s" % (number, branch, e)) from e
+
+    @staticmethod
+    def _checked(state, step, target):
+        if fingerprint(state, step, target["settings"]) != target["digest"]:
             raise DecodeError("history checksum mismatch at step %d" % step)
-        return (step, previous), state, target["settings"]
+        return (step, target["node"]), state, target["settings"]
+
+    def read(self, db, branch, step, threads):
+        """Decode at most one checkpoint interval. Reject holes and broken parent links."""
+        step, target = self._target(db, branch, step)
+        state = None
+        for row in self._chain(db, branch, step, target):
+            state = self._decode(branch, row, state, threads)
+        return self._checked(state, step, target)
+
+    def read_pair(self, db, left, first, right, second, threads):
+        """Decode common ancestors once. load_step never mutates its input."""
+        first, a = self._target(db, left, first)
+        second, b = self._target(db, right, second)
+        rows = self._chain(db, left, first, a)
+        others = self._chain(db, right, second, b)
+        before = after = None
+        for x, y in zip_longest(rows, others):
+            if x == y and before is after:
+                before = after = self._decode(left, x, before, threads)
+            else:
+                if x is not None:
+                    before = self._decode(left, x, before, threads)
+                if y is not None:
+                    after = self._decode(right, y, after, threads)
+        self._checked(before, first, a)
+        if before is not after:
+            self._checked(after, second, b)
+        return before, after
