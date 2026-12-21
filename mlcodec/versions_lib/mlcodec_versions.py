@@ -28,9 +28,9 @@ import numpy as np
 import torch
 
 try:
-    from _mlcodec_versions_native import analyze as _native_analyze
+    import _mlcodec_versions_native as _native
 except ImportError:
-    _native_analyze = None
+    _native = None
 
 __all__ = ["VersionStore", "VersionError"]
 
@@ -69,8 +69,19 @@ def _far(x, w):
     return x != 0 if w == 1 else (x > _LIM[w]) | (x < -_LIM[w])
 
 
-def _pack_level(d, w):
-    """d: int16 host array -> (codes uint8, block offsets int32, values that did not fit int16), chunk by chunk"""
+def _pack_level(d, w, escape_count=None):
+    """Pack int16 differences into uint8 codes, int32 offsets, and remaining int16 values."""
+    # Wider levels receive exactly the values the previous level could not encode.
+    # The count for each width is therefore already known from the initial scan.
+    if escape_count is not None and _native is not None:
+        if escape_count >= 2 ** 31:
+            raise VersionError("too many escapes for 32-bit block offsets")
+        codes = np.empty((d.size * w + 7) // 8, dtype=np.uint8)
+        offsets = np.empty((d.size + BLK - 1) // BLK, dtype=np.int32)
+        rest = np.empty(escape_count, dtype=np.int16)
+        _native.pack_level(d, w, codes, offsets, rest)
+        return codes, offsets, rest
+
     per = 8 // w; codes, offs, rest, carry = [], [], [], 0
     for i in range(0, d.size, CH):
         x = d[i:i + CH]; far = _far(x, w)
@@ -117,8 +128,8 @@ def _checksum_np(u16, start):
 
 def _analyze(base, ver, out, start):
     """Write the ordered 16-bit difference and count escapes for each possible width."""
-    if _native_analyze is not None:
-        return _native_analyze(base, ver, out, start)
+    if _native is not None:
+        return _native.analyze(base, ver, out, start)
     out[:] = (_ordn(ver).astype(np.int32) - _ordn(base).astype(np.int32)).astype(np.int16)
     magnitude = np.abs(out.astype(np.int32))
     counts = tuple(int((magnitude > limit).sum()) for limit in (0, 1, 7, 127))
@@ -299,7 +310,9 @@ class VersionStore:
         else:
             levels, cur = [], d
             for w in ws:
-                codes, offs, rest = _pack_level(cur, w); levels.append((w, cur.size, codes, offs)); cur = rest
+                codes, offs, rest = _pack_level(cur, w, counts[w])
+                levels.append((w, cur.size, codes, offs))
+                cur = rest
         rec = {"ladder": list(ws), "levels": levels, "top": cur, "check": (s1, s2), "other": other, "missing": missing}
         self._to_device(rec)
         self.versions[name] = rec

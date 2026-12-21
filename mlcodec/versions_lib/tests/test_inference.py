@@ -94,7 +94,7 @@ def test_frozen_mlcv_v1(numpy_only, monkeypatch, tmp_path):
     import mlcodec_versions as v
 
     if numpy_only:
-        monkeypatch.setattr(v, "_native_analyze", None)
+        monkeypatch.setattr(v, "_native", None)
 
     def base():
         model = nn.Module()

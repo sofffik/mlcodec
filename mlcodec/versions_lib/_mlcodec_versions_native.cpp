@@ -15,9 +15,10 @@ struct Buffer {
         if (PyObject_GetBuffer(obj, &view, flags) < 0) return false;
         const char *fmt = view.format;
         if (*fmt == '=' || *fmt == '@') ++fmt;
-        if (view.ndim != 1 || view.itemsize != 2 || fmt[0] != type || fmt[1] != '\0') {
-            PyErr_SetString(PyExc_ValueError,
-                            "expected 1-D native uint16 inputs and a writable int16 output");
+        const int size = type == 'B' ? 1 : type == 'i' ? 4 : 2;
+        if (view.ndim != 1 || view.itemsize != size || view.len < 0 || view.len % size ||
+            fmt[0] != type || fmt[1] != '\0') {
+            PyErr_Format(PyExc_ValueError, "expected a 1-D native buffer of type %c", type);
             return false;
         }
         return true;
@@ -26,7 +27,9 @@ struct Buffer {
     bool overlaps(const Buffer &other) const {
         auto a = reinterpret_cast<std::uintptr_t>(view.buf);
         auto b = reinterpret_cast<std::uintptr_t>(other.view.buf);
-        return (a > b ? a - b : b - a) < static_cast<std::uintptr_t>(view.len);
+        if (!view.len || !other.view.len) return false;
+        return a <= b ? b - a < static_cast<std::uintptr_t>(view.len)
+                      : a - b < static_cast<std::uintptr_t>(other.view.len);
     }
 };
 
@@ -75,7 +78,77 @@ PyObject *analyze(PyObject *, PyObject *args) {
     return Py_BuildValue("(KKKKKK)", c1, c2, c4, c8, s1, s2);
 }
 
+// Write one MLCVERS1 ladder level. Offsets count earlier escapes per 1024 values.
+template<int W>
+bool pack(const Buffer &d, Buffer &codes, Buffer &offsets, Buffer &rest) {
+    constexpr int per = 8 / W;
+    constexpr int limit = W == 1 ? 0 : W == 2 ? 1 : W == 4 ? 7 : 127;
+    constexpr unsigned escape = W == 8 ? 128 : (1u << W) - 1;
+    auto src = static_cast<const char *>(d.view.buf);
+    auto dst = static_cast<unsigned char *>(codes.view.buf);
+    auto offs = static_cast<char *>(offsets.view.buf);
+    auto tail = static_cast<char *>(rest.view.buf);
+    const Py_ssize_t n = d.view.len / 2, capacity = rest.view.len / 2;
+    std::int32_t count = 0;
+    for (Py_ssize_t i = 0; i < n; i += per) {
+        if (i % 1024 == 0) std::memcpy(offs + 4 * (i / 1024), &count, 4);
+        unsigned byte = 0;
+        for (int j = 0; j < per && i + j < n; ++j) {
+            std::int16_t x;
+            std::memcpy(&x, src + 2 * (i + j), 2);
+            unsigned code;
+            if (x < -limit || x > limit) {
+                if (count >= capacity) return false;
+                std::memcpy(tail + 2 * Py_ssize_t(count), &x, 2);
+                ++count;
+                code = escape;
+            } else {
+                code = W == 1 ? 0 : W == 2 ? (x < 0 ? 2 : x) :
+                       W == 4 ? x + 7 : static_cast<unsigned char>(x);
+            }
+            byte |= code << (j * W);
+        }
+        dst[i / per] = static_cast<unsigned char>(byte);
+    }
+    return count == capacity;
+}
+
+PyObject *pack_level(PyObject *, PyObject *args) {
+    PyObject *src, *dst, *off, *tail;
+    int w;
+    if (!PyArg_ParseTuple(args, "OiOOO:pack_level", &src, &w, &dst, &off, &tail)) return nullptr;
+    if (w != 1 && w != 2 && w != 4 && w != 8) {
+        PyErr_SetString(PyExc_ValueError, "width must be 1, 2, 4 or 8");
+        return nullptr;
+    }
+    Buffer d, codes, offsets, rest;
+    if (!d.acquire(src, 'h') || !codes.acquire(dst, 'B', true) ||
+        !offsets.acquire(off, 'i', true) || !rest.acquire(tail, 'h', true)) return nullptr;
+    const Py_ssize_t n = d.view.len / 2, per = 8 / w;
+    if (codes.view.len != (n + per - 1) / per || offsets.view.len != 4 * ((n + 1023) / 1024) ||
+        rest.view.len / 2 > INT32_MAX || d.overlaps(codes) || d.overlaps(offsets) ||
+        d.overlaps(rest) || codes.overlaps(offsets) || codes.overlaps(rest) || offsets.overlaps(rest)) {
+        PyErr_SetString(PyExc_ValueError, "invalid ladder buffer lengths or overlap");
+        return nullptr;
+    }
+    bool ok;
+    Py_BEGIN_ALLOW_THREADS
+    switch (w) {
+        case 1: ok = pack<1>(d, codes, offsets, rest); break;
+        case 2: ok = pack<2>(d, codes, offsets, rest); break;
+        case 4: ok = pack<4>(d, codes, offsets, rest); break;
+        default: ok = pack<8>(d, codes, offsets, rest);
+    }
+    Py_END_ALLOW_THREADS
+    if (!ok) {
+        PyErr_SetString(PyExc_ValueError, "incorrect ladder escape count");
+        return nullptr;
+    }
+    Py_RETURN_NONE;
+}
+
 PyMethodDef methods[] = {
+    {"pack_level", pack_level, METH_VARARGS, "Pack one 1/2/4/8-bit ladder level."},
     {"analyze", analyze, METH_VARARGS, "Write 16-bit deltas and return escape counts and checksums."},
     {nullptr, nullptr, 0, nullptr}
 };

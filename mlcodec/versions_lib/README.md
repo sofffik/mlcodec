@@ -10,6 +10,9 @@ Including the 0.72 GB base, that works out to roughly **1.16 GB for weights**
 compared with 2.88 GB for four full copies. Unrelated weights can cost a full copy.
 Allow extra memory for decoding, activations and serving caches.
 
+[Read the practical guide and the math](GUIDE.md) for deployment examples, memory estimates,
+bit-exact switching and the cost of frequent version changes.
+
 ## Install
 
 Install PyTorch for your hardware first. From this directory run the following.
@@ -22,7 +25,7 @@ python -m pip install ".[safetensors]"
 
 The standalone package uses PyTorch and NumPy. It runs independently of the main
 mlcodec package and its C libraries. During installation setuptools tries to build a
-small C++ extension for the CPU scan in `add()`. Without a working compiler it falls
+small C++ extension for the CPU scan and bit packing in `add()`. Without a working compiler it falls
 back to NumPy. On CUDA a compatible Triton installation enables the fused kernel.
 PyTorch operations handle CPU and CUDA without Triton.
 

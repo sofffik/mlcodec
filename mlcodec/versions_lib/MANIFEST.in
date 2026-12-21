@@ -1,2 +1,3 @@
+include GUIDE.md
 include benchmarks/switch.py
 recursive-include tests *.py

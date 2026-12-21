@@ -36,3 +36,29 @@ def test_scan_buffers():
     out.flags.writeable = False
     with pytest.raises((BufferError, ValueError)):
         native.analyze(data, data, out, 0)
+
+
+@pytest.mark.parametrize("width", [1, 2, 4, 8])
+def test_packing_matches_numpy(width):
+    import mlcodec_versions as v
+
+    values = np.arange(-32768, 32768, dtype=np.int16)
+    np.random.default_rng(15).shuffle(values)
+    for size in (0, 1, 7, 1023, 1024, 1025, len(values)):
+        d = values[:size]
+        expected = v._pack_level(d, width)
+        actual = v._pack_level(d, width, expected[2].size)
+        for got, want in zip(actual, expected):
+            assert got.dtype == want.dtype
+            np.testing.assert_array_equal(got, want)
+
+
+def test_pack_rejects_inconsistent_buffers():
+    d = np.array([0, 1, -2, -32768], dtype=np.int16)
+    c = np.empty(1, dtype=np.uint8)
+    o = np.empty(1, dtype=np.int32)
+    rest = np.empty(2, dtype=np.int16)
+    for invalid in [(d, 3, c, o, rest), (d, 2, c, o[:0], rest), (d, 2, c, o, rest[:1]),
+                    (d, 2, c, o, d[:2]), (d, 2, d.view(np.uint8)[:1], o, rest)]:
+        with pytest.raises(ValueError):
+            native.pack_level(*invalid)

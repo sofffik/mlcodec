@@ -54,12 +54,12 @@ def main():
         store.add("temporary", {"weight": a}, verify=False)
         del store.versions["temporary"]
 
-    native = versions._native_analyze
+    native = versions._native
     try:
-        versions._native_analyze = None
+        versions._native = None
         print(f"add(A), NumPy, verify=False: {measure(build):.2f} ms")
     finally:
-        versions._native_analyze = native
+        versions._native = native
     if native:
         print(f"add(A), C++, verify=False: {measure(build):.2f} ms")
 

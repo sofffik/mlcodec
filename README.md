@@ -207,7 +207,8 @@ against 6.4-7.1 for a plain difference. Replay bits are identical on Linux x86-6
 The full package keeps `from mlcodec.versions import VersionStore`. Both support the same
 `.mlcv` files. For A → B the Triton kernel now combines both deltas in one pass over the weights.
 
-Earlier measurements on the original switch follow.
+The [practical guide and the math](mlcodec/versions_lib/GUIDE.md) cover when to use it, how to
+budget GPU memory and why the direct switch is exact. The figures below describe the original switch.
 
 The base stays on the card; each other version is a compact difference a Triton kernel turns back into the exact
 weights. Switching a SmolLM2-360M version takes 7.9-9.7 ms against 58.7 ms to upload a full copy (L4); a light
