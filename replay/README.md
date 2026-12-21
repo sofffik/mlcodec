@@ -6,6 +6,11 @@ Replay stores each gradient, predicts the update with a deterministic C implemen
 then encodes any differences from the optimizer's actual output. A prediction can differ
 from the original kernel without losing any bits.
 
+[Open the GPU experiment in Google Colab](https://colab.research.google.com/github/sofffik/mlcodec/blob/26677556d0c9d19b93913c242f5932128e1537dd/replay/Replay_Colab.ipynb) · [Notebook source](Replay_Colab.ipynb)
+
+The notebook checks every parameter, Adam moment and counter, measures bytes per step,
+then verifies a branch, rollback and repeated update. It labels CPU runs separately.
+
 ## Install
 
 From the root of the [MLCodec repository](https://github.com/sofffik/mlcodec), run
