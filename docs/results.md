@@ -1,5 +1,80 @@
 # SmolLM2-360M on CPU
 
+## 0.4.0 paired switching and first token
+
+The two [pilot checkpoints](#reproduce-the-check) contain 361,821,120 FP16
+parameters each. We ran the same A ↔ B workload on a shared AMD EPYC 9V74.
+Each configuration reproduced the parameter bits and first-token logits
+from independently loaded models. [The JSON reports](smollm2-040-cpu.json)
+include the selected paths, software versions and measurements.
+
+| Native extension | Switch threads | Switch median (ms) | Switch p95 (ms) | Median through first token (ms) | First token p95 (ms) |
+|---|---:|---:|---:|---:|---:|
+| 0.3.0 | 1 | 218.02 | 233.67 | 1,423.09 | 1,496.20 |
+| 0.4.0 AVX-512 | 1 | 120.76 | 192.42 | 1,280.19 | 1,393.85 |
+| 0.4.0 AVX-512 | 4 | 41.51 | 179.89 | 1,313.57 | 1,509.76 |
+
+A single thread reduced median switch time by 45%. Four threads gave the
+shortest median switch. The best first-token median came from one thread.
+The 32-token prompt still needed a forward pass. Measure both metrics on
+your workload before changing the default.
+
+Each row uses eight timings per metric, four round trips after one warmup.
+PyTorch used one thread throughout. The 0.4.0 runs used chunked preparation.
+Each exclusive pair took 376,992,092 bytes. Preparation was outside both
+timers. First-token timing starts at the switch and ends when the first
+greedy token reaches the host. Input IDs were ready, and each prefill
+started with a fresh KV cache. These small samples illustrate variability.
+Use longer runs for capacity planning. All measurements here are on CPU.
+
+### Pair preparation
+
+We measured `add_pair` in 0.4.0 twice on the same CPU store, once per
+mode. Both directions matched the reference parameters bit for bit.
+
+| Mode | Traced peak (MiB) | Preparation time (s) | Packed pair (bytes) |
+|---|---:|---:|---:|
+| Default | 1,050.1 | 4.64 | 376,992,092 |
+| `streaming=True` | 371.4 | 5.80 | 376,992,092 |
+
+[Chunked packing](packing.md) reduced the peak tracked by Python
+`tracemalloc` by 64.6%. Its second pass took extra preparation time.
+The peak includes the newly allocated output. It excludes previously
+loaded weights, untracked native allocations and all GPU memory. Measure
+process RAM and GPU allocations separately.
+
+### Storage across checkpoints
+
+The [version graph](graph.md) took 9.93 s to build from the prepared store.
+It reduced packed edge storage from 568,895,963 to 537,112,697 bytes
+(5.59%). Choosing checkpoint A as the common center gave exactly the
+same size. This compares multi-level graph edges with the original base
+deltas. The exclusive shortcut above uses a separate single-level layout.
+The count excludes the working model and build memory. The sequence
+A → B → base → B → A → base matched the independent references at all
+six stops, including the first-token logits.
+
+### Repeat the comparison
+
+Use the [same public checkpoints](#reproduce-the-check). The scripts
+also accept a small synthetic model when the three paths are omitted.
+
+```sh
+set -- --base models/SmolLM2-360M --a models/smollm2-360m-e2-pilot-lr1e-5 \
+  --b models/smollm2-360m-e2-pilot-lr5e-5
+python benchmarks/compare.py "$@" --device cpu --threads 1 --warmup 1 --repeats 4 \
+  --methods pair --prompt-length 32 --dtype float16 --local-files-only \
+  --streaming --switch-threads 1 --output cpu-one.json
+python benchmarks/compare.py "$@" --device cpu --threads 1 --warmup 1 --repeats 4 \
+  --methods pair --prompt-length 32 --dtype float16 --local-files-only \
+  --streaming --switch-threads 4 --output cpu-four.json
+python benchmarks/packing.py "$@"
+python benchmarks/graph.py "$@"
+```
+
+For the 0.3.0 control run the same comparison script with that package
+installed and omit `--streaming` and `--switch-threads`.
+
 ## Repeated FP16 switches with the C++ extension
 
 On one CPU thread, applying the single-level pair directly to the working

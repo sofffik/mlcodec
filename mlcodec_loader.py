@@ -123,7 +123,7 @@ def _payload_size(v, store, *, pair=False):
     return size
 
 
-def _read_payloads(store, head, view, pos, validate, mapped, selected, verify):
+def _read_payloads(store, head, view, pos, validate, mapped, selected, verify, sparse):
     seen, pairs = set(), set()
     if not isinstance(head.get("pairs", []), list):
         raise VersionError("invalid pair directory")
@@ -155,8 +155,7 @@ def _read_payloads(store, head, view, pos, validate, mapped, selected, verify):
                         raise VersionError(f"version or pair {key!r}: data checksum mismatch")
                     rec = store._parse(v, payload, validate_level=validate, mapped=mapped, pair=is_pair)
                 if is_pair:
-                    if verify:
-                        store._verify_pair(rec)
+                    store._restore_pair(rec, verify, sparse)
                     store._pairs[key] = rec
                 else:
                     store.versions[key] = rec
@@ -167,7 +166,7 @@ def _read_payloads(store, head, view, pos, validate, mapped, selected, verify):
         raise VersionError(f"unknown version names: {selected - seen!r}")
 
 
-def load_versions(cls, model, path, verify=True, *, loader="auto", mapped=False, names=None, **store_kwargs):
+def load_versions(cls, model, path, verify=True, *, loader="auto", mapped=False, names=None, sparse="auto", **store_kwargs):
     """Read selected records. In mapped mode the file must stay immutable for the store's lifetime."""
     if type(mapped) is not bool:
         raise VersionError("mapped must be a boolean")
@@ -198,7 +197,7 @@ def load_versions(cls, model, path, verify=True, *, loader="auto", mapped=False,
             if head.get("base_check") != list(store.base_check):
                 raise VersionError("the model holds a DIFFERENT base than the one these versions were made against")
             with memoryview(buf) as view:
-                _read_payloads(store, head, view, pos, validate, mapped, selected, verify)
+                _read_payloads(store, head, view, pos, validate, mapped, selected, verify, sparse)
     if verify:
         for name in store.versions:
             store.use(name, verify=True)

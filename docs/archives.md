@@ -34,7 +34,12 @@ base while no one else is modifying the store.
 | `sparse_file=True` | Seeks over long zero ranges. The logical bytes and digests are identical. Disk savings depend on the filesystem, data distribution and how the archive is copied. |
 
 Cache contents, active weights, counters and CPU or GPU block indices are
-runtime state. A restored shortcut works directly with its packed streams.
+runtime state. Starting with 0.4.0, `VersionStore.load(..., sparse="auto")`
+rebuilds CPU ranges for suitable single-level pairs while checking the
+pair. With `verify=False`, it still scans the selected pair in chunks to
+identify changed blocks. Set `sparse=False` to skip this analysis or
+`sparse=True` to request the [optional device index](cache.md#skip-unchanged-blocks).
+The file format is unchanged.
 An exclusive pair starts inactive. Call `prepare_pair` to stage it.
 
 In a separate filesystem test, eight synthetic partial fine-tunes each

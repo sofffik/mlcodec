@@ -32,15 +32,18 @@ def apply_runs(raw, rec, direction, native, decode_chunk):
     (width, length, codes, offsets), = rec["levels"]
     tail = rec["top"]
     apply = getattr(native, "apply_delta", None)
+    threads = rec.get("cpu_threads", 1)
+    extra = (threads,) if threads > 1 and hasattr(native, "simd_backend") else ()
     if width == 16:
         whole = codes.view(np.uint16)
     else:
         per = 8 // width
 
+    chunk = _CHUNK * threads if extra and apply is not None and width != 16 else _CHUNK
     for start, stop in rec["runs"]:
         stop = int(stop)
-        for i in range(int(start), stop, _CHUNK):
-            j = min(i + _CHUNK, stop)
+        for i in range(int(start), stop, chunk):
+            j = min(i + chunk, stop)
             x = raw[i:j]
             if width == 16:
                 delta = whole[i:j]
@@ -49,7 +52,7 @@ def apply_runs(raw, rec, direction, native, decode_chunk):
                 end = offsets[j // _BLOCK] if j < length else tail.size
                 literals = tail[offsets[i // _BLOCK]:end]
                 if apply is not None:
-                    apply(x, packed, width, literals, direction)
+                    apply(x, packed, width, literals, direction, *extra)
                     continue
                 delta = np.empty(j - i, np.int16)
                 decode_chunk(packed, width, literals, delta)

@@ -15,6 +15,14 @@ bit-exact switching and the cost of frequent version changes.
 
 [Open the Colab demo](https://colab.research.google.com/github/sofffik/mlcodec/blob/mlcodec-versions/examples/Colab.ipynb) · [Run locally](examples/Colab.ipynb) · [See CPU results](docs/results.md)
 
+## What's new in 0.4.0
+
+On two SmolLM2-360M fine-tunes the median CPU switch took **121 ms on one
+thread** and **42 ms with four switching threads**, down from 218 ms in
+0.3.0. The best median time through the first token was 1.28 s with one
+thread. [See the workload, limitations and raw results](docs/results.md).
+For a local service try [the HTTP example](docs/http.md).
+
 ## Try 100 versions on CPU
 
 After installation run `python examples/many_versions.py`. The example creates
@@ -26,6 +34,12 @@ It requires no model download, GPU or account.
 
 | Goal | Entry point | What to expect |
 |---|---|---|
+| Build versions with less temporary RAM | [Chunked packing](docs/packing.md) | Trade an extra preparation pass for lower peak allocations. |
+| Accelerate direct CPU switches | [C++ SIMD and threads](docs/native.md) | Use AVX2 or AVX-512 when available and tune the per-store thread limit. |
+| Register an adapter | [LoRA import](docs/lora.md) | Merge supported linear layers into switchable versions on CPU. |
+| Serve requests as they arrive | [Online batching](docs/online.md) and [local HTTP](docs/http.md) | Limit queue size, group by version and return one result per caller. |
+| Compare related checkpoints | [Version graph](docs/graph.md) | Find the smallest direct center and build an experimental in-memory CPU tree. |
+| Store rarely used versions in RAM | [Adaptive blocks](docs/blocks.md) | Reuse identical blocks and restore selected versions on demand. |
 | Work with a large archive | [Streaming saves and mapped reads](docs/archives.md) | Save safely, keep direct pairs and load only named versions. |
 | Skip unchanged weights | [Sparse switching](docs/cache.md#skip-unchanged-blocks) | Select changed CPU runs automatically for suitable direct pairs. Test the optional Triton path separately. |
 | Select direct pairs from a trace | [Switch planner](docs/planner.md) | Bound the number and packed size of shortcuts. |
@@ -110,7 +124,7 @@ default. Saving pair payloads requires a reader with the 0.3.0 extension.
   Parameters are cast to their base dtype. Missing parameters retain the base
   value. Check the returned `missing` count for omitted 16-bit parameters.
   Only named parameters switch. Tokenizers, buffers and KV caches stay outside
-  the store. Use fully merged weights for adapter-based fine-tunes.
+  the store. Use merged weights or [import a supported LoRA adapter](docs/lora.md).
 - `add()` and `load()` verify by default. `use(name)` skips checksum scans by
   default. Use `verify=True` for a check of the resulting 16-bit weights.
   `None` selects the base. Restore it before saving.

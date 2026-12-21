@@ -155,7 +155,7 @@ def _upload(store, states):
     return switch
 
 
-def _route(method, base, targets, device, pair_mode):
+def _route(method, base, targets, device, pair_mode, switch_threads=1, streaming=False):
     if method == "resident":
         models = {name: copy.deepcopy(m).to(device) for name, m in targets.items()}
         return models.__getitem__, {"working_copies": 2, "host_staged": False}, None
@@ -166,16 +166,18 @@ def _route(method, base, targets, device, pair_mode):
     )
     # Assemble the active pair on the host. Only the current working weights
     # and its resident shortcut need to cross to CUDA, never both base deltas.
-    store = versions.VersionStore(copy.deepcopy(base).to("cpu" if staged else device))
+    config = {"cpu_threads": switch_threads} if switch_threads != 1 else {}
+    build = {"streaming": True} if streaming else {}
+    store = versions.VersionStore(copy.deepcopy(base).to("cpu" if staged else device), **config)
     states = {name: dict(m.named_parameters()) for name, m in targets.items()}
     details = {"working_copies": 1, "host_staged": staged}
     if method != "upload":
         details["delta_bytes"] = {
-            name: store.add(name, sd, verify=False)["bytes"] for name, sd in states.items()
+            name: store.add(name, sd, verify=False, **build)["bytes"] for name, sd in states.items()
         }
     if method in ("pair", "pair_shared"):
         details["pair_mode"] = pair_mode
-        pair = store.add_pair("a", "b", exclusive=pair_mode == "exclusive")
+        pair = store.add_pair("a", "b", exclusive=pair_mode == "exclusive", **build)
         details["pair_bytes"] = pair["bytes"]
         details["pair_levels"] = pair["levels"]
         store.prepare_pair("a", "b", verify=False)
@@ -246,7 +248,8 @@ def _measure(method, base, targets, ids, expected, args):
         torch.cuda.synchronize()
         torch.cuda.empty_cache()
         torch.cuda.reset_peak_memory_stats()
-    switch, details, store = _route(method, base, targets, args.device, args.pair_mode)
+    switch, details, store = _route(method, base, targets, args.device, args.pair_mode,
+                                    args.switch_threads, args.streaming)
     if cuda:
         torch.cuda.synchronize()
     details["setup_peak_allocated_bytes"] = torch.cuda.max_memory_allocated() if cuda else None
@@ -338,6 +341,9 @@ def compare(args):
             "device": args.device, "cuda": torch.version.cuda,
             "gpu": torch.cuda.get_device_name() if cuda else None,
             "cpu_threads": torch.get_num_threads(),
+            "switch_threads": args.switch_threads,
+            "streaming_pack": args.streaming,
+            "simd": versions._native.simd_backend() if not cuda and hasattr(versions._native, "simd_backend") else None,
             "switch_backend": backend,
         },
         "workload": {
@@ -384,6 +390,8 @@ def main(argv=None):
                         help="keep only the pair delta on device, or also keep both base deltas")
     parser.add_argument("--reverse-order", action="store_true",
                         help="reverse method and initial metric order for a second control run")
+    parser.add_argument("--streaming", action="store_true", help="Two-pass, bounded-scratch packing")
+    parser.add_argument("--switch-threads", type=int, default=1, help="Maximum native CPU delta workers")
     parser.add_argument("--threads", type=int, default=1, help="PyTorch intra-op CPU threads")
     parser.add_argument("--prompt-length", type=int, default=32)
     parser.add_argument("--repeats", type=int, default=20, help="measured A-B-A cycles")
@@ -399,6 +407,8 @@ def main(argv=None):
         parser.error("CUDA unavailable. Use --device cpu for a CPU measurement")
     if args.cuda_graph and args.device != "cuda":
         parser.error("--cuda-graph requires --device cuda")
+    if not 1 <= args.switch_threads <= 256:
+        parser.error("--switch-threads must be between 1 and 256")
     if args.threads < 1:
         parser.error("threads must be positive")
     if args.methods is None:

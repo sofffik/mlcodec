@@ -2,8 +2,18 @@
 // Any commercial use needs a written licence (LICENSE.md).
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
+#include <algorithm>
+#include <thread>
 #include <cstdint>
 #include <cstring>
+
+// Target only the dispatched functions, so the rest of the binary remains
+// usable without AVX on older x86 processors and on non-x86 platforms.
+#if defined(__x86_64__) && !defined(MLCV_NO_SIMD) && \
+    ((defined(__clang__) && __clang_major__ >= 14) || (!defined(__clang__) && defined(__GNUC__) && __GNUC__ >= 9))
+#  define MLCV_X86
+#  include <immintrin.h>
+#endif
 
 namespace {
 struct Buffer {
@@ -154,27 +164,160 @@ inline void update_weight(char *dst, int delta) {
     std::memcpy(dst, &bits, 2);
 }
 
-// The caller passes the exact escape slice for this range. Decode in order,
-// consuming one value per escape without a rank array or an expanded code array.
-template<int W, int Direction>
-bool unpack(const Buffer &codes, const Buffer &next, Buffer &out) {
-    constexpr int per = 8 / W;
-    constexpr int mask = (1 << W) - 1;
-    constexpr int escape = W == 8 ? 128 : mask;
-    auto src = static_cast<const unsigned char *>(codes.view.buf);
-    auto tail = static_cast<const char *>(next.view.buf);
-    auto dst = static_cast<char *>(out.view.buf);
-    const Py_ssize_t n = out.view.len / 2, available = next.view.len / 2;
-    // Check the entire escape stream before changing any weights. Ignore padding
-    // codes in the final byte. Decode alone writes to a disposable output.
-    if (Direction) {
-        Py_ssize_t escapes = 0;
-        for (Py_ssize_t i = 0; i < n; ++i)
-            escapes += ((src[i / per] >> ((i % per) * W)) & mask) == escape;
-        if (escapes != available) return false;
+// The scalar implementation builds on any platform supported by Python.
+enum class Backend { Scalar, Avx2, Avx512 };
+
+Backend detect_backend() {
+#ifdef MLCV_X86
+    if (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("popcnt")) {
+        // Packed 16-bit expansion requires VBMI2 in addition to AVX-512BW.
+        if (__builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw") &&
+            __builtin_cpu_supports("avx512vbmi2")) return Backend::Avx512;
+        return Backend::Avx2;
     }
-    Py_ssize_t used = 0;
-    if (Direction && W == 8) {
+#endif
+    return Backend::Scalar;
+}
+
+PyObject *simd_backend(PyObject *, PyObject *) {
+    const auto level = detect_backend();
+    return PyUnicode_FromString(level == Backend::Avx512 ? "avx512" :
+                                level == Backend::Avx2 ? "avx2" : "scalar");
+}
+
+#ifdef MLCV_X86
+// Count full vector lanes only. The final partial byte, including padding,
+// always goes through the same scalar validation as on non-x86 machines.
+template<int W>
+__attribute__((target("avx2,popcnt")))
+Py_ssize_t count_vectors(const unsigned char *src, Py_ssize_t n) {
+    Py_ssize_t hits = 0;
+    if (W == 1) {
+        for (Py_ssize_t i = 0; i < n; i += 64) {
+            std::uint64_t mask;
+            std::memcpy(&mask, src + i / 8, 8);
+            hits += __builtin_popcountll(mask);
+        }
+    } else {
+        for (Py_ssize_t i = 0; i < n; i += 32) {
+            auto bytes = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(src + i));
+            auto mask = _mm256_cmpeq_epi8(bytes, _mm256_set1_epi8(-128));
+            hits += __builtin_popcount(_mm256_movemask_epi8(mask));
+        }
+    }
+    return hits;
+}
+
+// Expand each mask into the original lane positions using consecutive int16
+// exceptions. Ordered conversion is an involution and both sums wrap at 16 bits.
+template<int W, int Direction>
+__attribute__((target("avx2,avx512f,avx512bw,avx512vbmi2,popcnt")))
+bool apply_avx512(const unsigned char *src, const char *tail, char *dst, Py_ssize_t n,
+                  Py_ssize_t available, Py_ssize_t &used) {
+    for (Py_ssize_t i = 0; i < n; i += 32) {
+        __m512i delta;
+        __mmask32 mask;
+        if (W == 1) {
+            std::memcpy(&mask, src + i / 8, 4);
+            if (!mask) continue;
+            delta = _mm512_setzero_si512();
+        } else {
+            const auto bytes = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(src + i));
+            delta = _mm512_cvtepi8_epi16(bytes);
+            mask = _mm512_cmpeq_epi16_mask(delta, _mm512_set1_epi16(-128));
+        }
+        if (mask) {
+            const int count = __builtin_popcount(mask);
+            if (available - used < count) return false;
+            delta = _mm512_mask_expandloadu_epi16(delta, mask, tail + 2 * used);
+            used += count;
+        }
+        auto x = _mm512_loadu_si512(dst + 2 * i);
+        x = _mm512_xor_si512(x, _mm512_srli_epi16(_mm512_srai_epi16(x, 15), 1));
+        x = Direction > 0 ? _mm512_add_epi16(x, delta) : _mm512_sub_epi16(x, delta);
+        x = _mm512_xor_si512(x, _mm512_srli_epi16(_mm512_srai_epi16(x, 15), 1));
+        _mm512_storeu_si512(dst + 2 * i, x);
+    }
+    return true;
+}
+
+template<int W, int Direction>
+__attribute__((target("avx2,popcnt")))
+bool apply_avx2(const unsigned char *src, const char *tail, char *dst, Py_ssize_t n,
+                Py_ssize_t available, Py_ssize_t &used) {
+    for (Py_ssize_t i = 0; i < n; i += 16) {
+        unsigned mask;
+        if (W == 1) {
+            mask = src[i / 8] | (unsigned(src[i / 8 + 1]) << 8);
+        } else {
+            // Apply the sign-extended codes first, then correct -128 sentinels.
+            const auto bytes = _mm_loadu_si128(reinterpret_cast<const __m128i *>(src + i));
+            mask = _mm_movemask_epi8(_mm_cmpeq_epi8(bytes, _mm_set1_epi8(-128)));
+            auto *p = reinterpret_cast<__m256i *>(dst + 2 * i);
+            auto x = _mm256_loadu_si256(p);
+            x = _mm256_xor_si256(x, _mm256_srli_epi16(_mm256_srai_epi16(x, 15), 1));
+            const auto delta = _mm256_cvtepi8_epi16(bytes);
+            x = Direction > 0 ? _mm256_add_epi16(x, delta) : _mm256_sub_epi16(x, delta);
+            x = _mm256_xor_si256(x, _mm256_srli_epi16(_mm256_srai_epi16(x, 15), 1));
+            _mm256_storeu_si256(p, x);
+        }
+        while (mask) {
+            if (used == available) return false;
+            std::int16_t value;
+            std::memcpy(&value, tail + 2 * used, 2);
+            ++used;
+            update_weight(dst + 2 * (i + __builtin_ctz(mask)), Direction * (value + (W == 8 ? 128 : 0)));
+            mask &= mask - 1;
+        }
+    }
+    return true;
+}
+#endif
+
+template<int W>
+Py_ssize_t count_escapes(const unsigned char *src, Py_ssize_t n, Backend backend) {
+    constexpr int per = 8 / W, mask = (1 << W) - 1, escape = W == 8 ? 128 : mask;
+    Py_ssize_t hits = 0, i = 0;
+#ifdef MLCV_X86
+    if ((W == 1 || W == 8) && backend != Backend::Scalar) {
+        const int lanes = W == 1 ? 64 : 32;
+        i = n - n % lanes;
+        hits = count_vectors<W>(src, i);
+    }
+#else
+    (void)backend;
+#endif
+    if (W == 1) {
+        // Eight valid bits per byte, with a scalar remainder for padding.
+        for (; i + 8 <= n; i += 8) {
+            unsigned x = src[i / 8];
+            x -= (x >> 1) & 0x55;
+            x = (x & 0x33) + ((x >> 2) & 0x33);
+            hits += (x + (x >> 4)) & 15;
+        }
+    }
+    for (; i < n; ++i)
+        hits += ((src[i / per] >> ((i % per) * W)) & mask) == escape;
+    return hits;
+}
+
+template<int W, int Direction>
+bool unpack(const unsigned char *src, const char *tail, char *dst, Py_ssize_t n,
+            Py_ssize_t available, Backend backend) {
+    constexpr int per = 8 / W, mask = (1 << W) - 1, escape = W == 8 ? 128 : mask;
+    Py_ssize_t used = 0, i = 0;
+#ifdef MLCV_X86
+    if (Direction && (W == 1 || W == 8) && backend != Backend::Scalar) {
+        const bool wide = backend == Backend::Avx512;
+        i = n - n % (wide ? 32 : 16);
+        if (wide) {
+            if (!apply_avx512<W, Direction>(src, tail, dst, i, available, used)) return false;
+        } else {
+            if (!apply_avx2<W, Direction>(src, tail, dst, i, available, used)) return false;
+        }
+    }
+#endif
+    if (Direction && W == 8 && backend == Backend::Scalar) {
         // Sign-extend every byte in a branch-free loop the compiler can vectorize.
         // Then correct sparse escapes from -128 to their real delta while the
         // weights are still in cache. All arithmetic wraps modulo 2^16.
@@ -196,7 +339,11 @@ bool unpack(const Buffer &codes, const Buffer &next, Buffer &out) {
         }
         return used == available;
     }
-    for (Py_ssize_t i = 0; i < n; ++i) {
+    for (; i < n; ++i) {
+        if (Direction && W == 1 && i % 8 == 0 && !src[i / 8]) {
+            i += 7;
+            continue;
+        }
         const int c = (src[i / per] >> ((i % per) * W)) & mask;
         std::int16_t value;
         if (c == escape) {
@@ -208,7 +355,7 @@ bool unpack(const Buffer &codes, const Buffer &next, Buffer &out) {
                     W == 4 ? c - 7 : (c >= 128 ? c - 256 : c);
         }
         if (Direction) {
-            update_weight(dst + 2 * i, Direction * value);
+            if (W != 1 || value) update_weight(dst + 2 * i, Direction * value);
         } else {
             std::memcpy(dst + 2 * i, &value, 2);
         }
@@ -216,8 +363,71 @@ bool unpack(const Buffer &codes, const Buffer &next, Buffer &out) {
     return used == available;
 }
 
+constexpr int max_threads = 256;
+
+// Fixed worker slots avoid allocator failures during mutation. If thread
+// creation fails, execute the remaining disjoint jobs on the calling thread.
+template<class F>
+void parallel(int count, F job) {
+    if (count == 1) {
+        job(0);
+        return;
+    }
+    std::thread workers[max_threads - 1];
+    int launched = 0;
+    try {
+        for (; launched < count - 1; ++launched)
+            workers[launched] = std::thread(job, launched);
+    } catch (...) {
+        // The operating system may place a lower cap on worker count.
+    }
+    for (int i = launched; i < count; ++i) job(i);
+    for (int i = 0; i < launched; ++i) workers[i].join();
+}
+
+template<int W, int Direction>
+bool process(const Buffer &codes, const Buffer &next, Buffer &out, int threads, Backend backend) {
+    auto src = static_cast<const unsigned char *>(codes.view.buf);
+    auto tail = static_cast<const char *>(next.view.buf);
+    auto dst = static_cast<char *>(out.view.buf);
+    const Py_ssize_t n = out.view.len / 2, available = next.view.len / 2;
+    if (!Direction) return unpack<W, 0>(src, tail, dst, n, available, Backend::Scalar);
+    if (n == 0) return available == 0;
+
+    // Each task starts at a full 1024-value block, including the last short
+    // partition. Validate all escapes and calculate prefix offsets before
+    // allowing any thread to touch weights.
+    const int count = int(std::min<Py_ssize_t>(threads, 1 + (n - 1) / (1 << 20)));
+    if (count == 1) {
+        if (count_escapes<W>(src, n, backend) != available) return false;
+        return unpack<W, Direction>(src, tail, dst, n, available, backend);
+    }
+    struct Slice { Py_ssize_t first, length, offset, escapes; bool ok; } slices[max_threads];
+    const Py_ssize_t span = ((n - 1) / count / 1024 + 1) * 1024;
+    parallel(count, [&](int i) {
+        Slice &s = slices[i];
+        s.first = span * i;
+        s.length = (std::min)(span, n - s.first);
+        s.escapes = count_escapes<W>(src + s.first / (8 / W), s.length, backend);
+    });
+    Py_ssize_t total = 0;
+    for (int i = 0; i < count; ++i) {
+        slices[i].offset = total;
+        total += slices[i].escapes;
+    }
+    if (total != available) return false;
+    parallel(count, [&](int i) {
+        Slice &s = slices[i];
+        s.ok = unpack<W, Direction>(src + s.first / (8 / W), tail ? tail + 2 * s.offset : tail,
+                                    dst + 2 * s.first, s.length, s.escapes, backend);
+    });
+    for (int i = 0; i < count; ++i)
+        if (!slices[i].ok) return false;
+    return true;
+}
+
 template<int Direction>
-PyObject *decode_level(PyObject *src, int w, PyObject *tail, PyObject *dst) {
+PyObject *decode_level(PyObject *src, int w, PyObject *tail, PyObject *dst, int threads = 1, Backend backend = Backend::Scalar) {
     if (w != 1 && w != 2 && w != 4 && w != 8) {
         PyErr_SetString(PyExc_ValueError, "width must be 1, 2, 4 or 8");
         return nullptr;
@@ -234,10 +444,10 @@ PyObject *decode_level(PyObject *src, int w, PyObject *tail, PyObject *dst) {
     bool ok;
     Py_BEGIN_ALLOW_THREADS
     switch (w) {
-        case 1: ok = unpack<1, Direction>(codes, next, out); break;
-        case 2: ok = unpack<2, Direction>(codes, next, out); break;
-        case 4: ok = unpack<4, Direction>(codes, next, out); break;
-        default: ok = unpack<8, Direction>(codes, next, out);
+        case 1: ok = process<1, Direction>(codes, next, out, threads, backend); break;
+        case 2: ok = process<2, Direction>(codes, next, out, threads, backend); break;
+        case 4: ok = process<4, Direction>(codes, next, out, threads, backend); break;
+        default: ok = process<8, Direction>(codes, next, out, threads, backend);
     }
     Py_END_ALLOW_THREADS
     if (!ok) {
@@ -255,17 +465,35 @@ PyObject *decode(PyObject *, PyObject *args) {
 }
 
 PyObject *apply_delta(PyObject *, PyObject *args) {
-    PyObject *weights, *codes, *tail;
+    PyObject *weights, *codes, *tail, *workers = nullptr;
     int w, direction;
-    if (!PyArg_ParseTuple(args, "OOiOi:apply_delta", &weights, &codes, &w, &tail, &direction))
+    const char *mode = "auto";
+    if (!PyArg_ParseTuple(args, "OOiOi|Os:apply_delta", &weights, &codes, &w, &tail,
+                          &direction, &workers, &mode)) return nullptr;
+    const long threads = workers ? (PyLong_CheckExact(workers) ? PyLong_AsLong(workers) : 0) : 1;
+    if (PyErr_Occurred()) return nullptr;
+    if (threads <= 0 || threads > max_threads) {
+        PyErr_SetString(PyExc_ValueError, "threads must be an integer in 1..256");
         return nullptr;
-    if (direction == 1) return decode_level<1>(codes, w, tail, weights);
-    if (direction == -1) return decode_level<-1>(codes, w, tail, weights);
+    }
+    const Backend supported = detect_backend();
+    Backend backend;
+    if (std::strcmp(mode, "auto") == 0) backend = supported;
+    else if (std::strcmp(mode, "scalar") == 0) backend = Backend::Scalar;
+    else if (std::strcmp(mode, "avx2") == 0 && supported >= Backend::Avx2) backend = Backend::Avx2;
+    else if (std::strcmp(mode, "avx512") == 0 && supported == Backend::Avx512) backend = Backend::Avx512;
+    else {
+        PyErr_SetString(PyExc_ValueError, "unknown or unsupported CPU backend");
+        return nullptr;
+    }
+    if (direction == 1) return decode_level<1>(codes, w, tail, weights, int(threads), backend);
+    if (direction == -1) return decode_level<-1>(codes, w, tail, weights, int(threads), backend);
     PyErr_SetString(PyExc_ValueError, "direction must be +1 or -1");
     return nullptr;
 }
 
 PyMethodDef methods[] = {
+    {"simd_backend", simd_backend, METH_NOARGS, "Return the best available CPU pair backend."},
     {"apply_delta", apply_delta, METH_VARARGS, "Apply or undo one ladder level on uint16 weights."},
     {"decode", decode, METH_VARARGS, "Decode one 1/2/4/8-bit ladder level into an int16 buffer."},
     {"pack_level", pack_level, METH_VARARGS, "Pack one 1/2/4/8-bit ladder level."},
@@ -273,7 +501,8 @@ PyMethodDef methods[] = {
     {nullptr, nullptr, 0, nullptr}
 };
 PyModuleDef module = {
-    PyModuleDef_HEAD_INIT, "_mlcodec_versions_native", nullptr, -1, methods
+    PyModuleDef_HEAD_INIT, "_mlcodec_versions_native", nullptr, -1, methods,
+    nullptr, nullptr, nullptr, nullptr
 };
 }  // namespace
 

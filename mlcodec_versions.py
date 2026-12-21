@@ -29,9 +29,11 @@ import numpy as np
 import torch
 
 if __package__:
-    from .mlcodec_sparse import apply_runs, build_runs
+    from .mlcodec_sparse import apply_runs
+    from . import mlcodec_packing as packing
 else:
-    from mlcodec_sparse import apply_runs, build_runs
+    from mlcodec_sparse import apply_runs
+    import mlcodec_packing as packing
 
 try:
     import _mlcodec_versions_native as _native
@@ -66,9 +68,9 @@ def _cost(n, counts, ws):
     """bytes of a ladder: counts[w] = number of values a w-bit stream cannot hold"""
     if ws == (16,):
         return n * 2
-    left, tot = n, 0.0
+    left, tot = n, 0
     for w in ws:
-        tot += left * w / 8 + ((left + BLK - 1) // BLK) * 4
+        tot += (left * w + 7) // 8 + ((left + BLK - 1) // BLK) * 4
         left = counts[w]
     return tot + left * 2
 
@@ -291,37 +293,66 @@ def _decode_chunk(codes, width, tail, out):
         out[mask] = tail
 
 
-def _decode_blocks(level, tail):
-    width, length, codes, offsets = level
-    per = 8 // width
-    for i in range(0, length, CH):
-        j = min(i + CH, length)
-        end = offsets[j // BLK] if j < length else len(tail)
-        out = np.empty(j - i, dtype=np.int16)
-        _decode_chunk(codes[i // per:(j + per - 1) // per], width, tail[offsets[i // BLK]:end], out)
-        yield i, out
+def _decode_span(rec, index, start, end):
+    levels = rec['levels']
+    if index == len(levels) or start == end:
+        return rec["top"][start:end]
+    w, size, codes, offsets = levels[index]
+    if w == 16:
+        return codes.view(np.int16)[start:end]
+    # A slice of a deeper level can start inside a block. Round outwards
+    # to use its validated offsets, then return only the requested span.
+    i = start // BLK * BLK
+    j = min(size, (end + BLK - 1) // BLK * BLK)
+    total = levels[index + 1][1] if index + 1 < len(levels) else rec["top"].size
+    left = int(offsets[i // BLK])
+    right = int(offsets[j // BLK]) if j < size else total
+    tail = _decode_span(rec, index + 1, left, right)
+    per = 8 // w
+    out = np.empty(j - i, dtype=np.int16)
+    _decode_chunk(codes[i // per:(j + per - 1) // per], w, tail, out)
+    return out[start - i:end - i]
 
 
 def _host_chunks(rec, n):
-    """Decode on the host using stored block offsets, with no dense rank array."""
+    """Decode one bounded range at a time, including all its exception levels."""
     if rec is None:
         for _ in range(0, n, CH):
             yield None
         return
-    levels = rec["levels"]
-    if levels[0][0] == 16:
-        whole = levels[0][2].view(np.int16)
-        for i in range(0, n, CH):
-            yield whole[i:i + CH]
-        return
-    nxt = rec["top"]
-    for level in reversed(levels[1:]):
-        expanded = np.empty(level[1], dtype=np.int16)
-        for i, block in _decode_blocks(level, nxt):
-            expanded[i:i + block.size] = block
-        nxt = expanded
-    for _, block in _decode_blocks(levels[0], nxt):
-        yield block
+    for i in range(0, n, CH):
+        yield _decode_span(rec, 0, i, min(i + CH, n))
+
+
+def _sparse_mask(n):
+    return np.empty((n + BLK - 1) // BLK, dtype=np.bool_)
+
+
+def _mark_blocks(mask, start, part):
+    flags = np.bitwise_or.reduceat(part, np.arange(0, part.size, BLK)) != 0
+    pos = start // BLK
+    mask[pos:pos + flags.size] = flags
+
+
+def _select_blocks(rec, mask, n, sparse):
+    """Derive runtime indices from decoded values, never from unchecked metadata."""
+    active = int(np.count_nonzero(mask))
+    rec["changed_blocks"] = active
+    if sparse is True or 2 * active <= mask.size:
+        edges = np.flatnonzero(np.diff(mask, prepend=False, append=False))
+        if sparse is True or edges.size * 16 <= mask.size:
+            runs = edges.astype(np.int64, copy=False).reshape(-1, 2)
+            runs *= BLK
+            if runs.size:
+                runs[-1, 1] = min(runs[-1, 1], n)
+            rec["runs"] = runs
+    if sparse is True and active < mask.size and mask.size <= 2 ** 31:
+        rec["index"] = np.flatnonzero(mask).astype(np.int32)
+
+
+def _validate_sparse(sparse):
+    if type(sparse) is not bool and not (isinstance(sparse, str) and sparse == "auto"):
+        raise VersionError("sparse must be a boolean or 'auto'")
 
 
 def _switch_cpu(flat, before, after):
@@ -334,7 +365,9 @@ def _switch_cpu(flat, before, after):
             return apply_runs(raw, rec, 1 if before is None else -1, _native, _decode_chunk)
         if len(levels) == 1 and levels[0][0] != 16 and hasattr(_native, "apply_delta"):
             width, _, codes, _ = levels[0]
-            _native.apply_delta(raw, codes, width, rec["top"], 1 if before is None else -1)
+            threads = rec.get("cpu_threads", 1)
+            extra = (threads,) if threads > 1 and hasattr(_native, "simd_backend") else ()
+            _native.apply_delta(raw, codes, width, rec["top"], 1 if before is None else -1, *extra)
             return
     for i, old, new in zip(range(0, n, CH), _host_chunks(before, n), _host_chunks(after, n)):
         x = raw[i:i + CH]
@@ -365,8 +398,32 @@ def _switch(flat, before, after):
 
 
 # ---------------------------------------------------------------- the store
+def _tensor_tiles(tensor, start=0):
+    """Yield C-order tiles. Reshaping a strided source never copies more than CH values."""
+    if tensor.numel() == 0:
+        return
+    if tensor.is_contiguous():
+        flat = tensor.view(-1)
+        for pos in range(0, flat.numel(), CH):
+            yield start + pos, flat[pos:pos + CH]
+        return
+    if tensor.numel() <= CH:
+        yield start, tensor.reshape(-1)
+        return
+    row = tensor.numel() // tensor.shape[0]
+    if row > CH:
+        for i in range(tensor.shape[0]):
+            yield from _tensor_tiles(tensor[i], start + row * i)
+    else:
+        step = CH // row
+        for i in range(0, tensor.shape[0], step):
+            yield start + row * i, tensor[i:i + step].reshape(-1)
+
+
 def _open_source(source):
     """name -> callable returning that tensor (CPU), from a state dict, a safetensors file, or a directory of shards"""
+    if hasattr(source, "_mlcv_tensors"):
+        return source._mlcv_tensors()
     if isinstance(source, dict):
         return {k: (lambda v=v: v) for k, v in source.items()}
     try:
@@ -391,10 +448,13 @@ def _read_one(f, k):
 class VersionStore:
     """Versions of one base model, held as packed differences next to it, switched in place (see the module doc)."""
 
-    def __init__(self, model, *, cache_bytes=None):
+    def __init__(self, model, *, cache_bytes=None, cpu_threads=1):
         """A byte limit enables on-demand LRU residency of packed 16-bit deltas."""
         if cache_bytes is not None and (type(cache_bytes) is not int or cache_bytes <= 0):
             raise VersionError("cache_bytes must be a positive integer or None")
+        if type(cpu_threads) is not int or not 1 <= cpu_threads <= 256:
+            raise VersionError("cpu_threads must be an integer between 1 and 256")
+        self.cpu_threads = cpu_threads
         self.cache_bytes = cache_bytes
         self.mapped = False
         self._resident = OrderedDict()
@@ -483,32 +543,58 @@ class VersionStore:
         return replica
 
     # -- building
-    def add(self, name, source, verify=True):
+    def add(self, name, source, verify=True, *, streaming=False):
         """Pack a version (source: state dict, safetensors file, or directory of shards) and keep it on the device."""
         if name is None:
             raise VersionError("None is reserved for the base")
         if not isinstance(name, (str, int, float)) or (isinstance(name, float) and not np.isfinite(name)):
             raise VersionError("use a string or a finite number for a version name")
         if name in self.versions: raise VersionError("version %r exists" % name)
-        if self.current is not None: self.use(None)
+        if type(streaming) is not bool:
+            raise VersionError("streaming must be a boolean")
         get = _open_source(source)
-        d = np.empty(self.n, np.int16); counts = {1: 0, 2: 0, 4: 0, 8: 0}; s1 = s2 = 0; missing = []
-        for pname, p, a, n in self._layout:
-            base = _bits_np(self.flat[a:a + n])
-            if pname in get:
-                t = get[pname]()
-                if t.shape != p.shape:
-                    raise VersionError("%s has shape %s, expected %s" % (pname, tuple(t.shape), tuple(p.shape)))
-                ver = _bits_np(t.to(p.dtype))                     # cast to the base's type as a server holds it
-            else:
-                missing.append(pname); ver = base
-            c1, c2, c4, c8, total, weighted = _analyze(base, ver, d[a:a + n], a)
-            counts[1] += c1
-            counts[2] += c2
-            counts[4] += c4
-            counts[8] += c8
-            s1 += total
-            s2 += weighted
+        if self.current is not None: self.use(None)
+        missing = [k for k, _, _, _ in self._layout if k not in get]
+        counts = dict.fromkeys(_LIM, 0)
+        checks = []
+
+        def differences():
+            s1 = s2 = 0
+            for pname, p, a, n in self._layout:
+                source = get[pname]().detach() if pname in get else None
+                if source is not None and source.shape != p.shape:
+                    raise VersionError("%s has shape %s, expected %s" % (pname, tuple(source.shape), tuple(p.shape)))
+                tensor = self.flat[a:a + n] if source is None else source
+                for start, tile in _tensor_tiles(tensor):
+                    end = start + tile.numel()
+                    base = _bits_np(self.flat[a + start:a + end])
+                    ver = base if source is None else _bits_np(tile.to(p.dtype))
+                    part = np.empty(end - start, np.int16)
+                    stats = _analyze(base, ver, part, a + start)
+                    if not checks:
+                        for width, count in zip(_LIM, stats):
+                            counts[width] += count
+                    s1 += stats[4]
+                    s2 += stats[5]
+                    yield part
+                    del ver, base, tile
+                del tensor, source
+            checks.append((s1, s2))
+
+        if streaming:
+            for _ in differences():
+                pass
+            rec = packing.pack_chunks(differences, self.n, counts=counts, cache_bytes=self.cache_bytes)
+            if checks[0] != checks[1]:
+                raise VersionError("checkpoint changed between streaming passes")
+        else:
+            d = np.empty(self.n, np.int16)
+            pos = 0
+            for part in differences():
+                d[pos:pos + part.size] = part
+                pos += part.size
+            rec = self._pack(d, counts)
+            del d
         other = {}
         for k, p in self._other.items():
             if k in get:
@@ -519,8 +605,7 @@ class VersionStore:
                 if not torch.equal(t.contiguous().view(-1).view(torch.uint8),
                                    self._base_other[k].contiguous().view(-1).view(torch.uint8)):
                     other[k] = t.clone()
-        rec = self._pack(d, counts)
-        rec.update(check=(s1, s2), other=other, missing=missing)
+        rec.update(check=checks[0], other=other, missing=missing)
         self._to_device(rec)
         self.versions[name] = rec
         if verify:
@@ -537,19 +622,11 @@ class VersionStore:
     def _pack(self, d, counts, *, single_level=False):
         # A frequently used pair can feed literal exceptions straight into
         # the switch kernel. No expanded exception array or preparation kernel.
-        choices = LADDERS
-        if single_level:
-            choices = [(w,) for w in _LIM if counts[w] < 2 ** 31]
-        ws = min(choices, key=lambda w: _cost(self.n, counts, w), default=(16,))
-        if (single_level and self.cache_bytes is not None
-                and self.cache_bytes < min(self.n * 2, _cost(self.n, counts, ws))):
-            # Preserve the ability to use a smaller multi-level pair in a tight cache.
-            ws = min((w for w in LADDERS if counts[w[0]] < 2 ** 31),
-                     key=lambda w: _cost(self.n, counts, w), default=(16,))
-        if _cost(self.n, counts, ws) >= self.n * 2:
-            # not a fine-tune of this base (e.g. independently trained weights): any ladder costs more than a copy, so the
-            # version is kept whole - 100% of a copy, never more (Qwen2.5-Math vs Qwen2.5 came out at 106% before this)
-            ws = (16,); levels = [(16, self.n, d.view(np.uint8).copy(), np.zeros(0, np.int32))]; cur = np.zeros(0, np.int16)
+        ws = packing.choose_ladder(self.n, counts, single_level, self.cache_bytes)
+        if ws == (16,):
+            # d is an owned temporary. Keep it directly when packing cannot save space.
+            levels = [(16, self.n, d.view(np.uint8), np.empty(0, np.int32))]
+            cur = np.empty(0, np.int16)
         else:
             levels, cur = [], d
             for w in ws:
@@ -560,6 +637,7 @@ class VersionStore:
 
     def _to_device(self, rec, *, defer=False):
         """Register host storage. A bounded store defers uploads until the first use."""
+        rec["cpu_threads"] = self.cpu_threads
         rec["size"] = sum(c.nbytes + o.nbytes for _, _, c, o in rec["levels"]) + rec["top"].nbytes
         if "index" in rec:
             # A compact ladder may fit the cache even when its auxiliary index does not.
@@ -622,15 +700,16 @@ class VersionStore:
                      changed_blocks=r.get("changed_blocks"))
                 for r in self._pairs.values()]
 
-    def add_pair(self, a, b, *, exclusive=True, sparse="auto"):
+    def add_pair(self, a, b, *, exclusive=True, sparse="auto", streaming=False):
         """Pack B minus A for both directions. By default only the shortcut
         stays on device for this pair. Set exclusive=False to keep ordinary
         deltas available for frequent transitions outside the pair.
         sparse="auto" skips large unchanged CPU ranges when worthwhile.
         True also builds an experimental Triton block index. False disables both.
         """
-        if type(sparse) is not bool and not (isinstance(sparse, str) and sparse == "auto"):
-            raise VersionError("sparse must be a boolean or 'auto'")
+        _validate_sparse(sparse)
+        if type(streaming) is not bool:
+            raise VersionError("streaming must be a boolean")
         if type(exclusive) is not bool:
             raise VersionError("exclusive must be a boolean")
         if a == b or a not in self.versions or b not in self.versions:
@@ -638,32 +717,36 @@ class VersionStore:
         key = frozenset((a, b))
         if key in self._pairs:
             raise VersionError("pair already registered")
-        d = np.empty(self.n, np.int16)
+        mask = _sparse_mask(self.n) if sparse is not False else None
         counts = dict.fromkeys(_LIM, 0)
-        src = _host_chunks(self.versions[a], self.n)
-        dst = _host_chunks(self.versions[b], self.n)
-        for start, old, new in zip(range(0, self.n, CH), src, dst):
-            part = d[start:start + CH]
-            np.subtract(new, old, out=part, dtype=np.int16)
-            magnitude = np.abs(part.astype(np.int32))
-            for width, limit in _LIM.items():
-                counts[width] += int(np.count_nonzero(magnitude > limit))
-        rec = self._pack(d, counts, single_level=exclusive)
+
+        def differences(scan=False):
+            src = _host_chunks(self.versions[a], self.n)
+            dst = _host_chunks(self.versions[b], self.n)
+            for start, old, new in zip(range(0, self.n, CH), src, dst):
+                part = np.subtract(new, old, dtype=np.int16)
+                if scan:
+                    magnitude = np.abs(part.astype(np.int32))
+                    for width, limit in _LIM.items():
+                        counts[width] += int(np.count_nonzero(magnitude > limit))
+                    if mask is not None:
+                        _mark_blocks(mask, start, part)
+                yield part
+
+        if streaming:
+            for _ in differences(scan=True):
+                pass
+            rec = packing.pack_chunks(differences, self.n, counts=counts,
+                                      single_level=exclusive, cache_bytes=self.cache_bytes)
+        else:
+            d = np.empty(self.n, np.int16)
+            for start, part in zip(range(0, self.n, CH), differences(scan=True)):
+                d[start:start + part.size] = part
+            rec = self._pack(d, counts, single_level=exclusive)
         rec["path"] = (a, b)
         rec["exclusive"] = exclusive
-        if sparse is not False and len(rec["levels"]) == 1:
-            runs = build_runs(d, BLK)
-            blocks = (self.n + BLK - 1) // BLK
-            active = int(((runs[:, 1] - runs[:, 0] + BLK - 1) // BLK).sum())
-            rec["changed_blocks"] = active
-            # Python overhead can outweigh the saving for tiny, fragmented runs.
-            if sparse is True or (2 * active <= blocks and len(runs) * 32 <= blocks):
-                rec["runs"] = runs
-            if sparse is True and active < blocks and blocks <= 2 ** 31:
-                ids = np.zeros(blocks, dtype=np.bool_)
-                for start, end in runs:
-                    ids[start // BLK:(end + BLK - 1) // BLK] = True
-                rec["index"] = np.flatnonzero(ids).astype(np.int32)
+        if mask is not None and len(rec["levels"]) == 1:
+            _select_blocks(rec, mask, self.n, sparse)
         self._to_device(rec, defer=exclusive)
         self._pairs[key] = rec
         return {"path": (a, b), "bytes": rec["size"], "share_of_copy": rec["size"] / (2 * self.n),
@@ -770,7 +853,8 @@ class VersionStore:
         save_versions(self, path, include_pairs=include_pairs, sparse_file=sparse_file)
 
     @classmethod
-    def load(cls, model, path, verify=True, *, loader="auto", cache_bytes=None, mapped=False, names=None):
+    def load(cls, model, path, verify=True, *, loader="auto", cache_bytes=None, mapped=False, names=None,
+             sparse="auto", cpu_threads=1):
         """Attach an archive to its base. Keep mapped source files immutable.
 
         With names specified, read only selected payloads and pairs whose two
@@ -780,17 +864,26 @@ class VersionStore:
             from .mlcodec_loader import load_versions
         else:
             from mlcodec_loader import load_versions
+        _validate_sparse(sparse)
         return load_versions(cls, model, path, verify, loader=loader, cache_bytes=cache_bytes,
-                             mapped=mapped, names=names)
+                             mapped=mapped, names=names, sparse=sparse, cpu_threads=cpu_threads)
 
-    def _verify_pair(self, rec):
-        """Check the complete reversible difference without mutating the live model."""
+    def _restore_pair(self, rec, verify, sparse):
+        """Rebuild shortcuts and their indices during the same bounded scan."""
         a, b = rec["path"]
-        for left, right, direct in zip(_host_chunks(self.versions[a], self.n),
-                                       _host_chunks(self.versions[b], self.n),
-                                       _host_chunks(rec, self.n)):
-            if not np.array_equal(np.subtract(right, left, dtype=np.int16), direct):
-                raise VersionError("pair delta does not match its endpoints")
+        mask = _sparse_mask(self.n) if sparse is not False and len(rec["levels"]) == 1 else None
+        if verify or mask is not None:
+            if verify:
+                left = _host_chunks(self.versions[a], self.n)
+                right = _host_chunks(self.versions[b], self.n)
+            for start, direct in zip(range(0, self.n, CH), _host_chunks(rec, self.n)):
+                if verify and not np.array_equal(np.subtract(next(right), next(left), dtype=np.int16), direct):
+                    raise VersionError("pair delta does not match its endpoints")
+                if mask is not None:
+                    _mark_blocks(mask, start, direct)
+            if mask is not None:
+                _select_blocks(rec, mask, self.n, sparse)
+        self._to_device(rec, defer=rec["exclusive"])
 
     def _parse(self, v, payload, validate_level=None, *, mapped=False, pair=False):
         """Validate the complete structure before exposing any streams to kernels."""
@@ -845,7 +938,6 @@ class VersionStore:
             raise VersionError("payload size mismatch")
         if pair:
             rec = dict(ladder=ladder, levels=levels, top=top, exclusive=v["exclusive"], path=tuple(v["path"]))
-            self._to_device(rec, defer=rec["exclusive"])
             return rec
         rec = {"ladder": ladder, "levels": levels, "top": top, "check": tuple(v["check"]), "other": other, "missing": []}
         self._to_device(rec); return rec

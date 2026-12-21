@@ -139,11 +139,29 @@ spread across the model can therefore leave every block active.
   packed-cache bytes per active block. A tight cache drops the optional
   index first. A device without Triton uses the dense PyTorch fallback.
 - `store.pair_info()` reports registered pairs including cold ones.
-  `changed_blocks` is absent from the calculation for a multi-level or
-  restored pair, and the field is then `None`. CPU run metadata is outside
-  the packed stream budget. Extra FP32 values still switch independently.
+  Since 0.4.0, loading also rebuilds the selected sparse indices.
+  `changed_blocks` is `None` for multi-level pairs or when `sparse=False`.
+  CPU run metadata is outside the packed stream budget. Extra FP32 values
+  still switch independently.
 
 In the FP16 SmolLM2-360M pilot pair, all 353,341 blocks had at least one
 change. Automatic selection kept the dense path. Sparse switching on CUDA
 has interpreter and compilation tests. Measure throughput on the target
 device before enabling it.
+
+### Sparse pairs after reloading
+
+A synthetic CPU test modified 64 contiguous blocks out of 4,096 in an
+FP16 pair. It saved the shortcut with `include_pairs=True`, then loaded
+it with `mapped=True`. Each median covers 40 alternating switches after
+four warmup switches. Both versions used the native extension on one
+thread.
+
+| Version | Fresh pair (ms) | Reloaded pair (ms) |
+|---|---:|---:|
+| 0.3.0 | 0.14517 | 9.11108 |
+| 0.4.0 | 0.01258 | 0.01249 |
+
+The old loader lost the CPU ranges. The current loader rebuilds them.
+The native implementation also changed between versions. Compare the two
+columns within each row to see what reloading costs on this sparse case.

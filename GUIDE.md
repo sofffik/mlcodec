@@ -66,13 +66,29 @@ versions is under your control, and you can compare every output against a
 separately loaded checkpoint. For a single sweep, include the time spent
 building the deltas. Repeated sweeps can reuse them.
 
+### Which feature should you try first?
+
+- **A shop has a small adapter.** [Import a compatible LoRA](docs/lora.md)
+  and measure how much memory the merged version takes. Keep the smaller
+  adapter for distribution if space is tight.
+- **Requests arrive one at a time.** The [local HTTP example](docs/http.md)
+  uses a [queue with a timer](docs/online.md). The shop can get an answer
+  even when the next customer has yet to arrive. A [serving policy](docs/serving.md)
+  can reserve a full copy for the shop that causes the most switches.
+- **A checkpoint barely fits in host RAM.** Try [packing it in chunks](docs/packing.md).
+  Set the [CPU thread count](docs/native.md) separately for repeated switches.
+- **Weekly training runs share most changes.** A [version tree](docs/graph.md)
+  can store each update relative to another checkpoint. [Adaptive blocks](docs/blocks.md)
+  can share repeated pieces across versions. Both experiments run in host
+  memory. Compare their sizes with ordinary deltas on the same inputs.
+
 ### When to choose another approach
 
 - **Only the facts differ across customers.** Try retrieval or a different
   prompt first. Keep access control and private data outside the weights.
 - **You already have small LoRA adapters.** Compare with serving those
-  adapters directly. This package works with complete or already merged
-  weights. It does not execute adapter layers.
+  adapters directly. This package merges supported adapters
+  during registration and switches the complete weights during inference.
 - **Two versions must generate at the same time.** A store mutates one model.
   Use separate workers when requests cannot wait for a switch.
 - **Models differ in architecture, vocabulary or buffers.** Check compatibility

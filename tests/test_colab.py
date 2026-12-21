@@ -22,7 +22,7 @@ def test_colab_uses_runtime_python(tmp_path, monkeypatch):
     def download(url, **kwargs):
         archive = io.BytesIO()
         with ZipFile(archive, "w") as out:
-            for module in ("mlcodec_versions.py", "mlcodec_sparse.py"):
+            for module in ("mlcodec_versions.py", "mlcodec_sparse.py", "mlcodec_packing.py"):
                 out.write(ROOT / module, f"mlcodec-{Path(url).stem}/{module}")
         archive.seek(0)
         return archive
