@@ -114,10 +114,13 @@ class Store:
         return self.objects / ("%016x.%s" % (node, "npz" if base else "mlrs"))
 
     def append(self, db, branch, step, parent, base, state, settings, encode_delta=None,
-               threads=None, timer=None):
-        # Only private CPU snapshots cross threads. Keep the codec's scratch buffer
-        # on the calling thread, and finish both operations before creating a file.
-        if base != step and _can_overlap(state, threads):
+               threads=None, timer=None, prepared=None):
+        # Only private CPU snapshots cross threads. Finish both operations
+        # before creating a file. A queued delta may already be encoding.
+        if prepared is not None:
+            digest = fingerprint(state, step, settings)
+            payload = prepared.result()
+        elif base != step and _can_overlap(state, threads):
             with ThreadPoolExecutor(max_workers=1) as pool:
                 checksum = pool.submit(fingerprint, state, step, settings)
                 payload = encode_delta()
@@ -147,13 +150,13 @@ class Store:
         if timer:
             timer.mark("write")
         db.execute("INSERT INTO history VALUES (?,?,?)", (branch, step, node))
-        return node
+        return node, digest
 
     def _target(self, db, branch, step):
         if step is None:
             step = tip(db, branch)[0]
         check_number(step)
-        target = db.execute("""SELECT node, base, digest, settings FROM history
+        target = db.execute("""SELECT node, parent, base, digest, settings FROM history
                               JOIN nodes ON node=id WHERE branch=? AND step=?""", (branch, step)).fetchone()
         if target is None:
             first, last = db.execute("SELECT min(step),max(step) FROM history WHERE branch=?", (branch,)).fetchone()

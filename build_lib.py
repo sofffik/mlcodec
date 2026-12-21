@@ -69,7 +69,9 @@ def build(src, base, opt):
 
 
 keep = {build('fdl4.c', 'fdl4', ['-O3', '-ffp-contract=off']),
-        build('replay.c', 'mlreplay', ['-O2', '-ffp-contract=off', '-fno-fast-math'] + fma_flags())}
+        # sqrtf never needs to set errno here. Allow SIMD while keeping exact IEEE operations.
+        build('replay.c', 'mlreplay', ['-O3', '-fno-fast-math', '-ffp-contract=off',
+                                      '-fno-math-errno'] + fma_flags())}
 if not replay_only:
     keep.update({
         build('fdli.c', 'fdli', ['-O3']),

@@ -2,6 +2,20 @@
 
 All notable changes to `mlcodec` are recorded here.
 
+## MLCodec Replay 0.4.0 - preview a learning rate and reuse private snapshots
+
+- Add `Replay.what_if(step=..., lr=...)` to predict a single update from its
+  recorded gradient. Verify the original update and its parent without changing
+  the active model or branch. Full checkpoints contain no gradient.
+- Compare live values bitwise against the previous private snapshot when available.
+  Avoid a second full checksum and unnecessary CPU copies. The synchronous
+  recorder retains one snapshot between calls. Each commit still includes a full
+  state checksum, file sync and SQLite transaction.
+- With a spare CPU worker and at least two queue slots, let large deltas start
+  compressing while the previous file is being synced. Commit strictly in order.
+- Allow SIMD in the Adam CPU kernels with strict floating-point evaluation.
+  Keep the SQLite index and MLRSTEP1 file format compatible with 0.3.0.
+
 ## MLCodec Replay 0.3.0 - bounded background recording
 
 - Add `Replay.async_writer(max_pending=2)` for ordered compression and durable

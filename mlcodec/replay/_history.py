@@ -14,7 +14,8 @@ from ._backend import DecodeError
 from ._diff import diff_states
 from ._step import _encode_parts
 from ._store import Store, check_number, copy_branch, fingerprint, tip
-from ._torch import TorchStepRecorder, apply_state
+from ._torch import TorchStepRecorder, _same_state, apply_state
+from ._what_if import preview
 
 
 class _Update(NamedTuple):
@@ -72,6 +73,7 @@ class Replay:
         self._store = Store(path)
         self.last_record_ms = None
         self._writer_lock = Lock()
+        self._cache = None
         self._threads = threads
         self._rec = None
         if optimizer is not None:
@@ -96,9 +98,11 @@ class Replay:
         self._interval = check_number(checkpoint_interval)
         self._layout = _layout(self._rec)
         self._name = "main"
-        node = self._store.initialize(start_step, checkpoint_interval, self._layout,
-                                      self._rec.state(), _settings(self._rec))
+        state, settings = self._rec.state(), _settings(self._rec)
+        node, digest = self._store.initialize(
+            start_step, checkpoint_interval, self._layout, state, settings)
         self._cursor = (start_step, node)
+        self._cache = (self._cursor, digest, settings, state)
         return self
 
     @classmethod
@@ -169,6 +173,8 @@ class Replay:
         cursor, state, settings = entry
         if self._rec is not None:
             self._apply(state, settings)
+        # The returned arrays belong to the caller and may be edited freely.
+        self._cache = None
         self._name, self._cursor = name, cursor
         return state
 
@@ -187,6 +193,34 @@ class Replay:
             raise RuntimeError("not at the current tip: restore(), branch() or rollback() first")
         return db.execute("SELECT base,digest,settings FROM nodes WHERE id=?", (self._cursor[1],)).fetchone()
 
+    def _cached_parent(self, row):
+        """Only reuse private snapshots tied to this exact committed index entry."""
+        if self._cache is None:
+            return None
+        cursor, digest, settings, state = self._cache
+        if (cursor, digest, settings) != (self._cursor, row["digest"], row["settings"]):
+            raise DecodeError("the recorded parent changed: restore() before recording")
+        return state
+
+    def _capture_update(self, previous, number, settings, digest, timer=None):
+        # A borrowed CPU view must never reach the optimizer update. The private
+        # snapshot doubles as the rollback copy and the encoder's reference.
+        live, grads, meta = self._rec._capture(full=True, borrow=previous is not None)
+        if timer:
+            timer.mark("capture")
+        if not grads:
+            raise RuntimeError("record() needs gradients: call backward() first")
+        if previous is None:
+            matches = fingerprint(live, number, settings) == digest
+            previous = live
+        else:
+            matches = _same_state(previous, live)
+        if not matches:
+            raise RuntimeError("unrecorded tensor changes: restore() before recording")
+        if timer:
+            timer.mark("verify")
+        return previous, grads, meta
+
     def _advance(self, prev, grads, meta, timer=None):
         """Run on the trainer. The returned encoder closes over CPU snapshots only."""
         rec = self._rec
@@ -196,12 +230,15 @@ class Replay:
             timer.mark("update_snapshot")
         groups = rec._groups(prev, grads, meta, new)
         # A hook modifying inactive parameters cannot be encoded by a gradient-only step.
-        if any(fingerprint({k: prev[k]}) != fingerprint({k: new[k]}) for k in prev if k not in grads):
+        if any(not _same_state({k: prev[k]}, {k: new[k]}) for k in prev if k not in grads):
             raise RuntimeError("an optimizer hook changed a parameter without a gradient")
         encode = partial(_encode_parts, rec.kind, groups, prev, grads, new, rec.level, rec.threads)
         return _Update(new, _settings(rec), encode)
 
-    def _append(self, db, base, number, new, settings, encode, timer=None):
+    def _checkpoint(self, number):
+        return self._interval > 0 and (number - self._start) % self._interval == 0
+
+    def _append(self, db, base, number, new, settings, encode, timer=None, prepared=None):
         def encode_delta():
             if timer:
                 timer.mark("checksum_outside_encode")
@@ -210,12 +247,12 @@ class Replay:
                 timer.mark("encode")
             return payload
 
-        if self._interval and (number - self._start) % self._interval == 0:
+        if self._checkpoint(number):
             base = number
         if timer:
             timer.mark("prepare")
         return self._store.append(db, self.name, number, self._cursor[1], base, new, settings,
-                                  encode_delta, self._threads, timer)
+                                  encode_delta, self._threads, timer, prepared)
 
     @contextmanager
     def async_writer(self, *, max_pending=2):
@@ -235,6 +272,7 @@ class Replay:
                 parent = self._parent(db)
             self.last_record_ms = None
             writer = AsyncWriter(self, max_pending, parent)
+            self._cache = None
             try:
                 yield writer
             finally:
@@ -261,23 +299,17 @@ class Replay:
                 row = self._parent(db)
                 if timer:
                     timer.mark("preflight")
-                prev, grads, meta = self._rec._capture(full=True)
-                if timer:
-                    timer.mark("capture")
-                if not grads:
-                    raise RuntimeError("record() needs gradients: call backward() first")
-                if fingerprint(prev, self.step, row["settings"]) != row["digest"]:
-                    raise RuntimeError("unrecorded tensor changes: restore() before recording")
-                if timer:
-                    timer.mark("verify")
+                prev, grads, meta = self._capture_update(
+                    self._cached_parent(row), self.step, row["settings"], row["digest"], timer)
                 updated = True
                 update = self._advance(prev, grads, meta, timer)
-                node = self._append(db, row["base"], number, *update, timer=timer)
+                node, digest = self._append(db, row["base"], number, *update, timer=timer)
         except BaseException:
             if updated:
                 self._apply(prev, settings)
             raise
         self._cursor = (number, node)
+        self._cache = (self._cursor, digest, update.settings, update.state)
         if timer:
             timer.mark("commit")
             self.last_record_ms = dict(timer.ms, total=sum(timer.ms.values()))
@@ -289,6 +321,16 @@ class Replay:
         with self._store.transaction() as db:
             entry = self._store.read(db, self.name, step, self._threads)
         return self._select(self.name, entry)
+
+    def what_if(self, step, *, lr):
+        """Preview one recorded update at a common learning rate as a NumPy state.
+
+        Reuses the stored gradient without changing the cursor, optimizer or files.
+        Changed groups use the CPU recipe without the original corrections. Full
+        checkpoints have no gradient and cannot be previewed.
+        """
+        self._require_idle()
+        return preview(self._store, self.name, check_number(step), self._threads, self._layout, lr)
 
     def diff(self, first, second, *, other_branch=None):
         """Compare two recorded states without touching the live optimizer or cursor."""

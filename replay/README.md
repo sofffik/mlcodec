@@ -2,7 +2,7 @@
 
 Record a training run, inspect any saved step and try a different update without losing
 the original trajectory. Recover the exact FP32 weights and optimizer tensors later.
-Replay stores each gradient, predicts the update with a deterministic C implementation,
+For each delta, Replay stores the gradient, predicts the update with a deterministic C implementation,
 then encodes any differences from the optimizer's actual output. A prediction can differ
 from the original kernel without losing any bits.
 
@@ -93,6 +93,7 @@ compare steps without modifying a live model.
 | `run.record()` | Update once and return the committed step number. Requires gradients and the current branch tip. |
 | `run.restore(step=15000)` | Load the selected state. With a live optimizer, replace its parameters, moments, counters and saved group settings, then clear gradients. Omit the step to return to the tip. |
 | `run.diff(15000, 15001)` | Count changed weights and report each tensor's changes. Pass `other_branch=` to read the second step from another branch. Does not move the cursor. |
+| `run.what_if(step=15001, lr=0.006)` | Preview one recorded gradient update at another learning rate. Return a NumPy state without moving the cursor or writing a branch. |
 | `run.branch(step=15000, name="trial")` | Create and switch to a branch. Defaults to the selected step and a generated name. Returns the name. |
 | `run.rollback()` | Move back one update from the branch tip, or pass an earlier `step=`. Returns a backup branch name for the complete former history. |
 
@@ -106,6 +107,46 @@ payloads and signed zeros. Magnitudes use only finite pairs, including unchanged
 A newly initialized moment is marked `added` and has no comparable magnitude.
 When the two histories share a base and some updates, `diff` decodes their common
 files once. It checks the index on both paths and verifies each distinct endpoint.
+
+### Try another learning rate without a second backward pass
+
+Replay 0.4.0 can also open histories recorded by 0.3.0. Use the example above to
+create `experiment`, then compare three versions of the third update on the same
+held-out inputs. The reader only needs NumPy and the Replay native libraries.
+The evaluation below uses a separate PyTorch model.
+
+```python
+import torch
+from mlcodec_replay import Replay, apply_state
+
+reader = Replay.open("experiment", branch="main")
+probe_model = torch.nn.Linear(8, 2).eval()
+probe_opt = torch.optim.AdamW(probe_model.parameters())
+x = torch.randn(64, 8, generator=torch.Generator().manual_seed(123))
+for rate in (0.0001, 0.001, 0.003):
+    candidate = reader.what_if(step=3, lr=rate)
+    apply_state(probe_opt, candidate, probe_model.named_parameters())
+    with torch.no_grad():
+        print(rate, probe_model(x).square().mean().item())
+```
+
+- `step=3` starts at step 2 and reuses the gradient saved by step 3. The scalar
+  `lr` must be finite and nonnegative. It is applied to every parameter group.
+  Parameters that had no gradient keep their previous state.
+- Replay verifies the parent, the actual recorded update and its corrections.
+  Groups whose learning rate is unchanged retain the exact recorded bits.
+  For a changed group the deterministic CPU recipe predicts the new update
+  without carrying over the old correction. Optimizer hooks are not rerun.
+  Floating-point rounding can differ from a real update on another backend.
+  If saved settings disagree with the recorded recipe, the preview is rejected.
+- Full checkpoints store state only. The initial point and periodic full
+  checkpoints therefore have no gradient to preview. For short experiments
+  use `checkpoint_interval=0` at creation to keep every update as a delta.
+  A full checkpoint can still be the starting point for the next update.
+- A preview has the same array layout as `restore()`. It leaves files, gradients,
+  optimizer settings and the selected step alone. To train beyond a changed
+  update, branch at the preceding step and recompute gradients on that branch.
+  The original future gradients belong to the original trajectory.
 
 ### Record in the background
 
@@ -121,13 +162,16 @@ with run.async_writer(max_pending=2) as writer:
 assert run.step == durable_step
 ```
 
-The trainer still takes CPU snapshots and runs the optimizer. One background
-writer encodes those snapshots and publishes steps in order. The next forward
-and backward passes can overlap this work. The queue includes the write in
+The trainer takes CPU snapshots and runs the optimizer. One background
+writer publishes steps in order. With at least two queue slots and a spare CPU
+worker, Replay can compress the next large delta while the writer syncs the
+preceding one. Neither worker touches live tensors. The next forward and
+backward passes can overlap this work. The queue includes the write in
 progress. At capacity, `writer.record()` waits before updating the optimizer.
 Start with a limit of one or two. Each pending dense AdamW update can retain a
 full gradient and optimizer snapshot in host memory, in addition to the preceding
 state and temporary buffers. Neighboring jobs share their common snapshot.
+A compressed payload can also remain in memory until its turn to commit.
 
 - `writer.step` tracks the latest accepted update. `writer.committed_step` and
   `run.step` track completed commits. `writer.pending` counts unfinished writes.
@@ -142,7 +186,7 @@ state and temporary buffers. Neighboring jobs share their common snapshot.
 - An abrupt process stop can lose up to `max_pending` accepted updates. Reopen
   with `Replay.open` to resume from the committed index. Unpublished files are
   ignored. Keep synchronous `run.record()` if every returned step must be durable.
-- Exit the writer before calling `run.record()`, `restore`, `diff`, `branch`,
+- Exit the writer before calling `run.record()`, `restore`, `diff`, `what_if`, `branch`,
   `checkout` or `rollback`. A separate reader can inspect the committed history.
   Use only one writer per branch. A competing commit is detected at publication.
 
@@ -166,8 +210,13 @@ python benchmarks/replay_async.py --steps 12 --width 1024 --max-pending 2
   Steps are written and synced before their index transaction commits. A failed
   synchronous write restores the pre-update tensors and clears gradients. Recompute
   the batch to retry.
-- The high-level API takes CPU snapshots, verifies checksums over the entire state and
-  synchronizes disk writes on each update. Time and memory depend on the full model.
+- The high-level API computes a checksum of every committed state and synchronizes
+  disk writes. Between synchronous calls, Replay keeps one private CPU snapshot
+  (about 12 bytes per parameter for initialized FP32 AdamW). It checks the parent
+  index entry and compares every live tensor bitwise against this snapshot.
+  On CPU, this comparison borrows tensor storage only until the update starts.
+  After a restore, the next record checks a fresh copy against the saved digest.
+  GPU tensors still need a CPU transfer. Time and memory depend on the full model.
   For snapshots of at least 8 MiB, Replay can compute the new checksum while encoding
   a delta if the codec has a spare CPU worker. Pass `threads=1` to keep both serial.
   The benchmark below measures the lower-level codec, excluding this history management.
@@ -192,8 +241,8 @@ unprofiled updates leave it set to `None`. Timings never enter the history files
 | Interval | Work included |
 | --- | --- |
 | `preflight` | Validate layout, lock the index and check the branch tip |
-| `capture` | Copy gradients and pre-update state to CPU |
-| `verify` | Verify the previous state against the saved checksum |
+| `capture` | Copy gradients and obtain the current state on CPU |
+| `verify` | Compare bits with the private snapshot or verify the previous checksum |
 | `update_snapshot` | Run the optimizer and copy its new state to CPU |
 | `prepare` | Build the prediction recipe and check inactive tensors |
 | `encode` | Predict and compress a delta, zero on full checkpoint steps |

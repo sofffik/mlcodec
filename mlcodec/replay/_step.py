@@ -270,7 +270,7 @@ def step_stats(src):
         }
 
 
-def _restore_tensor(kind, sc, t, read, prev, threads):
+def _restore_tensor(kind, sc, t, read, prev, threads, inspect):
     n = t["n"]
     if np.size(prev["w"]) != n:
         raise DecodeError("previous parameter size does not match the step")
@@ -283,6 +283,8 @@ def _restore_tensor(kind, sc, t, read, prev, threads):
         bits <<= 16
         g = bits.view(np.float32)
         del bits
+    if inspect is not None:
+        inspect(kind, sc, t, prev, g)
     predicted = replay(kind, sc, prev, g)
     del g
     state = {}
@@ -300,6 +302,11 @@ def _restore_tensor(kind, sc, t, read, prev, threads):
 
 def load_step(src, prev, threads=None):
     """Restore one file or byte string. Parameters without gradients are shared with prev."""
+    return _decode_step(src, prev, threads)
+
+
+def _decode_step(src, prev, threads, inspect=None):
+    """An optional observer can reuse a gradient before it is discarded."""
     out = dict(prev)
     with _source(src) as (h, scs, _data, read):
         for t in h["tensors"]:
@@ -307,7 +314,7 @@ def load_step(src, prev, threads=None):
             if name not in prev:
                 raise DecodeError("replay step file: the previous state has no tensor %r" % (name,))
             try:
-                out[name] = _restore_tensor(h["kind"], scs[t["group"]], t, read, prev[name], threads)
+                out[name] = _restore_tensor(h["kind"], scs[t["group"]], t, read, prev[name], threads, inspect)
             except (ValueError, TypeError, OSError, KeyError, OverflowError) as e:
                 raise DecodeError("replay step file: %s: %s" % (name, e)) from e
     return out

@@ -2,27 +2,11 @@
 Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0 (LICENSE.md).
 """
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from threading import Condition, Event, Thread, current_thread
 
-import numpy as np
-
-from ._store import check_number, fingerprint
-
-
-def _same_state(previous, live):
-    """Compare raw bits, including signed zero, NaN payloads and Adam counters."""
-    if previous.keys() != live.keys():
-        return False
-    for name, parts in previous.items():
-        other = live[name]
-        if parts.keys() != other.keys():
-            return False
-        for key, a in parts.items():
-            b = other[key]
-            if (a.dtype != b.dtype or a.shape != b.shape
-                    or not np.array_equal(a.view(np.uint32), b.view(np.uint32))):
-                return False
-    return True
+from ._backend import DecodeError
+from ._store import _can_overlap, check_number
 
 
 class AsyncWriter:
@@ -36,8 +20,10 @@ class AsyncWriter:
         self._committed = run.step
         self._settings = parent["settings"]
         self._digest = parent["digest"]
-        self._last = None
+        self._last = run._cached_parent(parent)
         self._jobs = deque()
+        self._encoder = None
+        self._cleanup_error = None
         self._condition = Condition()
         self._finished = Event()
         self._closing = False
@@ -68,7 +54,13 @@ class AsyncWriter:
         try:
             self._write_loop()
         finally:
-            self._finished.set()
+            try:
+                if self._encoder is not None:
+                    self._encoder.shutdown(wait=True)
+            except BaseException as exc:
+                self._cleanup_error = exc
+            finally:
+                self._finished.set()
 
     def _write_loop(self):
         # Keep the active job at the front until the SQLite transaction commits.
@@ -78,16 +70,21 @@ class AsyncWriter:
                 self._condition.wait_for(lambda: self._jobs or self._closing)
                 if not self._jobs:
                     return
-                number, prev, update = self._jobs[0]
+                number, prev, update, prepared = self._jobs[0]
             try:
                 with run._store.transaction(write=True) as db:
                     parent = run._parent(db)
-                    node = run._append(db, parent["base"], number, *update)
+                    if (parent["digest"], parent["settings"]) != (self._digest, self._settings):
+                        raise DecodeError("the recorded parent changed during background writing")
+                    node, digest = run._append(db, parent["base"], number, *update, prepared=prepared)
             except BaseException as exc:
                 with self._condition:
                     # prev is the last successfully recorded state. No disk read
                     # or PyTorch call is needed on the failing worker.
                     self._failure = exc, prev
+                    for _, _, _, future in self._jobs:
+                        if future is not None:
+                            future.cancel()
                     self._jobs.clear()
                     self._condition.notify_all()
                 return
@@ -95,8 +92,9 @@ class AsyncWriter:
                 run._cursor = (number, node)
                 self._committed = number
                 self._settings = update.settings
+                self._digest = digest
                 self._jobs.popleft()
-                del prev, update
+                del prev, update, prepared
                 self._condition.notify_all()
 
     def _recover(self):
@@ -138,17 +136,7 @@ class AsyncWriter:
         run = self._run
         number = check_number(self.step + 1)
         settings = run._before_update()
-        prev, grads, meta = run._rec._capture(full=True)
-        if not grads:
-            raise RuntimeError("record() needs gradients: call backward() first")
-        if self._last is None:
-            matches = fingerprint(prev, self.step, self._settings) == self._digest
-        else:
-            # Share the previous job's private snapshot, never its live tensors.
-            matches = _same_state(self._last, prev)
-            prev = self._last
-        if not matches:
-            raise RuntimeError("unrecorded tensor changes: exit async_writer and restore()")
+        prev, grads, meta = run._capture_update(self._last, self.step, self._settings, self._digest)
         try:
             update = run._advance(prev, grads, meta)
             if self._submit(number, prev, update):
@@ -161,19 +149,30 @@ class AsyncWriter:
         self._recover()
 
     def _submit(self, number, prev, update):
-        job = (number, prev, update)
         with self._condition:
             if self._failure is not None:
                 return False
             # Interruption under the lock can still undo the submission.
             # After release the worker owns the update.
             last = self._last
+            prepared = job = None
             try:
+                # Reuse a spare CPU worker for large deltas. It can start the
+                # next compression while the writer syncs the preceding file.
+                # Only the writer can publish, strictly in submission order.
+                if (self._limit > 1 and not self._run._checkpoint(number)
+                        and _can_overlap(update.state, self._run._threads)):
+                    if self._encoder is None:
+                        self._encoder = ThreadPoolExecutor(max_workers=1, thread_name_prefix="replay-encode")
+                    prepared = self._encoder.submit(update.encode)
+                job = (number, prev, update, prepared)
                 self._jobs.append(job)
                 self._last = update.state
                 self._step = number
                 self._condition.notify_all()
             except BaseException:
+                if prepared is not None:
+                    prepared.cancel()
                 if self._jobs and self._jobs[-1] is job:
                     self._jobs.pop()
                 self._last, self._step = last, number - 1
@@ -198,5 +197,7 @@ class AsyncWriter:
             try:
                 if self._failure is not None:
                     self._recover()
+                if self._cleanup_error is not None and not self._reported:
+                    raise self._cleanup_error
             finally:
                 self._run = None

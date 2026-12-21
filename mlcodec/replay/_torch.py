@@ -23,12 +23,28 @@ def _parameter_names(groups, names):
     return result
 
 
-def _array(t, p):
+def _same_state(previous, live):
+    """Compare raw bits, including signed zero, NaN payloads and Adam counters."""
+    if previous.keys() != live.keys():
+        return False
+    for name, parts in previous.items():
+        other = live[name]
+        if parts.keys() != other.keys():
+            return False
+        for key, a in parts.items():
+            b = other[key]
+            if (a.dtype != b.dtype or a.shape != b.shape
+                    or not np.array_equal(a.view(np.uint32), b.view(np.uint32))):
+                return False
+    return True
+
+
+def _array(t, p, copy=True):
     import torch
     if t.dtype != torch.float32 or t.layout != torch.strided or t.shape != p.shape:
         raise ValueError("replay needs dense float32 tensors matching the parameter shape")
-    # Snapshot even on CPU. On CUDA the transfer already gives us an independent copy.
-    return t.detach().to("cpu", copy=True, memory_format=torch.contiguous_format).numpy().reshape(-1)
+    # Borrow CPU storage only for immediate comparisons, never for a queued job.
+    return t.detach().to("cpu", copy=copy, memory_format=torch.contiguous_format).numpy().reshape(-1)
 
 
 def _counter(value, group):
@@ -77,7 +93,7 @@ class TorchStepRecorder:
     def _layout(self):
         return tuple(tuple(id(p) for p in g["params"]) for g in self.opt.param_groups)
 
-    def _snapshot(self, selected=None):
+    def _snapshot(self, selected=None, *, copy=True):
         if self._layout() != self._params:
             raise ValueError("optimizer parameters changed since TorchStepRecorder was created")
         out = {}
@@ -86,16 +102,16 @@ class TorchStepRecorder:
                 if selected is not None and name not in selected:
                     continue
                 s = self.opt.state.get(p, {})
-                d = {"w": _array(p, p)}
+                d = {"w": _array(p, p, copy)}
                 if self.kind.startswith("adamw"):
                     d["step"] = _counter(s.get("step", 0), g)
                     if s:
                         if not {"exp_avg", "exp_avg_sq", "step"} <= s.keys():
                             raise ValueError("incomplete Adam state for %r" % name)
-                        d["m"] = _array(s["exp_avg"], p)
-                        d["v"] = _array(s["exp_avg_sq"], p)
+                        d["m"] = _array(s["exp_avg"], p, copy)
+                        d["v"] = _array(s["exp_avg_sq"], p, copy)
                 elif s.get("momentum_buffer") is not None:
-                    d["buf"] = _array(s["momentum_buffer"], p)
+                    d["buf"] = _array(s["momentum_buffer"], p, copy)
                 out[name] = d
         return out
 
@@ -112,14 +128,14 @@ class TorchStepRecorder:
         self._before = None
         self._before = self._capture()
 
-    def _capture(self, full=False):
+    def _capture(self, full=False, *, borrow=False):
         """History also needs inactive parameters for its state checksum and failure recovery."""
         grads, meta = {}, []
         for g, names in zip(self.opt.param_groups, self.names):
             for p, name in zip(g["params"], names):
                 if p.grad is not None:
                     grads[name] = _array(p.grad, p)
-        prev = self._snapshot(None if full else grads)
+        prev = self._snapshot(None if full else grads, copy=not borrow)
         for g, names in zip(self.opt.param_groups, self.names):
             hp = {k: float(g[k]) for k in ("lr", "eps", "weight_decay", "momentum", "dampening", "nesterov") if k in g}
             if "betas" in g:

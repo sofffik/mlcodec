@@ -28,9 +28,11 @@ static inline float canon(float x) { return x == x ? x : __builtin_nanf(""); }
 #define API __attribute__((visibility("default")))
 #endif
 
+/* Each Adam output is a fresh array, disjoint from all inputs and other outputs.
+   This lets the compiler vectorize the independent updates without changing their order per element. */
 /* sc (double): lr*wd, beta1, 1-beta1, beta2, 1-beta2, eps, bias_correction2_sqrt (a float value), step_size (a float value) */
 API void mlr_adamw_fused(size_t n, const float *w, const float *m, const float *v, const float *g, const double *sc,
-                         float *wo, float *mo, float *vo)
+                         float *restrict wo, float *restrict mo, float *restrict vo)
 {
     const double lw = sc[0], b1 = sc[1], c1 = sc[2], b2 = sc[3], c2 = sc[4], eps = sc[5];
     const float bc2s = (float)sc[6], ss = (float)sc[7];
@@ -49,7 +51,7 @@ API void mlr_adamw_fused(size_t n, const float *w, const float *m, const float *
    hyper-parameters converted to float first.
    sf (float): lr*wd, beta1, 1-beta1, beta2, 1-beta2, eps, bias_correction2_sqrt, step_size = lr / bias_correction1 */
 API void mlr_adamw_fused32(size_t n, const float *w, const float *m, const float *v, const float *g, const float *sf,
-                           float *wo, float *mo, float *vo)
+                           float *restrict wo, float *restrict mo, float *restrict vo)
 {
     const float lw = sf[0], b1 = sf[1], c1 = sf[2], b2 = sf[3], c2 = sf[4], eps = sf[5], bc2s = sf[6], ss = sf[7];
     size_t i;
@@ -64,7 +66,7 @@ API void mlr_adamw_fused32(size_t n, const float *w, const float *m, const float
 
 /* sf (float): 1 - lr*wd, 1-beta1, beta2, 1-beta2, bias_correction2_sqrt, -(lr / bias_correction1), eps */
 API void mlr_adamw_foreach(size_t n, const float *w, const float *m, const float *v, const float *g, const float *sf,
-                           float *wo, float *mo, float *vo)
+                           float *restrict wo, float *restrict mo, float *restrict vo)
 {
     const float dec = sf[0], c1 = sf[1], b2 = sf[2], c2 = sf[3], bc2s = sf[4], step = sf[5], eps = sf[6];
     size_t i;

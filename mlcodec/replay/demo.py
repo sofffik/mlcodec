@@ -1,4 +1,4 @@
-"""Try all five Replay operations on a tiny CPU model without downloading data."""
+"""Try MLCodec Replay on a tiny CPU model without downloading data."""
 import argparse
 from pathlib import Path
 import tempfile
@@ -24,7 +24,8 @@ def run(path, steps):
     model = torch.nn.Sequential(torch.nn.Linear(8, 16), torch.nn.Tanh(), torch.nn.Linear(16, 3))
     opt = torch.optim.AdamW(model.parameters(), lr=0.002)
     recorder = TorchStepRecorder(opt, model.named_parameters())
-    history = Replay.create(path, opt, model.named_parameters(), threads=1)
+    interval = 100
+    history = Replay.create(path, opt, model.named_parameters(), checkpoint_interval=interval, threads=1)
 
     def update(batch):
         opt.zero_grad(set_to_none=True)
@@ -46,6 +47,14 @@ def run(path, steps):
         _verify(recorder.state(), state)
     change = history.diff(steps - 1, steps)
     print("Changed weights in the last step:", change["changed"], "of", change["parameters"])
+
+    # Full checkpoint steps have no gradient. Preview the preceding update then.
+    probe = steps if steps % interval else steps - 1
+    _verify(history.what_if(step=probe, lr=0.002), samples[probe])
+    preview = history.what_if(step=probe, lr=0.0001)
+    moved = sum(int((preview[n]["w"] != parts["w"]).sum()) for n, parts in samples[probe].items())
+    print("Predicted weight differences at step", probe, "with lr=0.0001", moved)
+    _verify(recorder.state(), samples[steps])
 
     history.branch(step=steps - 1, name="low-lr")
     opt.param_groups[0]["lr"] = 0.0001

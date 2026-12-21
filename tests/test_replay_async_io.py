@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mlcodec import replay as R
-from mlcodec.replay import _store
+from mlcodec.replay import _history, _store
 
 try:
     import torch
@@ -78,6 +78,101 @@ class AsyncWriterIO(unittest.TestCase):
                 self.assertEqual(writer.flush(), 3)
                 self.assertEqual((writer.pending, writer.committed_step, self.run.step), (0, 3, 3))
         self.assertEqual(self.calls, [self.calls[0]] * 3)
+        self.assertEqual(_store.fingerprint(R.Replay.open(self.path).restore()), self.live_digest())
+
+    def test_second_delta_can_finish_encoding_before_first_write(self):
+        encoded = threading.Event()
+        calls = []
+        encode = _history._encode_parts
+
+        def observed(*args, **kwargs):
+            result = encode(*args, **kwargs)
+            calls.append(threading.get_ident())
+            if len(calls) == 2:
+                encoded.set()
+            return result
+
+        with patch("mlcodec.replay._async._can_overlap", return_value=True), \
+                patch.object(_history, "_encode_parts", observed), \
+                patch.object(_store, "_write_parts", self.stalled_write):
+            with self.run.async_writer(max_pending=2) as writer:
+                try:
+                    self.update(writer, 1)
+                    self.assertTrue(self.started.wait(10))
+                    self.update(writer, 2)
+                    self.assertTrue(encoded.wait(10))
+                    self.assertEqual((writer.committed_step, writer.pending), (0, 2))
+                    self.assertEqual(self.calls, [self.calls[0]])
+                    self.assertNotEqual(self.calls[0], calls[1])
+                finally:
+                    self.release.set()
+                self.assertEqual(writer.flush(), 2)
+        self.assertEqual(calls, [calls[0]] * 2)
+        self.assertEqual(_store.fingerprint(R.Replay.open(self.path).restore()), self.live_digest())
+
+    def test_failed_early_encoding_commits_only_its_predecessor(self):
+        failed = threading.Event()
+        encode = _history._encode_parts
+
+        def fail_second(kind, groups, prev, grads, *args):
+            if next(iter(grads.values()))[0] == 2:
+                failed.set()
+                raise OSError("encoding failed")
+            return encode(kind, groups, prev, grads, *args)
+
+        with patch("mlcodec.replay._async._can_overlap", return_value=True), \
+                patch.object(_history, "_encode_parts", fail_second), \
+                patch.object(_store, "_write_parts", self.stalled_write):
+            with self.run.async_writer(max_pending=3) as writer:
+                try:
+                    self.update(writer, 1)
+                    self.assertTrue(self.started.wait(10))
+                    committed = self.live_digest()
+                    self.update(writer, 2)
+                    self.assertTrue(failed.wait(10))
+                    self.update(writer, 3)
+                finally:
+                    self.release.set()
+                with self.assertRaisesRegex(OSError, "encoding failed"):
+                    writer.flush()
+                self.assertEqual((writer.pending, writer.step, writer.committed_step), (0, 1, 1))
+                self.assertEqual(self.live_digest(), committed)
+        self.assertEqual(self.run.head, 1)
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(_store.fingerprint(self.run.restore()), committed)
+
+    def test_checkpoint_and_single_thread_bypass_early_encoding(self):
+        for threads in (1, 2):
+            with self.subTest(threads=threads), patch.object(_store, "_PARALLEL_BYTES", 0):
+                p = torch.nn.Parameter(torch.ones(3))
+                opt = torch.optim.SGD([p], lr=0.125)
+                run = R.Replay.create(self.path.parent / str(threads), opt,
+                                      checkpoint_interval=2, threads=threads)
+                with patch.object(_history, "_encode_parts", wraps=_history._encode_parts) as encode:
+                    with run.async_writer(max_pending=2) as writer:
+                        for _ in range(2):
+                            p.grad = torch.ones_like(p)
+                            writer.record()
+                        writer.flush()
+                        self.assertEqual(writer._encoder is None, threads == 1)
+                self.assertEqual(encode.call_count, 1)
+                self.assertEqual(run.head, 2)
+                self.assertTrue((run.restore()["p0.0"]["w"] == 0.75).all())
+
+    def test_encoder_shutdown_error_preserves_commit(self):
+        def fail_after_shutdown(*args, **kwargs):
+            close(*args, **kwargs)
+            raise OSError("shutdown failed")
+
+        with patch("mlcodec.replay._async._can_overlap", return_value=True):
+            with self.assertRaisesRegex(OSError, "shutdown failed"):
+                with self.run.async_writer() as writer:
+                    self.update(writer, 1)
+                    writer.flush()
+                    close = writer._encoder.shutdown
+                    writer._encoder.shutdown = fail_after_shutdown
+        self.assertTrue(writer._finished.is_set())
+        self.assertEqual((self.run.head, self.run.step), (1, 1))
         self.assertEqual(_store.fingerprint(R.Replay.open(self.path).restore()), self.live_digest())
 
     def test_failed_write_discards_successors_and_restores_last_commit(self):

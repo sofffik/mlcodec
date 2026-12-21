@@ -201,9 +201,10 @@ preparation. Write-up: [docs/HIDDEN_WHOLE_NUMBERS.md](docs/HIDDEN_WHOLE_NUMBERS.
 supports `from mlcodec import replay` with the same step format and API.
 
 Use `Replay.create()` to start a history and `record()` in place of `optimizer.step()`.
-Restore a numbered step, compare any two states with `diff()`, try a new learning rate with
-`branch()` or undo an update with `rollback()`. The old tip remains available as a backup
-branch. Try `python -m mlcodec_replay.demo` after installing standalone Replay and PyTorch.
+Restore a numbered step, compare states with `diff()` or preview a different learning rate
+for one stored gradient with `what_if(step=12, lr=0.006)`. Use `branch()` to continue
+training independently. A `rollback()` preserves the old tip on a backup branch.
+Try `python -m mlcodec_replay.demo` after installing standalone Replay and PyTorch.
 
 Replay recovers FP32
 parameters, moments and per-parameter Adam counters from the first update onward. Save the
