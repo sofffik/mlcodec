@@ -30,6 +30,14 @@ no remote runtime or data service.
 | Use Transformers, Lightning, TensorBoard, MLflow, W&B or Jupyter | [Integrations](INTEGRATIONS.md) |
 | Coordinate recovery across CPU data-parallel workers | [Distributed Replay](DISTRIBUTED.md) |
 
+### Inspect a real classification run
+
+[Replay the handwritten digits experiment and run the validation suite](https://github.com/sofffik/mlcodec/tree/feature/standalone-replay/replay/checks).
+The report shows how the predicted digit changes at each saved step. The
+example retries a rejected gradient, compares five learning rates from
+one checkpoint and verifies the selected model on a held-out test set.
+It runs locally with scikit-learn's bundled data.
+
 ### Earlier notebook
 
 [Open Replay Studio in Google Colab](https://colab.research.google.com/github/sofffik/mlcodec/blob/feature/standalone-replay/replay/Replay_Studio.ipynb)

@@ -1,0 +1,183 @@
+# Replay 1.1 validation
+
+These opt-in checks exercise a separately installed package. The source of
+the measurements is in [cpu-results.json](cpu-results.json). All training
+in these results used FP32 on a CPU. Timings depend on hardware, storage,
+other work on the host and batch size. No benchmark here models multi-node
+training, GPU throughput or the cost of storing a production language model.
+
+[The Linux CI run](https://github.com/sofffik/mlcodec/actions/runs/50879686547)
+built a wheel from the source distribution and ran the Gloo, callback,
+tracker, crash, background transformer, classification and browser checks.
+The independent training run there used Torch 2.5.1 CPU and NumPy 1.26.4.
+It scored 348/360 on the digits test set versus 349/360 locally. Both
+environments exactly reproduced their own predictions on restore.
+Retraining with different dependencies can change the trajectory.
+
+## Watch predictions change
+
+From the repository root on Python 3.12, run the following in a fresh environment.
+A CPU version of Torch is sufficient. If it is already installed, skip the first
+command. In the validation ZIP, install the archive in `dist/` instead of `./replay`.
+
+```bash
+python -m pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install ./replay numpy==2.3.5 scikit-learn==1.8.0
+python replay/checks/digits.py example-digits
+```
+
+Open `example-digits/studio.html` in a browser. Select a digit and move the
+slider to see what the network predicted at a specific step. The upper
+graph shows the probability assigned to the correct class after that
+update. Confidence under the image refers to the predicted class.
+The lower loss curves use the metrics logged before each update.
+The test accuracy always refers to the model selected using validation loss.
+The prediction panel belongs to this example. The standard Studio API stays
+independent of any particular model, dataset or task.
+
+The script picks the first validation image of each class, restores all the
+steps of each branch and computes probabilities in evaluation mode. Only
+these ten input images and their predictions are added to the report.
+The separate history directory contains all weights, optimizer tensors
+and recorded training state. To examine exact changes between arbitrary
+pairs of steps or fork another branch, run
+
+```bash
+python -m mlcodec_replay ui example-digits/history --open
+```
+
+Select the winner under the parameter search table. This live UI starts
+on `main`, which stops at step 40 by design. The automatic retry continued
+on a new branch. The report requires no Python once generated.
+
+### One run with seed 837
+
+- Training used 1,077 images, validation 360 and the held-out test 360.
+  The model has 4,810 parameters, GELU and Dropout. Every branch used
+  identical mini-batches and the same initial random state at the fork.
+- An injected infinite gradient on step 41 caused Replay to preserve
+  `main` at 40 and repeat the batch with LR reduced from 0.006 to 0.003.
+  Both attempts produced the same pre-update loss.
+- Five learning rates ran from step 90 to 130. A separate continuation
+  at the original LR matched the corresponding trial byte for byte.
+  Validation cross-entropy was 0.20278 at 0.006 and 0.15235 at 0.024,
+  a 24.9% reduction for this split. The selected model classified
+  349 of 360 held-out images correctly. A newly initialized model restored
+  from the winning branch reproduced the test logits byte for byte.
+- On the displayed validation example of an eight, the winner predicted
+  8 at step 124, 3 at 125 and 8 at 130. The exact trace can depend on
+  versions and hardware. Branch IDs are generated on each run.
+
+The example uses scikit-learn's built-in copy of E. Alpaydin and C. Kaynak,
+[Optical Recognition of Handwritten Digits](https://doi.org/10.24432/C50P49)
+(1998), UCI, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The script makes its own stratified split, divides pixels by 16 for training
+and changes the scale and palette for display.
+
+## Restart and throughput
+
+Use new output names. The scripts delete their temporary training histories
+after checking them. Leave room in the temporary directory for the entire
+history, especially if you increase the transformer step count.
+
+```bash
+python benchmarks/replay_soak.py --installed --steps 1000 --json soak.json
+python benchmarks/replay_transformer.py --json sync.json
+python benchmarks/replay_transformer.py --background --json background.json
+```
+
+The 11,777-parameter regression run used AdamW, BatchNorm, Dropout and StepLR.
+A subprocess exited during step 500 after the optimizer and scheduler ran,
+before publication. A fresh trainer resumed at 499. All 1,000 updates matched
+uninterrupted PyTorch for weights, moments, counters and losses. Random
+state, buffers and scheduler also matched at 499 and 1,000. A branch
+repeated the last five updates successfully. This tests a process crash.
+It does not simulate loss of power or storage hardware.
+
+The transformer uses three causal attention blocks, width 512, a vocabulary
+of 1,024 and batches of four synthetic sequences of 32 tokens. Each run
+rebuilt the model and optimizer at step 3. Both modes matched all six
+uninterrupted updates exactly, including the losses. The transformer times
+are medians of three runs per mode on PyTorch 2.14.1 CPU, NumPy 2.3.5 and
+two threads. Regression timings are a single run with one thread.
+
+| Workload | Plain training | Training with Replay | History including index | Raw tensor snapshots |
+| --- | ---: | ---: | ---: | ---: |
+| Regression, 1,000 steps, sync | 1.286 s | 10.285 s | 63,466,051 B | 141,403,140 B |
+| Transformer, 10,524,160 parameters, 6 steps, sync | 0.687 s | 4.583 s | 250,149,693 B | 799,837,336 B |
+| Same transformer, background | 0.661 s | 3.484 s | 250,149,693 B | 799,837,336 B |
+
+Time includes forward, backward, the optimizer, the scheduler and any
+recording. It excludes initial creation, resume, independent verification
+and comparison. The background runs include draining the queue twice.
+They took about 24% less time than synchronous recording on this workload.
+They still took more than five times as long as plain training. The queue
+can contain up to two uncommitted steps, which may be lost on an abrupt
+exit. Use `flush()` where a durable boundary matters.
+
+The disk comparison counts initial state, checkpoints, training context
+and the history index. Its denominator is all uncompressed weight and
+optimizer arrays saved at every step. Results do not predict savings over
+a strategy that checkpoints only occasionally.
+
+## Independent package checks
+
+Use a separate environment for the optional SDK tests. Their compatibility
+pins include NumPy 1.26.4. Both CPU Torch 2.5.1 and 2.14.1 passed locally.
+
+```bash
+python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install ./replay -r replay/checks/requirements-sdk.txt
+python replay/checks/trainers.py
+python replay/checks/trackers.py
+python tests/test_replay_distributed.py --installed -v TestDistributed.test_gloo_ddp
+```
+
+- Transformers with Accelerate and Lightning each processed eight
+  microbatches using clipping and accumulation. Their initial state and
+  four updates matched their respective control runs. The Transformers
+  test also restores StepLR. This checks callback recording in these
+  configurations. Framework-specific training loop state is outside Replay.
+- TensorBoard event logs, local MLflow files and the offline W&B binary
+  log yielded the expected loss and accuracy at steps 12 and 14. The W&B
+  reader is specific to the pinned SDK. No hosted account is used.
+- [Two CPU ranks on Gloo](https://github.com/sofffik/mlcodec/actions/runs/50878727178)
+  passed a failed local write, divergent learning rates and loss of a
+  history file on one worker. See [the scenarios](../DISTRIBUTED.md).
+  A host with network interface restrictions can instead exercise the
+  test-only FileStore backend. That check alone does not establish
+  Gloo connectivity.
+
+### Browser
+
+Run after generating the digits example. Omit the final option for
+only the built-in demo. If Chromium is installed locally, set
+`REPLAY_CHROMIUM` to its executable path and skip the browser download.
+
+```bash
+python -m pip install playwright==1.62.0
+python -m playwright install chromium
+python replay/checks/browser.py screenshots --digits example-digits/studio.html
+```
+
+Playwright exercised Chromium 143 on desktop and mobile viewports of
+1,440 and 390 pixels. It moved through the reports, compared steps on
+the local server, forked from 39 and read back each exported NPZ array.
+The check rejects unexpected network requests, page errors and horizontal
+page overflow. Mobile emulation is a layout and interaction test on Chromium.
+
+### Package build
+
+From the checkout with a C compiler available, run
+
+```bash
+python -m pip install build twine
+python -m build replay --outdir dist-replay
+python -m twine check --strict dist-replay/*
+```
+
+The sdist and Linux wheel passed strict metadata checks. Installation
+from the wheel produced a verified 41-state demo on main and a
+byte-identical NPZ export of 32 arrays. The local wheel is tagged
+`linux_x86_64`, uses FMA and links against glibc symbols up to 2.34.
+Use the source package to build for a different machine.
