@@ -200,7 +200,12 @@ preparation. Write-up: [docs/HIDDEN_WHOLE_NUMBERS.md](docs/HIDDEN_WHOLE_NUMBERS.
 `python -m pip install ./replay` and `import mlcodec_replay as replay`. The full installation
 supports `from mlcodec import replay` with the same step format and API.
 
-Record a base and then the gradient and corrections for each update. Replay recovers FP32
+Use `Replay.create()` to start a history and `record()` in place of `optimizer.step()`.
+Restore a numbered step, compare any two states with `diff()`, try a new learning rate with
+`branch()` or undo an update with `rollback()`. The old tip remains available as a backup
+branch. Try `python -m mlcodec_replay.demo` after installing standalone Replay and PyTorch.
+
+Replay recovers FP32
 parameters, moments and per-parameter Adam counters from the first update onward. Save the
 scheduler, RNG, data position and model buffers separately to resume an entire training run.
 

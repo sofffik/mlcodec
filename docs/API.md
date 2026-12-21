@@ -294,6 +294,23 @@ See [Replay](../replay/README.md) for installation, a runnable example and the l
 The full package exposes `mlcodec.replay`. The standalone package exposes `mlcodec_replay`.
 Both use the same native libraries and step format.
 
+### Persistent history
+
+`Replay.create(path, optimizer, names=None, *, start_step=0, checkpoint_interval=100, level=1, threads=None)`
+writes an initial base. `Replay.open(path, optimizer=None, names=None, *, branch="main", level=1, threads=None)`
+reopens the branch tip, applying it immediately if an optimizer is supplied.
+
+| Method | Behaviour |
+|---|---|
+| `record() -> int` | Call after backward in place of `optimizer.step()`. Run one update and return its step. |
+| `restore(step=None) -> state` | Select a step, defaulting to the current tip. Restore the bound optimizer and clear gradients. |
+| `diff(first, second, *, other_branch=None) -> dict` | Compare weights, optimizer tensors and counters without changing the selection. |
+| `branch(step=None, name=None) -> str` | Create and select a branch, sharing earlier files. Default to the selected step. |
+| `rollback(step=None) -> str` | Move the current branch tip to an earlier step. Return the backup branch holding its former history. |
+| `branches() -> dict`, `checkout(name) -> state` | List branch tips or switch to one. Properties `name`, `step`, `head` identify the selection and branch tip. |
+
+### Low-level API
+
 A state maps each parameter name to NumPy arrays. `w` holds FP32 weights. Adam adds FP32
 `m` and `v` together on the first update. SGD may include `buf` for momentum.
 Recorder states include an Adam `step` array of shape `(1,)` with dtype float32 or float64.

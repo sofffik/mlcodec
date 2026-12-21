@@ -2,6 +2,13 @@
 
 All notable changes to `mlcodec` are recorded here.
 
+## MLCodec Replay 0.2.0 - persistent training history
+
+- Add `Replay.create` and `Replay.open` with indexed checkpoints and per-step optimizer settings.
+- Record one update, restore by number, compare tensor changes, fork an experiment and roll
+  back while keeping a backup branch. Existing low-level files and functions remain supported.
+- Include a runnable CPU example in `python -m mlcodec_replay.demo`.
+
 ## Unreleased - standalone Replay
 
 - Install just [Replay](replay/README.md) with `python -m pip install ./replay`. The standalone

@@ -5,7 +5,7 @@ backend-path = ["."]
 
 [project]
 name = "mlcodec-replay"
-version = "0.1.0"
+version = "0.2.0"
 description = "Lossless per-step training checkpoints for AdamW, Adam and SGD"
 readme = "README.md"
 requires-python = ">=3.8"

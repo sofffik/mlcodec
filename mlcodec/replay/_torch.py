@@ -110,12 +110,16 @@ class TorchStepRecorder:
     def before_step(self):
         """Call after backward and any gradient processing, immediately before optimizer.step()."""
         self._before = None
+        self._before = self._capture()
+
+    def _capture(self, full=False):
+        """History also needs inactive parameters for its state checksum and failure recovery."""
         grads, meta = {}, []
         for g, names in zip(self.opt.param_groups, self.names):
             for p, name in zip(g["params"], names):
                 if p.grad is not None:
                     grads[name] = _array(p.grad, p)
-        prev = self._snapshot(grads)
+        prev = self._snapshot(None if full else grads)
         for g, names in zip(self.opt.param_groups, self.names):
             hp = {k: float(g[k]) for k in ("lr", "eps", "weight_decay", "momentum", "dampening", "nesterov") if k in g}
             if "betas" in g:
@@ -123,7 +127,7 @@ class TorchStepRecorder:
             # Adam counters can differ within one group when gradients are intermittent.
             buckets = {}
             for name in names:
-                if name not in prev:
+                if name not in grads:
                     continue
                 if self.kind.startswith("adamw"):
                     key = (int(prev[name]["step"][0]) + 1, False)
@@ -132,7 +136,7 @@ class TorchStepRecorder:
                 buckets.setdefault(key, []).append(name)
             for (step, first), members in sorted(buckets.items()):
                 meta.append({"hp": hp, "names": members, "step": step, "first": first})
-        self._before = prev, grads, meta
+        return prev, grads, meta
 
     def save(self, path, fsync=False):
         """Call immediately after optimizer.step(). Return the file size in bytes."""
@@ -140,6 +144,12 @@ class TorchStepRecorder:
             raise RuntimeError("TorchStepRecorder.save: call before_step() before optimizer.step()")
         prev, grads, meta = self._before
         new = self._snapshot(grads)
+        groups = self._groups(prev, grads, meta, new)
+        size = save_step(path, self.kind, groups, prev, grads, new, self.level, self.threads, fsync)
+        self._before = None
+        return size
+
+    def _groups(self, prev, grads, meta, new):
         for m in meta:
             if m["step"] is not None:
                 for name in m["names"]:
@@ -149,10 +159,8 @@ class TorchStepRecorder:
         if meta and len(self.candidates) > 1:
             self.kind = choose_kind(self.candidates, meta, prev, grads, new)
             self.candidates = [self.kind]
-        groups = [{"scalars": scalars(self.kind, m["hp"], m["step"], m["first"]), "names": m["names"]} for m in meta]
-        size = save_step(path, self.kind, groups, prev, grads, new, self.level, self.threads, fsync)
-        self._before = None
-        return size
+        return [{"scalars": scalars(self.kind, m["hp"], m["step"], m["first"]), "names": m["names"]}
+                for m in meta]
 
 
 def _restore_plan(optimizer, state, names):

@@ -1,6 +1,7 @@
-# MLCodec Replay
+# MLCodec Replay — Time Travel for Neural Networks
 
-Record an optimizer update and recover the exact FP32 weights and optimizer tensors later.
+Record a training run, inspect any saved step and try a different update without losing
+the original trajectory. Recover the exact FP32 weights and optimizer tensors later.
 Replay stores each gradient, predicts the update with a deterministic C implementation,
 then encodes any differences from the optimizer's actual output. A prediction can differ
 from the original kernel without losing any bits.
@@ -24,7 +25,101 @@ You only need one installation. Both read and write the same `MLRSTEP1` bytes.
 To make a self-contained source distribution for use outside the checkout, run
 `python -m build --sdist replay` with the Python `build` package installed.
 
-## Record three updates and restore the second
+## Try a branch and a rollback
+
+With PyTorch installed, run `python -m mlcodec_replay.demo`. It trains a small CPU model,
+reopens the history, changes the learning rate on a branch, rolls back and checks that the
+original update is reproduced bit for bit. To keep a longer run for inspection, use
+
+```bash
+python -m mlcodec_replay.demo --steps 15001 --path demo-run
+```
+
+## Record and revisit training
+
+`Replay.record()` calls `optimizer.step()` exactly once. Use it in place of that call,
+after backward and any gradient clipping. The following example uses the same final
+batch to isolate the effect of a change in the learning rate.
+
+```python
+import torch
+from mlcodec_replay import Replay
+
+torch.manual_seed(7)
+model = torch.nn.Linear(8, 2)
+opt = torch.optim.AdamW(model.parameters(), lr=0.001)
+run = Replay.create("experiment", opt, model.named_parameters())
+
+def train(batch):
+    opt.zero_grad(set_to_none=True)
+    model(batch).square().mean().backward()
+    return run.record()
+
+for _ in range(3):
+    batch = torch.randn(16, 8)
+    train(batch)
+
+print(run.diff(2, 3)["tensors"]["weight"]["w"])
+state = run.restore(step=2)
+run.branch(step=2, name="slower")
+opt.param_groups[0]["lr"] = 0.0001
+train(batch)
+print(run.diff(3, 3, other_branch="main")["changed"])
+
+backup = run.rollback()      # back to step 2, including its learning rate
+train(batch)                 # repeat the original step 3
+assert run.diff(3, 3, other_branch="main")["changed"] == 0
+print(run.branches())        # main, slower and the saved alternative
+run.checkout(backup)         # return to the alternative update
+```
+
+Reopen a saved history with `Replay.open("experiment", opt, model.named_parameters(), branch="main")`.
+This immediately loads the branch tip into the supplied optimizer. For inspection without
+PyTorch, `Replay.open("experiment")` returns a handle that can restore NumPy states or
+compare steps without modifying a live model.
+
+| Operation | Result |
+| --- | --- |
+| `run.record()` | Update once and return the committed step number. Requires gradients and the current branch tip. |
+| `run.restore(step=15000)` | Load the selected state. With a live optimizer, replace its parameters, moments, counters and saved group settings, then clear gradients. Omit the step to return to the tip. |
+| `run.diff(15000, 15001)` | Count changed weights and report each tensor's changes. Pass `other_branch=` to read the second step from another branch. Does not move the cursor. |
+| `run.branch(step=15000, name="trial")` | Create and switch to a branch. Defaults to the selected step and a generated name. Returns the name. |
+| `run.rollback()` | Move back one update from the branch tip, or pass an earlier `step=`. Returns a backup branch name for the complete former history. |
+
+`run.step` is the selected position, `run.head` is the latest recorded step on `run.name`.
+After restoring an older step, branch there to continue, or use `run.restore()` to go back to
+the tip. A stale writer or an update outside Replay is rejected before recording.
+
+Diff totals count just weights. Within `report["tensors"][name]`, each part reports
+`status`, `total`, `changed`, `max_abs` and `mean_abs`. Counts compare bits, including NaN
+payloads and signed zeros. Magnitudes use only finite pairs, including unchanged values.
+A newly initialized moment is marked `added` and has no comparable magnitude.
+
+### Storage and recovery
+
+- Use a new or empty local directory. The initial state is step zero unless you pass
+  `start_step=` to label an existing state. The label is independent of Adam counters.
+- `checkpoint_interval=100` writes a full NumPy base every hundred updates. A restore then
+  needs at most 99 deltas. Set it to zero to keep just the initial base. The default
+  trades disk space for bounded recovery time.
+- Copy the entire directory while recording is stopped. The SQLite index maps branch
+  names and step numbers to files in `objects/`. A branch copies only index entries.
+  Steps are written and synced before their index transaction commits. A failed write
+  restores the live pre-update tensors and clears gradients. Recompute the batch to retry.
+- The high-level API takes CPU snapshots, verifies checksums over the entire state and
+  synchronizes disk writes on each update. Time and memory depend on the full model.
+  The benchmark below measures the lower-level codec, excluding this history management.
+- Use the same optimizer class, execution modes, names, original shapes and parameter
+  groups when reopening. Group settings include numeric learning rates, weight decay
+  and relevant Adam or SGD coefficients. Tensor-valued learning rates and training
+  loops requiring optimizer closures or a separate scaler step need a custom adapter.
+
+## Low-level step files
+
+For direct control over paths and optimizer calls, use `TorchStepRecorder` and the
+module-level `restore(base_path, steps)`. These functions stay compatible with existing
+`MLRSTEP1` files. They do not create a history index.
+
 
 ```python
 from pathlib import Path
@@ -68,15 +163,16 @@ Choose a new output directory when resuming from an earlier step to keep the old
 - Supported optimizers are PyTorch AdamW, Adam with zero weight decay and SGD with or
   without momentum. Use dense FP32 parameters and gradients, fixed parameter groups and
   consistent names. AMSGrad, maximize and differentiable optimizers are unsupported.
-- Call `before_step()` and `save()` around one successful update. Omit skipped updates.
+- With the low-level recorder, call `before_step()` and `save()` around one successful update. Omit skipped updates.
   The recorder copies active tensors to the CPU synchronously. Parameters without
   gradients keep their state, even before their first Adam update.
 - The base contains weights, moments or momentum buffers, and each Adam counter.
   Each recorded Adam update advances that parameter's counter by one.
   For older bases containing moments without counters, supply the true per-parameter
   `step` arrays before resuming. A file alone cannot recover an arbitrary starting count.
-- Restore optimizer settings, model buffers such as BatchNorm statistics, learning-rate
-  schedule, gradient scaler, random generator states and data position separately.
+- Save model buffers such as BatchNorm statistics, learning-rate scheduler state, gradient
+  scaler, random generator states and data position separately. With low-level step files,
+  save optimizer settings separately as well.
   Exact tensor recovery by itself does not guarantee the same future batches or losses.
 - Base and step files are written via a temporary file in the destination directory and
   atomic replacement. `fsync=True` flushes the file to disk before replacement.
