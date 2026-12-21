@@ -1,6 +1,6 @@
 # DSC Core · Dynamic Structural Compression
 
-[Простыми словами](DSC.ru.md) · [CPU timings](#when-does-reuse-save-time) · [Run the example](#1-attention-after-one-edit) · [Training results](#5-training-against-adamw) · [Next experiments](#6-what-to-test-next)
+[Простыми словами](DSC.ru.md) · [Trained model](#trained-next-byte-predictor) · [CPU timings](#when-does-reuse-save-time) · [Run the example](#1-attention-after-one-edit) · [Training results](#5-training-against-adamw) · [Next experiments](#6-what-to-test-next)
 
 **You change one function near the top of a long file. How much work must an AI editor repeat?**
 A prefix cache saves the work before the edit. A model with local attention looks only a limited
@@ -20,6 +20,7 @@ The combined system is unfinished and has no public MLCodec API.
 |---|---|
 | Can we skip some attention outputs? | **Reproducible example.** A four-layer model recomputes 34 of 256 rows after one edit with a four-token window. Full causal attention needs 192 rows for the same edit. |
 | Does reuse extend to real edits? | **Public data, small model.** On 45 pairs of source revisions, local attention recomputed 64.7% fewer output rows than prefix reuse. [Measured times](#when-does-reuse-save-time) include the cost of finding matches. |
+| Does it work after training? | **Trained byte predictor.** On the same pairs, [local reuse](#trained-next-byte-predictor) took 1.38 s versus 4.65 s for prefix reuse. Predictions matched full scoring. |
 | Can we compress gradients and curvature together? | **Internal experiments.** Some small models share useful directions. Peak memory and training quality at a fixed memory budget remain open. |
 | Does DSC improve training? | **Preliminary.** DSC Light took longer per step than AdamW. It reached lower validation loss in five of six pairs at equal measured time. |
 
@@ -63,9 +64,53 @@ contexts, overlapping edits, boundaries and unchanged inputs. Changing the windo
 
 ## 2. Repeated windows in source code
 
-### Attention outputs on adjacent revisions
+### Trained next-byte predictor
 
-We ran the example on 51 complete revisions of six source files. For each file we compared
+Can we update a score for each position after someone edits a file? We [trained a small
+attention model](../benchmarks/bench_dsc_trained.py) to predict the next byte from 16 preceding
+bytes. It returns the most likely byte and the negative log probability of the actual byte.
+For example, a tool could highlight surprising text. Whether such highlights identify bugs
+or help reviewers is an open question.
+
+This is a separate model from the four-layer example. It has 35,072 parameters, one attention
+head, learned relative position biases and a 256-way output. We trained all parameters with
+Adam for 1,200 updates (seed 42, batches of 256, learning rate 0.01). Each batch samples one
+of eight source files and then positions in that file. The six evaluation file paths are
+excluded from training. Shared code across paths and revisions was not deduplicated.
+
+We froze the weights and scored 45 adjacent revision pairs. The first 16 bytes provide context.
+Reusing the loss requires an exact match of **all 17 bytes**, including the target. All 1,955,834
+predictions for the new versions matched full scoring. Each loss matched within `1e-12`.
+Top-1 accuracy was 40.79% against 33.80% for predicting the most frequent successor of the
+preceding byte in the training corpus. Mean loss was 2.434 nats per byte.
+
+| Time on CPU across all pairs | New versions only | Old and new versions |
+|---|---:|---:|
+| Full scoring | 6.41 s | 12.58 s |
+| Prefix reuse | 4.65 s | 10.82 s |
+| Reuse matching passages | **1.38 s** | **7.55 s** |
+
+The [raw results](../benchmarks/dsc_trained.csv) use three timed repeats per method with rotating
+order. We summed per-pair medians and added one initial pass per pair in the last column.
+The timer includes matching, copying, model computation and producing both outputs. File I/O,
+training (6.20 s once), reference checks and reporting are excluded. We used the same single-thread
+CPU setup as the [attention microbenchmark](#when-does-reuse-save-time).
+
+Local reuse beat prefix caching in **43/45 pairs**, saving 70.4% on edits or 30.3% including
+the first pass. This result concerns rescoring files with a fixed model. It does not measure
+training acceleration or autoregressive generation.
+
+Run from this checkout with NumPy. Use files of at least 17 bytes, or prepare the
+[history checkout](#reproduce-the-measurements) to repeat the full evaluation.
+
+```bash
+python benchmarks/bench_dsc_trained.py --files before.py after.py
+python benchmarks/bench_dsc_trained.py --history mlcodec-history > trained.csv
+```
+
+### Four-layer attention with random weights
+
+We ran the [four-layer example](../examples/dsc_attention.py) on 51 complete revisions of six source files. For each file we compared
 each revision with its immediate predecessor. Of 45 pairs, 44 changed length. The model used
 a local window of 64 **byte tokens**. All 180 layer comparisons agreed with full recomputation
 within `1e-12` in the CPU run (Python 3.12, NumPy 2.3.5, seed 42).
@@ -202,8 +247,8 @@ python mlcodec-history/research/codec_free/dsc_versions.py mlcodec-history
 ## 3. Gradient and curvature compression
 
 Sections 3–5 summarise the [research record of 2 December 2026](https://github.com/sofffik/mlcodec/blob/1a9a24fb4d2c84bc5ecb558935ba1a65c039e803/docs/DSC.md).
-It distinguishes the author's runs from internal project checks. The underlying training code,
-per-run logs and proofs are held separately. The public examples above do not reproduce these runs.
+It distinguishes the author's runs from internal project checks. The underlying optimiser code,
+per-run logs and proofs are held separately. The public examples above do not reproduce these optimiser comparisons.
 
 A gradient points in the direction of increasing loss. Curvature describes how that gradient
 changes. DSC asks whether a small set of directions, called a map here, can represent several
@@ -273,7 +318,7 @@ DSC Light result.
 
 ## 6. What to test next
 
-1. **Attention on a trained model.** Tokenise version pairs with the model's tokenizer.
+1. **Attention on a production model.** Tokenise version pairs with the model's tokenizer.
    Include positional information, masks and model revision in the reuse decision. Check
    outputs against a full pass before timing anything. Compare prefix caching and local
    reuse, including projections, lookup and copies. Report median and tail latency, peak

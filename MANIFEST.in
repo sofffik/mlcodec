@@ -12,6 +12,7 @@ recursive-include docs *.md
 include pytest.ini tests/README.md
 include GUIDE.md bench.py benchmarks/README.md
 include benchmarks/bench_dsc_attention.py benchmarks/dsc_history.csv benchmarks/dsc_scenarios.csv
+include benchmarks/bench_dsc_trained.py benchmarks/dsc_trained.csv
 recursive-include typing/mlcodec *.pyi py.typed
 prune .github
 prune mlcodec/_lib

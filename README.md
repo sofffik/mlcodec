@@ -132,6 +132,8 @@ farther down the file once the nearby text matches again. If you only append tex
 the prefix may already be enough.
 
 [DSC Core](docs/DSC.md) explores this idea in a small [NumPy model](examples/dsc_attention.py).
+In a [trained next-byte predictor](docs/DSC.md#trained-next-byte-predictor), rescoring 45 edits
+took 1.38 s with local reuse and 4.65 s with prefix caching on one CPU.
 See [when it saves time](docs/DSC.md#when-does-reuse-save-time) · [Простыми словами](docs/DSC.ru.md).
 DSC Core is separate from the MLCodec API. Its training experiments are preliminary.
 

@@ -145,6 +145,8 @@ farther down the file once the nearby text matches again. If you only append tex
 the prefix may already be enough.
 
 [DSC Core](docs/DSC.md) explores this idea in a small [NumPy model](examples/dsc_attention.py).
+In a [trained next-byte predictor](docs/DSC.md#trained-next-byte-predictor), rescoring 45 edits
+took 1.38 s with local reuse and 4.65 s with prefix caching on one CPU.
 See [when it saves time](docs/DSC.md#when-does-reuse-save-time) · [Простыми словами](docs/DSC.ru.md).
 DSC Core is separate from the MLCodec API. Its training experiments are preliminary.
 
@@ -1134,6 +1136,7 @@ For a single extra version record the delta size and identify the exact referenc
 | Historical checkpoint tests | [Comparison records](https://github.com/sofffik/mlcodec/tree/v0.2.12/research/finish/results) | Include model, step interval and optimizer state. ULPack comparisons use a project reimplementation or numbers from the paper. |
 | GPU switching, replay, KV cache | [Experiment notes and raw logs](docs/experiments.md) | Switching time, storage and end-to-end throughput answer separate questions. |
 | DSC Core research | [CPU timings by edit type](docs/DSC.md#when-does-reuse-save-time) · [Run the benchmark](benchmarks/bench_dsc_attention.py) | Compare full recomputation, prefix caching and local reuse. Each run checks attention outputs. |
+| Trained byte predictor | [Method and results](docs/DSC.md#trained-next-byte-predictor) · [Training and evaluation](benchmarks/bench_dsc_trained.py) · [Raw timings](benchmarks/dsc_trained.csv) | Measure rescoring a changed file with frozen weights. Compare predicted bytes and their losses with a full pass. |
 | Older measurements | [Evidence ledger](docs/RESULTS.md) and [archived benchmarks](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks) | Some earlier runs have only a summary or derived estimates. Check the evidence column. |
 
 ## Record a new result
@@ -4327,7 +4330,7 @@ Source: docs/DSC.md
 
 # DSC Core · Dynamic Structural Compression
 
-[Простыми словами](docs/DSC.ru.md) · [CPU timings](#when-does-reuse-save-time) · [Run the example](#1-attention-after-one-edit) · [Training results](#5-training-against-adamw) · [Next experiments](#6-what-to-test-next)
+[Простыми словами](docs/DSC.ru.md) · [Trained model](#trained-next-byte-predictor) · [CPU timings](#when-does-reuse-save-time) · [Run the example](#1-attention-after-one-edit) · [Training results](#5-training-against-adamw) · [Next experiments](#6-what-to-test-next)
 
 **You change one function near the top of a long file. How much work must an AI editor repeat?**
 A prefix cache saves the work before the edit. A model with local attention looks only a limited
@@ -4347,6 +4350,7 @@ The combined system is unfinished and has no public MLCodec API.
 |---|---|
 | Can we skip some attention outputs? | **Reproducible example.** A four-layer model recomputes 34 of 256 rows after one edit with a four-token window. Full causal attention needs 192 rows for the same edit. |
 | Does reuse extend to real edits? | **Public data, small model.** On 45 pairs of source revisions, local attention recomputed 64.7% fewer output rows than prefix reuse. [Measured times](#when-does-reuse-save-time) include the cost of finding matches. |
+| Does it work after training? | **Trained byte predictor.** On the same pairs, [local reuse](#trained-next-byte-predictor) took 1.38 s versus 4.65 s for prefix reuse. Predictions matched full scoring. |
 | Can we compress gradients and curvature together? | **Internal experiments.** Some small models share useful directions. Peak memory and training quality at a fixed memory budget remain open. |
 | Does DSC improve training? | **Preliminary.** DSC Light took longer per step than AdamW. It reached lower validation loss in five of six pairs at equal measured time. |
 
@@ -4390,9 +4394,53 @@ contexts, overlapping edits, boundaries and unchanged inputs. Changing the windo
 
 ## 2. Repeated windows in source code
 
-### Attention outputs on adjacent revisions
+### Trained next-byte predictor
 
-We ran the example on 51 complete revisions of six source files. For each file we compared
+Can we update a score for each position after someone edits a file? We [trained a small
+attention model](benchmarks/bench_dsc_trained.py) to predict the next byte from 16 preceding
+bytes. It returns the most likely byte and the negative log probability of the actual byte.
+For example, a tool could highlight surprising text. Whether such highlights identify bugs
+or help reviewers is an open question.
+
+This is a separate model from the four-layer example. It has 35,072 parameters, one attention
+head, learned relative position biases and a 256-way output. We trained all parameters with
+Adam for 1,200 updates (seed 42, batches of 256, learning rate 0.01). Each batch samples one
+of eight source files and then positions in that file. The six evaluation file paths are
+excluded from training. Shared code across paths and revisions was not deduplicated.
+
+We froze the weights and scored 45 adjacent revision pairs. The first 16 bytes provide context.
+Reusing the loss requires an exact match of **all 17 bytes**, including the target. All 1,955,834
+predictions for the new versions matched full scoring. Each loss matched within `1e-12`.
+Top-1 accuracy was 40.79% against 33.80% for predicting the most frequent successor of the
+preceding byte in the training corpus. Mean loss was 2.434 nats per byte.
+
+| Time on CPU across all pairs | New versions only | Old and new versions |
+|---|---:|---:|
+| Full scoring | 6.41 s | 12.58 s |
+| Prefix reuse | 4.65 s | 10.82 s |
+| Reuse matching passages | **1.38 s** | **7.55 s** |
+
+The [raw results](benchmarks/dsc_trained.csv) use three timed repeats per method with rotating
+order. We summed per-pair medians and added one initial pass per pair in the last column.
+The timer includes matching, copying, model computation and producing both outputs. File I/O,
+training (6.20 s once), reference checks and reporting are excluded. We used the same single-thread
+CPU setup as the [attention microbenchmark](#when-does-reuse-save-time).
+
+Local reuse beat prefix caching in **43/45 pairs**, saving 70.4% on edits or 30.3% including
+the first pass. This result concerns rescoring files with a fixed model. It does not measure
+training acceleration or autoregressive generation.
+
+Run from this checkout with NumPy. Use files of at least 17 bytes, or prepare the
+[history checkout](#reproduce-the-measurements) to repeat the full evaluation.
+
+```bash
+python benchmarks/bench_dsc_trained.py --files before.py after.py
+python benchmarks/bench_dsc_trained.py --history mlcodec-history > trained.csv
+```
+
+### Four-layer attention with random weights
+
+We ran the [four-layer example](examples/dsc_attention.py) on 51 complete revisions of six source files. For each file we compared
 each revision with its immediate predecessor. Of 45 pairs, 44 changed length. The model used
 a local window of 64 **byte tokens**. All 180 layer comparisons agreed with full recomputation
 within `1e-12` in the CPU run (Python 3.12, NumPy 2.3.5, seed 42).
@@ -4529,8 +4577,8 @@ python mlcodec-history/research/codec_free/dsc_versions.py mlcodec-history
 ## 3. Gradient and curvature compression
 
 Sections 3–5 summarise the [research record of 2 December 2026](https://github.com/sofffik/mlcodec/blob/1a9a24fb4d2c84bc5ecb558935ba1a65c039e803/docs/DSC.md).
-It distinguishes the author's runs from internal project checks. The underlying training code,
-per-run logs and proofs are held separately. The public examples above do not reproduce these runs.
+It distinguishes the author's runs from internal project checks. The underlying optimiser code,
+per-run logs and proofs are held separately. The public examples above do not reproduce these optimiser comparisons.
 
 A gradient points in the direction of increasing loss. Curvature describes how that gradient
 changes. DSC asks whether a small set of directions, called a map here, can represent several
@@ -4600,7 +4648,7 @@ DSC Light result.
 
 ## 6. What to test next
 
-1. **Attention on a trained model.** Tokenise version pairs with the model's tokenizer.
+1. **Attention on a production model.** Tokenise version pairs with the model's tokenizer.
    Include positional information, masks and model revision in the reuse decision. Check
    outputs against a full pass before timing anything. Compare prefix caching and local
    reuse, including projections, lookup and copies. Report median and tail latency, peak
@@ -4647,8 +4695,8 @@ Source: docs/DSC.ru.md
 | Вы только дописали текст в конце | Достаточно запомнить начало. Поиск по всему файлу можно пропустить. |
 | Вы открыли другой файл или изменили почти каждую строку | Совпадений может быть слишком мало, чтобы окупить поиск. |
 
-Это возможные применения. Пока мы проверили сам расчёт на маленькой модели
-со случайными весами. Помощник в редакторе может использовать другую модель.
+Это возможные применения. Мы проверили метод на двух небольших моделях
+в отдельных экспериментах. Помощник в редакторе может использовать другую модель.
 Если она учитывает весь предыдущий текст или точную позицию слова, совпадения
 самого текста уже недостаточно.
 
@@ -4664,18 +4712,44 @@ python -m pip install numpy
 python benchmarks/bench_dsc_attention.py --files before.py after.py
 ```
 
-Сравните время `local` с `prefix`. Если `local` меньше, поиск фрагментов
+В этом первом тесте веса модели случайные. Сравните время `local` с `prefix`. Если `local` меньше, поиск фрагментов
 окупился на этой правке. Строка `full` показывает время полного расчёта,
 а `dictionary` — предыдущего способа поиска. Для пробы без своих файлов
 замените `--files before.py after.py` на `--scenarios`.
 
-Скрипт сверяет результаты вычислений и измеряет время. Чтобы он помогал
-настоящему ИИ-ревьюеру, ещё нужно подключить обученную модель, учесть позиции
-слов и проверить качество ответов и расход памяти на серии правок.
+## Проверка на обученной модели
 
-## Что показал секундомер
+Мы обучили маленькую нейросеть предсказывать следующий байт кода по предыдущим
+16 байтам. Так можно оценить, какие участки файла непривычны для модели.
+Необычный фрагмент может быть совершенно правильным. Способность находить ошибки
+в коде мы пока не проверяли.
 
-Взяли 4 096 случайных байтов и вставили один байт в разные места. Для сравнения
+Для обучения взяли восемь файлов, для проверки — версии шести других файлов.
+Модель правильно предсказала 40,79% байтов. Простое правило, которое выбирает
+самое частое продолжение предыдущего байта, дало 33,80%. При повторном
+использовании вычислений **все 1 955 834 предсказания совпали с полным расчётом**.
+
+| Как проверяли 45 правок | Предыдущие версии уже обработаны | Вместе с первой обработкой |
+|---|---:|---:|
+| Полный расчёт | 6,41 с | 12,58 с |
+| Сохранение начала | 4,65 с | 10,82 с |
+| Повторное использование фрагментов | **1,38 с** | **7,55 с** |
+
+Поиск фрагментов обошёл сохранение начала в 43 парах из 45. Если считать обе версии,
+он сэкономил 30,3% времени. В таблицу не входит разовое обучение модели.
+Для проверки на своих файлах от 17 байтов запустите следующую команду.
+
+```bash
+python benchmarks/bench_dsc_trained.py --files before.py after.py
+```
+
+Скрипт обучает модель с нуля на файлах проекта и измеряет время отдельно.
+Это проверка одной задачи на CPU. Возможный выигрыш для большого ИИ-помощника
+ещё нужно измерить. [Методика](docs/DSC.md#trained-next-byte-predictor) · [Замеры](benchmarks/dsc_trained.csv)
+
+## Отдельный тест механизма внимания
+
+Здесь веса случайные. Взяли 4 096 случайных байтов и вставили один байт в разные места. Для сравнения
 целиком заменили содержимое. В таблице указана медиана восьми запусков на процессоре
 в миллисекундах. Меньше значит быстрее. Предыдущая версия уже обработана.
 
@@ -4689,7 +4763,7 @@ python benchmarks/bench_dsc_attention.py --files before.py after.py
 При дописывании оба быстрых варианта выполняют один и тот же расчёт.
 Разница в долях миллисекунды может быть обычным разбросом времени.
 
-## Проверка на реальных правках
+### Тот же тест внимания на реальных правках
 
 Мы сравнили 45 пар версий шести файлов из этого репозитория. Для каждой пары
 взяли медиану четырёх замеров, затем сложили время по всем парам.
