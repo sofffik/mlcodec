@@ -1,5 +1,6 @@
 # mlcodec
 
+> MLCodec supports robot trajectories and scientific arrays with hidden integer steps.
 > Lossless compression for machine-learning models: Safetensors files (BF16, F16, F32), PyTorch training
 > checkpoints stored against the previous checkpoint, fine-tunes stored against their base model, optimizer state,
 > and GGUF repositories. Byte-identical restore (same SHA-256), a checksum on every block of tensor data.
@@ -7,7 +8,7 @@
 > including internal company use, requires a written licence from the author, Sofia Budman.
 
 Install: `pip install mlcodec` (optional extras: `mlcodec[torch]`; on PyPI as a source distribution: pip compiles the C libraries (needs clang or gcc; on Windows the build fetches zig itself)). CLI: `mlcodec compress fine.safetensors -b
-base.safetensors -o fine.fdlt`, then `mlcodec decompress fine.fdlt -b base.safetensors -o fine.safetensors`.
+base.safetensors -o fine.fdlt`, then `mlcodec decompress fine.fdlt -b base.safetensors -o restored.safetensors`.
 
 ```python
 import mlcodec
@@ -16,15 +17,16 @@ state_dict = mlcodec.load_file("fine.fdlt", base="base.safetensors")            
 blob = mlcodec.compress(tensor, ref=previous_tensor)                               # numpy or torch, F32/F16/BF16
 ```
 
-Measured (each round trip checked bit for bit; sizes as % of the original, lower is better):
-- BF16 Safetensors, one file alone, 8 Hugging Face models, 1 thread: mlcodec 65.1-66.6%, ZipNN 65.5-66.6%,
-  zstd -19 74.5-76.3%, Hugging Face Xet 84.5-86.8%; encode 351-1122 MB/s vs ZipNN 301-380 MB/s; ZipNN decodes
-  faster on 3 of the 8 files.
-- Fine-tunes against their base (BF16): 6.3-46.9% of the fine-tune; ZipNN 31.6-54.9% where run.
-- Training checkpoints against the previous one: smaller than ULPack's published figures on all 6 pairs of its table.
-- GGUF repositories, every quant against one reference: Qwen2.5-0.5B-Instruct-GGUF 18.6% of the repo,
-  bartowski Llama-3.2-1B-Instruct-GGUF 29.3%; Xet leaves 99.0-99.9% of GGUF files. Packing is slow: 10-17 MB/s.
-- Run `python bench.py model.safetensors` to measure on your own file and machine.
+For reproducible comparisons use the [benchmark index](benchmarks/README.md).
+Keep the base file with its delta. Include its size when calculating total storage.
+
+## Tasks
+
+- [Weights, checkpoints and fine-tunes](docs/model-storage.md)
+- [GGUF archives and their references](docs/gguf.md)
+- [Robotics and LeRobot episodes](docs/robotics.md)
+- [Scientific arrays](docs/scientific-data.md)
+- [Experimental features](docs/experiments.md)
 
 ## Docs
 

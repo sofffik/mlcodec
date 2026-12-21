@@ -8,6 +8,8 @@ unless it says **computed** (worked out from the data without running a coder).
 
 ---
 
+**By task** · [Model storage](docs/model-storage.md) · [GGUF](docs/gguf.md) · [Robotics](docs/robotics.md) · [Scientific data](docs/scientific-data.md) · [Research](docs/experiments.md)
+
 ## 1. What it is
 
 mlcodec makes the files of machine-learning models smaller and gives every bit back exactly. Nothing is rounded,
@@ -66,7 +68,7 @@ pip install "mlcodec[torch]"   # for PyTorch checkpoints
 
 ```bash
 mlcodec compress fine.safetensors -b base.safetensors -o fine.fdlt          # store the fine-tune against its base
-mlcodec decompress fine.fdlt -b base.safetensors -o fine.safetensors        # the identical file back
+mlcodec decompress fine.fdlt -b base.safetensors -o restored.safetensors        # the identical file back
 mlcodec check fine.safetensors -b base.safetensors                          # try it: size and speed, writes nothing
 ```
 
@@ -89,14 +91,19 @@ second = mlcodec.torch_load("ckpt_1000.fdlt", prev=first, map_location="cpu")   
 Give `map_location` to get PyTorch tensors back; without it, most tensors come back as NumPy arrays with the same
 bytes. Callbacks for PyTorch Lightning and the Hugging Face Trainer are in `mlcodec.hooks`.
 
-### A GGUF repository (experimental, slow)
+### A GGUF repository (experimental)
+
+For the 0.2.12 PyPI release, install `python -m pip install "mlcodec[bench]==0.2.12"` to include
+`zstandard`. For this source checkout use `python -m pip install ".[gguf]"`. The Python `gguf` library
+is optional for basic packing. Some conversion helpers and tests need it.
 
 ```bash
-python -m mlcodec.gguf_repo pack repo.fdlg *.gguf          # every file against the finest one
-python -m mlcodec.gguf_repo unpack repo.fdlg out_dir       # every file back, each checked by its SHA-256
+mlcodec gguf-pack repo.fdlg model-q4.gguf model-q8.gguf
+mlcodec gguf-info repo.fdlg
+mlcodec gguf-unpack repo.fdlg restored
 ```
 
-Needs the `gguf` and `zstandard` packages. It packs at 10-17 MB/s: about half an hour for a 17 GB repository.
+Packing can be slow. The [GGUF guide](docs/gguf.md) explains when you need to keep external reference files.
 
 ### Checking that a file came back exactly
 
@@ -110,7 +117,10 @@ python examples/safetensors_exact.py verify model.fdlt
 
 ### Measuring it on your own file
 
+On Windows, install Zig in the active environment with `python -m pip install ziglang` before the in-place build.
+
 ```bash
+python build_lib.py  # from the repository root, for the in-place build
 python bench.py model.safetensors                          # mlcodec, zstd and ZipNN (when installed) side by side
 python bench.py fine.safetensors --base base.safetensors   # a fine-tune against its base
 ```
@@ -134,7 +144,16 @@ All rows are percentages of the original size (lower is better). Details and sou
 
 ## 6. What the tests prove
 
-**On this page** ([`tests/`](tests)), run with `python -m pytest tests -q`:
+For a fast check of this checkout, install the package and test tools in a fresh environment.
+Run these commands from the repository root.
+
+```bash
+python -m pip install ".[gguf]" pytest
+python build_lib.py
+python -m pytest -q tests/test_stubs.py tests/test_safetensors_sha256.py tests/test_format_frozen.py tests/test_cli_gguf.py
+```
+
+The broader [test suite](tests/) also includes PyTorch integration tests and standalone scripts with optional dependencies.
 
 - [`test_safetensors_sha256.py`](tests/test_safetensors_sha256.py), 64 cases: every one of the 65,536 possible
   16-bit values (as bfloat16 and float16, including NaN, infinity, -0 and subnormals), random float32 bit patterns,
@@ -146,12 +165,12 @@ All rows are percentages of the original size (lower is better). Details and sou
   header is caught only by the SHA-256 file, not by mlcodec itself.
 - [`test_stubs.py`](tests/test_stubs.py), 51 checks: the type hints match the real functions.
 
-**In the package's own test suite** (19 scripts in the code repository):
+**Other checks in the test suite**
 
 | What is tested | How |
 |---|---|
 | Every tensor, file and checkpoint comes back exactly | round trips of every float type, shape and profile; checkpoints with optimizer state, nested objects, tied tensors |
-| Damaged files are refused, never decoded into wrong numbers | flipped bytes, cut files, wrong references; for GGUF a fuzz test of the parser on damaged files |
+| Tested data corruption and reference mismatches are detected | flipped bytes, cut files, wrong references; for GGUF a fuzz test of the parser on damaged files |
 | The choice between profiles | `auto` is never worse than the better fixed profile |
 | Saving with little memory | the reference kept on disk, or kept coded in memory |
 | Training integration | Lightning and Hugging Face callbacks; two-process distributed saves (CPU only) |

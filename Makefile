@@ -6,12 +6,19 @@ PY ?= python
 MODEL ?=
 BASE ?=
 
-.PHONY: bench test docs
+.DEFAULT_GOAL := bench
+.PHONY: bench test docs native smoke
 
-bench:
+native:
+	$(PY) build_lib.py
+
+smoke: native
+	$(PY) -m pytest -q tests/test_stubs.py tests/test_safetensors_sha256.py tests/test_format_frozen.py tests/test_cli_gguf.py tests/test_step_recovery.py
+
+bench: native
 	$(PY) bench.py $(MODEL) $(if $(BASE),--base $(BASE))
 
-test:
+test: native
 	$(PY) -m pytest tests -q
 
 docs:
