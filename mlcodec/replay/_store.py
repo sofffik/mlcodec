@@ -135,7 +135,7 @@ class Store:
         return self.objects / ("%016x.%s" % (node, "npz" if base else "mlrs"))
 
     def append(self, db, branch, step, parent, base, state, settings, encode_delta=None,
-               threads=None, timer=None, prepared=None):
+               threads=None, timer=None, prepared=None, *, sync_directory=True):
         # Only private CPU snapshots cross threads. Finish both operations
         # before creating a file. A queued delta may already be encoding.
         if prepared is not None:
@@ -179,17 +179,22 @@ class Store:
             size = _write_parts(path, payload, fsync=True)
         raw = sum(a.nbytes for parts in state.values() for a in parts.values())
         db.execute("INSERT INTO replay_sizes VALUES(?,?,?,?)", (node, raw, size, chain))
-        # The payload must exist before the SQLite commit publishes its index entry.
+        # Each file is already durable. One directory sync covers all
+        # renames and links preceding publication of the same transaction.
+        if sync_directory:
+            self.sync_objects()
+        if timer:
+            timer.mark("write")
+        db.execute("INSERT INTO history VALUES (?,?,?)", (branch, step, node))
+        return node, digest
+
+    def sync_objects(self):
         if os.name == "posix":
             fd = os.open(self.objects, os.O_RDONLY)
             try:
                 os.fsync(fd)
             finally:
                 os.close(fd)
-        if timer:
-            timer.mark("write")
-        db.execute("INSERT INTO history VALUES (?,?,?)", (branch, step, node))
-        return node, digest
 
     def _share_delta(self, db, base, digest, node, path, payload):
         # Same resulting state alone is insufficient. what_if needs the exact

@@ -106,12 +106,14 @@ class Replay:
 
     @classmethod
     def create(cls, path, optimizer, names=None, *, start_step=0, checkpoint_interval=100,
-               level=1, threads=None, training=None, adaptive=False, max_chain_bytes=None):
+               level="balanced", threads=None, training=None, adaptive=False, max_chain_bytes=None):
         """Save the initial state on main in a new or empty directory.
 
         Periodically write an independent base. Zero disables periodic bases.
         max_chain_bytes additionally limits delta bytes per chain. adaptive=True
         selects compression by stream and shares identical training blocks.
+        The balanced level speeds up large FP32 corrections. Pass level=1
+        to retain the previous compression policy for this writer.
         """
         if optimizer is None:
             raise ValueError("creating a history requires an optimizer")
@@ -136,12 +138,12 @@ class Replay:
         return self
 
     @classmethod
-    def open(cls, path, optimizer=None, names=None, *, branch="main", level=1, threads=None, training=None):
+    def open(cls, path, optimizer=None, names=None, *, branch="main", level="balanced", threads=None, training=None):
         """Reopen a branch, applying its tip to the optional live optimizer."""
         return cls._load(path, optimizer, names, branch, level, threads, training, False)
 
     @classmethod
-    def resume(cls, path, optimizer=None, names=None, *, branch="main", level=1, threads=None, training=None):
+    def resume(cls, path, optimizer=None, names=None, *, branch="main", level="balanced", threads=None, training=None):
         """Resume the latest verified finite state. Keep a damaged source branch intact."""
         return cls._load(path, optimizer, names, branch, level, threads, training, True)
 
@@ -385,15 +387,15 @@ class Replay:
         # A hook modifying inactive parameters cannot be encoded by a gradient-only step.
         if any(not _same_state({k: prev[k]}, {k: new[k]}) for k in prev if k not in grads):
             raise RuntimeError("an optimizer hook changed a parameter without a gradient")
-        level = "adaptive" if self._store.adaptive else rec.level
-        encode = partial(_encode_parts, rec.kind, groups, prev, grads, new, level, rec.threads)
+        encode = partial(_encode_parts, rec.kind, groups, prev, grads, new,
+                         rec.level, rec.threads, self._store.adaptive)
         return _Update(new, _settings(rec), encode, blob, metrics, used)
 
     def _checkpoint(self, number):
         return self._interval > 0 and (number - self._start) % self._interval == 0
 
     def _append(self, db, base, number, new, settings, encode, training, metrics, update_settings,
-                timer=None, prepared=None):
+                timer=None, prepared=None, sync_directory=True):
         def encode_delta():
             if timer:
                 timer.mark("checksum_outside_encode")
@@ -407,7 +409,7 @@ class Replay:
         if timer:
             timer.mark("prepare")
         node, digest = self._store.append(db, self.name, number, self._cursor[1], base, new, settings,
-                                          encode_delta, self._threads, timer, prepared)
+                                          encode_delta, self._threads, timer, prepared, sync_directory=sync_directory)
         save_annotation(db, node, metrics, training, update_settings)
         return node, digest
 
@@ -417,15 +419,20 @@ class Replay:
         return grouped_writer(self)
 
     @contextmanager
-    def async_writer(self, *, max_pending=2):
+    def async_writer(self, *, max_pending=2, commit_every=1):
         """Yield a bounded, ordered background writer and drain it before exit.
 
         Call writer.record() in place of optimizer.step(). Its return value is
         the live step. Use writer.flush() for a durability barrier. While the
         context is active, this handle's step tracks completed commits.
+        With commit_every > 1, publish entire groups atomically. flush()
+        and context exit commit a final partial group. At most max_pending
+        accepted steps can be lost on process exit.
         """
         if type(max_pending) is not int or max_pending < 1:
             raise ValueError("max_pending must be a positive integer")
+        if type(commit_every) is not int or not 1 <= commit_every <= max_pending:
+            raise ValueError("commit_every must be an integer between 1 and max_pending")
         if not self._writer_lock.acquire(blocking=False):
             raise RuntimeError("an async_writer or explore operation is already active on this history")
         try:
@@ -433,7 +440,7 @@ class Replay:
             with self._store.transaction() as db:
                 parent = self._parent(db)
             self.last_record_ms = None
-            writer = AsyncWriter(self, max_pending, parent)
+            writer = AsyncWriter(self, max_pending, parent, commit_every)
             self._cache = None
             try:
                 yield writer

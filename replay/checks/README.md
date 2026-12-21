@@ -1,4 +1,53 @@
-# Replay 1.1 validation
+# Replay validation
+
+## Recording performance in 1.2
+
+[Raw CPU results](recording-1.2.json) compare separately installed Replay
+1.1.0 and 1.2.0 on the same host, using Torch 2.14.1 CPU, NumPy 2.3.5 and
+adaptive storage. Use the commands under [restart and throughput](#restart-and-throughput)
+with each version. The background transformer runs have two queue slots
+and publish each step separately. Times include both final queue drains.
+They exclude setup, resume and independent validation.
+
+| Transformer, six updates | 1.1 median (range) | 1.2 median (range) | Median elapsed reduction |
+| --- | ---: | ---: | ---: |
+| Synchronous | 5.25 s (5.20–5.36) | 3.50 s (3.32–3.88) | 33.4% |
+| Background | 4.70 s (4.07–5.17) | 2.43 s (2.07–5.51) | 48.4% |
+
+Each timing is based on three runs, with release order alternated. All
+twelve histories reproduced all six updates exactly, including after a
+restart at step three. One 1.2 background run was slower than all three
+1.1 runs. The background results are particularly sensitive to host load.
+The new profile used 251,357,855 bytes against 250,149,693 bytes, up 0.48%.
+The raw snapshot baseline was 799,837,336 bytes. These measurements cover
+a small synthetic batch on a 10,524,160-parameter transformer.
+
+### Small-model crash test
+
+| 1,000 updates | Training with history | Plain control | Last committed step at crash |
+| --- | ---: | ---: | ---: |
+| 1.1 sync | 13.26 s | 1.27 s | 499 |
+| 1.2 sync | 14.54 s | 2.26 s | 499 |
+| 1.2 background, groups of four | 11.42 s | 1.56 s | 496 |
+
+These are single runs. Control times also varied, so there is no evidence
+of a general synchronous speedup for this small regression model. To
+repeat the grouped run, install 1.2 and use a new JSON destination.
+
+```bash
+python benchmarks/replay_soak.py --installed --steps 1000 --commit-every 4 --json grouped.json
+```
+
+The benchmark flushes the last complete group, queues three more updates
+and terminates the process inside update 500. After recovery, 497 through
+500 must be computed again. In all runs the independent control matched
+each reconstructed optimizer state and loss, and a branch replayed the
+last five updates exactly. Recorded time counts the 1,000 committed updates.
+It excludes the discarded work and restart. The unit tests also stop a
+process inside a group transaction after its second payload and index
+insert. Readers still see the last committed group.
+
+## Earlier 1.1 validation
 
 These opt-in checks exercise a separately installed package. The source of
 the measurements is in [cpu-results.json](cpu-results.json). All training

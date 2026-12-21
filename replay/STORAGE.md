@@ -1,6 +1,6 @@
 # Storage and recording policies
 
-Replay 1.1 keeps the same per-step codec and can read 1.0 histories.
+Replay 1.2 uses the same per-step codec and can read 1.0 and 1.1 histories.
 Opt into a new storage policy at creation. The policy follows the history
 on reopen, fork, search and compaction.
 
@@ -13,12 +13,31 @@ run = Replay.create("run", optimizer, model.named_parameters(),
 print(run.storage())
 ```
 
+## Writer compression level
+
+The default `level="balanced"` on `Replay.create`, `open` and `resume` uses
+the fast lossless profile for the corrections to weights and optimizer
+state when the stored gradient is FP32 and has at least 4,096 elements.
+The fast profile can encode only the changed positions without first trying
+several full-array encodings. The decoded tensor is always verified.
+If the gradient fits BF16 exactly, its streams retain the previous policy.
+Replay checks every low half before selecting BF16.
+
+The level belongs to the writer. Supply `level=1` each time you open a writer
+for the 1.1 compression choices. Without adaptive storage this uses compact
+compression throughout. With adaptive storage it restores the sampling
+policy for all corrections. Explicit numeric levels without adaptive
+storage and the defaults of `encode_step` and `TorchStepRecorder` are
+unchanged. Different profiles can produce different file sizes and can
+therefore cross a configured byte limit at different steps.
+
 ## What changes with adaptive storage
 
 - For FP32 gradient streams use the fast codec profile. For BF16 gradients
-  and correction streams where a sample matches the prediction at least
-  half the time, use the compact profile. The sample only affects the
-  choice of lossless codec. The full gradient and corrections are encoded.
+  use the compact profile. Outside the large FP32 case above, use compact
+  corrections when a sample matches the prediction at least half the time.
+  Sampling only affects the compression choice. Replay encodes the entire
+  gradient and all corrections.
 - Sample the largest array at a full checkpoint. A sample compressing below
   80% of its original byte count selects compressed NumPy storage.
 - Compare candidate duplicate delta payloads byte for byte, including the
@@ -33,7 +52,7 @@ print(run.storage())
   Adaptive training metadata requires a 1.1 reader. Keep older tools away
   from a history created with these options.
 
-The default profile remains unchanged. Increasing compression can increase
+Increasing compression can increase
 CPU work or index overhead, especially for short histories and very small models.
 
 ## Independent restore points
@@ -81,6 +100,40 @@ If the process crashes, every step in the unfinished group can be lost.
 Payloads without committed index entries can remain on disk. Compact to
 a new location to keep only the selected history. Group commit is synchronous
 and cannot be combined with a guard or background writer on the same handle.
+
+## Background groups
+
+```python
+with run.async_writer(max_pending=8, commit_every=4) as writer:
+    for features, target in batches:
+        optimizer.zero_grad(set_to_none=True)
+        loss = criterion(model(features), target)
+        loss.backward()
+        writer.record(metrics={"loss": loss.item()})
+    checkpoint = writer.flush()
+```
+
+`commit_every` defaults to 1 and must be an integer in `[1, max_pending]`.
+The example publishes four updates in one transaction. Each has its own
+payload and step number. A checkpoint may appear anywhere in a group.
+Each payload is synced individually. On POSIX a single directory sync
+precedes the transaction commit. A failed write rolls back the whole
+transaction. Replay discards later queued updates and restores the last
+committed optimizer and any bound training context on the training thread.
+
+- `writer.step` advances at acceptance. `writer.committed_step` advances
+  only after commit. Call `writer.flush()` to publish a partial group before
+  saving an external progress marker. Waiting for the committed step to
+  catch up without flushing may wait forever with an incomplete group.
+- Context exit drains all accepted steps, including partial groups, even
+  when the training loop raises. A process crash can lose **up to
+  max_pending** accepted steps, including an in-flight group. Files left
+  without index entries are ignored on resume.
+- Memory grows with queue capacity. For initialized dense AdamW, budget
+  roughly 16 bytes per updated parameter per pending step for FP32 snapshots
+  and gradients, in addition to the prior state, training context and
+  temporary codec buffers. Start with one or two slots for large models.
+  Keep synchronous `run.record()` when each return must confirm a commit.
 
 ## Inspect usage
 

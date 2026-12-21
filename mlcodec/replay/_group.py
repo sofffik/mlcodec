@@ -38,7 +38,7 @@ class GroupWriter:
             if self._original is None:
                 self._original = prev, settings, run._training_blob
             update = run._advance(prev, grads, meta, metrics=values, after_step=after_step)
-            node, digest = run._append(db, row["base"], number, *update)
+            node, digest = run._append(db, row["base"], number, *update, sync_directory=False)
             run._cursor = (number, node)
             run._cache = (run._cursor, digest, update.settings, update.state)
             run._training_blob = update.training
@@ -64,6 +64,8 @@ def grouped_writer(run):
             yield writer
             if writer._failed:
                 raise RuntimeError("a failed record invalidated the entire commit group")
+            if writer._original is not None:
+                run._store.sync_objects()
     except BaseException:
         if writer is not None and writer._original is not None:
             run._undo(*writer._original)

@@ -64,7 +64,7 @@ footer{margin:18px 0}#feedback{position:fixed;bottom:20px;left:50%;transform:tra
 <body>
 <header><div class="brand"><svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true">
 <rect width="40" height="40" rx="11" fill="#7de4c8"/><path d="M20 10L7 20l13 10V10zm13 0L20 20l13 10V10z" fill="#142639"/></svg>
-<div>MLCodec <span>Replay</span></div><small>1.1</small></div>
+<div>MLCodec <span>Replay</span></div><small>1.2</small></div>
 <div class="actions"><span class="pill" id="mode"></span><button id="reload" hidden>Обновить</button><button id="verify" hidden>Проверить историю</button></div></header>
 <main>
 <noscript>Для выбора веток и шагов откройте этот файл в браузере с JavaScript.</noscript>

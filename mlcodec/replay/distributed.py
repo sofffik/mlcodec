@@ -138,7 +138,7 @@ class DistributedReplay:
 
     @classmethod
     def resume(cls, path, optimizer, names=None, *, branch="main", training=None,
-               level=1, threads=None):
+               level="balanced", threads=None):
         """Resume the newest finite step with matching verified optimizer bits on every rank."""
         rank, size = _group()
 

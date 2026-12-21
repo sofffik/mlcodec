@@ -58,18 +58,27 @@ def _next_counter(parts):
     return new
 
 
-def _encode_parts(kind, groups, prev, grads, new, level, threads):
+def _encode_parts(kind, groups, prev, grads, new, level, threads, adaptive=False):
     if kind not in KINDS:
         raise ValueError("unknown replay kind %r" % (kind,))
     dt, ns, parts = KINDS[kind]
     header = {"format": FORMAT, "kind": kind, "groups": [], "tensors": []}
+    balanced = level == "balanced"
+    if adaptive:
+        level = "adaptive"
+    elif balanced:
+        level = 1
     blobs, off = [], 0
     seen = set()
 
-    def add(a, ref=None):
+    def add(a, ref=None, *, fast=False):
         nonlocal off
         profile = level
-        if level == "adaptive":
+        if fast:
+            # Level 0 tries the sparse bitmap directly. Level 1 also encodes
+            # the full array and compares multiple complete representations.
+            profile = 0
+        elif level == "adaptive":
             # Dense gradients favor fast encoding. Use the compact profile for
             # structured low-precision gradients and mostly exact predictions.
             profile = 0
@@ -108,19 +117,23 @@ def _encode_parts(kind, groups, prev, grads, new, level, threads):
             ent = {"name": name, "group": gi, "shape": list(np.shape(q["w"])), "n": int(g.size), "parts": {}}
             # Only drop a low half when every bit is zero, including NaN payloads.
             # Reduce first to avoid a temporary uint32 array as large as the gradient.
-            if not (np.bitwise_or.reduce(g.view(np.uint32), initial=0) & 0xFFFF):
+            bits = g.view(np.uint32)
+            # Most full-precision gradients fail the low-half test immediately.
+            # A successful test still checks every word, including the tail.
+            if not g.size or not ((bits[0] & 0xFFFF) or (np.bitwise_or.reduce(bits) & 0xFFFF)):
                 ent["grad_dtype"] = "bfloat16"
-                ent["parts"]["g"] = add(as_bf16((g.view(np.uint32) >> 16).astype(np.uint16)))
+                ent["parts"]["g"] = add(as_bf16((bits >> 16).astype(np.uint16)))
             else:
                 ent["grad_dtype"] = "float32"
                 ent["parts"]["g"] = add(g)
+            fast = balanced and g.size >= 4096 and ent["grad_dtype"] == "float32"
             for k in parts:
                 if k not in rp:
                     continue
                 x = np.ascontiguousarray(q[k], np.float32).reshape(-1)
                 if x.size != g.size:
                     raise ValueError("%s/%s has %d values, expected %d" % (name, k, x.size, g.size))
-                ent["parts"][k] = add(x, ref=rp.pop(k))
+                ent["parts"][k] = add(x, ref=rp.pop(k), fast=fast)
             header["tensors"].append(ent)
     hb = json.dumps(header, separators=(",", ":")).encode()
     if len(hb) > _MAX_HEADER:

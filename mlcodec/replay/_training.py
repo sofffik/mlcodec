@@ -19,6 +19,13 @@ _DTYPES = ("bool", "uint8", "int8", "int16", "int32", "int64", "float16",
            "bfloat16", "float32", "float64", "complex64", "complex128")
 
 
+def _integer_tuple_data(values):
+    # Python's RNG contains hundreds of plain ints. The JSON codec handles
+    # these directly. Check every type so nested tags still go through pack
+    # and unpack, even if a single value at the end needs special handling.
+    return len(values) >= 64 and all(type(v) is int for v in values)
+
+
 def _encode(state):
     """Small typed JSON tree followed by dense raw bytes, with no object loader."""
     import torch
@@ -31,6 +38,8 @@ def _encode(state):
             # Some schedulers use infinity as their initial best score.
             return ["float", x.hex()]
         if type(x) in (list, tuple):
+            if type(x) is tuple and _integer_tuple_data(x):
+                return ["tuple", x]
             return ["list" if type(x) is list else "tuple", [pack(v) for v in x]]
         for tag, cls in _MAPS.items():
             if type(x) is cls:
@@ -74,6 +83,8 @@ def _decode(blob):
         if tag == "float":
             return float.fromhex(value)
         if tag in ("list", "tuple"):
+            if tag == "tuple" and type(value) is list and _integer_tuple_data(value):
+                return tuple(value)
             return (tuple if tag == "tuple" else list)(unpack(v) for v in value)
         if tag in _MAPS:
             result = _MAPS[tag]()

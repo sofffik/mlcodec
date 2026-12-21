@@ -3,6 +3,8 @@ Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0 (LICENSE.md).
 """
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from copy import copy
+from itertools import islice
 from threading import Condition, Event, Thread, current_thread
 
 from ._backend import DecodeError
@@ -13,12 +15,14 @@ from ._store import _can_overlap, check_number
 class AsyncWriter:
     """Use Replay.async_writer() to create and drain a writer."""
 
-    def __init__(self, run, limit, parent):
+    def __init__(self, run, limit, parent, commit_every):
         self._run = run
         self._limit = limit
         self._owner = current_thread()
         self._step = run.step
         self._committed = run.step
+        self._commit_every = commit_every
+        self._flush_to = run.step
         self._settings = parent["settings"]
         self._digest = parent["digest"]
         self._last = run._cached_parent(parent)
@@ -64,26 +68,40 @@ class AsyncWriter:
             finally:
                 self._finished.set()
 
+    def _commit(self, jobs):
+        # Advance only a private cursor inside the transaction. A checkpoint
+        # (including a byte-limit checkpoint) can fall anywhere in the group.
+        run = self._run
+        work = copy(run) if len(jobs) > 1 else run
+        with run._store.transaction(write=True) as db:
+            for index, (number, _, update, prepared) in enumerate(jobs):
+                parent = work._parent(db)
+                if not index and (parent["digest"], parent["settings"]) != (self._digest, self._settings):
+                    raise DecodeError("the recorded parent changed during background writing")
+                last = index + 1 == len(jobs)
+                node, digest = work._append(db, parent["base"], number, *update, prepared=prepared,
+                                            sync_directory=last)
+                if not last:
+                    work._cursor = (number, node)
+        return node, digest
+
     def _write_loop(self):
-        # Keep the active job at the front until the SQLite transaction commits.
+        # Active jobs count against the queue limit through SQLite commit.
         run = self._run
         while True:
-            with self._condition:
-                self._condition.wait_for(lambda: self._jobs or self._closing)
-                if not self._jobs:
-                    return
-                number, prev, update, prepared = self._jobs[0]
             try:
-                with run._store.transaction(write=True) as db:
-                    parent = run._parent(db)
-                    if (parent["digest"], parent["settings"]) != (self._digest, self._settings):
-                        raise DecodeError("the recorded parent changed during background writing")
-                    node, digest = run._append(db, parent["base"], number, *update, prepared=prepared)
+                with self._condition:
+                    self._condition.wait_for(lambda: self._closing or self._flush_to > self._committed
+                                             or len(self._jobs) >= self._commit_every)
+                    if not self._jobs:
+                        return
+                    jobs = list(islice(self._jobs, min(len(self._jobs), self._commit_every)))
+                node, digest = self._commit(jobs)
             except BaseException as exc:
                 with self._condition:
-                    # prev is the last successfully recorded state. No disk read
-                    # or PyTorch call is needed on the failing worker.
-                    self._failure = exc, prev
+                    # The first parent is the last durable state, including
+                    # when a later member has already written a payload.
+                    self._failure = exc, self._jobs[0][1] if self._jobs else self._last
                     for _, _, _, future in self._jobs:
                         if future is not None:
                             future.cancel()
@@ -91,13 +109,15 @@ class AsyncWriter:
                     self._condition.notify_all()
                 return
             with self._condition:
+                number, update = jobs[-1][0], jobs[-1][2]
                 run._cursor = (number, node)
                 run._training_blob = update.training
                 self._committed = number
                 self._settings = update.settings
                 self._digest = digest
-                self._jobs.popleft()
-                del prev, update, prepared
+                for _ in range(len(jobs)):
+                    self._jobs.popleft()
+                del jobs, update
                 self._condition.notify_all()
 
     def _recover(self):
@@ -113,7 +133,7 @@ class AsyncWriter:
             raise recovery from exc
         raise exc
 
-    def _wait(self, limit):
+    def _wait(self, limit, *, flush=False):
         if current_thread() is not self._owner:
             raise RuntimeError("use the async writer on its training thread")
         if self._closing or self._reported:
@@ -121,6 +141,9 @@ class AsyncWriter:
         if self._recording:
             raise RuntimeError("cannot record or flush inside an optimizer update")
         with self._condition:
+            if flush and self._jobs:
+                self._flush_to = self._step
+                self._condition.notify_all()
             self._condition.wait_for(lambda: len(self._jobs) < limit or self._failure is not None)
             failed = self._failure is not None
         if failed:
@@ -184,7 +207,7 @@ class AsyncWriter:
 
     def flush(self):
         """Wait for all accepted steps to commit. Propagate any background error."""
-        self._wait(1)
+        self._wait(1, flush=True)
         return self.committed_step
 
     def _close(self):

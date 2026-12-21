@@ -194,7 +194,7 @@ Where floats hide no whole numbers it is level with pcodec and OpenZL, and pcode
 in pcodec was reported to its maintainer ([pcodec#435](https://github.com/pcodec/pcodec/issues/435)); a fix is in
 preparation. Write-up: [docs/HIDDEN_WHOLE_NUMBERS.md](docs/HIDDEN_WHOLE_NUMBERS.md).
 
-### 7. MLCodec Replay 1.1 · Training history for PyTorch
+### 7. MLCodec Replay 1.2 · Training history for PyTorch
 
 [MLCodec Replay](replay/README.md) is also a standalone package. From this checkout, run
 `python -m pip install ./replay` and `import mlcodec_replay as replay`. The full installation
@@ -221,7 +221,11 @@ mlcodec-replay demo demo-history --advanced --output studio.html
 mlcodec-replay ui demo-history --open
 ```
 
-The 1.1 demo triggers a safe retry on an isolated branch and ranks Bayesian trials.
+Replay 1.2 uses faster lossless compression for large FP32 corrections.
+[Background commits](replay/STORAGE.md#background-groups) can share a transaction
+across several updates. Each step remains independently selectable after commit.
+
+The demo triggers a safe retry on an isolated branch and ranks Bayesian trials.
 The [training guard](replay/GUARD.md) detects anomalies while training. Explore
 [adaptive storage](replay/STORAGE.md), [bounded history](replay/RETENTION.md),
 [framework adapters](replay/INTEGRATIONS.md) and [CPU DDP](replay/DISTRIBUTED.md).

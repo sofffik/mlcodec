@@ -1,4 +1,4 @@
-# MLCodec Replay 1.1 — Time Travel for Neural Networks
+# MLCodec Replay 1.2 — Time Travel for Neural Networks
 
 Record each PyTorch optimizer update and revisit its exact FP32 weights and
 optimizer tensors. For each delta, Replay stores the gradient, predicts the
@@ -13,7 +13,22 @@ Those corrections preserve the original bits even when the kernels round differe
 | Test a different learning rate on one gradient | [Preview the update](#try-another-learning-rate-without-a-second-backward-pass) with `what_if()`. |
 | Choose optimizer settings on a validation set | [Run a grid search](#compare-training-branches) from the same saved step and select a winning branch. |
 
-## New in 1.1
+## Faster recording in 1.2
+
+Indexed histories use a balanced compression profile by default. It reduces
+CPU work on large FP32 corrections at a small potential cost in storage.
+Keep `level=1` on creation and reopen to use the 1.1 policy. The underlying
+v1 step format, checksum verification and optimizer math are unchanged.
+
+The optional [background group writer](STORAGE.md#background-groups)
+combines several updates in one SQLite commit. Set `commit_every` only
+when you can replay uncommitted batches. Synchronous `record()` and
+per-step background publication remain available.
+
+See [the 1.2 recording measurements and tradeoffs](https://github.com/sofffik/mlcodec/tree/feature/standalone-replay/replay/checks#recording-performance-in-12)
+for side-by-side CPU timings, disk usage and crash recovery.
+
+## Local walkthrough and guides
 
 [Run the local notebook](Replay_Local.ipynb) after installing the package,
 PyTorch and Jupyter. The Russian walkthrough injects a bad update, automatically
@@ -444,6 +459,11 @@ with run.async_writer(max_pending=2) as writer:
     durable_step = writer.flush()   # leaving the context also waits
 assert run.step == durable_step
 ```
+
+To reduce commit overhead for small models, try
+`run.async_writer(max_pending=8, commit_every=4)`. A group becomes visible
+together after four steps or an earlier flush. Eight queued updates can
+use substantial RAM on a large model.
 
 The trainer takes CPU snapshots and runs the optimizer. One background
 writer publishes steps in order. With at least two queue slots and a spare CPU

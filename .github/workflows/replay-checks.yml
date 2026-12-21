@@ -15,7 +15,8 @@ on:
       - replay/checks/requirements-sdk.txt
       - benchmarks/replay_soak.py
       - benchmarks/replay_transformer.py
-      - tests/test_replay_distributed.py
+      - tests/test_replay*.py
+      - tests/test_format_frozen.py
       - src_c/replay.c
       - src_c/fdl4*
       - build_lib.py
@@ -28,6 +29,9 @@ jobs:
   gloo:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    env:
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,9 +42,13 @@ jobs:
       - name: Install PyTorch CPU and build standalone Replay
         run: |
           python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install numpy==1.26.4 ./replay
+          python -m pip install numpy==1.26.4 ./replay pytest
       - name: Compare recovered workers with uninterrupted DDP over Gloo
         run: python tests/test_replay_distributed.py --installed -v TestDistributed.test_gloo_ddp
+      - name: Verify the checkout, standalone interchange and frozen v1 bytes
+        run: |
+          python build_lib.py
+          python -m pytest -q -rs tests/test_replay*.py tests/test_format_frozen.py
 
   standalone:
     runs-on: ubuntu-24.04
@@ -72,6 +80,7 @@ jobs:
       - name: Recover from an abrupt exit and check a transformer restart
         run: |
           python benchmarks/replay_soak.py --installed --steps 1000
+          python benchmarks/replay_soak.py --installed --steps 1000 --commit-every 4
           python benchmarks/replay_transformer.py --background
       - name: Exercise the digits experiment and both Studio modes in Chromium
         run: |

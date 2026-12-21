@@ -33,8 +33,15 @@ def _same_state(previous, live):
             return False
         for key, a in parts.items():
             b = other[key]
-            if (a.dtype != b.dtype or a.shape != b.shape
-                    or not np.array_equal(a.view(np.uint32), b.view(np.uint32))):
+            if a.dtype != b.dtype or a.shape != b.shape:
+                return False
+            # For counters, biases and other small arrays, comparing two
+            # bounded byte strings costs less than NumPy's elementwise
+            # comparison and reduction. Avoid copying large weight tensors.
+            if a.nbytes <= 16 * 1024:
+                if a.tobytes() != b.tobytes():
+                    return False
+            elif not np.array_equal(a.view(np.uint32), b.view(np.uint32)):
                 return False
     return True
 

@@ -7,6 +7,7 @@ package, or run against the compiled checkout by default.
 Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0 (LICENSE.md).
 """
 import argparse
+from contextlib import nullcontext
 from importlib.metadata import version
 import json
 import os
@@ -83,23 +84,42 @@ class Session:
                     raise AssertionError("step %d, tensor %s/%s differs" % (step, name, key))
 
 
-def prefix(api, path, split):
+def recording(run, args):
+    if args.commit_every == 1:
+        return nullcontext(run)
+    return run.async_writer(max_pending=2 * args.commit_every, commit_every=args.commit_every)
+
+
+def boundary(args):
+    return (args.crash_step - 1) // args.commit_every * args.commit_every
+
+
+def prefix(api, path, args):
+    split = boundary(args)
     session = Session(api)
     run = api.Replay.create(path, session.opt, session.model.named_parameters(),
                             training=session.context, checkpoint_interval=INTERVAL,
                             adaptive=True, threads=1)
     start = perf_counter()
-    for _ in range(split):
-        session.update(run)
-    print(json.dumps({"seconds": perf_counter() - start}), flush=True)
-    session.update(run, crash=True)
+    with recording(run, args) as writer:
+        for _ in range(split):
+            session.update(writer)
+        if writer is not run:
+            writer.flush()
+        print(json.dumps({"seconds": perf_counter() - start}), flush=True)
+        # The last incomplete group is accepted only in memory. Exit inside
+        # after_step, before the crash step itself can complete that group.
+        for _ in range(split + 1, args.crash_step):
+            session.update(writer)
+        session.update(writer, crash=True)
     raise AssertionError("the simulated crash did not occur")
 
 
 def exercise(api, args, path):
-    split = args.crash_step - 1
+    split = boundary(args)
     command = [sys.executable, str(Path(__file__).resolve()), "--prefix", str(path),
                "--steps", str(args.steps), "--crash-step", str(args.crash_step)]
+    command.extend(["--commit-every", str(args.commit_every)])
     if args.installed:
         command.append("--installed")
     child = subprocess.run(command, stdout=subprocess.PIPE, text=True, timeout=max(120, split))
@@ -115,8 +135,9 @@ def exercise(api, args, path):
         raise AssertionError("uncommitted or lost update")
     contexts = {split: session.context.capture()}
     start = perf_counter()
-    for _ in range(split, args.steps):
-        session.update(run)
+    with recording(run, args) as writer:
+        for _ in range(split, args.steps):
+            session.update(writer)
     suffix_seconds = perf_counter() - start
     contexts[args.steps] = session.context.capture()
     size = run.storage()
@@ -130,6 +151,8 @@ def exercise(api, args, path):
     # Read one interval at a time to keep reference memory bounded.
     plain = Session(api)
     initial = plain.validation_mse()
+    if split == 0 and plain.context.capture() != contexts[0]:
+        raise AssertionError("initial training context differs")
     plain_seconds = 0.
     for start_step in range(0, args.steps + 1, INTERVAL):
         numbers = range(max(1, start_step), min(start_step + INTERVAL, args.steps + 1))
@@ -159,6 +182,8 @@ def exercise(api, args, path):
         "package": version("mlcodec-replay") if args.installed else "checkout",
         "device": "cpu", "threads": 1, "optimizer": "AdamW", "checkpoint_interval": INTERVAL,
         "parameters": sum(p.numel() for p in plain.model.parameters()), "batch_size": 64,
+        "writer": "sync" if args.commit_every == 1 else "async",
+        "commit_every": args.commit_every, "max_pending": 2 * args.commit_every if args.commit_every > 1 else 0,
         "steps": args.steps, "crash_during_step": args.crash_step, "resumed_step": split,
         "states_verified_including_initial": len(checks), "byte_identical_updates": args.steps,
         "equal_training_context_steps": list(contexts), "branch_retry_from": anchor,
@@ -174,6 +199,8 @@ def main():
     parser.add_argument("--installed", action="store_true")
     parser.add_argument("--steps", type=int, default=1000)
     parser.add_argument("--crash-step", type=int)
+    parser.add_argument("--commit-every", type=int, default=1,
+                        help="1 for sync, larger values for background groups with two groups of queue capacity")
     parser.add_argument("--json", type=Path, help="new file for the measured result")
     parser.add_argument("--prefix", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -181,6 +208,8 @@ def main():
         args.crash_step = max(2, args.steps // 2)
     if not 2 <= args.crash_step <= args.steps:
         parser.error("require 2 <= crash step <= total steps")
+    if not 1 <= args.commit_every <= args.steps:
+        parser.error("require 1 <= commit interval <= total steps")
     if args.json and args.json.exists():
         parser.error("choose a new JSON output file")
     if args.installed:
@@ -190,7 +219,7 @@ def main():
         from mlcodec import replay as api
     torch.set_num_threads(1)
     if args.prefix:
-        prefix(api, args.prefix, args.crash_step - 1)
+        prefix(api, args.prefix, args)
     with TemporaryDirectory() as tmp:
         result = exercise(api, args, Path(tmp) / "history")
     report = json.dumps(result, indent=2, allow_nan=False)
