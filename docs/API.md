@@ -290,30 +290,30 @@ trainer.add_callback(HuggingFaceMLCodecCallback(base=base_state_dict, level=1))
 
 ## 8. `mlcodec.replay`
 
-Exact per-step checkpoints (MATH.md section 11). Not re-exported from `mlcodec`; needs the `mlreplay` library.
+See [Replay](../replay/README.md) for installation, a runnable example and the limits of recovery.
+The full package exposes `mlcodec.replay`. The standalone package exposes `mlcodec_replay`.
+Both use the same native libraries and step format.
 
-A **state** is `{tensor name: {"w", "m", "v"}}` (AdamW / Adam) or `{"w", "buf"}` / `{"w"}` (SGD), float32 numpy
-arrays. Kinds: `adamw_fused`, `adamw_fused32`, `adamw_foreach`, `sgd_fused`, `sgd_foreach` (`KINDS`,
-`replay.py:36`).
+A state maps each parameter name to NumPy arrays. `w` holds FP32 weights. Adam adds FP32
+`m` and `v` together on the first update. SGD may include `buf` for momentum.
+Recorder states include an Adam `step` array of shape `(1,)` with dtype float32 or float64.
+The original base must supply the counter for each parameter before resuming Adam.
+Supported recipes are `adamw_fused`, `adamw_fused32`, `adamw_foreach`, `sgd_fused` and `sgd_foreach`.
 
-| function / class (`replay.py` line) | meaning |
+| Function or class | Behaviour |
 |---|---|
-| `scalars(kind, hp, step=None, first=False) -> ndarray` (62) | the per-step numbers of one parameter group. `hp`: `lr`, `betas`, `eps`, `weight_decay` or `lr`, `momentum`, `dampening`, `weight_decay`, `nesterov`; `step` = the step count after this update; `first` = SGD has no buffer yet. `ValueError` for an unknown kind |
-| `replay(kind, sc, prev, g) -> dict` (85) | one step on the CPU; `prev` the state of one tensor, `g` its gradient. `ValueError` on size mismatches |
-| `encode_step(kind, groups, prev, grads, new, level=1, threads=None) -> bytes` (118) | one step file in memory; `groups = [{"scalars": ..., "names": [...]}]` |
-| `save_step(path, kind, groups, prev, grads, new, level=1, threads=None, fsync=False) -> int` (150) | writes it; returns the size |
-| `load_step(src, prev, threads=None) -> state` (187) | `src` a path or bytes; returns the state after the step; tensors without a gradient are carried over. `DecodeError` for any damage, a missing tensor, or the wrong previous state |
-| `step_info(src) -> dict` (216) | the header: kind, groups, tensors, part sizes |
-| `choose_kind(candidates, meta, prev, grads, new, sample=65536) -> str` (222) | the recipe that reproduces the most sampled values bit for bit |
-| `class TorchStepRecorder(optimizer, names=None, level=1, threads=None)` (239) | records a torch `AdamW`, `Adam` (no weight decay) or `SGD`. `state()`, `before_step()` (after `backward()`), `save(path, fsync=False) -> int` (after `optimizer.step()`). `ValueError` for unsupported options, non-float32 parameters, another optimizer, or the first AdamW step; `RuntimeError` if `save` precedes `before_step` |
-| `apply_state(optimizer, state, names=None)` (306) | copies a state back into a live optimizer |
-
-```python
-import mlcodec.replay as R
-rec = R.TorchStepRecorder(opt, model.named_parameters())
-loss.backward(); rec.before_step(); opt.step(); rec.save("step01001.mlrs")
-new_state = R.load_step("step01001.mlrs", prev_state)
-```
+| `TorchStepRecorder(optimizer, names=None, level=1, threads=None)` | Wrap AdamW, Adam without weight decay, or SGD. Use `state()` for the base. Call `before_step()` after processing gradients, then `save(path, fsync=False)` after one update. |
+| `save_base(path, state, fsync=False) -> int` | Atomically write a NumPy archive and return its byte length. |
+| `load_base(path) -> state` | Load a base with pickling disabled. |
+| `restore(base, steps, threads=None) -> state` | Read a base path and apply consecutive step paths or byte strings in the supplied order. |
+| `apply_state(optimizer, state, names=None)` | Validate names, parts and shapes, then restore parameters and optimizer tensors. Model buffers and optimizer settings are separate. |
+| `scalars(kind, hp, step=None, first=False) -> ndarray` | Compute group constants. Pass the Adam count after this update, or `first=True` for SGD initializing a momentum buffer. |
+| `replay(kind, sc, prev, g) -> dict` | Predict the updated FP32 arrays of one parameter on CPU. |
+| `encode_step(kind, groups, prev, grads, new, level=1, threads=None) -> bytes` | Encode one step with `groups = [{"scalars": ..., "names": [...]}]`. |
+| `save_step(path, kind, groups, prev, grads, new, level=1, threads=None, fsync=False) -> int` | Atomically write the step and return its byte length. |
+| `load_step(src, prev, threads=None) -> state` | Accept a path or bytes. Unchanged tensors are shared with `prev`. Validation or checksum failures raise `DecodeError`. |
+| `step_info(src) -> dict` | Validate the header and offsets without decoding payloads. |
+| `choose_kind(candidates, meta, prev, grads, new, sample=65536) -> str` | Choose the recipe reproducing the most sampled values bit for bit. |
 
 ---
 

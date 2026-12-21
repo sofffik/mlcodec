@@ -1,4 +1,4 @@
-"""Build hooks for the mlcodec package: compile the fdl4 library into mlcodec/_lib during the build, and tag the wheel for the
+"""Build hooks for mlcodec and mlcodec-replay. Compile the native libraries under _lib and tag the wheel for the
 platform (the library is native code, but it does not use the Python C API, so one wheel works for every Python 3).
 Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md).
 """
@@ -20,8 +20,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 class BuildPyWithLib(build_py):
     def run(self):
-        subprocess.check_call([sys.executable, os.path.join(HERE, 'build_lib.py')])
-        stale = os.path.join(self.build_lib, 'mlcodec', '_lib')   # files left by an earlier build must not ship
+        standalone = 'mlcodec_replay' in self.packages
+        args = ['--replay-only'] if standalone else []
+        subprocess.check_call([sys.executable, os.path.join(HERE, 'build_lib.py')] + args)
+        package = 'mlcodec_replay' if standalone else 'mlcodec'
+        stale = os.path.join(self.build_lib, package, '_lib')  # files left by an earlier build must not ship
         if os.path.isdir(stale):
             shutil.rmtree(stale)
         super().run()

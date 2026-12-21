@@ -738,7 +738,7 @@ Consequences:
    the block is decoded through a version-0 header (`mlcodec/__init__.py:437-445`).
 5. Raw (non-float) payloads carry a BLAKE2b-128 digest in the footer (`mlcodec/__init__.py:516`).
 6. Other containers: `MLRSTEP1` and `MLCVERS1` protect their JSON header with a 64-bit BLAKE2b
-   (`mlcodec/replay.py:147,163`; `mlcodec/versions.py:386,397`); `MLCVERS1` also digests each version's payload and
+   (`mlcodec/replay/_step.py`; `mlcodec/versions.py:386,397`); `MLCVERS1` also digests each version's payload and
    verifies two position-weighted sums of the rebuilt weights; `FDLGGUF1` verifies the SHA-256 of every rebuilt
    file (`mlcodec/gguf_repo.py:734-739`); `FDLRULE1` has no checksum of its own, and its bit-packed integer
    streams (section 12.5) have none at all; `FDLI` (version 2) stores a 64-bit checksum of the original bytes and also
@@ -845,7 +845,7 @@ dense large pretraining (6.9B): no gain" as closed, and CHANGELOG.md (0.2.11) gi
 A checkpoint after every step, coded as a delta of the previous one, costs several bytes per parameter because
 every weight moved. But the new state is a deterministic function of the old state and the gradient. Store the
 gradient; let the reader recompute the step; store only the correction between that recomputation and the state
-the GPU actually produced (`mlcodec/replay.py:1-29`).
+the GPU actually produced (`mlcodec/replay/__init__.py`).
 
 $$\text{state}_{t} = \operatorname{Dec}\bigl(\text{blob};\ \text{ref} = F(\text{state}_{t-1},\, g_t,\, \text{sc}_t)\bigr)$$
 
@@ -853,15 +853,15 @@ where $F$ is the C replay (`src_c/replay.c`), $\text{sc}_t$ the per-step scalars
 
 ### 11.2 What is stored
 
-Per tensor (`mlcodec/replay.py:118-147`):
+Per tensor (`mlcodec/replay/_step.py`):
 
 - the gradient, losslessly: as bfloat16 (the high halves) **only if** every float32 gradient value has a zero low
-  half (`_is_bf16_valued`, `replay.py:114-115`; this is the case under bfloat16 autocast), otherwise as float32;
+  half (common under bfloat16 autocast), otherwise as float32;
 - for each state part ($w$, $m$, $v$, or $w$, buf): the fdl4 stream of the real new value against the replayed
   one (the correction);
 
 plus, per parameter group, the scalars as C99 hex strings, in a JSON header protected by a 64-bit BLAKE2b
-(`replay.py:131`, `147`).
+(`_encode_parts` in `mlcodec/replay/_step.py`).
 
 ### 11.3 The recipes
 
@@ -894,7 +894,7 @@ $w' = \operatorname{fma}(-\eta, \text{direction}, w)$.
 
 Every output passes through `canon` (`replay.c:21-24`): a NaN becomes the one quiet NaN `0x7FC00000`.
 
-The scalars are computed by the writer (`scalars`, `mlcodec/replay.py:62-82`) and stored; the reader never
+The scalars are computed by the writer (`scalars`, `mlcodec/replay/_native.py`) and stored; the reader never
 evaluates a power.
 
 ### 11.4 Why the result is bit-exact

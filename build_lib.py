@@ -1,4 +1,5 @@
-"""Build the C libraries of the Python package into mlcodec/_lib/:
+"""Build the C libraries of the Python package into mlcodec/_lib/.
+The standalone --replay-only build needs only fdl4 and mlreplay in mlcodec_replay/_lib/.
   fdl4      (src_c/fdl4.c)    the codec; whole-number arithmetic only, so every compiler writes and reads the same bytes
   mlreplay  (src_c/replay.c)  the optimizer-step replay of mlcodec.replay; floating point, built so that every CPU gives
                               the same bits: -ffp-contract=off (no fused multiply-add the source does not ask for), no
@@ -20,7 +21,8 @@ import subprocess
 import sys
 
 here = os.path.dirname(os.path.abspath(__file__))
-outdir = os.path.join(here, 'mlcodec', '_lib')
+replay_only = '--replay-only' in sys.argv
+outdir = os.path.join(here, 'mlcodec_replay' if replay_only else 'mlcodec', '_lib')
 os.makedirs(outdir, exist_ok=True)
 for old in os.listdir(outdir):                      # keep only the libraries themselves in the package
     os.remove(os.path.join(outdir, old))
@@ -67,10 +69,13 @@ def build(src, base, opt):
 
 
 keep = {build('fdl4.c', 'fdl4', ['-O3', '-ffp-contract=off']),
+        build('replay.c', 'mlreplay', ['-O2', '-ffp-contract=off', '-fno-fast-math'] + fma_flags())}
+if not replay_only:
+    keep.update({
         build('fdli.c', 'fdli', ['-O3']),
-        build('replay.c', 'mlreplay', ['-O2', '-ffp-contract=off', '-fno-fast-math'] + fma_flags()),
-        build('ggufq.c', 'ggufq', ['-O2', '-ffp-contract=off', '-fno-fast-math'] + fma_flags()),   # fma only where the source writes it
-        build('fdlr.c', 'fdlr', ['-O2', '-ffp-contract=off', '-fno-fast-math'])}
+        build('ggufq.c', 'ggufq', ['-O2', '-ffp-contract=off', '-fno-fast-math'] + fma_flags()),
+        build('fdlr.c', 'fdlr', ['-O2', '-ffp-contract=off', '-fno-fast-math']),
+    })
 for extra in os.listdir(outdir):                    # zig on Windows also writes .lib / .pdb
     if extra not in keep:
         os.remove(os.path.join(outdir, extra))

@@ -38,7 +38,7 @@ original: lower is better.
 | one model on its own, bfloat16 | 65.1-66.4 % | ZipNN 65.5-66.6 % (a tie); Hugging Face Xet 84.5-86.8 % |
 | 11 public GGUF repositories, 109 GB | **14.6 %** | Xet 81.3 % |
 | GGUF repositories when the original weights and the importance matrix are available | **0.03-0.15 %** | ggufpacker, which keeps the float file inside: 9.5-11.3 % |
-| an exact checkpoint after every optimizer step | about 1.1 bytes per parameter | 6.4-7.1 for a plain difference |
+| an exact optimizer step on sampled A100 and T4 states | 1.08–1.16 bytes per parameter | 6.27–7.21 for a plain difference |
 
 ## Quick start
 
@@ -196,9 +196,17 @@ preparation. Write-up: [docs/HIDDEN_WHOLE_NUMBERS.md](docs/HIDDEN_WHOLE_NUMBERS.
 
 ### 7. Exact checkpoints after every step (experimental, `mlcodec.replay`)
 
-The optimizer step is replayed in C — matching the arithmetic of PyTorch's fused AdamW kernel — and only the
-correction against the GPU's real result is stored, with the step's gradient: about 1.1 bytes per parameter per step,
-against 6.4-7.1 for a plain difference. Replay bits are identical on Linux x86-64, Linux ARM64, macOS and Windows.
+[MLCodec Replay](replay/README.md) is also a standalone package. From this checkout, run
+`python -m pip install ./replay` and `import mlcodec_replay as replay`. The full installation
+supports `from mlcodec import replay` with the same step format and API.
+
+Record a base and then the gradient and corrections for each update. Replay recovers FP32
+parameters, moments and per-parameter Adam counters from the first update onward. Save the
+scheduler, RNG, data position and model buffers separately to resume an entire training run.
+
+On [ten sampled GPU captures](research/finish/results/replay_shipped_results.txt), each step took
+1.08–1.16 bytes per parameter. Run the [training benchmark](benchmarks/replay_training.py) to
+measure every parameter and verify the next update after restoration on your own hardware.
 
 ### 8. Many fine-tunes of one base on one GPU (experimental, `mlcodec.versions`)
 

@@ -21,7 +21,7 @@ Copyright Sofia Budman. Private, not published. Format not frozen. Talk to a pat
 | Reference kept CODED (`ref_coded=True`), in memory or in one coded scratch file; each tensor decoded only when the next save needs it | `mlcodec/torch_ckpt.py` | working, tested |
 | Whole-number front end: float data that is really `reference + n * step`, found from the values alone (`mlcodec.rules`) | `mlcodec/rules.py` | working, tested, measured on real ERA5 |
 | GGUF repo mode: every quant of a model against one reference file, the block law stored as a difference from llama.cpp's own search | `mlcodec/gguf_repo.py`, `src_c/ggufq.c` | working; `research/gguf/run3_11repos_results.txt` (11-repo run) |
-| Exact per-step checkpoints: C replay of the optimizer step + stored correction (`mlcodec.replay`) | `src_c/replay.c`, `mlcodec/replay.py` | working, bit-identical on 4 platforms |
+| Exact per-step checkpoints: C replay of the optimizer step + stored correction (`mlcodec.replay`) | `src_c/replay.c`, `mlcodec/replay/`, [standalone package](replay/README.md) | C replay verified on 4 platforms, standalone tested on Linux x86-64 |
 | Many model versions on one GPU, bit-exact switch with a Triton kernel (`mlcodec.versions`) | `mlcodec/versions.py` | working on T4 / L4 |
 | Paper draft | `paper/mlcodec.tex` | draft |
 

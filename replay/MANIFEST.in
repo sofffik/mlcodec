@@ -1,0 +1,3 @@
+include _build.py build_lib.py LICENSE.md COMMERCIAL.md AUTHORS
+include src_c/fdl4.c src_c/fdl4_tpl.h src_c/replay.c
+prune mlcodec_replay/_lib

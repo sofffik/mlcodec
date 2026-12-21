@@ -2,6 +2,17 @@
 
 All notable changes to `mlcodec` are recorded here.
 
+## Unreleased - standalone Replay
+
+- Install just [Replay](replay/README.md) with `python -m pip install ./replay`. The standalone
+  package and `mlcodec.replay` share the same implementation and frozen `MLRSTEP1` format.
+- Record from the first Adam update, including parameters with delayed gradients. The recorder
+  adds a per-parameter `step` array to Adam states. Restoring moments into PyTorch now requires
+  this counter. Supply the original counts when migrating an older base.
+- Save a NumPy base and restore an ordered sequence of steps. Files are replaced atomically.
+  Read one compressed stream at a time and decode BF16 gradients without importing PyTorch.
+- Add a PyTorch training benchmark with bitwise verification of the next update after recovery.
+
 ## Format version 1 frozen - 2026-12-03 (tag `format-v1`)
 
 - Decided by the author on 2026-12-03 together with the merges of the branches `finish`, `rules-c` and `ints-speed`

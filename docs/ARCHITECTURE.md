@@ -15,7 +15,7 @@ each stage is in [MATH.md](MATH.md); signatures are in [API.md](API.md).
  | st.py         safetensors <-> FDLT0001                            |     |   fdl4_predict          |
  | integrations.py, hooks.py   adapters over the three above         |     +-------------------------+
  | rules.py      whole-number front end, FDLRULE1                    | --> (fdl4, through compress)
- | replay.py     step files MLRSTEP1                                 | --> | replay.c -> mlreplay    |
+ | replay/       step files MLRSTEP1                                 | --> | replay.c -> mlreplay    |
  | versions.py   ladder + GPU kernels, MLCVERS1                      |     (torch / Triton, no C)
  | gguf_repo.py  repo container FDLGGUF1                             | --> | ggufq.c + ggufq_tables.h|
  | gguf_parse.py strict GGUF reader                                  |     |   -> ggufq              |
@@ -28,7 +28,7 @@ each stage is in [MATH.md](MATH.md); signatures are in [API.md](API.md).
 `mlcodec/ints.py` (added by commit `abd076b`, not in the diagram) is the ctypes wrapper of `fdli`;
 `torch_ckpt.py` calls it for integer and boolean tensors and `rules.py` for the whole numbers.
 
-The Python layer reaches C through `ctypes` only (`mlcodec/__init__.py:27-39`, `mlcodec/replay.py:42-59`,
+The Python layer reaches C through `ctypes` only (`mlcodec/_tensor.py`, `mlcodec/replay/_native.py`,
 `mlcodec/_ggufq.py:14-40`). There is no extension module and no use of the Python C API; one wheel serves every
 Python 3 on a platform (`setup.py:1-3`, `36-39`). Libraries are looked for in `$FDL4_LIB_DIR`, then
 `mlcodec/_lib/`, then `mlcodec/`.
@@ -82,8 +82,9 @@ scratch file (`_DiskRef`, `torch_ckpt.py:1096-1179`), or coded (`_CodedRef`, `to
 buffers in memory or one scratch file, each tensor decoded when the next save reads it, with a least-recently-used
 cache of decoded tensors).
 
-`mlcodec.replay` is a different series format: each step file needs the *state* before it (not the file), and a
-chain starts from a full checkpoint.
+Each `mlcodec.replay` step requires the previous state. A chain starts from a base saved with
+`save_base` or an equivalent in-memory state. `replay/_build.py` stages the same Python modules
+and the single-tensor backend in an independent distribution with only `fdl4` and `mlreplay` built.
 
 ### 2.4 A raw file larger than memory
 
@@ -174,7 +175,7 @@ of packed streams on the same device; a switch is a few kernel launches over the
 | `FDLT0001` | `compress_file` | a safetensors file: its header verbatim, coded tensors, JSON footer | `SPEC.md` |
 | `FDLT2CKP` v2 | `torch_save` | nested object: metadata blob (JSON or pickle), tensors, JSON footer with schema | `SPEC.md` (without `kind: "same"`, `code_dtype`, `code_shape`; see DISCREPANCIES.md 2.3) |
 | `FDL4STRM` v1 | `stream_compress` | one tensor, block by block, 48-byte header and 48-byte index entries with BLAKE2b digests | `SPEC.md` |
-| `MLRSTEP1` | `mlcodec.replay` | one optimizer step: JSON header + BLAKE2b-64, then per tensor a gradient stream and correction streams | `SPEC.md`; `mlcodec/replay.py`, MATH.md 11.2 |
+| `MLRSTEP1` | `mlcodec.replay` | one optimizer step: JSON header + BLAKE2b-64, then per tensor a gradient stream and correction streams | `SPEC.md`; `mlcodec/replay/_step.py`, MATH.md 11.2 |
 | `MLCVERS1` | `VersionStore.save` | versions of one base: JSON header + BLAKE2b-64, then per version its streams with a BLAKE2b-128 digest | `SPEC.md`; `mlcodec/versions.py` |
 | `FDLRULE1` | `rules.encode` | one float array as rule + integer streams + CRC-32 (version 3; 1, 2 read) | `SPEC.md`; `mlcodec/rules.py` |
 | `FDLGGUF1` v5 | `gguf_repo.pack` | a repository: magic, blobs, JSON manifest, its length (u64), magic again | `SPEC.md`; `mlcodec/gguf_repo.py`, `_manifest`, `_validate`. Version 5 written when no external file is given |
