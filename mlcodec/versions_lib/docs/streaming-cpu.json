@@ -1,0 +1,24 @@
+{
+  "metric": "switch plus first forward, FP16 synthetic MLP",
+  "device": "cpu",
+  "torch": "2.10.0+cpu",
+  "layers": 4,
+  "width": 256,
+  "batch": 16,
+  "results": {
+    "whole": {
+      "p50_ms": 1.2459149997994245,
+      "p95_ms": 1.4448729000832827,
+      "samples": 20,
+      "packed_bytes": 85152,
+      "peak_allocated_bytes": null
+    },
+    "serial": {
+      "p50_ms": 1.2989734996153857,
+      "p95_ms": 1.4211631500074873,
+      "samples": 20,
+      "packed_bytes": 85176,
+      "peak_allocated_bytes": null
+    }
+  }
+}

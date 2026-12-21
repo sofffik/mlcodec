@@ -13,6 +13,19 @@ Allow extra memory for decoding, activations and serving caches.
 [Read the practical guide and the math](GUIDE.md) for deployment examples, memory estimates,
 bit-exact switching and the cost of frequent version changes.
 
+[Open the Colab demo](https://colab.research.google.com/github/sofffik/mlcodec/blob/extract-mlcodec-versions/mlcodec/versions_lib/examples/Colab.ipynb) · [Run locally](examples/Colab.ipynb) · [See CPU results](docs/results.md)
+
+## Choose a workflow
+
+| Goal | Entry point | What to expect |
+|---|---|---|
+| Limit GPU storage | [Bounded cache](docs/cache.md) | `VersionStore(model, cache_bytes=...)` keeps recent deltas on device. |
+| Repeatedly switch the same pair | [Direct deltas](docs/cache.md) | `store.add_pair("a", "b")` stores one extra stream shared by both directions. |
+| Read a large archive | [Mapped reader and optional Rust validator](docs/rust.md) | `VersionStore.load(model, path, loader="auto")` validates packed offsets. |
+| Start computing before later stages finish switching | [Layer streaming](docs/streaming.md) | Experimental CUDA overlap for independent stages of an eval-mode `nn.Sequential`. |
+| Serve offline requests through vLLM | [Worker adapter](docs/vllm.md) | Experimental single-worker eager Llama or Qwen2 with native snapshots. |
+| Compare latency and memory | [Five-route benchmark](docs/benchmark.md) | Validate parameter bits and first-token logits, then compare measured latency and CUDA memory. |
+
 ## Install
 
 Install PyTorch for your hardware first. From this directory run the following.
@@ -92,17 +105,18 @@ it with explicitly calling `use(None)` before `use("b")`.
 
 ## Tests and benchmark
 
-Run from this directory after installing the package. The benchmark compares
-direct switches with explicit transitions through the base on the same synthetic
-weights. It warms both paths, synchronizes CUDA, verifies the result and reports
-median latency and peak allocated GPU memory. It measures switching separately
-from adding a version. Generation speed depends on the model and workload.
+Run from this directory. The short switch benchmark uses synthetic FP16
+weights. The comparison benchmark accepts real language model checkpoints and
+separates switching from first-token latency. Both warm up before timing.
+The streaming experiment uses a different, sequential network.
 
 ```sh
-python -m pip install ".[test]"
+python -m pip install ".[test,benchmark]"
 python -m pytest -q -rs tests
 python benchmarks/switch.py --device cpu --elements 1048576 --repeats 5
-python benchmarks/switch.py --device cuda --elements 67108864 --repeats 25
+python benchmarks/compare.py --device cpu --tiny-hf --repeats 3
+# On CUDA hardware
+python benchmarks/streaming.py --device cuda --repeats 25
 ```
 
 On a machine with Triton and no GPU, run

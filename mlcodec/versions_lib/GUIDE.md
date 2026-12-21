@@ -186,6 +186,10 @@ M_{\mathrm{packed}}=W+\sum_{i=1}^{K}D_i,
 \qquad M_{\mathrm{full}}=(K+1)W.
 $$
 
+Optional [pair shortcuts](docs/cache.md) add their packed size to this total.
+With a byte-limited cache, count only the streams currently resident when
+estimating GPU use. Host RAM must still accommodate all registered streams.
+
 The first term $W$ is the mutable working buffer. Switching back to the base
 undoes the active delta. There is no second full 16-bit base buffer on the GPU.
 `memory_bytes()` reports only the sum of the $D_i$. Budget separately for
@@ -220,13 +224,25 @@ $$
 If $L\le S$, switching can still save memory. It cannot repay the packing cost
 through load time alone.
 
+### When to prepare a pair
+
+If two versions alternate often, store a single extra stream for the signed
+16-bit difference $d_B-d_A$ modulo 65,536. Add it for A → B and subtract it for
+B → A. This reads one delta stream per transition. Keep the original deltas for
+other destinations and measure whether the saved work justifies the extra memory.
+
+The [five-route comparison](docs/benchmark.md) measures this tradeoff separately
+from the [layer overlap experiment](docs/streaming.md). A sequential pipeline can
+prepare layer $i+1$ while computing layer $i$. Its speed depends on how much
+bandwidth both operations need at once.
+
 ## Part 3. Where C++, Rust and Triton fit
 
 | Work | Current choice | What would justify a change |
 |---|---|---|
 | Calculate deltas and pack bits on CPU | Optional C++ with NumPy fallback | Compare full `add()` latency and peak RAM on real checkpoints. Keep the byte-for-byte tests. |
 | Switch GPU weights | Triton with PyTorch fallback | Test CUDA C++ if profiling shows register pressure, poor memory access or launch overhead. Compare on the same card and the same version pairs. |
-| Read and validate `.mlcv` files | Python and NumPy | Consider Rust for a bounded, streaming reader if file parsing or host memory becomes a bottleneck. Keep the existing format and verify offsets and sizes before GPU use. |
+| Read and validate `.mlcv` files | Read-only memory mapping with optional [Rust validation](docs/rust.md) | Measure total load time and host memory before moving further parsing into Rust. Both readers verify offsets and sizes before GPU use. |
 | Coordinate requests | Application code | Add a scheduler when the measured cost of frequent switches exceeds the waiting cost of grouping requests. |
 
 In one local CPU run, adding a synthetic fine-tune with 8,388,608 FP16 weights
