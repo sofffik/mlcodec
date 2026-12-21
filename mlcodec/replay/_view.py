@@ -64,7 +64,7 @@ footer{margin:18px 0}#feedback{position:fixed;bottom:20px;left:50%;transform:tra
 <body>
 <header><div class="brand"><svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true">
 <rect width="40" height="40" rx="11" fill="#7de4c8"/><path d="M20 10L7 20l13 10V10zm13 0L20 20l13 10V10z" fill="#142639"/></svg>
-<div>MLCodec <span>Replay</span></div><small>1.2</small></div>
+<div>MLCodec <span>Replay</span></div><small>1.3</small></div>
 <div class="actions"><span class="pill" id="mode"></span><button id="reload" hidden>Обновить</button><button id="verify" hidden>Проверить историю</button></div></header>
 <main>
 <noscript>Для выбора веток и шагов откройте этот файл в браузере с JavaScript.</noscript>
@@ -152,7 +152,8 @@ function load(name,step){
   const count=Object.keys(data.nodes).length;
   const bad=data.branches.reduce((a,b)=>a+Object.keys(b.errors).length,0);
   txt('mode',live?'Локальная сессия':'Автономный отчёт');
-  txt('model',data.optimizer+'   ·   '+num(data.parameters)+' параметров');
+  txt('model',data.optimizer+'   ·   '+num(data.parameters)+' параметров'+
+    (data.history_version===2?'   ·   Адаптивное сжатие':''));
   txt('note',live?'Запросы обрабатываются на этом компьютере. При выборе шага модель в процессе обучения не меняется.':
       'Снимок истории без весов. Для сравнения тензоров, создания веток и экспорта NPZ запустите mlcodec-replay ui ПУТЬ --open.');
   const stats=[['Ветки',data.branches.length],['Уникальные состояния',num(count)],['История с индексом',bytes(data.size)],
@@ -195,6 +196,14 @@ function move(i){
   txt('error',error||'');
   const fields=[['LR первой группы',num(n.lr)],...Object.entries(n.metrics).map(([k,v])=>[k,num(v)]),
     ['Контекст обучения',n.context?'Сохранён':'Нет']];
+  if(n.codecs&&!error){
+    const labels={dense:'Плотные градиенты',sparse:'Разреженные градиенты',correction:'Поправки к прогнозу',
+      delta:'Разница с прошлым шагом',predicted:'Точный прогноз',unchanged:'Без изменений'};
+    for(const [key,label] of Object.entries(labels)){
+      const size=n.codecs[key];
+      if(size)fields.push([label,key==='predicted'||key==='unchanged'?num(size/8)+' шт. · '+bytes(size):bytes(size)])
+    }
+  }
   $('fields').innerHTML=fields.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('');
   const v=value(pair),x=axis.x(step);
   txt('point',metric==='size'?bytes(v):num(v));compareAt(step,v);

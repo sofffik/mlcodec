@@ -36,7 +36,8 @@ static size_t FN(emit_fast)(Scratch *S, const uint8_t *T, const uint8_t *R, size
     for (q = 0; q < NLF; q++) { pos[q] = 0; acc[q] = 0; nb[q] = 0; ln[q] = S->lane[q]; }
 #pragma clang loop vectorize(disable) interleave(disable)
     for (i = 0; i < n; i++) {
-        unsigned L = sym[i], q2 = (unsigned)i & (NLF - 1), c = hc[map[cx[i]]][L], cl = c >> 12, rl; uint64_t rawv, fld;
+        unsigned L = delta ? sym[i] : EF(FN(rd)(T, i)), q2 = (unsigned)i & (NLF - 1);
+        unsigned c = delta ? hc[map[cx[i]]][L] : hc[0][L], cl = c >> 12, rl; uint64_t rawv, fld;
         if (delta) {
             uint32_t t = FN(rd)(T, i), r = FN(rd)(R, i); int64_t d = FN(ordv)(t) - FN(ordv)(r); uint64_t z = ((uint64_t)d << 1) ^ (uint64_t)(d >> 63);
             rl = L - (L != 0); rawv = z & (((uint64_t)1 << rl) - 1);
@@ -907,12 +908,20 @@ static size_t FN(enc_block)(Scratch *S, const uint8_t *T, const uint8_t *R, size
         nctx = ncls + 1; l = NSD;
     } else {
         uint32_t (*restrict hs)[64][NS] = S->hs;
-        memset(S->hs, 0, sizeof(S->hs));
-        for (i = 0; i < n; i++) { uint32_t e = EF(FN(rd)(T, i)); sym[i] = (uint8_t)e; cx[i] = 0; hs[i & 3][0][e]++; }
-        for (s = 0; s < NS; s++) S->hs[0][0][s] += S->hs[1][0][s] + S->hs[2][0][s] + S->hs[3][0][s];
+        /* SINGLE uses only context 0. The fast path reads its exponent
+           directly from T, so only materialize sym and cx for rANS. */
+        for (c = 0; c < 4; c++) memset(hs[c][0], 0, sizeof(hs[c][0]));
+        for (i = 0; i + 4 <= n; i += 4) {
+            hs[0][0][EF(FN(rd)(T, i))]++;
+            hs[1][0][EF(FN(rd)(T, i+1))]++;
+            hs[2][0][EF(FN(rd)(T, i+2))]++;
+            hs[3][0][EF(FN(rd)(T, i+3))]++;
+        }
+        for (; i < n; i++) hs[i & 3][0][EF(FN(rd)(T, i))]++;
+        for (s = 0; s < NS; s++) hs[0][0][s] += hs[1][0][s] + hs[2][0][s] + hs[3][0][s];
         memset(map, 0, 256);
         if (fast) {
-            uint8_t lens[NS]; uint64_t hb = huff_lengths(S->hs[0][0], NS, HMAXS, lens), rb = cost_row(S->hs[0][0], NS) >> 16;
+            uint8_t lens[NS]; uint64_t hb = huff_lengths(hs[0][0], NS, HMAXS, lens), rb = cost_row(hs[0][0], NS) >> 16;
             if (hb * 100 <= rb * 103 + (uint64_t)n) {                             /* within 3% of the compact coder (plus 1 bit per 100 values of slack) */
                 out[o++] = 3; memcpy(out + o, lens, NS); o += NS; huff_codes(lens, NS, S->hc[0]);
                 return FN(emit_fast)(S, T, NULL, n, out, o, map, 0);
@@ -920,8 +929,10 @@ static size_t FN(enc_block)(Scratch *S, const uint8_t *T, const uint8_t *R, size
         }
         {
             uint32_t mm = (1u << SK) - 1;
+            memset(cx, 0, n);
             for (i = 0; i < n; i++) {
                 uint32_t t = FN(rd)(T, i), v = ((t & mm) << 1) | (t >> (FD_W - 1));
+                sym[i] = (uint8_t)EF(t);
 #if FD_W == 16
                 raw[i] = (uint8_t)v;
 #else

@@ -45,7 +45,7 @@ def _annotation(run, db, node):
 
 def _plan(run, source, branch, start, end, folder):
     """Build the new index and initial base. Defer copying payloads until the budget fits."""
-    store = Store(folder)
+    store = Store(folder, version=run._store.version)
     store.load_policy(source)
     cursor, state, settings = run._store.read(source, branch, start, run._threads)
     original = cursor[1]

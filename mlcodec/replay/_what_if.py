@@ -1,4 +1,4 @@
-"""Read-only, single-step learning-rate experiments from verified MLRSTEP1 histories.
+"""Read-only, single-step learning-rate experiments from verified Replay histories.
 Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0 (LICENSE.md).
 """
 import json

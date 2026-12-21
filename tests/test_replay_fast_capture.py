@@ -29,3 +29,10 @@ class StateBits(unittest.TestCase):
         step = np.zeros(1, np.float64)
         for wrong in (step.reshape(1, 1), step.view(np.uint64)):
             self.assertFalse(_same_state({"p": {"step": step}}, {"p": {"step": wrong}}))
+
+    def test_large_strided_views(self):
+        a = np.arange(16384, dtype=np.float32)[::-2]
+        b = a.copy()
+        self.assertTrue(_same_state({"x": {"w": a}}, {"x": {"w": b}}))
+        b[-1] = -1
+        self.assertFalse(_same_state({"x": {"w": a}}, {"x": {"w": b}}))

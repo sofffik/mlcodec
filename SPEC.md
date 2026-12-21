@@ -278,6 +278,41 @@ float32) and one fdl4 stream per state part (`w`, `m`, `v` /
 carries the codec's per-block checksums; a damaged file or the wrong previous state raises `DecodeError`. Per-step
 scalars are computed by the writer and stored, so the reader never calls `pow()`.
 
+### `MLRSTEP2` — opt-in adaptive Replay steps (Replay 1.3)
+
+The new container uses magic `MLRSTEP2` and `header.format = 2`. The default writer
+and the frozen format-1 table above remain unchanged. An indexed history records
+`config.version = 2` from creation, including when it holds only a base. A v2
+reader also supports v1 histories. Opening a history preserves its format.
+
+Framing, group scalars, raw gradient precision and tensor fields follow
+`MLRSTEP1`. Each tensor adds a `codecs` map with exactly the keys in `parts`.
+Each part is a pair of byte offset from the end of the header checksum and
+byte length. Together the streams partition the payload with no gaps.
+The additional optimizer kind `adamw_cpu` uses the seven float32 scalars
+of `adamw_foreach`. Its reference arithmetic is `mlr_adamw_cpu` in
+`src_c/replay.c`, with explicit fused multiply-adds, other operations rounded
+separately and output NaNs canonicalized before applying corrections.
+
+| Part | Codec | Stored bytes |
+| --- | --- | --- |
+| Gradient | `dense` | Checksummed FDL4 stream of the stored gradient words |
+| Gradient | `sparse` | Checksum followed by zero or more gap and literal pairs |
+| State | `predicted` | Checksum of the exact optimizer prediction |
+| State | `unchanged` | Checksum of the previous state part |
+| State | `correction` | Checksummed FDL4 delta against the optimizer prediction |
+| State | `delta` | Checksummed FDL4 delta against the previous state part |
+
+Each standalone checksum is the little-endian uint64 `fdl4_hash64` of the full
+decoded bytes in the stored dtype. In a sparse stream, start at word zero.
+Read an unsigned canonical LEB128 count of skipped positive-zero words, then
+one nonzero raw little-endian word (two bytes for BF16 or four for FP32).
+Advance past the literal. All remaining words up to `n` are positive zero
+at end of stream. Negative zero is explicit. Reject overlong gaps, positions
+outside the tensor, zero literals, truncated records and checksum mismatches.
+Sampling only guides the choice of representation. Reference-only encodings
+require exact equality of all words, including NaN payloads.
+
 ### `MLCVERS1` — versions file (`mlcodec.versions`)
 
 ```text

@@ -1,4 +1,4 @@
-"""MLRSTEP1 reader and writer. Keep the format-v1 fixtures byte-identical.
+"""MLRSTEP1 and opt-in MLRSTEP2. Keep the format-v1 fixtures byte-identical.
 Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0 (LICENSE.md).
 """
 import hashlib
@@ -12,10 +12,12 @@ from contextlib import contextmanager
 import numpy as np
 
 from ._backend import DecodeError, _decompress_numpy, as_bf16, compress
-from ._native import KINDS, replay
+from . import _adaptive
+from ._native import KINDS, ADAPTIVE_KINDS, replay
 
 MAGIC = b"MLRSTEP1"
 FORMAT = 1
+_MAGIC_V2 = b"MLRSTEP2"
 _MAX_HEADER = 64 << 20
 
 
@@ -59,26 +61,34 @@ def _next_counter(parts):
 
 
 def _encode_parts(kind, groups, prev, grads, new, level, threads, adaptive=False):
-    if kind not in KINDS:
+    v2 = level == "adaptive"
+    kinds = ADAPTIVE_KINDS if v2 else KINDS
+    if kind not in kinds:
         raise ValueError("unknown replay kind %r" % (kind,))
-    dt, ns, parts = KINDS[kind]
-    header = {"format": FORMAT, "kind": kind, "groups": [], "tensors": []}
+    dt, ns, parts = kinds[kind]
+    header = {"format": 2 if v2 else FORMAT, "kind": kind, "groups": [], "tensors": []}
     balanced = level == "balanced"
-    if adaptive:
-        level = "adaptive"
-    elif balanced:
+    if balanced:
         level = 1
     blobs, off = [], 0
     seen = set()
 
-    def add(a, ref=None, *, fast=False):
+    def append(blob):
         nonlocal off
+        blobs.append(blob)
+        entry = [off, len(blob)]
+        off += len(blob)
+        return entry
+
+    def add(a, ref=None, *, fast=False):
         profile = level
         if fast:
             # Level 0 tries the sparse bitmap directly. Level 1 also encodes
             # the full array and compares multiple complete representations.
             profile = 0
-        elif level == "adaptive":
+        elif adaptive:
+            # Legacy adaptive=True storage policy for v1 histories. The v2
+            # codecs handle their own profiles and never call this helper.
             # Dense gradients favor fast encoding. Use the compact profile for
             # structured low-precision gradients and mostly exact predictions.
             profile = 0
@@ -89,11 +99,7 @@ def _encode_parts(kind, groups, prev, grads, new, level, threads, adaptive=False
                 profile = int(same * 2 >= target.size)
             elif a.dtype.itemsize == 2:
                 profile = 1
-        blob = compress(a, ref=ref, level=profile, threads=threads)
-        blobs.append(blob)
-        entry = [off, len(blob)]
-        off += len(blob)
-        return entry
+        return append(compress(a, ref=ref, level=profile, threads=threads))
 
     for gi, grp in enumerate(groups):
         sc = np.ascontiguousarray(grp["scalars"], dt).reshape(-1)
@@ -122,10 +128,17 @@ def _encode_parts(kind, groups, prev, grads, new, level, threads, adaptive=False
             # A successful test still checks every word, including the tail.
             if not g.size or not ((bits[0] & 0xFFFF) or (np.bitwise_or.reduce(bits) & 0xFFFF)):
                 ent["grad_dtype"] = "bfloat16"
-                ent["parts"]["g"] = add(as_bf16((bits >> 16).astype(np.uint16)))
+                grad = as_bf16((bits >> 16).astype(np.uint16))
             else:
                 ent["grad_dtype"] = "float32"
-                ent["parts"]["g"] = add(g)
+                grad = g
+            if v2:
+                codec, blob = _adaptive.gradient(grad, threads)
+                ent["codecs"] = {"g": codec}
+                ent["parts"]["g"] = append(blob)
+            else:
+                ent["parts"]["g"] = add(grad)
+            del grad
             fast = balanced and g.size >= 4096 and ent["grad_dtype"] == "float32"
             for k in parts:
                 if k not in rp:
@@ -133,12 +146,18 @@ def _encode_parts(kind, groups, prev, grads, new, level, threads, adaptive=False
                 x = np.ascontiguousarray(q[k], np.float32).reshape(-1)
                 if x.size != g.size:
                     raise ValueError("%s/%s has %d values, expected %d" % (name, k, x.size, g.size))
-                ent["parts"][k] = add(x, ref=rp.pop(k), fast=fast)
+                if v2:
+                    codec, blob = _adaptive.state(x, rp.pop(k), p.get(k), threads)
+                    ent["codecs"][k] = codec
+                    ent["parts"][k] = append(blob)
+                else:
+                    ent["parts"][k] = add(x, ref=rp.pop(k), fast=fast)
             header["tensors"].append(ent)
     hb = json.dumps(header, separators=(",", ":")).encode()
     if len(hb) > _MAX_HEADER:
         raise ValueError("replay step header exceeds %d bytes" % _MAX_HEADER)
-    prefix = MAGIC + struct.pack("<I", len(hb)) + hb + hashlib.blake2b(hb, digest_size=8).digest()
+    magic = _MAGIC_V2 if v2 else MAGIC
+    prefix = magic + struct.pack("<I", len(hb)) + hb + hashlib.blake2b(hb, digest_size=8).digest()
     return [prefix, *blobs]
 
 
@@ -167,7 +186,7 @@ def _parse(buf, size=None):
     """Validate the header and index against the total file size, without reading payloads."""
     if size is None:
         size = len(buf)
-    if len(buf) < 20 or bytes(buf[:8]) != MAGIC:
+    if len(buf) < 20 or bytes(buf[:8]) not in (MAGIC, _MAGIC_V2):
         raise DecodeError("not an mlcodec replay step file")
     hl = struct.unpack_from("<I", buf, 8)[0]
     data = 20 + hl
@@ -180,10 +199,12 @@ def _parse(buf, size=None):
         h = json.loads(hb)
     except (ValueError, RecursionError) as e:
         raise DecodeError("replay step file: header is not valid JSON") from e
-    if (not isinstance(h, dict) or type(h.get("format")) is not int or h["format"] != FORMAT
-            or not isinstance(h.get("kind"), str) or h["kind"] not in KINDS):
+    v2 = bytes(buf[:8]) == _MAGIC_V2
+    kinds = ADAPTIVE_KINDS if v2 else KINDS
+    if (not isinstance(h, dict) or type(h.get("format")) is not int or h["format"] != (2 if v2 else FORMAT)
+            or not isinstance(h.get("kind"), str) or h["kind"] not in kinds):
         raise DecodeError("replay step file: unsupported format or kind")
-    dt, ns, parts = KINDS[h["kind"]]
+    dt, ns, parts = kinds[h["kind"]]
     if not isinstance(h.get("groups"), list) or not isinstance(h.get("tensors"), list):
         raise DecodeError("replay step file: malformed header")
     scs = []
@@ -222,6 +243,10 @@ def _parse(buf, size=None):
                     or not entry[1] or data + sum(entry) > size):
                 raise DecodeError("replay step file: part outside the file")
             ranges.append(entry)
+        if v2:
+            _adaptive.validate(t)
+        elif "codecs" in t:
+            raise DecodeError("adaptive streams require MLRSTEP2")
     offset = 0
     for start, length in sorted(ranges):
         if start != offset:
@@ -244,7 +269,7 @@ def _source(src):
     with open(src, "rb") as f:
         size = os.fstat(f.fileno()).st_size
         prefix = f.read(12)
-        if len(prefix) != 12 or prefix[:8] != MAGIC:
+        if len(prefix) != 12 or prefix[:8] not in (MAGIC, _MAGIC_V2):
             raise DecodeError("not an mlcodec replay step file")
         hl = struct.unpack_from("<I", prefix, 8)[0]
         if hl > _MAX_HEADER or 20 + hl > size:
@@ -277,22 +302,29 @@ def step_stats(src):
     with _source(src) as (header, _, header_bytes, _read):
         values = {"float32": 0, "bfloat16": 0}
         corrections = {}
+        codecs = {}
         gradient_bytes = 0
         for tensor in header["tensors"]:
             values[tensor["grad_dtype"]] += tensor["n"]
             for key, (_, size) in tensor["parts"].items():
+                if "codecs" in tensor:
+                    codec = tensor["codecs"][key]
+                    codecs[codec] = codecs.get(codec, 0) + size
                 if key == "g":
                     gradient_bytes += size
                 else:
                     corrections[key] = corrections.get(key, 0) + size
         correction_bytes = sum(corrections.values())
-        return {
+        stats = {
             "kind": header["kind"], "parameters": sum(values.values()),
             "gradient_values": values, "gradient_bytes": gradient_bytes,
             "corrections": corrections, "correction_bytes": correction_bytes,
             "header_bytes": header_bytes,
             "total_bytes": header_bytes + gradient_bytes + correction_bytes,
         }
+        if header["format"] == 2:
+            stats["codec_bytes"] = codecs
+        return stats
 
 
 def _restore_tensor(kind, sc, t, read, prev, threads, inspect):
@@ -300,7 +332,11 @@ def _restore_tensor(kind, sc, t, read, prev, threads, inspect):
     if np.size(prev["w"]) != n:
         raise DecodeError("previous parameter size does not match the step")
     parts = t["parts"]
-    g = _decompress_numpy(read(*parts["g"]), t["grad_dtype"], (n,), threads=threads)
+    codecs = t.get("codecs")
+    if codecs is not None:
+        g = _adaptive.read_gradient(codecs["g"], read(*parts["g"]), t["grad_dtype"], n, threads)
+    else:
+        g = _decompress_numpy(read(*parts["g"]), t["grad_dtype"], (n,), threads=threads)
     if t["grad_dtype"] == "bfloat16":
         # Keep raw bits in NumPy. Importing torch to expand a bfloat16 costs
         # more than decoding the first step on some hosts.
@@ -310,11 +346,17 @@ def _restore_tensor(kind, sc, t, read, prev, threads, inspect):
         del bits
     if inspect is not None:
         inspect(kind, sc, t, prev, g)
-    predicted = replay(kind, sc, prev, g)
+    need_prediction = codecs is None or any(c in ("predicted", "correction") for c in codecs.values())
+    predicted = replay(kind, sc, prev, g) if need_prediction else {}
     del g
     state = {}
-    for k in list(predicted):
-        x = _decompress_numpy(read(*parts[k]), "float32", (n,), ref=predicted.pop(k), threads=threads)
+    for k in parts:
+        if k == "g":
+            continue
+        if codecs is None:
+            x = _decompress_numpy(read(*parts[k]), "float32", (n,), ref=predicted.pop(k), threads=threads)
+        else:
+            x = _adaptive.read_state(codecs[k], read(*parts[k]), n, predicted.pop(k, None), prev.get(k), threads)
         state[k] = x.reshape(t["shape"])
     if "m" in state and "step" in prev:
         # MLRSTEP1 has no counter field. Exactly one update was recorded

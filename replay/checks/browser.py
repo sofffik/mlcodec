@@ -99,6 +99,8 @@ def check_digits(page, report, output):
     expect(page.locator("#dg-step")).to_have_text("Шаг 130")
     expect(page.locator("#dg-test")).to_contain_text("из 360")
     expect(page.locator("#health")).to_have_text("Проверен")
+    if "Адаптивное сжатие" in page.locator("#model").inner_text():
+        expect(page.locator("#fields")).to_contain_text("градиенты")
     check_layout(page, output)
     page.locator("#dg-init").click()
     expect(page.locator("#number")).to_have_value("0")

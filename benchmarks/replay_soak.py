@@ -99,7 +99,7 @@ def prefix(api, path, args):
     session = Session(api)
     run = api.Replay.create(path, session.opt, session.model.named_parameters(),
                             training=session.context, checkpoint_interval=INTERVAL,
-                            adaptive=True, threads=1)
+                            adaptive=True, level=args.level, threads=1)
     start = perf_counter()
     with recording(run, args) as writer:
         for _ in range(split):
@@ -119,7 +119,7 @@ def exercise(api, args, path):
     split = boundary(args)
     command = [sys.executable, str(Path(__file__).resolve()), "--prefix", str(path),
                "--steps", str(args.steps), "--crash-step", str(args.crash_step)]
-    command.extend(["--commit-every", str(args.commit_every)])
+    command.extend(["--commit-every", str(args.commit_every), "--level", args.level])
     if args.installed:
         command.append("--installed")
     child = subprocess.run(command, stdout=subprocess.PIPE, text=True, timeout=max(120, split))
@@ -180,6 +180,7 @@ def exercise(api, args, path):
     return {
         "torch": str(torch.__version__), "numpy": np.__version__,
         "package": version("mlcodec-replay") if args.installed else "checkout",
+        "level": args.level,
         "device": "cpu", "threads": 1, "optimizer": "AdamW", "checkpoint_interval": INTERVAL,
         "parameters": sum(p.numel() for p in plain.model.parameters()), "batch_size": 64,
         "writer": "sync" if args.commit_every == 1 else "async",
@@ -197,6 +198,7 @@ def exercise(api, args, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installed", action="store_true")
+    parser.add_argument("--level", choices=("adaptive", "balanced"), default="balanced")
     parser.add_argument("--steps", type=int, default=1000)
     parser.add_argument("--crash-step", type=int)
     parser.add_argument("--commit-every", type=int, default=1,

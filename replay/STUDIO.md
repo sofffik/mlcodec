@@ -1,11 +1,11 @@
-# Replay Studio 1.1
+# Replay Studio 1.3
 
 The Russian-language dashboard works with existing Replay histories. The local
 server and the HTML report use the same controls for browsing branches, metrics,
 experiments and events. A fresh installation can generate a demo with PyTorch.
 
 ```bash
-mlcodec-replay demo demo-history --advanced --output studio.html
+mlcodec-replay demo demo-history --advanced --level adaptive --output studio.html
 mlcodec-replay ui demo-history --open
 ```
 
@@ -19,6 +19,13 @@ The offline file contains scalar metrics, branch and tensor names, optimizer
 search settings, validation scores, incident summaries and aggregate changes
 per tensor. It contains no parameter arrays or raw training context. Review
 the labels and metrics before sharing a report.
+
+For an adaptive history the model subtitle reads **Адаптивное сжатие**.
+Choose **Проверить историю** or export a dashboard with `--verify`. Move the
+slider to a recorded update to see the storage used by each encoding in the
+step card. **Точный прогноз** and **Без изменений** count state tensors and
+show the size of their checksums. The full step also includes its header.
+Full checkpoints have no per-stream breakdown.
 
 ## Inspect a training update
 

@@ -65,10 +65,12 @@ def copy_branch(db, source, target, step):
 
 
 class Store:
-    def __init__(self, path):
+    def __init__(self, path, *, version=1):
         self.root = Path(path).resolve()
         self.index = self.root / "history.sqlite3"
         self.objects = self.root / "objects"
+        # Declare the required reader even if the current tip is a full base.
+        self.version = version
         self.adaptive = False
         self.max_chain_bytes = None
 
@@ -112,7 +114,7 @@ class Store:
     def _initialize_index(self, start, interval, layout, state, settings, training=None):
         with self.transaction(write=True) as db:
             db.execute("CREATE TABLE config(version INTEGER, start INTEGER, interval INTEGER, layout TEXT)")
-            db.execute("INSERT INTO config VALUES (1,?,?,?)", (start, interval, layout))
+            db.execute("INSERT INTO config VALUES (?,?,?,?)", (self.version, start, interval, layout))
             db.execute("""CREATE TABLE nodes(
                 id INTEGER PRIMARY KEY, parent INTEGER REFERENCES nodes(id),
                 base INTEGER NOT NULL, digest BLOB NOT NULL, settings TEXT NOT NULL)""")

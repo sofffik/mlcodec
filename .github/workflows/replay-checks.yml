@@ -15,6 +15,7 @@ on:
       - replay/checks/requirements-sdk.txt
       - benchmarks/replay_soak.py
       - benchmarks/replay_transformer.py
+      - benchmarks/replay_adaptive.py
       - tests/test_replay*.py
       - tests/test_format_frozen.py
       - src_c/replay.c
@@ -80,11 +81,12 @@ jobs:
       - name: Recover from an abrupt exit and check a transformer restart
         run: |
           python benchmarks/replay_soak.py --installed --steps 1000
-          python benchmarks/replay_soak.py --installed --steps 1000 --commit-every 4
-          python benchmarks/replay_transformer.py --background
+          python benchmarks/replay_soak.py --installed --steps 1000 --commit-every 4 --level adaptive
+          python benchmarks/replay_transformer.py --background --level adaptive
+          python benchmarks/replay_adaptive.py --steps 2 --repeats 1
       - name: Exercise the digits experiment and both Studio modes in Chromium
         run: |
-          python replay/checks/digits.py "$RUNNER_TEMP/digits"
+          python replay/checks/digits.py "$RUNNER_TEMP/digits" --level adaptive
           export REPLAY_CHROMIUM="$(command -v google-chrome)"
           test -x "$REPLAY_CHROMIUM"
           python replay/checks/browser.py "$RUNNER_TEMP/screens" --digits "$RUNNER_TEMP/digits/studio.html"

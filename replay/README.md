@@ -1,9 +1,10 @@
-# MLCodec Replay 1.2 — Time Travel for Neural Networks
+# MLCodec Replay 1.3.0 — Time Travel for Neural Networks
 
 Record each PyTorch optimizer update and revisit its exact FP32 weights and
-optimizer tensors. For each delta, Replay stores the gradient, predicts the
-update in C and encodes the differences from the actual optimizer output.
-Those corrections preserve the original bits even when the kernels round differently.
+optimizer tensors. Between full checkpoints, Replay saves each gradient
+and predicts the optimizer update in C. It checks the prediction against
+the actual output and stores the information needed to recover every bit,
+including rounding differences.
 
 | When you need to… | Start here |
 | --- | --- |
@@ -13,12 +14,53 @@ Those corrections preserve the original bits even when the kernels round differe
 | Test a different learning rate on one gradient | [Preview the update](#try-another-learning-rate-without-a-second-backward-pass) with `what_if()`. |
 | Choose optimizer settings on a validation set | [Run a grid search](#compare-training-branches) from the same saved step and select a winning branch. |
 
-## Faster recording in 1.2
+## Adaptive compression in 1.3.0
 
-Indexed histories use a balanced compression profile by default. It reduces
-CPU work on large FP32 corrections at a small potential cost in storage.
-Keep `level=1` on creation and reopen to use the 1.1 policy. The underlying
-v1 step format, checksum verification and optimizer math are unchanged.
+Choose **`level="adaptive"`** when creating a new history to let Replay
+select an encoding for each gradient, weight and optimizer buffer at each
+step. This can help when only a few embedding rows receive gradients or
+when the CPU predictor reproduces an entire AdamW moment exactly.
+Replay preserves the gradients your optimizer used, including small values.
+
+Try this after [installation](#install) in a fresh directory. PyTorch's
+default embedding gradient is a dense tensor with zeros in unused rows.
+
+```python
+import torch
+from mlcodec_replay import Replay
+
+torch.manual_seed(7)
+model = torch.nn.Embedding(1024, 32)
+opt = torch.optim.AdamW(model.parameters(), lr=0.001)
+run = Replay.create("embeddings", opt, model.named_parameters(), level="adaptive")
+loss = model(torch.tensor([3, 7, 3, 51])).square().mean()
+loss.backward()
+run.record(metrics={"loss": loss.item()}, profile=True)  # calls opt.step() once
+print(run.last_record_ms["encode"], run.storage()["disk_bytes"])
+
+restored = torch.nn.Embedding(1024, 32)
+opt2 = torch.optim.AdamW(restored.parameters())
+resumed = Replay.resume("embeddings", opt2, restored.named_parameters())
+assert resumed.compression_level == "adaptive" and resumed.step == 1
+assert torch.equal(restored.weight, model.weight)
+```
+
+Adaptive compression creates a **v2 history requiring Replay 1.3 or newer**.
+The default `level="balanced"` keeps the v1 format.
+When opening or resuming a history, omit `level` to inherit its format.
+The separate `adaptive=True` option introduced in 1.1 controls storage of
+checkpoints, duplicate files and training state. It can be combined with
+either format. See [storage settings](STORAGE.md#writer-compression-level).
+
+Small tensors and dense updates can take more space or time with v2.
+[Compare both levels](#compare-compression-levels) on the same training
+updates before choosing one for a long run.
+
+### Recording options from 1.2
+
+The balanced profile reduces CPU work on large FP32 corrections at a small
+potential cost in storage. Keep `level=1` on creation and reopen to use the
+1.1 policy on v1 histories.
 
 The optional [background group writer](STORAGE.md#background-groups)
 combines several updates in one SQLite commit. Set `commit_every` only
@@ -77,8 +119,9 @@ installation or install with `python -m pip install "./replay[torch]"`.
 
 The full package exposes the same API through `from mlcodec import replay`.
 With that installation, use `python -m mlcodec.replay` wherever the examples
-invoke `mlcodec-replay`. Either installation reads and writes the same
-`MLRSTEP1` bytes.
+invoke `mlcodec-replay`. Both installations support `MLRSTEP1` and `MLRSTEP2`.
+After updating a source checkout, rebuild its native libraries or reinstall
+the standalone package to pick up the new CPU routines.
 To make a self-contained source distribution for use outside the checkout, run
 `python -m build --sdist replay` with the Python `build` package installed.
 
@@ -93,6 +136,9 @@ configurations from step 32 and checks the winning branch at step 52.
 ```bash
 mlcodec-replay demo demo-history --output studio.html
 ```
+
+For the same demo with adaptive compression, run
+`mlcodec-replay demo adaptive-history --level adaptive -o adaptive.html`.
 
 For the 1.1 scenario, use a second new directory. This experiment injects one
 infinite gradient on a separate branch, retries with a lower learning rate,
@@ -562,9 +608,10 @@ iteration separately to assess the effect on training throughput.
 ## Low-level step files
 
 For direct control over paths and optimizer calls, use `TorchStepRecorder` and the
-module-level `restore(base_path, steps)`. These functions stay compatible with existing
-`MLRSTEP1` files. They do not create a history index.
-
+module-level `restore(base_path, steps)`. These functions work without a history
+index. The recorder, `encode_step` and `save_step` still default to `level=1`
+(`MLRSTEP1`). Pass `level="adaptive"` to the writer to create `MLRSTEP2` files.
+Readers detect the format of each step automatically.
 
 ```python
 from pathlib import Path
@@ -617,10 +664,12 @@ assert stats["total_bytes"] == (
 ```
 
 `parameters` counts updated values. `gradient_values` splits that count by the
-storage type of each gradient tensor. `corrections` gives compressed byte counts by
-part, including stream headers even for a perfect prediction. Use `load_step` to
-verify the payload against its previous state. To measure the cost of a whole run,
-also count independent bases and the SQLite index.
+storage type of each gradient tensor. `corrections` counts all state payload
+bytes by part, including checksums for perfect predictions. For v2,
+`stats["codec_bytes"]` also groups the same gradient and state payload bytes
+by [encoding](STORAGE.md#how-v2-chooses-an-encoding). Use `load_step` to
+verify the payload against its previous state. To measure a whole history,
+include independent bases, the SQLite index and any extra training state.
 
 ## Supported optimizers and low-level limits
 
@@ -675,6 +724,30 @@ searches and the dashboard, use the pattern `'test_replay*.py'`.
 
 ## Measure on your workload
 
+### Compare compression levels
+
+From the repository root with the standalone package, PyTorch and
+scikit-learn installed, use fresh JSON filenames for each run.
+
+```bash
+python benchmarks/replay_adaptive.py --json paired.json
+python benchmarks/replay_transformer.py --level balanced --json balanced.json
+python benchmarks/replay_transformer.py --level adaptive --json adaptive.json
+```
+
+The first script times in-memory encoding and decoding of identical CPU AdamW
+updates and checks the recovered tensors bit for bit. It tests dense gradients,
+BF16 autocast and two training variants that keep the largest 1% or 10% of
+gradient magnitudes per tensor. The benchmark applies that filtering before
+the optimizer update. Replay itself never prunes gradients.
+
+The transformer commands measure training with indexed histories, including
+disk writes. They report creation, restart and verification times separately.
+Compare `storage.disk_bytes` and `elapsed_seconds.recorded_updates` over
+multiple runs. Add `--background` to both commands to test queued writes.
+
+### Measure the original v1 codec
+
 The repository includes a seeded PyTorch training benchmark. From the source checkout
 with PyTorch and NumPy installed, run
 
@@ -688,7 +761,7 @@ For CUDA, add `--device cuda --fused`. The benchmark checks the weights, both mo
 and counters for every parameter after every update. It then restores a fresh optimizer
 and compares one more update on the same batch.
 
-### Earlier low-level measurements
+### Earlier low-level measurements from Replay 0.1.0
 
 One Linux x86-64 CPU run with PyTorch 2.5.1, NumPy 2.3.5 and 8,392,704 parameters
 produced the following averages in bytes per parameter per step. Both runs matched

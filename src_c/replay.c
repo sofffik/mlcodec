@@ -1,11 +1,11 @@
 /* mlreplay: reproducible replay of one optimizer step, bit-identical on any IEEE-754 CPU (x86-64 with FMA, ARM64).
  *
  * Used by mlcodec.replay: a per-step checkpoint stores the gradient and, for every state tensor, the correction between
- * this replay and the state the GPU really produced. Restoring = this replay + the correction, bit for bit.
+ * this replay and the actual optimizer output. Restoring = this replay + the correction, bit for bit.
  *
  * Rules that make the result the same on every machine:
  *   - fixed operation order, no contraction by the compiler (built with -ffp-contract=off, never -ffast-math);
- *   - fused multiply-adds only where the reference GPU kernel has them, written as __builtin_fma / __builtin_fmaf
+ *   - fused multiply-adds only where the reference kernel has them, written as __builtin_fma / __builtin_fmaf
  *     (correctly rounded by definition); sqrt and division are IEEE-exact operations;
  *   - every per-step scalar (bias corrections, step size) is computed once by the writer and passed in, so the reader
  *     never calls pow() or another library function whose last bit may differ between systems.
@@ -18,6 +18,8 @@
  * Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md). */
 #include <stddef.h>
 #include <math.h>
+#include <stdint.h>
+#include <string.h>
 /* Every NaN the replay writes is the one canonical quiet NaN (0x7fc00000): which NaN bits an operation produces differs
    between x86 and ARM (and with the compiler's code path), so without this a state holding NaN would not restore bit for
    bit on another CPU. The GPU's own NaN bits are kept by the correction. */
@@ -77,6 +79,97 @@ API void mlr_adamw_foreach(size_t n, const float *w, const float *m, const float
         float den = sqrtf(v1) / bc2s + eps;                                 /* sqrt, div_(bc2_sqrt), add_(eps) */
         wo[i] = canon(__builtin_fmaf(step, m1 / den, p1)); mo[i] = canon(m1); vo[i] = canon(v1); /* addcdiv_(params, m, denom, step_size) */
     }
+}
+
+/* CPU AdamW uses lerp, a different product order in addcmul and separate
+   rounding for the scaled first moment. Scalar layout as in adamw_foreach.
+   This is a prediction only. The encoder compares all output bits. */
+API void mlr_adamw_cpu(size_t n, const float *w, const float *m, const float *v, const float *g, const float *sf,
+                       float *restrict wo, float *restrict mo, float *restrict vo)
+{
+    const float decay = sf[0], c1 = sf[1], b2 = sf[2], c2 = sf[3], bc2s = sf[4], step = sf[5], eps = sf[6];
+    const int small = c1 < 0.5f;
+    const float coef = small ? c1 : c1 - 1.0f;
+    for (size_t i = 0; i < n; ++i) {
+        float m1 = __builtin_fmaf(coef, g[i] - m[i], small ? m[i] : g[i]);
+        float v1 = __builtin_fmaf(c2 * g[i], g[i], v[i] * b2);
+        float den = sqrtf(v1) / bc2s + eps;
+        wo[i] = canon(w[i] * decay + (step * m1) / den);
+        mo[i] = canon(m1);
+        vo[i] = canon(v1);
+    }
+}
+
+/* Avoid a temporary one-byte-per-value comparison mask for large arrays. */
+API int mlr_equal_bytes(const void *a, const void *b, size_t bytes)
+{
+    return memcmp(a, b, bytes) == 0;
+}
+
+/* Sparse gradient. Each literal is preceded by the number of +0 words
+   skipped (canonical unsigned LEB128). Trailing zeros need no marker.
+   Values are raw little-endian words, including -0 and NaN payloads.
+   Return bytes used + 1, or zero to fall back to FDL4 on overflow. */
+API size_t mlr_pack_sparse(const uint8_t *src, size_t n, size_t width, uint8_t *dst, size_t cap)
+{
+    if (width != 2 && width != 4) return 0;
+    size_t pos = 0, prev = 0;
+    for (size_t i = 0; i < n; i++) {
+        const uint8_t *item = src + i * width;
+        /* Fast-forward zero spans. The adaptive path bounds this stream
+           to about 2% literals. memcpy permits unaligned reads. */
+        if (n - i >= 16) {
+            uint64_t block[4];
+            memcpy(block, item, sizeof(block));
+            if (!(block[0] | block[1] | block[2] | block[3])) {
+                i += width == 4 ? 7 : 15; /* loop increment completes the skip */
+                continue;
+            }
+        }
+        uint32_t bits = 0;
+        if (width == 2) memcpy(&bits, item, 2);
+        else memcpy(&bits, item, 4);
+        if (!bits) continue;
+        size_t gap = i - prev;
+        while (gap >= 128) {
+            if (pos == cap) return 0;
+            dst[pos++] = (uint8_t)((gap & 127) | 128);
+            gap >>= 7;
+        }
+        if (1 + width > cap - pos) return 0;
+        dst[pos++] = (uint8_t)gap;
+        if (width == 2) memcpy(dst + pos, item, 2);
+        else memcpy(dst + pos, item, 4);
+        pos += width;
+        prev = i + 1;
+    }
+    return pos + 1;
+}
+
+/* The destination is zero-initialized by the caller. Reject incomplete
+   entries, out-of-range positions and explicit +0 literals. */
+API int mlr_unpack_sparse(const uint8_t *src, size_t bytes, uint8_t *dst, size_t n, size_t width)
+{
+    if (width != 2 && width != 4) return 1;
+    size_t pos = 0, i = 0;
+    while (pos < bytes) {
+        unsigned byte, shift = 0;
+        do {
+            if (pos == bytes || shift >= 8 * sizeof(size_t)) return 1;
+            byte = src[pos++];
+            if ((byte & 127u) > ((n - i) >> shift)) return 1;
+            i += (size_t)(byte & 127u) << shift;
+            shift += 7;
+        } while (byte & 128u);
+        if ((shift > 7 && byte == 0) || i == n || width > bytes - pos) return 1;
+        uint32_t word = 0;
+        memcpy(&word, src + pos, width);
+        if (!word) return 1;
+        memcpy(dst + i * width, src + pos, width);
+        pos += width;
+        i++;
+    }
+    return 0;
 }
 
 /* sc (double): lr, momentum, 1-dampening, weight_decay, nesterov (0/1), first (1: no buffer yet, buffer = gradient).

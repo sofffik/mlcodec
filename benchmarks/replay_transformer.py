@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 import random
 from tempfile import TemporaryDirectory
-from time import perf_counter
+from time import perf_counter, process_time
 
 import numpy as np
 import torch
@@ -93,9 +93,9 @@ def exercise(args, path):
     count = sum(p.numel() for p in job.model.parameters())
     start = perf_counter()
     run = Replay.create(path, job.opt, job.model.named_parameters(), training=job.context,
-                        adaptive=True, threads=args.threads)
+                        adaptive=True, level=args.level, threads=args.threads)
     create_seconds = perf_counter() - start
-    recorded, contexts = 0., {}
+    recorded, recorded_cpu, contexts = 0., 0., {}
     for first, last in ((1, split), (split + 1, args.steps)):
         if first > 1:
             job = Training(args.device, SEED + 17)
@@ -105,13 +105,14 @@ def exercise(args, path):
             resume_seconds = perf_counter() - start
             if (run.name, run.step) != ("main", split) or job.context.capture() != contexts[split]:
                 raise AssertionError("invalid restart")
-        start = perf_counter()
+        start, cpu = perf_counter(), process_time()
         manager = run.async_writer(max_pending=2) if args.background else nullcontext(run)
         with manager as writer:
             for _ in range(first, last + 1):
                 job.update(writer)
         # Include the time to drain pending commits on both sides of the restart.
         recorded += perf_counter() - start
+        recorded_cpu += process_time() - cpu
         if run.head != last:
             raise AssertionError("incomplete history")
         contexts[last] = job.context.capture()
@@ -138,10 +139,11 @@ def exercise(args, path):
     return {
         "package": version("mlcodec-replay"), "torch": str(torch.__version__), "numpy": np.__version__,
         "device": args.device, "threads": args.threads, "optimizer": "AdamW", "precision": "FP32",
-        "writer": "async (max_pending=2)" if args.background else "sync",
+        "level": args.level, "writer": "async (max_pending=2)" if args.background else "sync",
         "parameters": count, "batch_size": BATCH, "tokens_per_sequence": LENGTH, "steps": args.steps,
         "resumed_step": split, "byte_identical_updates": args.steps, "equal_training_context_steps": list(contexts),
         "states_verified_including_initial": len(checks), "cross_entropy": losses, "storage": reader.storage(),
+        "recorded_process_cpu_seconds": recorded_cpu,
         "elapsed_seconds": {"create": create_seconds, "plain_updates": plain_seconds,
                             "recorded_updates": recorded, "resume": resume_seconds, "verify": verify_seconds},
     }
@@ -150,6 +152,7 @@ def exercise(args, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--steps", type=int, default=6)
+    parser.add_argument("--level", choices=("adaptive", "balanced"), default="balanced")
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--background", action="store_true", help="use two pending writes and drain before restart")
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")

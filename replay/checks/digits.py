@@ -65,7 +65,7 @@ def dashboard(root, run, x, y, valid, correct, total):
     path.write_text(page[:-len("</body></html>")] + panel + "</body></html>", encoding="utf-8")
 
 
-def experiment(root):
+def experiment(root, level="balanced"):
     torch.set_num_threads(1)
     torch.manual_seed(SEED)
     random.seed(SEED)
@@ -77,7 +77,7 @@ def experiment(root):
     train, valid = train_test_split(train, test_size=0.25, stratify=y[train], random_state=SEED)
     model, opt = build()
     run = Replay.create(root / "history", opt, model.named_parameters(), threads=1,
-                        training=TrainingState(model), checkpoint_interval=30, adaptive=True)
+                        training=TrainingState(model), checkpoint_interval=30, adaptive=True, level=level)
     attempts = []
     criterion = nn.CrossEntropyLoss()
 
@@ -145,7 +145,7 @@ def experiment(root):
     dashboard(root, restored, x, y, valid, correct, len(test))
     return {
         "versions": {key: version(key) for key in ("mlcodec-replay", "torch", "numpy", "scikit-learn")},
-        "dataset": "sklearn.datasets.load_digits", "seed": SEED, "device": "cpu",
+        "dataset": "sklearn.datasets.load_digits", "seed": SEED, "device": "cpu", "level": level,
         "split": {"train": len(train), "validation": len(valid), "test": len(test)},
         "injected_gradient_fault": FAULT, "attempt_losses": attempts, "event": events[0],
         "search_start": ANCHOR, "end": END, "baseline_lr": INITIAL_LR,
@@ -162,9 +162,10 @@ def experiment(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--level", choices=("adaptive", "balanced"), default="balanced")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
-    report = json.dumps(experiment(args.output), indent=2, allow_nan=False)
+    report = json.dumps(experiment(args.output, args.level), indent=2, allow_nan=False)
     (args.output / "result.json").write_text(report + "\n", encoding="utf-8")
     print(report)
 

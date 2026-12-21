@@ -74,8 +74,8 @@ def _replica_path(root, rank):
     return Path(root) / ("rank-%05d" % rank)
 
 
-def _survey(path, branch, rank, size, threads, training):
-    reader = Replay.open(path, branch=branch, threads=threads)
+def _survey(path, branch, rank, size, threads, training, level):
+    reader = Replay.open(path, branch=branch, threads=threads, level=level)
     if reader._tracks_training != (training is not None):
         raise ValueError("supply the same training context as at creation")
     with reader._store.transaction() as db:
@@ -87,7 +87,7 @@ def _survey(path, branch, rank, size, threads, training):
             "SELECT step,digest FROM history JOIN nodes ON node=id WHERE branch=?", (branch,)))
         valid = [(step, digests[step]) for step, entry, _ in _scan(reader, db, branch)
                  if entry is not None]
-    return (reader, valid, session), [session, reader._layout, branch, reader._tracks_training]
+    return (reader, valid, session), [session, reader._layout, branch, reader._tracks_training, reader._store.version]
 
 
 def _common(valid, head):
@@ -132,20 +132,20 @@ class DistributedReplay:
             with local._store.transaction(write=True) as db:
                 db.execute("CREATE TABLE distributed_replay(session TEXT, rank INTEGER, world_size INTEGER)")
                 db.execute("INSERT INTO distributed_replay VALUES(?,?,?)", (session, rank, size))
-            return local, [session, local._layout, local._tracks_training, _committed(local)]
+            return local, [session, local._layout, local._tracks_training, local._store.version, _committed(local)]
 
         return cls(_agree("create", create), session)
 
     @classmethod
     def resume(cls, path, optimizer, names=None, *, branch="main", training=None,
-               level="balanced", threads=None):
+               level=None, threads=None):
         """Resume the newest finite step with matching verified optimizer bits on every rank."""
         rank, size = _group()
 
         def survey():
             if optimizer is None:
                 raise ValueError("a live optimizer is required")
-            return _survey(_replica_path(path, rank), branch, rank, size, threads, training)
+            return _survey(_replica_path(path, rank), branch, rank, size, threads, training, level)
 
         reader, valid, session = _agree("verify", survey)
         step, digest, highest = _common(valid, reader.step)

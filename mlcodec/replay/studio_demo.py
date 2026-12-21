@@ -18,19 +18,19 @@ def _demand(torch, size, seed):
     return features, demand[:, None]
 
 
-def run(path, *, advanced=False):
+def run(path, *, advanced=False, level="balanced"):
     """Train in a new or empty directory and return the selected Replay handle."""
     import torch
 
     threads = torch.get_num_threads()
     torch.set_num_threads(1)
     try:
-        return _experiment(path, torch, advanced)
+        return _experiment(path, torch, advanced, level)
     finally:
         torch.set_num_threads(threads)
 
 
-def _experiment(path, torch, advanced):
+def _experiment(path, torch, advanced, level):
     from . import Replay, TrainingState
 
     def build():
@@ -42,7 +42,7 @@ def _experiment(path, torch, advanced):
     torch.random.default_generator.manual_seed(731)
     model, opt = build()
     history = Replay.create(path, opt, model.named_parameters(), training=TrainingState(model),
-                            checkpoint_interval=10, threads=1, adaptive=advanced)
+                            checkpoint_interval=10, threads=1, adaptive=advanced, level=level)
     probe, target = _demand(torch, 1024, 8851)
 
     @torch.no_grad()

@@ -91,7 +91,7 @@ class Replay:
         self._training = training
         self._training_blob = None
         self.recovery = None
-        self._store = Store(path)
+        self._store = Store(path, version=2 if level == "adaptive" else 1)
         self.last_record_ms = None
         self._writer_lock = Lock()
         self._cache = None
@@ -112,8 +112,9 @@ class Replay:
         Periodically write an independent base. Zero disables periodic bases.
         max_chain_bytes additionally limits delta bytes per chain. adaptive=True
         selects compression by stream and shares identical training blocks.
-        The balanced level speeds up large FP32 corrections. Pass level=1
-        to retain the previous compression policy for this writer.
+        level="adaptive" creates a v2 history requiring Replay 1.3 or newer.
+        The default "balanced" level preserves v1 compatibility. The separate
+        adaptive storage flag works with either format.
         """
         if optimizer is None:
             raise ValueError("creating a history requires an optimizer")
@@ -138,22 +139,31 @@ class Replay:
         return self
 
     @classmethod
-    def open(cls, path, optimizer=None, names=None, *, branch="main", level="balanced", threads=None, training=None):
-        """Reopen a branch, applying its tip to the optional live optimizer."""
+    def open(cls, path, optimizer=None, names=None, *, branch="main", level=None, threads=None, training=None):
+        """Reopen a branch, inheriting its format and applying the tip to an optional optimizer."""
         return cls._load(path, optimizer, names, branch, level, threads, training, False)
 
     @classmethod
-    def resume(cls, path, optimizer=None, names=None, *, branch="main", level="balanced", threads=None, training=None):
+    def resume(cls, path, optimizer=None, names=None, *, branch="main", level=None, threads=None, training=None):
         """Resume the latest verified finite state. Keep a damaged source branch intact."""
         return cls._load(path, optimizer, names, branch, level, threads, training, True)
 
     @classmethod
     def _load(cls, path, optimizer, names, branch, level, threads, training, resume):
-        self = cls(path, optimizer, names, level, threads, training)
-        with self._store.transaction() as db:
+        # Resolve the format before constructing the recorder. It chooses its
+        # optimizer recipes at initialization and names may be a one-shot iterator.
+        store = Store(path)
+        with store.transaction() as db:
             config = db.execute("SELECT version,start,interval,layout FROM config").fetchone()
-            if config is None or config["version"] != 1:
+            if config is None or config["version"] not in (1, 2):
                 raise DecodeError("unsupported Replay history version")
+            version = config["version"]
+            if level is None:
+                level = "adaptive" if version == 2 else "balanced"
+            elif (level == "adaptive") != (version == 2):
+                raise ValueError("level=%r is incompatible with Replay history v%d. "
+                                 "Omit level to keep the recorded format." % (level, version))
+            self = cls(store.root, optimizer, names, level, threads, training)
             _, self._start, self._interval, self._layout = config
             self._store.load_policy(db)
             if has_table(db, "training_config"):
@@ -236,6 +246,13 @@ class Replay:
         with path.open("x", encoding="utf-8") as f:
             f.write(page)
         return path
+
+    @property
+    def compression_level(self):
+        """Active writer level, or the default for this format on an unbound reader."""
+        if self._rec is not None:
+            return self._rec.level
+        return "adaptive" if self._store.version == 2 else "balanced"
 
     @property
     def name(self):

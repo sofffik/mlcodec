@@ -26,6 +26,8 @@ def _parser():
     demo = commands.add_parser("demo", help="train a small PyTorch model and export its dashboard")
     demo.set_defaults(verify=True)
     demo.add_argument("--advanced", action="store_true", help="inject a gradient failure and prune Bayesian trials")
+    demo.add_argument("--level", choices=("balanced", "adaptive"), default="balanced",
+                      help="adaptive creates a history requiring Replay 1.3 or newer")
     demo.add_argument("path", type=Path, help="new or empty history directory")
     dashboard = commands.add_parser("dashboard", help="export a standalone HTML dashboard")
     dashboard.add_argument("--verify", action="store_true", help="verify the recorded states before rendering")
@@ -74,7 +76,7 @@ def _execute(args):
     if args.command in ("demo", "dashboard"):
         if args.command == "demo":
             from . import studio_demo
-            run = studio_demo.run(args.path, advanced=True) if args.advanced else studio_demo.run(args.path)
+            run = studio_demo.run(args.path, advanced=args.advanced, level=args.level)
         else:
             run = Replay.open(args.path, branch=args.branch)
         args.output.parent.mkdir(parents=True, exist_ok=True)

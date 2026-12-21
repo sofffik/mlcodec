@@ -11,6 +11,8 @@ from ._backend import _here
 KINDS = {"adamw_fused": (np.float64, 8, ("w", "m", "v")), "adamw_fused32": (np.float32, 8, ("w", "m", "v")),
          "adamw_foreach": (np.float32, 7, ("w", "m", "v")),
          "sgd_fused": (np.float64, 6, ("w", "buf")), "sgd_foreach": (np.float32, 6, ("w", "buf"))}
+# KINDS describes the frozen v1 wire format. Only v2 may use newer recipes.
+ADAPTIVE_KINDS = dict(KINDS, adamw_cpu=KINDS["adamw_foreach"])
 
 
 def _load():
@@ -20,17 +22,36 @@ def _load():
             p = os.path.join(d, n)
             if d and os.path.exists(p):
                 lib = ctypes.CDLL(p); P = ctypes.c_void_p
-                for f in (lib.mlr_adamw_fused, lib.mlr_adamw_fused32, lib.mlr_adamw_foreach):
+                if not all(hasattr(lib, "mlr_" + suffix) for suffix in
+                           ("adamw_cpu", "pack_sparse", "unpack_sparse", "equal_bytes")):
+                    continue  # An older FDL4_LIB_DIR may precede the packaged library.
+                for f in (lib.mlr_adamw_fused, lib.mlr_adamw_fused32, lib.mlr_adamw_foreach, lib.mlr_adamw_cpu):
                     f.argtypes = [ctypes.c_size_t, P, P, P, P, P, P, P, P]; f.restype = None
                 for f in (lib.mlr_sgd_fused, lib.mlr_sgd_foreach):
                     f.argtypes = [ctypes.c_size_t, P, P, P, P, P, P]; f.restype = None
+                size = ctypes.c_size_t
+                lib.mlr_equal_bytes.argtypes = [P, P, size]
+                lib.mlr_equal_bytes.restype = ctypes.c_int
+                lib.mlr_pack_sparse.argtypes = [P, size, size, P, size]
+                lib.mlr_pack_sparse.restype = size
+                lib.mlr_unpack_sparse.argtypes = [P, size, P, size, size]
+                lib.mlr_unpack_sparse.restype = ctypes.c_int
                 return lib
-    raise OSError("mlcodec.replay: the mlreplay library was not found next to the package; reinstall, or run build_lib.py")
+    raise OSError("mlcodec.replay: missing or outdated mlreplay library; reinstall, or run build_lib.py")
 _lib = None
 def _L():
     global _lib
     if _lib is None: _lib = _load()
     return _lib
+
+
+def _equal_bytes(a, b):
+    """Compare tensor bits. Raw pointer access requires contiguous storage."""
+    if a.nbytes != b.nbytes:
+        return False
+    if a.nbytes <= 16384 or not (a.flags.c_contiguous and b.flags.c_contiguous):
+        return a.tobytes() == b.tobytes()
+    return bool(_L().mlr_equal_bytes(a.ctypes.data, b.ctypes.data, a.nbytes))
 
 
 def scalars(kind, hp, step=None, first=False):
@@ -48,7 +69,7 @@ def scalars(kind, hp, step=None, first=False):
         lf, (b1, b2), ef, wf = f32(hp["lr"]), (f32(hp["betas"][0]), f32(hp["betas"][1])), f32(hp["eps"]), f32(hp["weight_decay"])
         bc1 = f32(1) - b1 ** f32(step); bc2s = f32(np.sqrt(f32(1) - b2 ** f32(step)))
         return np.array([lf * wf, b1, f32(1) - b1, b2, f32(1) - b2, ef, bc2s, lf / bc1], np.float32)
-    if kind == "adamw_foreach":
+    if kind in ("adamw_foreach", "adamw_cpu"):
         lr, (b1, b2), eps, wd = hp["lr"], hp["betas"], hp["eps"], hp["weight_decay"]
         return np.array([1 - lr * wd, 1 - b1, b2, 1 - b2, (1 - b2 ** step) ** 0.5, -(lr / (1 - b1 ** step)), eps], np.float32)
     if kind in ("sgd_fused", "sgd_foreach"):
@@ -60,7 +81,7 @@ def scalars(kind, hp, step=None, first=False):
 
 def replay(kind, sc, prev, g):
     """Predict float32 arrays for a gradient g. Adam starts with zero moments if both are absent."""
-    dt, ns, _ = KINDS[kind]
+    dt, ns, _ = ADAPTIVE_KINDS[kind]
     sc = np.ascontiguousarray(sc, dt).reshape(-1)
     if sc.size != ns: raise ValueError("%s needs %d scalars, got %d" % (kind, ns, sc.size))
     w = np.ascontiguousarray(prev["w"], np.float32).reshape(-1); n = w.size
@@ -80,7 +101,7 @@ def replay(kind, sc, prev, g):
             m = v = np.zeros(n, np.float32)  # both inputs are read-only
         if m.size != n or v.size != n: raise ValueError("optimizer state does not match the parameter's size")
         out["m"] = np.empty(n, np.float32); out["v"] = np.empty(n, np.float32)
-        f = {"adamw_fused": _L().mlr_adamw_fused, "adamw_fused32": _L().mlr_adamw_fused32}.get(kind, _L().mlr_adamw_foreach)
+        f = getattr(_L(), "mlr_" + kind)
         f(n, w.ctypes.data, m.ctypes.data, v.ctypes.data, g.ctypes.data, sc.ctypes.data, out["w"].ctypes.data, out["m"].ctypes.data, out["v"].ctypes.data)
     else:
         mom, first = float(sc[1]), float(sc[5]) != 0.0

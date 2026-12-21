@@ -4,7 +4,7 @@ Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial us
 """
 import numpy as np
 
-from ._native import choose_kind, scalars
+from ._native import _equal_bytes, choose_kind, scalars
 from ._step import _adam_counter, save_step
 
 
@@ -35,13 +35,7 @@ def _same_state(previous, live):
             b = other[key]
             if a.dtype != b.dtype or a.shape != b.shape:
                 return False
-            # For counters, biases and other small arrays, comparing two
-            # bounded byte strings costs less than NumPy's elementwise
-            # comparison and reduction. Avoid copying large weight tensors.
-            if a.nbytes <= 16 * 1024:
-                if a.tobytes() != b.tobytes():
-                    return False
-            elif not np.array_equal(a.view(np.uint32), b.view(np.uint32)):
+            if not _equal_bytes(a, b):
                 return False
     return True
 
@@ -91,6 +85,8 @@ class TorchStepRecorder:
         cls = type(optimizer)
         if cls is torch.optim.AdamW or (cls is torch.optim.Adam and all(g.get("weight_decay", 0) == 0 for g in groups)):
             self.candidates = ["adamw_fused", "adamw_fused32"] if fused else ["adamw_foreach"]
+            if level == "adaptive" and all(p.device.type == "cpu" for g in groups for p in g["params"]):
+                self.candidates = ["adamw_cpu"]
         elif cls is torch.optim.SGD:
             self.candidates = ["sgd_fused" if fused else "sgd_foreach"]
         else:

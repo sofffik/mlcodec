@@ -193,13 +193,14 @@ class ReplayStorage(unittest.TestCase):
                 raise
             self.skipTest("install ./replay to compare packages")
         args = _update(_base())
-        self.assertEqual(standalone.encode_step(*args), R.encode_step(*args))
         base, path = self.root / "start.npz", self.root / "step.mlrs"
         standalone.save_base(base, args[2])
-        R.save_step(path, *args)
-        self.assertState(standalone.restore(base, [path]), args[-1])
-        standalone.save_step(path, *args)
-        self.assertState(R.restore(base, [path]), args[-1])
+        for level in (1, "adaptive"):
+            self.assertEqual(standalone.encode_step(*args, level=level), R.encode_step(*args, level=level))
+            R.save_step(path, *args, level=level)
+            self.assertState(standalone.restore(base, [path]), args[-1])
+            standalone.save_step(path, *args, level=level)
+            self.assertState(R.restore(base, [path]), args[-1])
 
 
 if __name__ == "__main__":

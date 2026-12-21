@@ -16,12 +16,12 @@ from ._recovery import Recovery
 from ._retention import RollingWriter
 from ._training import TrainingState
 from ._history import Replay
-from ._native import KINDS, _L, choose_kind, replay, scalars
+from ._native import ADAPTIVE_KINDS, KINDS, _L, choose_kind, replay, scalars
 from ._step import FORMAT, MAGIC, _parse, encode_step, load_step, save_step, step_info, step_stats
 from ._torch import TorchStepRecorder, apply_state
 
 __all__ = [
     "Replay", "RollingWriter", "TrainingGuard", "GuardResult", "TrainingState", "Recovery", "Optimization", "Candidate", "Exploration", "Trial", "load_base", "restore", "save_base",
-    "DecodeError", "KINDS", "FORMAT", "MAGIC", "choose_kind", "replay", "scalars",
+    "DecodeError", "KINDS", "ADAPTIVE_KINDS", "FORMAT", "MAGIC", "choose_kind", "replay", "scalars",
     "encode_step", "load_step", "save_step", "step_info", "step_stats", "TorchStepRecorder", "apply_state",
 ]

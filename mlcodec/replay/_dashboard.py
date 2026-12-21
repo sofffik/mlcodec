@@ -8,6 +8,7 @@ from ._backend import DecodeError
 from ._diff import diff_states
 from ._metadata import has_table
 from ._recovery import _scan
+from ._step import step_stats
 from ._view import PAGE
 
 
@@ -119,6 +120,15 @@ def snapshot(run, verify=False, *, layers=False):
                         lr = None
                     nodes[node] = dict(base=step == base, size=size, lr=lr,
                                        metrics=_numbers(metrics), context=bool(context))
+                    # Ordinary browsing stays metadata-only. A verified report can
+                    # also show the encoding breakdown for each shared delta once.
+                    if verify and run._store.version == 2 and step != base and size is not None:
+                        try:
+                            stats = step_stats(run._store._path(node, False))
+                        except (DecodeError, OSError):
+                            pass  # The verifier reports a damaged step separately.
+                        else:
+                            nodes[node]["codecs"] = stats.get("codec_bytes", {})
                 steps.append([step, node])
                 # Prefer the trial's own branch over a later fork inheriting its endpoint.
                 if node not in endpoints or name.startswith(("optimize-", "explore-")):
@@ -136,7 +146,7 @@ def snapshot(run, verify=False, *, layers=False):
     _lineage(branches)
     return dict(active=active, cursor=cursor, optimizer=optimizer, parameters=parameters,
                 branches=branches, nodes=nodes, trials=trials, size=usage["disk_bytes"], verified=verify,
-                storage=usage, events=incidents, layers=heat)
+                storage=usage, events=incidents, layers=heat, history_version=run._store.version)
 
 
 def render(run, verify=False, live=False):

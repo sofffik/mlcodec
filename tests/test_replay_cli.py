@@ -105,8 +105,11 @@ class ReplayCLI(unittest.TestCase):
             train.assert_not_called()
             target.unlink()
             self.cli("demo", history, "-o", target)
-            train.assert_called_once_with(history)
+            train.assert_called_once_with(history, advanced=False, level="balanced")
             self.assertIn("<html", target.read_text(encoding="utf-8").lower())
+            target.unlink()
+            self.cli("demo", history, "--advanced", "--level", "adaptive", "-o", target)
+            train.assert_called_with(history, advanced=True, level="adaptive")
 
 
 if __name__ == "__main__":
