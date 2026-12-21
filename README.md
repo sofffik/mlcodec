@@ -10,7 +10,8 @@ Keep one reference and store the changes in related files. You can also compress
 | --- | --- |
 | Model storage | [Safetensors, fine-tunes and PyTorch checkpoints](docs/model-storage.md) · [GGUF repositories](docs/gguf.md) |
 | Robotics and scientific data | [LeRobot trajectories](docs/robotics.md) · [Measurements and integer arrays](docs/scientific-data.md) |
-| Training and serving experiments | [Optimizer replay, GPU versions and KV cache](docs/experiments.md) · [DSC Core research](docs/DSC.md) |
+| Training and serving experiments | [Optimizer replay, GPU versions and KV cache](docs/experiments.md) |
+| Neural network optimisation research | [DSC Core · Dynamic Structural Compression](docs/DSC.md) · [Run the attention example](docs/DSC.md#1-attention-after-one-edit) |
 
 By [Sofia Budman](https://github.com/sofffik). [PolyForm Noncommercial 1.0.0](LICENSE.md).
 Commercial use, including internal company use, requires a [written licence](COMMERCIAL.md).
@@ -122,6 +123,14 @@ or quantised GGUF blocks from original weights. It encodes enough information to
 original bits. For [measurements](docs/HIDDEN_WHOLE_NUMBERS.md) observed at fixed intervals
 it can recover integer levels and store exact corrections for floating-point rounding.
 See [architecture](docs/ARCHITECTURE.md) and [API](docs/API.md).
+
+## DSC Core research
+
+How much of a network's work can survive a change to its input or weights?
+[DSC Core](docs/DSC.md) studies attention reuse, compact representations of gradients and
+curvature, and alternatives to standard optimiser updates. The [NumPy example](examples/dsc_attention.py)
+checks which attention outputs can be reused after a single edit. The training results are
+preliminary. DSC Core is a separate research project outside the MLCodec API.
 
 ## Measured results
 
