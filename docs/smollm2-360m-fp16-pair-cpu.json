@@ -1,0 +1,160 @@
+{
+  "0.2.1": {
+    "environment": {
+      "python": "3.12.16",
+      "torch": "2.10.0+cpu",
+      "transformers": "4.57.3",
+      "device": "cpu",
+      "cuda": null,
+      "gpu": null,
+      "cpu_threads": 1,
+      "switch_backend": "C++/NumPy"
+    },
+    "workload": {
+      "base": "models/SmolLM2-360M",
+      "a": "models/smollm2-360m-e2-pilot-lr1e-5",
+      "b": "models/smollm2-360m-e2-pilot-lr5e-5",
+      "synthetic_deltas": false,
+      "architecture": "LlamaForCausalLM",
+      "local_files_only": true,
+      "projection": "logits_to_keep",
+      "fresh_kv_cache": true,
+      "method_order": [
+        "pair"
+      ],
+      "reverse_order": false,
+      "dtype": "float16",
+      "parameters": 361821120,
+      "weight_bytes": 723642240,
+      "rope_theta": 100000,
+      "prompt_length": 32,
+      "seed": 17,
+      "warmup_cycles": 1,
+      "measured_cycles": 4
+    },
+    "measurement": "Each cycle measures A to B and B to A for each metric, alternating metric order. Switch waits for its stream. TTFT includes switching, prompt prefill and first greedy token on host. Input IDs already on device. CUDA peaks are total allocated bytes during route setup and separately during warm switch and TTFT runs. Upload uses one pinned CPU transfer on CUDA. Resident uses model selection.",
+    "results": {
+      "pair": {
+        "verified": true,
+        "working_copies": 1,
+        "delta_bytes": {
+          "a": 236842741,
+          "b": 332053222
+        },
+        "pair_mode": "exclusive",
+        "pair_bytes": 376992092,
+        "pair_levels": 1,
+        "setup_peak_allocated_bytes": null,
+        "switch": {
+          "p50_ms": 1080.1033355,
+          "p95_ms": 1198.8523775,
+          "samples": 8,
+          "peak_allocated_bytes": null
+        },
+        "ttft": {
+          "p50_ms": 2305.1175575,
+          "p95_ms": 2433.90657215,
+          "samples": 8,
+          "peak_allocated_bytes": null
+        },
+        "cache": {
+          "hits": 0,
+          "misses": 0,
+          "evictions": 2,
+          "via_base": 0,
+          "pair_switches": 22,
+          "limit_bytes": null,
+          "resident_bytes": 376992092,
+          "packed_bytes": 945888055,
+          "resident_versions": [],
+          "resident_pairs": [
+            [
+              "a",
+              "b"
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "0.2.2": {
+    "environment": {
+      "python": "3.12.16",
+      "torch": "2.10.0+cpu",
+      "transformers": "4.57.3",
+      "device": "cpu",
+      "cuda": null,
+      "gpu": null,
+      "cpu_threads": 1,
+      "switch_backend": "C++/NumPy"
+    },
+    "workload": {
+      "base": "models/SmolLM2-360M",
+      "a": "models/smollm2-360m-e2-pilot-lr1e-5",
+      "b": "models/smollm2-360m-e2-pilot-lr5e-5",
+      "synthetic_deltas": false,
+      "architecture": "LlamaForCausalLM",
+      "local_files_only": true,
+      "projection": "logits_to_keep",
+      "fresh_kv_cache": true,
+      "method_order": [
+        "pair"
+      ],
+      "reverse_order": false,
+      "dtype": "float16",
+      "parameters": 361821120,
+      "weight_bytes": 723642240,
+      "rope_theta": 100000,
+      "prompt_length": 32,
+      "seed": 17,
+      "warmup_cycles": 1,
+      "measured_cycles": 4
+    },
+    "measurement": "Each cycle measures A to B and B to A for each metric, alternating metric order. Switch waits for its stream. TTFT includes switching, prompt prefill and first greedy token on host. Input IDs already on device. CUDA peaks are total allocated bytes measured separately for route setup, preflight, warm switches and TTFT. Host-staged routes prepare the flat weights and any active pair on CPU before transfer. Upload uses one pinned CPU transfer on CUDA. Resident uses model selection.",
+    "results": {
+      "pair": {
+        "verified": true,
+        "working_copies": 1,
+        "host_staged": false,
+        "delta_bytes": {
+          "a": 236842741,
+          "b": 332053222
+        },
+        "pair_mode": "exclusive",
+        "pair_bytes": 376992092,
+        "pair_levels": 1,
+        "setup_peak_allocated_bytes": null,
+        "preflight_peak_allocated_bytes": null,
+        "switch": {
+          "p50_ms": 213.33021050000002,
+          "p95_ms": 355.18856959999994,
+          "samples": 8,
+          "peak_allocated_bytes": null
+        },
+        "ttft": {
+          "p50_ms": 1417.8409285,
+          "p95_ms": 1620.09074095,
+          "samples": 8,
+          "peak_allocated_bytes": null
+        },
+        "cache": {
+          "hits": 0,
+          "misses": 0,
+          "evictions": 2,
+          "via_base": 0,
+          "pair_switches": 22,
+          "limit_bytes": null,
+          "resident_bytes": 376992092,
+          "packed_bytes": 945888055,
+          "resident_versions": [],
+          "resident_pairs": [
+            [
+              "a",
+              "b"
+            ]
+          ]
+        }
+      }
+    }
+  }
+}

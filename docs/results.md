@@ -1,7 +1,39 @@
 # SmolLM2-360M on CPU
 
-These historical measurements used 0.2.0 and the shared shortcut. See the
-[0.2.1 comparison](benchmark.md#measure-an-exclusive-pair) for the current defaults.
+## Repeated FP16 switches with the C++ extension
+
+On one CPU thread, applying the single-level pair directly to the working
+weights cut median switch latency by a factor of 5.1. Time to first token
+fell by 38.5%. Both runs reproduced every parameter bit and the first-token
+logits of the independently loaded checkpoints. The shortcut occupied
+376,992,092 bytes in both versions.
+
+| Version | Median switch (ms) | Median switch through first token (ms) |
+|---|---:|---:|
+| 0.2.1 | 1,080.10 | 2,305.12 |
+| 0.2.2 | 213.33 | 1,417.84 |
+
+Each median uses eight samples from four A → B → A cycles after a warmup
+cycle. Both runs used the same 32 input IDs, FP16 weights, PyTorch 2.10.0
+and Transformers 4.57.3 on a shared CPU. These are short local runs.
+[Both JSON reports](smollm2-360m-fp16-pair-cpu.json) include the workload
+and percentile timings. Use the [CUDA protocol](benchmark.md#measure-an-exclusive-pair)
+for GPU latency and peak memory.
+
+Install each version with its matching C++ extension and use the same
+[public checkpoints](#reproduce-the-check) for both runs.
+
+```sh
+python benchmarks/compare.py --device cpu --threads 1 --warmup 1 --repeats 4 \
+  --methods pair --prompt-length 32 --dtype float16 --local-files-only \
+  --base models/SmolLM2-360M --a models/smollm2-360m-e2-pilot-lr1e-5 \
+  --b models/smollm2-360m-e2-pilot-lr5e-5 --output pair.json
+```
+
+## Earlier BF16 comparison
+
+The following measurements used 0.2.0 and the shared shortcut. The precision
+and packing policy differ from the FP16 runs above.
 
 **All five routes reproduced the checkpoint weights bit for bit and produced
 identical first-token logits.** The two already resident models were fastest to
@@ -10,7 +42,7 @@ The precomputed A ↔ B shortcut was the fastest compressed route. It uses extra
 storage. These measurements cannot predict whether GPU decoding beats a
 transfer from host RAM.
 
-## Latency
+### Latency
 
 | Route | Median switch (ms) | Median switch through first token (ms) |
 |---|---:|---:|
@@ -27,7 +59,7 @@ greedy decoding. The small sample on a shared CPU is a functional comparison.
 The [JSON report](smollm2-360m-cpu.json) includes descriptive p95 values,
 environment details and pinned model revisions. Every CUDA memory field is null.
 
-## Storage arithmetic
+### Storage arithmetic
 
 The model has 361,821,120 BF16 parameters. The numbers below count
 weight storage and packed streams in decimal MB. They exclude transient scratch

@@ -1,6 +1,8 @@
 """Smoke-test the benchmark on a real forward pass and local HF checkpoints."""
+import gc
 import importlib.util
 import json
+import weakref
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -37,11 +39,49 @@ def test_offline_benchmark(tmp_path, capsys):
     for result in report["results"].values():
         assert result["verified"]
         assert result["setup_peak_allocated_bytes"] is None
+        assert result["preflight_peak_allocated_bytes"] is None
+        assert not result["host_staged"]
         for key in ("switch", "ttft"):
             stats = result[key]
             assert stats["p95_ms"] >= stats["p50_ms"] >= 0
             assert stats["samples"] == 2
             assert stats["peak_allocated_bytes"] is None
+
+
+@pytest.mark.parametrize("method", ["pair", "upload"])
+@torch.inference_mode()
+def test_host_staging_transfers_once_and_releases_original(monkeypatch, method):
+    # Exercise the CUDA route's staging logic with a real store-to-store CPU copy.
+    cls = compare.versions.VersionStore
+    copy_to = cls.copy_to
+    base = compare.TinyLM().half().eval()
+    targets = {name: compare.TinyLM().half().eval() for name in ("a", "b")}
+    source_refs = []
+    copied = {}
+
+    def copy_on_cpu(self, device):
+        assert device == "cuda" and self.device.type == "cpu"
+        if method == "pair":
+            assert self.current == "a"
+            assert self.cache_info()["resident_versions"] == []
+            assert self.cache_info()["resident_pairs"] == [("a", "b")]
+        source_refs.extend([weakref.ref(self), weakref.ref(self.model)])
+        other = copy_to(self, "cpu")
+        copied["model"] = weakref.ref(other.model)
+        copied["ptr"] = other.flat.data_ptr()
+        return other
+
+    monkeypatch.setattr(cls, "copy_to", copy_on_cpu)
+    switch, details, _ = compare._route(method, base, targets, "cuda", "exclusive")
+    assert details["host_staged"]
+    gc.collect()
+    assert len(source_refs) == 2 and all(ref() is None for ref in source_refs)
+    ids = torch.tensor([[1, 2, 3]])
+    for name in ("a", "b", "a"):
+        model = switch(name)
+        assert model is copied["model"]()
+        assert {p.untyped_storage().data_ptr() for p in model.parameters()} == {copied["ptr"]}
+        compare._check(model, targets[name], ids, compare._logits(targets[name], ids))
 
 
 def test_reverse_order_and_shared_pair(capsys):

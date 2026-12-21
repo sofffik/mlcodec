@@ -21,9 +21,9 @@ versions took 7.9-9.7 ms on an L4 against 58.7 ms to upload a full copy from pin
     other = VersionStore.load(fresh_base, "versions.mlcv")
 
 Parameters that are not 16-bit (float32 norms, ...) are kept as full copies per version when they differ.
-CUDA uses Triton when available. CPU builds can use a C++ decoder. PyTorch is the fallback.
+CUDA uses Triton when available. CPU uses C++ or NumPy. PyTorch is the CUDA fallback.
 Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md)."""
-import hashlib, itertools, json, os, struct
+import copy, hashlib, itertools, json, os, struct
 from collections import OrderedDict
 import numpy as np
 import torch
@@ -38,7 +38,7 @@ __all__ = ["VersionStore", "VersionError"]
 MAGIC = b"MLCVERS1"
 FORMAT = 1
 BLK = 1024                                   # values per block (one escape offset per block per stream)
-CH = 1 << 24                                 # host chunk (multiple of BLK and of 8)
+CH = 1 << 20                                 # chunk aligned to blocks and packed bytes
 LADDERS = [tuple(c) for r in range(1, 5) for c in itertools.combinations((1, 2, 4, 8), r)]
 _ESC = {1: 1, 2: 3, 4: 15, 8: 128}
 _LIM = {1: 0, 2: 1, 4: 7, 8: 127}            # largest |difference| a stream holds
@@ -50,7 +50,7 @@ class VersionError(ValueError):
 
 # ---------------------------------------------------------------- host side: differences, ladder choice, packing
 def _ordn(u):                                # uint16 bit pattern -> ordered integer (uint16)
-    return (u ^ np.where(u >> 15, 0x7FFF, 0).astype(np.uint16)).astype(np.uint16)
+    return u ^ ((u >> 15) * 0x7FFF)
 
 
 def _bits_np(t):                             # a 16-bit tensor -> host uint16 copy of its bit patterns
@@ -76,43 +76,58 @@ def _pack_level(d, w, escape_count=None):
     """Pack int16 differences into uint8 codes, int32 offsets, and remaining int16 values."""
     # Wider levels receive exactly the values the previous level could not encode.
     # The count for each width is therefore already known from the initial scan.
-    if escape_count is not None and _native is not None:
-        if escape_count >= 2 ** 31:
-            raise VersionError("too many escapes for 32-bit block offsets")
-        codes = np.empty((d.size * w + 7) // 8, dtype=np.uint8)
-        offsets = np.empty((d.size + BLK - 1) // BLK, dtype=np.int32)
-        rest = np.empty(escape_count, dtype=np.int16)
+    if escape_count is None:
+        escape_count = sum(np.count_nonzero(_far(d[i:i + CH], w)) for i in range(0, d.size, CH))
+        native = False
+    else:
+        native = _native is not None
+    if escape_count >= 2 ** 31:
+        raise VersionError("too many escapes for 32-bit block offsets")
+    codes = np.empty((d.size * w + 7) // 8, dtype=np.uint8)
+    offsets = np.empty((d.size + BLK - 1) // BLK, dtype=np.int32)
+    rest = np.empty(escape_count, dtype=np.int16)
+    if native:
         _native.pack_level(d, w, codes, offsets, rest)
         return codes, offsets, rest
 
-    per = 8 // w; codes, offs, rest, carry = [], [], [], 0
+    per, carry = 8 // w, 0
     for i in range(0, d.size, CH):
-        x = d[i:i + CH]; far = _far(x, w)
-        if w == 1: c = far.astype(np.uint8)
-        elif w == 2:
-            c = np.zeros(x.size, np.uint8); c[x == 1] = 1; c[x == -1] = 2; c[far] = 3
-        elif w == 4:
-            c = (np.clip(x, -7, 7) + 7).astype(np.uint8); c[far] = 15
+        x = d[i:i + CH]
+        far = _far(x, w)
+        dst = codes[i // per:(i + x.size + per - 1) // per]
+        if w == 8:
+            dst[:] = x
+            dst[far] = 128
+        elif w == 1:
+            dst[:] = np.packbits(far, bitorder="little")
         else:
-            c = x.astype(np.int8).view(np.uint8).copy(); c[far] = 128
-        pad = (-c.size) % per
-        if pad: c = np.append(c, np.zeros(pad, np.uint8))
-        if per > 1:
-            c = c.reshape(-1, per).astype(np.uint16); p = np.zeros(c.shape[0], np.uint16)
-            for j in range(per): p |= c[:, j] << (j * w)
-            c = p.astype(np.uint8)
-        codes.append(c)
-        cnt = np.add.reduceat(far.astype(np.int64), np.arange(0, x.size, BLK))
-        offs.append((carry + np.concatenate(([0], np.cumsum(cnt)[:-1]))).astype(np.int64))
-        carry += int(far.sum()); rest.append(x[far])
-    o = np.concatenate(offs) if offs else np.zeros(0, np.int64)
-    if carry >= 2 ** 31: raise VersionError("too many escapes for 32-bit block offsets")
-    return (np.concatenate(codes) if codes else np.zeros(0, np.uint8)), o.astype(np.int32), \
-           (np.concatenate(rest) if rest else np.zeros(0, np.int16)).astype(np.int16)
+            c = np.zeros(dst.size * per, dtype=np.uint8)
+            valid = c[:x.size]
+            if w == 2:
+                valid[:] = (x == 1)
+                valid[x == -1] = 2
+            else:
+                np.add(x, 7, out=valid, casting="unsafe")
+            valid[far] = _ESC[w]
+            dst[:] = c[::per]
+            for j in range(1, per):
+                dst |= c[j::per] << (j * w)
+        counts = np.add.reduceat(far, np.arange(0, x.size, BLK), dtype=np.int64)
+        end = carry + np.cumsum(counts)
+        pos = i // BLK
+        offsets[pos] = carry
+        offsets[pos + 1:pos + counts.size] = end[:-1]
+        if end[-1] > escape_count:
+            raise VersionError("inconsistent escape count")
+        rest[carry:end[-1]] = x[far]
+        carry = int(end[-1])
+    if carry != escape_count:
+        raise VersionError("inconsistent escape count")
+    return codes, offsets, rest
 
 
 def _unpack_codes(codes, n, w):
-    """host decode of a stream's codes -> (escape mask, value) for validation and the torch fallback"""
+    """Expand raw stream codes for validation and small host lookup tables."""
     per = 8 // w
     c = codes.astype(np.uint16)
     if per > 1:
@@ -124,7 +139,10 @@ def _checksum_np(u16, start):
     """(sum of values, sum of value * (index mod 251 + 1)) over a uint16 run that starts at global index `start`"""
     s1 = s2 = 0
     for i in range(0, u16.size, CH):
-        x = u16[i:i + CH].astype(np.int64); idx = (np.arange(start + i, start + i + x.size, dtype=np.int64) % 251) + 1
+        x = u16[i:i + CH]
+        idx = np.arange(start + i, start + i + x.size, dtype=np.int64)
+        idx %= 251
+        idx += 1
         s1 += int(x.sum()); s2 += int((x * idx).sum())
     return s1, s2
 
@@ -133,18 +151,21 @@ def _analyze(base, ver, out, start):
     """Write the ordered 16-bit difference and count escapes for each possible width."""
     if _native is not None:
         return _native.analyze(base, ver, out, start)
-    out[:] = (_ordn(ver).astype(np.int32) - _ordn(base).astype(np.int32)).astype(np.int16)
-    magnitude = np.abs(out.astype(np.int32))
-    counts = tuple(int((magnitude > limit).sum()) for limit in (0, 1, 7, 127))
-    return counts + _checksum_np(ver, start)
+    counts = [0] * 4
+    for i in range(0, out.size, CH):
+        sl = slice(i, i + CH)
+        np.subtract(_ordn(ver[sl]), _ordn(base[sl]), out=out[sl].view(np.uint16))
+        magnitude = np.abs(out[sl].astype(np.int32))
+        for j, limit in enumerate(_LIM.values()):
+            counts[j] += int(np.count_nonzero(magnitude > limit))
+    return tuple(counts) + _checksum_np(ver, start)
 
 
 def _checksum_dev(flat):
     # Bound verification scratch on CUDA and wait for both totals only once.
-    chunk = min(CH, 1 << 20) if flat.is_cuda else CH
     totals = torch.zeros(2, device=flat.device, dtype=torch.int64)
-    for i in range(0, flat.numel(), chunk):
-        x = flat[i:i + chunk].to(torch.int64).bitwise_and_(0xFFFF)
+    for i in range(0, flat.numel(), CH):
+        x = flat[i:i + CH].to(torch.int64).bitwise_and_(0xFFFF)
         idx = torch.arange(i, i + x.numel(), device=flat.device, dtype=torch.int64)
         idx.remainder_(251).add_(1)
         totals[0].add_(x.sum())
@@ -183,10 +204,22 @@ def _values_torch(codes, n, w, nxt, carry_from=0):
     elif w == 2: esc = c == 3; v = torch.where(c == 1, 1, torch.where(c == 2, -1, 0)).to(torch.int32)
     elif w == 4: esc = c == 15; v = c - 7
     else: esc = c == 128; v = torch.where(c >= 128, c - 256, c)
-    if bool(esc.any()):
-        idx = torch.cumsum(esc.to(torch.int64), 0) - 1 + carry_from
-        v = torch.where(esc, nxt[idx.clamp(min=0, max=max(nxt.numel() - 1, 0))].to(torch.int32), v)
-    return v, int(esc.sum())
+    if nxt.numel():
+        # The stored block offset is already on the device. Neither the count
+        # nor the presence of escapes needs to synchronize with the host.
+        idx = torch.cumsum(esc, 0, dtype=torch.int32).sub_(1).add_(carry_from)
+        idx.clamp_(min=0, max=nxt.numel() - 1)
+        v = torch.where(esc, torch.index_select(nxt, 0, idx).to(torch.int32), v)
+    return v
+
+
+def _torch_blocks(level, nxt):
+    width, length, codes, offsets = level
+    per = 8 // width
+    for i in range(0, length, CH):
+        j = min(length, i + CH)
+        chunk = codes[i // per:(j + per - 1) // per]
+        yield i, _values_torch(chunk, j - i, width, nxt, offsets[i // BLK])
 
 
 def _deltas(rec, n):
@@ -196,21 +229,18 @@ def _deltas(rec, n):
             yield 0
         return
     levels, nxt = rec["dev"]
-    width, _, first, _ = levels[0]
-    if width == 16:
-        whole = first.view(torch.int16)
+    if levels[0][0] == 16:
+        whole = levels[0][2].view(torch.int16)
         for i in range(0, n, CH):
             yield whole[i:i + CH].to(torch.int32)
         return
-    for w, size, codes, _ in reversed(levels[1:]):
-        nxt = _values_torch(codes, size, w, nxt)[0].to(torch.int16)
-    per = 8 // width
-    carry = 0
-    for i in range(0, n, CH):
-        j = min(n, i + CH)
-        values, count = _values_torch(first[i // per:(j + per - 1) // per], j - i, width, nxt, carry)
-        carry += count
-        yield values
+    for level in reversed(levels[1:]):
+        expanded = nxt.new_empty(level[1])
+        for i, block in _torch_blocks(level, nxt):
+            expanded[i:i + block.numel()].copy_(block)
+        nxt = expanded
+    for _, block in _torch_blocks(levels[0], nxt):
+        yield block
 
 
 def _streams(rec, device):
@@ -219,39 +249,78 @@ def _streams(rec, device):
     return levels, torch.from_numpy(rec["top"]).to(device)
 
 
+def _decode_table(w):
+    # Little-endian codes, with one sentinel for escapes at every width.
+    c = _unpack_codes(np.arange(256, dtype=np.uint8), 256 * (8 // w), w)
+    if w == 2:
+        values = np.array([0, 1, -1, -128], dtype=np.int16)[c]
+    else:
+        values = np.where(c == 15, -128, c - 7).astype(np.int16)
+    return values.reshape(256, -1)
+
+
+_DECODE = {w: _decode_table(w) for w in (2, 4)}
+
+
+def _decode_chunk(codes, width, tail, out):
+    if hasattr(_native, "decode"):
+        _native.decode(codes, width, tail, out)
+        return
+    if width == 8:
+        out[:] = codes.view(np.int8)
+    elif width == 1:
+        out.fill(0)
+    else:
+        out[:] = _DECODE[width][codes].reshape(-1)[:out.size]
+    if tail.size:
+        mask = (np.unpackbits(codes, bitorder="little", count=out.size).view(np.bool_)
+                if width == 1 else out == -128)
+        out[mask] = tail
+
+
+def _decode_blocks(level, tail):
+    width, length, codes, offsets = level
+    per = 8 // width
+    for i in range(0, length, CH):
+        j = min(i + CH, length)
+        end = offsets[j // BLK] if j < length else len(tail)
+        out = np.empty(j - i, dtype=np.int16)
+        _decode_chunk(codes[i // per:(j + per - 1) // per], width, tail[offsets[i // BLK]:end], out)
+        yield i, out
+
+
 def _host_chunks(rec, n):
-    """Decode host deltas independently of their GPU residency."""
+    """Decode on the host using stored block offsets, with no dense rank array."""
     if rec is None:
         for _ in range(0, n, CH):
             yield None
         return
-    if not hasattr(_native, "decode"):
-        for x in _deltas({"dev": _streams(rec, "cpu")}, n):
-            yield x.numpy().astype(np.int16, copy=False)
-        return
     levels = rec["levels"]
-    width, _, first, offsets = levels[0]
-    if width == 16:
+    if levels[0][0] == 16:
+        whole = levels[0][2].view(np.int16)
         for i in range(0, n, CH):
-            yield first.view(np.int16)[i:i + CH]
+            yield whole[i:i + CH]
         return
     nxt = rec["top"]
-    for w, length, codes, _ in reversed(levels[1:]):
-        out = np.empty(length, dtype=np.int16)
-        _native.decode(codes, w, nxt, out)
-        nxt = out
-    per = 8 // width
-    for i in range(0, n, CH):
-        j = min(i + CH, n)
-        end = offsets[j // BLK] if j < n else len(nxt)
-        out = np.empty(j - i, dtype=np.int16)
-        _native.decode(first[i // per:(j + per - 1) // per], width, nxt[offsets[i // BLK]:end], out)
-        yield out
+    for level in reversed(levels[1:]):
+        expanded = np.empty(level[1], dtype=np.int16)
+        for i, block in _decode_blocks(level, nxt):
+            expanded[i:i + block.size] = block
+        nxt = expanded
+    for _, block in _decode_blocks(levels[0], nxt):
+        yield block
 
 
 def _switch_cpu(flat, before, after):
     n = flat.numel()
     raw = flat.numpy().view(np.uint16)
+    if (before is None) != (after is None) and hasattr(_native, "apply_delta"):
+        rec = after if before is None else before
+        levels = rec["levels"]
+        if len(levels) == 1 and levels[0][0] != 16:
+            width, _, codes, _ = levels[0]
+            _native.apply_delta(raw, codes, width, rec["top"], 1 if before is None else -1)
+            return
     for i, old, new in zip(range(0, n, CH), _host_chunks(before, n), _host_chunks(after, n)):
         x = raw[i:i + CH]
         ordered = x ^ ((x >> 15) * 0x7FFF)
@@ -264,7 +333,7 @@ def _switch_cpu(flat, before, after):
 
 def _switch(flat, before, after):
     """A -> B in one pass over the weights. The base has delta zero."""
-    if (flat.device.type == "cpu" and hasattr(_native, "decode")
+    if (flat.device.type == "cpu"
             and all(r is None or "levels" in r for r in (before, after))):
         return _switch_cpu(flat, before, after)
     kernels = _kernels() if flat.is_cuda else False
@@ -335,6 +404,61 @@ class VersionStore:
         self._base_other = {k: p.detach().clone() for k, p in self._other.items()}
         self.base_check = _checksum_dev(flat)
         self.versions = {}; self.current = None
+
+    @torch.inference_mode(False)
+    @torch.no_grad()
+    def copy_to(self, device):
+        """Copy an inference store using one destination allocation for 16-bit weights.
+
+        Prepare a pair on CPU first to upload only its live streams. The new
+        model has independent weights, buffers and cache state. Packed host
+        arrays are shared read-only. Requires a deepcopy-compatible module.
+        """
+        replica = copy.copy(self)
+        replica.flat = self.flat.detach().to(device=device, copy=True)
+        target = replica.device = replica.flat.device
+
+        # Seed deepcopy with the final views. Copying the model to the target
+        # first would temporarily allocate two complete sets of weights.
+        memo = {}
+        replica._layout = []
+        for name, p, start, n in self._layout:
+            view = replica.flat.narrow(0, start, n).view(p.dtype).view(p.shape)
+            param = torch.nn.Parameter(view, requires_grad=p.requires_grad)
+            memo[id(p)] = param
+            replica._layout.append((name, param, start, n))
+        replica._other = {}
+        for name, p in self._other.items():
+            param = torch.nn.Parameter(p.detach().to(target, copy=True), requires_grad=p.requires_grad)
+            memo[id(p)] = replica._other[name] = param
+        for buf in self.model.buffers():
+            if id(buf) not in memo:
+                memo[id(buf)] = buf.detach().to(target, copy=True)
+        replica.model = copy.deepcopy(self.model, memo)
+        params = dict(replica.model.named_parameters())
+        if (any(params.get(k) is not p for k, p, _, _ in replica._layout)
+                or any(params.get(k) is not p for k, p in replica._other.items())):
+            raise VersionError("model copy did not preserve parameter bindings")
+        replica._base_other = {k: t.to(target, copy=True) for k, t in self._base_other.items()}
+
+        records = {}
+
+        def copy_record(rec):
+            local = {k: v for k, v in rec.items() if k != "dev"}
+            if "other" in rec:
+                where = "cpu" if self.cache_bytes is not None else target
+                local["other"] = {k: t.to(where, copy=True) for k, t in rec["other"].items()}
+            if "dev" in rec:
+                local["dev"] = _streams(local, target)
+            records[id(rec)] = local
+            return local
+
+        replica.versions = {k: copy_record(r) for k, r in self.versions.items()}
+        replica._pairs = {k: copy_record(r) for k, r in self._pairs.items()}
+        replica._active_pair = records.get(id(self._active_pair))
+        replica._resident = OrderedDict((id(records[k]), records[k]) for k in self._resident)
+        replica._stats = self._stats.copy()
+        return replica
 
     # -- building
     def add(self, name, source, verify=True):

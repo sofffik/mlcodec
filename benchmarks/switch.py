@@ -48,6 +48,8 @@ def main():
     backend = "Triton" if cuda and versions._kernels() else "PyTorch"
     if not cuda and hasattr(versions._native, "decode"):
         backend = "C++/NumPy"
+    elif not cuda:
+        backend = "NumPy"
     print(f"{args.elements:,} FP16 values, {args.device}, {backend}, median of {args.repeats}")
     if cuda:
         print(torch.cuda.get_device_name())

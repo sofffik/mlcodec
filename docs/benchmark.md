@@ -72,17 +72,23 @@ python benchmarks/compare.py --device cuda --dtype float16 \
 
 Repeat with `--reverse-order` to check for drift. Without the extra control,
 `--pair-mode shared` selects the old storage policy for the `pair` route.
-The setup peak includes packing and staging. The preflight peak also includes
-correctness checks. Each measured peak covers just its warmed loop, including
-all live allocations. Check these three numbers separately. Host RAM usage is
-not part of the CUDA allocator metrics.
+In 0.2.2 the CUDA `pair` route in exclusive mode and the `upload` baseline
+[prepare a flat model on CPU](cache.md#start-a-pair-with-one-gpu-weight-buffer)
+and transfer it once. Check `host_staged` in the report. The shared control
+and other routes retain their original setup. Compare setup peaks separately
+from steady-state throughput. The CUDA peak counters reset between setup,
+preflight correctness checks, warm switching and first-token measurements.
+Each peak includes all live allocations during that phase. Host RAM and
+allocator reservations are outside these CUDA allocation figures.
 
 For the FP16 checkpoints in the notebook, the shared configuration keeps
 236,842,741 + 332,053,222 + 300,269,956 bytes of deltas resident. The
 single-level shortcut has 361,821,120 one-byte values, 1,413,364 bytes of
 offsets and 6,878,804 two-byte exceptions. This totals 376,992,092 bytes.
-The 723,642,240-byte working buffer is common to both configurations. This
-calculation excludes activations, scratch, KV cache and framework memory.
+The 723,642,240-byte working buffer is common to both configurations.
+The prepared pair therefore transfers 1,100,634,332 bytes of weights and
+packed data. This excludes buffers, activations, scratch, KV cache and
+framework memory.
 Only the CUDA measurements show the actual allocated peaks.
 
 ## First-token inference

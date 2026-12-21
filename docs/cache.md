@@ -28,6 +28,43 @@ assert torch.equal(model.weight.detach().cpu(), base)
 store.remove_pair("shop", "returns")
 ```
 
+## Start a pair with one GPU weight buffer
+
+In 0.2.2 you can build the store on CPU and copy a prepared pair to the
+GPU. This helps when serving fits in VRAM but moving an entire model to
+CUDA before flattening its parameters would exceed the startup budget.
+
+```python
+# base_cpu is an ordinary FP16 or BF16 inference model on CPU.
+host = VersionStore(base_cpu.eval())
+host.add("a", checkpoint_a)
+host.add("b", checkpoint_b)
+host.add_pair("a", "b")
+host.prepare_pair("a", "b")
+store = host.copy_to("cuda")
+del host, base_cpu
+
+store.use("b", verify=True)
+model = store.model
+```
+
+The new model binds its 16-bit parameters directly to views of a single
+destination tensor. The copy transfers the current weights and only the
+streams already marked resident. An exclusive pair with no other versions
+therefore transfers A and the A ↔ B shortcut. Both ordinary deltas stay in
+host RAM for returning to the base or leaving the pair. Other resident
+versions, registered buffers and changed higher-precision parameters can
+still cost extra device memory. Building on CPU needs enough host RAM for
+the working model, checkpoints and temporary packing buffers.
+
+The two stores have separate live weights, buffers, cache state and counters.
+Treat the shared packed host arrays as immutable. Parameter ties and aliases
+to registered buffers are preserved by object identity. Use an ordinary
+module that supports Python deepcopy. Custom parameter classes, hooks
+capturing the source model, device-specific wrappers and distinct tensors
+sharing storage may require custom handling. Create CUDA graphs only after
+the transfer, using `store.model` and its final parameter addresses.
+
 ## What the cache counts
 
 The default `cache_bytes=None` uploads ordinary deltas at registration.

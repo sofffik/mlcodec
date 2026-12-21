@@ -129,25 +129,27 @@ def _check(model, ref, ids, expected):
         raise AssertionError("first-token logits differ from the independently loaded model")
 
 
-def _upload(model, states, device):
+def _upload(store, states):
     # A single bulk copy avoids charging the upload baseline per-parameter launch overhead.
+    # Use the existing parameter storage so setup never needs a second flat device buffer.
+    model = store.model
     params = dict(model.named_parameters())
     dtype = next(iter(params.values())).dtype
-    flat = torch.empty(sum(p.numel() for p in params.values()), device=device, dtype=dtype)
-    host = {name: torch.empty(flat.numel(), dtype=dtype, pin_memory=device == "cuda")
+    if dtype not in (torch.float16, torch.bfloat16) or any(p.dtype != dtype for p in params.values()):
+        raise ValueError("the bulk-upload baseline requires one 16-bit parameter dtype")
+    flat = store.flat.view(dtype)
+    pinned = flat.is_cuda
+    host = {name: torch.empty(flat.numel(), dtype=dtype, device="cpu", pin_memory=pinned)
             for name in states}
     start = 0
     for key, p in params.items():
         end = start + p.numel()
-        if p.dtype != dtype:
-            raise ValueError("the bulk-upload baseline requires one parameter dtype")
-        p.data = flat[start:end].view_as(p)
         for name in host:
             host[name][start:end].copy_(states[name][key].reshape(-1))
         start = end
 
     def switch(name):
-        flat.copy_(host[name], non_blocking=device == "cuda")
+        flat.copy_(host[name], non_blocking=pinned)
         return model
 
     return switch
@@ -156,29 +158,38 @@ def _upload(model, states, device):
 def _route(method, base, targets, device, pair_mode):
     if method == "resident":
         models = {name: copy.deepcopy(m).to(device) for name, m in targets.items()}
-        return models.__getitem__, {"working_copies": 2}, None
-    model = copy.deepcopy(base).to(device)
+        return models.__getitem__, {"working_copies": 2, "host_staged": False}, None
+    if method == "pair_shared":
+        pair_mode = "shared"
+    staged = torch.device(device).type == "cuda" and (
+        method == "upload" or (method == "pair" and pair_mode == "exclusive")
+    )
+    # Assemble the active pair on the host. Only the current working weights
+    # and its resident shortcut need to cross to CUDA, never both base deltas.
+    store = versions.VersionStore(copy.deepcopy(base).to("cpu" if staged else device))
     states = {name: dict(m.named_parameters()) for name, m in targets.items()}
-    if method == "upload":
-        return _upload(model, states, device), {"working_copies": 1, "pinned_host": device == "cuda"}, None
-    store = versions.VersionStore(model)
-    details = {"working_copies": 1, "delta_bytes": {}}
-    for name, sd in states.items():
-        details["delta_bytes"][name] = store.add(name, sd, verify=False)["bytes"]
+    details = {"working_copies": 1, "host_staged": staged}
+    if method != "upload":
+        details["delta_bytes"] = {
+            name: store.add(name, sd, verify=False)["bytes"] for name, sd in states.items()
+        }
     if method in ("pair", "pair_shared"):
-        if method == "pair_shared":
-            pair_mode = "shared"
         details["pair_mode"] = pair_mode
         pair = store.add_pair("a", "b", exclusive=pair_mode == "exclusive")
         details["pair_bytes"] = pair["bytes"]
         details["pair_levels"] = pair["levels"]
         store.prepare_pair("a", "b", verify=False)
+    if staged:
+        store = store.copy_to(device)
+    if method == "upload":
+        details["pinned_host"] = store.flat.is_cuda
+        return _upload(store, states), details, None
 
     def switch(name):
         if method == "via_base":
             store.use(None)
         store.use(name)
-        return model
+        return store.model
 
     return switch, details, store
 
@@ -236,12 +247,15 @@ def _measure(method, base, targets, ids, expected, args):
         torch.cuda.empty_cache()
         torch.cuda.reset_peak_memory_stats()
     switch, details, store = _route(method, base, targets, args.device, args.pair_mode)
+    if cuda:
+        torch.cuda.synchronize()
     details["setup_peak_allocated_bytes"] = torch.cuda.max_memory_allocated() if cuda else None
+    if cuda:
+        torch.cuda.reset_peak_memory_stats()
     for name in ("a", "b", "a"):
         _check(switch(name), targets[name], ids, expected[name])
 
-    if cuda:
-        details["preflight_peak_allocated_bytes"] = torch.cuda.max_memory_allocated()
+    details["preflight_peak_allocated_bytes"] = torch.cuda.max_memory_allocated() if cuda else None
     reference_tokens = {name: logits.argmax(-1).item() for name, logits in expected.items()}
     wait = torch.cuda.current_stream().synchronize if cuda else None
 
@@ -315,6 +329,8 @@ def compare(args):
         backend = "triton"
     elif not cuda and hasattr(versions._native, "decode"):
         backend = "C++/NumPy"
+    elif not cuda:
+        backend = "NumPy"
     return {
         "environment": {
             "python": platform.python_version(), "torch": torch.__version__,
@@ -341,7 +357,8 @@ def compare(args):
             "Each cycle measures A to B and B to A for each metric, alternating metric order. "
             "Switch waits for its stream. TTFT includes switching, prompt prefill and first "
             "greedy token on host. Input IDs already on device. CUDA peaks are total allocated "
-            "bytes during route setup and separately during warm switch and TTFT runs. "
+            "bytes measured separately for route setup, preflight, warm switches and TTFT. "
+            "Host-staged routes prepare the flat weights and any active pair on CPU before transfer. "
             "Upload uses one pinned CPU transfer on CUDA. Resident uses model selection."
         ),
         "results": results,
@@ -390,6 +407,10 @@ def main(argv=None):
         args.methods = args.methods[::-1]
     if {"pair", "pair_shared"}.intersection(args.methods) and not hasattr(versions.VersionStore, "prepare_pair"):
         parser.error("the pair benchmark requires mlcodec-versions 0.2.1 or newer")
+    if (args.device == "cuda" and ("upload" in args.methods or
+            ("pair" in args.methods and args.pair_mode == "exclusive"))
+            and not hasattr(versions.VersionStore, "copy_to")):
+        parser.error("CPU staging for CUDA requires mlcodec-versions 0.2.2 or newer")
     torch.set_num_threads(args.threads)
     result = compare(args)
     report = json.dumps(result, indent=2, allow_nan=False)

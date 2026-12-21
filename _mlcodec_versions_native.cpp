@@ -147,9 +147,16 @@ PyObject *pack_level(PyObject *, PyObject *args) {
     Py_RETURN_NONE;
 }
 
+inline void update_weight(char *dst, int delta) {
+    std::uint16_t bits;
+    std::memcpy(&bits, dst, 2);
+    bits = ordered(static_cast<std::uint16_t>(ordered(bits) + delta));
+    std::memcpy(dst, &bits, 2);
+}
+
 // The caller passes the exact escape slice for this range. Decode in order,
 // consuming one value per escape without a rank array or an expanded code array.
-template<int W>
+template<int W, int Direction>
 bool unpack(const Buffer &codes, const Buffer &next, Buffer &out) {
     constexpr int per = 8 / W;
     constexpr int mask = (1 << W) - 1;
@@ -158,7 +165,37 @@ bool unpack(const Buffer &codes, const Buffer &next, Buffer &out) {
     auto tail = static_cast<const char *>(next.view.buf);
     auto dst = static_cast<char *>(out.view.buf);
     const Py_ssize_t n = out.view.len / 2, available = next.view.len / 2;
+    // Check the entire escape stream before changing any weights. Ignore padding
+    // codes in the final byte. Decode alone writes to a disposable output.
+    if (Direction) {
+        Py_ssize_t escapes = 0;
+        for (Py_ssize_t i = 0; i < n; ++i)
+            escapes += ((src[i / per] >> ((i % per) * W)) & mask) == escape;
+        if (escapes != available) return false;
+    }
     Py_ssize_t used = 0;
+    if (Direction && W == 8) {
+        // Sign-extend every byte in a branch-free loop the compiler can vectorize.
+        // Then correct sparse escapes from -128 to their real delta while the
+        // weights are still in cache. All arithmetic wraps modulo 2^16.
+        for (Py_ssize_t start = 0; start < n; start += 1024) {
+            const Py_ssize_t len = n - start < 1024 ? n - start : 1024;
+            for (Py_ssize_t i = start; i < start + len; ++i)
+                update_weight(dst + 2 * i, Direction * ((src[i] ^ 128) - 128));
+            const unsigned char *p = src + start, *end = p + len;
+            while (p < end) {
+                p = static_cast<const unsigned char *>(std::memchr(p, escape, end - p));
+                if (!p) break;
+                if (used == available) return false;
+                std::int16_t value;
+                std::memcpy(&value, tail + 2 * used, 2);
+                ++used;
+                update_weight(dst + 2 * (p - src), Direction * (value + 128));
+                ++p;
+            }
+        }
+        return used == available;
+    }
     for (Py_ssize_t i = 0; i < n; ++i) {
         const int c = (src[i / per] >> ((i % per) * W)) & mask;
         std::int16_t value;
@@ -170,21 +207,23 @@ bool unpack(const Buffer &codes, const Buffer &next, Buffer &out) {
             value = W == 1 ? 0 : W == 2 ? (c == 2 ? -1 : c) :
                     W == 4 ? c - 7 : (c >= 128 ? c - 256 : c);
         }
-        std::memcpy(dst + 2 * i, &value, 2);
+        if (Direction) {
+            update_weight(dst + 2 * i, Direction * value);
+        } else {
+            std::memcpy(dst + 2 * i, &value, 2);
+        }
     }
     return used == available;
 }
 
-PyObject *decode(PyObject *, PyObject *args) {
-    PyObject *src, *tail, *dst;
-    int w;
-    if (!PyArg_ParseTuple(args, "OiOO:decode", &src, &w, &tail, &dst)) return nullptr;
+template<int Direction>
+PyObject *decode_level(PyObject *src, int w, PyObject *tail, PyObject *dst) {
     if (w != 1 && w != 2 && w != 4 && w != 8) {
         PyErr_SetString(PyExc_ValueError, "width must be 1, 2, 4 or 8");
         return nullptr;
     }
     Buffer codes, next, out;
-    if (!codes.acquire(src, 'B') || !next.acquire(tail, 'h') || !out.acquire(dst, 'h', true))
+    if (!codes.acquire(src, 'B') || !next.acquire(tail, 'h') || !out.acquire(dst, Direction ? 'H' : 'h', true))
         return nullptr;
     const Py_ssize_t n = out.view.len / 2, per = 8 / w;
     if (codes.view.len != (n + per - 1) / per || next.view.len > out.view.len ||
@@ -195,10 +234,10 @@ PyObject *decode(PyObject *, PyObject *args) {
     bool ok;
     Py_BEGIN_ALLOW_THREADS
     switch (w) {
-        case 1: ok = unpack<1>(codes, next, out); break;
-        case 2: ok = unpack<2>(codes, next, out); break;
-        case 4: ok = unpack<4>(codes, next, out); break;
-        default: ok = unpack<8>(codes, next, out);
+        case 1: ok = unpack<1, Direction>(codes, next, out); break;
+        case 2: ok = unpack<2, Direction>(codes, next, out); break;
+        case 4: ok = unpack<4, Direction>(codes, next, out); break;
+        default: ok = unpack<8, Direction>(codes, next, out);
     }
     Py_END_ALLOW_THREADS
     if (!ok) {
@@ -208,7 +247,26 @@ PyObject *decode(PyObject *, PyObject *args) {
     Py_RETURN_NONE;
 }
 
+PyObject *decode(PyObject *, PyObject *args) {
+    PyObject *src, *tail, *dst;
+    int w;
+    if (!PyArg_ParseTuple(args, "OiOO:decode", &src, &w, &tail, &dst)) return nullptr;
+    return decode_level<0>(src, w, tail, dst);
+}
+
+PyObject *apply_delta(PyObject *, PyObject *args) {
+    PyObject *weights, *codes, *tail;
+    int w, direction;
+    if (!PyArg_ParseTuple(args, "OOiOi:apply_delta", &weights, &codes, &w, &tail, &direction))
+        return nullptr;
+    if (direction == 1) return decode_level<1>(codes, w, tail, weights);
+    if (direction == -1) return decode_level<-1>(codes, w, tail, weights);
+    PyErr_SetString(PyExc_ValueError, "direction must be +1 or -1");
+    return nullptr;
+}
+
 PyMethodDef methods[] = {
+    {"apply_delta", apply_delta, METH_VARARGS, "Apply or undo one ladder level on uint16 weights."},
     {"decode", decode, METH_VARARGS, "Decode one 1/2/4/8-bit ladder level into an int16 buffer."},
     {"pack_level", pack_level, METH_VARARGS, "Pack one 1/2/4/8-bit ladder level."},
     {"analyze", analyze, METH_VARARGS, "Write 16-bit deltas and return escape counts and checksums."},

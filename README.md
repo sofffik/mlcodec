@@ -19,6 +19,7 @@ bit-exact switching and the cost of frequent version changes.
 
 | Goal | Entry point | What to expect |
 |---|---|---|
+| Reduce peak VRAM at startup | [CPU preparation](docs/cache.md#start-a-pair-with-one-gpu-weight-buffer) | Prepare the pair on CPU and use `store = host.copy_to("cuda")` to allocate one destination weight buffer. |
 | Limit GPU storage | [Bounded cache](docs/cache.md) | `VersionStore(model, cache_bytes=...)` keeps recent deltas on device. |
 | Repeatedly switch the same pair | [Direct deltas](docs/cache.md) | `store.add_pair("a", "b")` keeps a single reversible stream on device during repeated A ↔ B switches. |
 | Reduce time to first token | [Prompt prefill](docs/benchmark.md#first-token-inference) | Project only the final position on compatible models. Test CUDA graph replay separately. |
@@ -53,9 +54,10 @@ Do not merge this branch into the full project.
 
 The standalone package uses PyTorch and NumPy. It runs independently of the main
 mlcodec package and its C libraries. During installation setuptools tries to build a
-small C++ extension for packing and decoding CPU deltas. Without a working compiler it falls
-back to NumPy. On CUDA a compatible Triton installation enables the fused kernel.
-PyTorch handles switches when the accelerated path is unavailable.
+small C++ extension for packing and decoding CPU deltas. For a single-level
+pair it applies or undoes the difference directly in the live weights.
+Without a compiler the CPU path uses NumPy and the stored block offsets.
+CUDA uses the fused Triton kernel when available and PyTorch otherwise.
 
 ## Try it without a download
 
