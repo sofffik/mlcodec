@@ -117,6 +117,8 @@ python examples/safetensors_exact.py verify model.fdlt
 
 ### Measuring it on your own file
 
+On Windows, install Zig in the active environment with `python -m pip install ziglang` before the in-place build.
+
 ```bash
 python build_lib.py  # from the repository root, for the in-place build
 python bench.py model.safetensors                          # mlcodec, zstd and ZipNN (when installed) side by side

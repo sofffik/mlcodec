@@ -87,8 +87,13 @@ the full-column fit at relative tolerance 1e-12. This diagnostic runs separately
 | 16,384 | 20/20 | 20/20 |
 | 32,768 | 20/20 | 19/20 |
 
-With 32,768 declinations, seed 6 produced **half** the full-column step. Doubling the integer
-indices can give an equivalent description. The other misses in this run returned no fit.
+With 32,768 declinations, seed 6 produced **half** the full-column step. In that sample all fitted
+indices were even. Halving the indices and doubling the step produced identical predicted float64
+bits, so the same rounding corrections work. The other misses in this run returned no fit.
+
+Extending the experiment with `--samples --trials 200` gave 189 direct matches and 11 such half-steps
+for 32,768 declinations. At 16,384 rows all 200 samples matched for each column. These results
+illustrate why a scale estimate and a check of the occupied integer levels are both useful.
 These are observations on two columns, so the table cannot establish a universal sample size.
 The example uses the full-column estimates for the pcodec runs.
 

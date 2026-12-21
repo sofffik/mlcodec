@@ -114,6 +114,8 @@ The [Python package](mlcodec/), [C sources](src_c/) and [tests](tests/) are in t
 Run the following commands at the root with your virtual environment active. The in-place build
 allows Python to load the native libraries when importing the local checkout.
 
+On Windows, install Zig in the active environment with `python -m pip install ziglang` before the in-place build.
+
 ```bash
 python -m pip install ".[bench]"
 python build_lib.py
@@ -403,6 +405,8 @@ python examples/safetensors_exact.py verify model.fdlt
 
 ### Measuring it on your own file
 
+On Windows, install Zig in the active environment with `python -m pip install ziglang` before the in-place build.
+
 ```bash
 python build_lib.py  # from the repository root, for the in-place build
 python bench.py model.safetensors                          # mlcodec, zstd and ZipNN (when installed) side by side
@@ -553,11 +557,11 @@ Choose a reference that the reader will still have when it is time to restore.
 | One Safetensors file | A standalone archive | The archive and original file digest |
 | Many fine-tunes of one base | One delta per fine-tune | The exact base, deltas and digests |
 | Training states saved in order | A full checkpoint, then a chain of deltas | The full checkpoint and each intervening delta |
-| Multiple GGUF variants | A [GGUF repository archive](gguf.md) | The archive and any external references listed in it |
+| Multiple GGUF variants | A [GGUF repository archive](docs/gguf.md) | The archive and any external references listed in it |
 
 ## Check a Safetensors file before committing to storage
 
-Install in a fresh environment with `python -m pip install mlcodec`. The 0.2.12 source distribution compiles native code. See the [installation guide](../GUIDE.md) and [commercial terms](../COMMERCIAL.md).
+Install in a fresh environment with `python -m pip install mlcodec`. The 0.2.12 source distribution compiles native code. See the [installation guide](GUIDE.md) and [commercial terms](COMMERCIAL.md).
 
 Run these commands from a directory containing your files. `check` performs a temporary round trip and compares the SHA-256 digests of both complete files. Allow disk space for the compressed file and a restored copy.
 
@@ -567,7 +571,7 @@ mlcodec check fine.safetensors -b base.safetensors
 mlcodec check fine.safetensors -b base.safetensors --compact
 ```
 
-Choose the first command for a standalone test. The second and third measure what each extra version costs if you already store the base. Compare both encoded size and restore throughput. Use the [benchmark guide](../benchmarks/README.md) to count total storage.
+Choose the first command for a standalone test. The second and third measure what each extra version costs if you already store the base. Compare both encoded size and restore throughput. Use the [benchmark guide](benchmarks/README.md) to count total storage.
 
 ## Save and restore a fine-tune
 
@@ -579,7 +583,7 @@ mlcodec decompress fine.fdlt -b base.safetensors -o restored.safetensors
 python -c "import filecmp, sys; sys.exit(0 if filecmp.cmp('fine.safetensors', 'restored.safetensors', shallow=False) else 1)"
 ```
 
-The comparison exits with status 0 if all bytes match. Keep the original file digest alongside the archive. The [verified file example](../examples/safetensors_exact.py) also covers the Safetensors header. Identify the base by content digest and revision so a later update cannot silently change which file you select.
+The comparison exits with status 0 if all bytes match. Keep the original file digest alongside the archive. The [verified file example](examples/safetensors_exact.py) also covers the Safetensors header. Identify the base by content digest and revision so a later update cannot silently change which file you select.
 
 ## Resume PyTorch training
 
@@ -606,7 +610,7 @@ optimizer.load_state_dict(second["optimizer"])
 
 For a reproducible training restart, also record any scheduler, scaler, random generator and data-loader state your job requires. Save periodic independent checkpoints by starting a fresh writer. Test recovery from a clean directory before applying retention rules. Removing a required predecessor breaks subsequent restores.
 
-If RAM is tight, pass `ref_dir` pointing to local scratch storage. The writer deletes its scratch reference when closed. Keep the saved checkpoint files separately. See the [API](API.md) for memory trade-offs and [experiments](experiments.md) for replay of individual optimizer steps.
+If RAM is tight, pass `ref_dir` pointing to local scratch storage. The writer deletes its scratch reference when closed. Keep the saved checkpoint files separately. See the [API](docs/API.md) for memory trade-offs and [experiments](docs/experiments.md) for replay of individual optimizer steps.
 
 ====================================================================================================
 ## GGUF repositories
@@ -622,7 +626,7 @@ Source: docs/gguf.md
 - **Published 0.2.12** — `python -m pip install "mlcodec[bench]==0.2.12"` installs the required `zstandard` dependency.
 - **From this checkout** — `python -m pip install ".[gguf]"` from the project root. The new extra belongs to this checkout.
 
-Use a fresh virtual environment with a C compiler on Linux or macOS. The Windows source build uses Zig. Basic pack and unpack use the bundled GGUF parser and native library. Some optional helpers and test fixtures also use the separate Python package `gguf`. See [commercial terms](../COMMERCIAL.md).
+Use a fresh virtual environment with a C compiler on Linux or macOS. The Windows source build uses Zig. Basic pack and unpack use the bundled GGUF parser and native library. Some optional helpers and test fixtures also use the separate Python package `gguf`. See [commercial terms](COMMERCIAL.md).
 
 ## Make a self-contained archive
 
@@ -654,7 +658,7 @@ Check the **needs** lines before moving an archive. Every listed external file m
 
 The [published GGUF examples](https://github.com/sofffik/mlcodec/blob/v0.2.12/README.md#5-gguf-repositories) include a 14.6% figure for 11 repositories with external float weights. It describes the additional archive bytes and excludes those weights. For a new deployment measure the independent archive first.
 
-See [command syntax](API.md#12-command-line) and [benchmark notes](../benchmarks/README.md).
+See [command syntax](docs/API.md#12-command-line) and [benchmark notes](benchmarks/README.md).
 
 ====================================================================================================
 ## Robotics and episode access
@@ -663,7 +667,7 @@ Source: docs/robotics.md
 
 # Lossless compression of robot trajectories
 
-The [LeRobot example](../examples/lerobot_roundtrip.py) measures the bytes needed
+The [LeRobot example](examples/lerobot_roundtrip.py) measures the bytes needed
 to store two float32 fields, `action` and `observation.state`. It verifies the
 shape, dtype and every bit of every decoded array. Use the per-episode result
 if training samples must be retrieved independently.
@@ -694,8 +698,8 @@ The script measures sizes in memory and leaves the input untouched.
 
 From the repository root, use a fresh Python 3.12 environment. The test used
 Linux x86-64, the published MLCodec 0.2.12 source distribution and the versions
-below. Building MLCodec requires a C compiler. Review the [licence](../LICENSE.md)
-and [commercial terms](../COMMERCIAL.md) before use.
+below. Building MLCodec requires a C compiler. Review the [licence](LICENSE.md)
+and [commercial terms](COMMERCIAL.md) before use.
 
 ```bash
 python -m pip install "mlcodec==0.2.12" "numpy==2.5.5" "pyarrow==27.0.0" "zstandard==0.26.0"
@@ -755,7 +759,7 @@ episode ID. If an episode spans several shards, the reported size for it covers
 only its rows in the input shard.
 
 Some sensors record integer ticks that become floating-point values after
-calibration. [MLCodec Rules](HIDDEN_WHOLE_NUMBERS.md) can recover this structure
+calibration. [MLCodec Rules](docs/HIDDEN_WHOLE_NUMBERS.md) can recover this structure
 and store the corrections needed to preserve the original bits. Savings depend
 on sensor precision, noise and episode length. For a training pipeline, measure
 random episode read time, peak memory and total storage including metadata on
@@ -810,7 +814,7 @@ assert restored.tobytes() == counts.tobytes()
 
 Preserve units, timestamps, dimension labels and calibration metadata separately. For large archives, benchmark one field at a time and a second layout that supports the access pattern used in production. Verify the whole array after restoring its original axis order.
 
-See [robot trajectories](robotics.md), [weather and astronomy results](HIDDEN_WHOLE_NUMBERS.md), the [API](API.md#9-mlcodecrules) and [commercial terms](../COMMERCIAL.md).
+See [robot trajectories](docs/robotics.md), [weather and astronomy results](docs/HIDDEN_WHOLE_NUMBERS.md), the [API](docs/API.md#9-mlcodecrules) and [commercial terms](COMMERCIAL.md).
 
 ====================================================================================================
 ## Hidden whole numbers
@@ -821,12 +825,12 @@ Source: docs/HIDDEN_WHOLE_NUMBERS.md
 
 A star catalogue may store positions in radians even though its source used integer time ticks.
 A weather field may contain float32 values unpacked from a grid of `reference + n × step`.
-For these arrays, [`mlcodec.rules`](../mlcodec/rules.py) can infer a grid and store the integer
+For these arrays, [`mlcodec.rules`](mlcodec/rules.py) can infer a grid and store the integer
 indices plus rounding corrections. The SDSS example also requires the original calibration data.
 
-See the [scientific data guide](scientific-data.md) for a short example and the
-[format specification](../SPEC.md) for `FDLRULE1`, `FDLRSET1`, `FDLRREC1` and `FDLRCAL1`.
-The [table routines](../mlcodec/_tables.py) and [C implementation](../src_c/fdlr.c)
+See the [scientific data guide](docs/scientific-data.md) for a short example and the
+[format specification](SPEC.md) for `FDLRULE1`, `FDLRSET1`, `FDLRREC1` and `FDLRCAL1`.
+The [table routines](mlcodec/_tables.py) and [C implementation](src_c/fdlr.c)
 support these formats. Author Sofia Budman.
 
 ## What does the step search itself save?
@@ -847,7 +851,7 @@ therefore falls back to the same representation as `forms=()`. Automatic selecti
 bytes**. Allowing only the step rule gave the same sizes as automatic selection on these columns.
 This comparison is internal to MLCodec. The table below for the complete file uses a different scope.
 
-After installing MLCodec, run [the example](../examples/sao_steps.py) from the checkout.
+After installing MLCodec, run [the example](examples/sao_steps.py) from the checkout.
 
 ```sh
 curl -fLO https://sun.aei.polsl.pl/~sdeor/corpus/sao.bz2
@@ -856,8 +860,8 @@ python examples/sao_steps.py sao.bz2
 
 The script verifies the unpacked file digest, infers both steps in radians, converts them to arcseconds
 for display and checks all six decodes byte for byte. The scales are never supplied to the detector.
-For a high-repetition comparison see [robot actions and states](robotics.md). There, automatic selection
-saved **1.96%** over ranks alone. The [synthetic tests](../tests/test_step_recovery.py) cover large indices,
+For a high-repetition comparison see [robot actions and states](docs/robotics.md). There, automatic selection
+saved **1.96%** over ranks alone. The [synthetic tests](tests/test_step_recovery.py) cover large indices,
 a nonzero origin and signed joint angles.
 
 ### Can another compressor use the result?
@@ -906,8 +910,13 @@ the full-column fit at relative tolerance 1e-12. This diagnostic runs separately
 | 16,384 | 20/20 | 20/20 |
 | 32,768 | 20/20 | 19/20 |
 
-With 32,768 declinations, seed 6 produced **half** the full-column step. Doubling the integer
-indices can give an equivalent description. The other misses in this run returned no fit.
+With 32,768 declinations, seed 6 produced **half** the full-column step. In that sample all fitted
+indices were even. Halving the indices and doubling the step produced identical predicted float64
+bits, so the same rounding corrections work. The other misses in this run returned no fit.
+
+Extending the experiment with `--samples --trials 200` gave 189 direct matches and 11 such half-steps
+for 32,768 declinations. At 16,384 rows all 200 samples matched for each column. These results
+illustrate why a scale estimate and a check of the occupied integer levels are both useful.
 These are observations on two columns, so the table cannot establish a universal sample size.
 The example uses the full-column estimates for the pcodec runs.
 
@@ -1049,13 +1058,13 @@ These experiments answer different questions. Compare each against its own basel
 
 ## How much does it cost to record one AdamW step?
 
-[Replay](../mlcodec/replay.py) recomputes an optimizer update from the preceding state and stores the gradient plus the corrections needed for exact recovery. Ten [captured GPU samples](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/finish/results/replay_shipped_results.txt) used **1.08–1.16 bytes per parameter per step** versus 6.27–7.21 for a compressed difference. Each restored the sampled weights and both moment arrays bit for bit.
+[Replay](mlcodec/replay.py) recomputes an optimizer update from the preceding state and stores the gradient plus the corrections needed for exact recovery. Ten [captured GPU samples](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/finish/results/replay_shipped_results.txt) used **1.08–1.16 bytes per parameter per step** versus 6.27–7.21 for a compressed difference. Each restored the sampled weights and both moment arrays bit for bit.
 
-The [measurement script](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/finish/replay_measure.py) describes the sampling intervals (every 16th or 64th value) and the unpublished input captures. The first full checkpoint and intervening steps still matter for recovery. Before using replay for fault tolerance, time the entire restart, check the resumed state and count every retained byte. See [standard checkpoints](model-storage.md) for a simpler starting point.
+The [measurement script](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/finish/replay_measure.py) describes the sampling intervals (every 16th or 64th value) and the unpublished input captures. The first full checkpoint and intervening steps still matter for recovery. Before using replay for fault tolerance, time the entire restart, check the resumed state and count every retained byte. See [standard checkpoints](docs/model-storage.md) for a simpler starting point.
 
 ## Can several fine-tunes share GPU memory?
 
-[VersionStore](../mlcodec/versions.py) keeps a common base in memory and applies a packed difference in place. The accelerated path uses Triton. A switch between two fine-tunes goes through the base.
+[VersionStore](mlcodec/versions.py) keeps a common base in memory and applies a packed difference in place. The accelerated path uses Triton. A switch between two fine-tunes goes through the base.
 
 - On an [NVIDIA L4](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/ckpt-pub/colab/kernel_results.txt), switching from the SmolLM2-360M base to one of three variants took 7.9–9.6 ms. Uploading a full copy from pinned RAM took 58.6–58.7 ms. The differences occupied 12.6%, 26.0% and 58.4% of one full copy.
 - Across [19 variants](https://github.com/sofffik/mlcodec/blob/v0.2.12/research/finish/results/versions_sizes.txt) the median was 47% of a full copy. Four needed a full copy.
@@ -1071,7 +1080,7 @@ A context-reduction experiment should also measure input tokens, task scores, ti
 
 ## Related work
 
-[DSC Core](DSC.md) studies reuse of structure during training and computation. Its individual experiments have separate evaluation criteria. See the [benchmark index](../benchmarks/README.md) and [licensing terms](../COMMERCIAL.md).
+[DSC Core](docs/DSC.md) studies reuse of structure during training and computation. Its individual experiments have separate evaluation criteria. See the [benchmark index](benchmarks/README.md) and [licensing terms](COMMERCIAL.md).
 
 ====================================================================================================
 ## Reproduction and measurements
@@ -1083,6 +1092,8 @@ Source: benchmarks/README.md
 ## Run a local comparison
 
 In an activated virtual environment with Python and a C compiler, run the following from the repository root. The explicit build makes native libraries available to the local package that `bench.py` imports.
+
+On Windows, install Zig in the active environment with `python -m pip install ziglang` before the in-place build.
 
 ```bash
 python -m pip install ".[bench]"
@@ -1097,20 +1108,20 @@ python bench.py fine.safetensors --threads 1
 python bench.py fine.safetensors --base base.safetensors --threads 1
 ```
 
-[bench.py](../bench.py) checks tensor bytes and the restored file digest. It reports raw float throughput in memory. ZipNN is optional. The Zstd comparator compresses the target alone, even when MLCodec has a reference. Measure an additional reference-aware baseline before generalizing a result.
+[bench.py](bench.py) checks tensor bytes and the restored file digest. It reports raw float throughput in memory. ZipNN is optional. The Zstd comparator compresses the target alone, even when MLCodec has a reference. Measure an additional reference-aware baseline before generalizing a result.
 
-For a single extra version record the delta size and identify the exact reference. For an independent archive count the base once, all deltas and required metadata. Report the cumulative restore time to the requested version. See [model storage](../docs/model-storage.md) and [GGUF](../docs/gguf.md).
+For a single extra version record the delta size and identify the exact reference. For an independent archive count the base once, all deltas and required metadata. Report the cumulative restore time to the requested version. See [model storage](docs/model-storage.md) and [GGUF](docs/gguf.md).
 
 ## Evidence by workload
 
 | Workload | Starting point | Scope |
 |---|---|---|
-| Robotics | [LeRobot example](../examples/lerobot_roundtrip.py) and [walkthrough](../docs/robotics.md) | Separate action and state arrays from video. Compare independent episodes and whole-array storage. |
-| Star coordinates | [SAO step recovery](../examples/sao_steps.py) and [comparison](../docs/HIDDEN_WHOLE_NUMBERS.md#what-does-the-step-search-itself-save) | Hold the backend fixed and compare both coordinate columns with step detection disabled and enabled. |
-| Numeric fields | [Scientific data](../docs/scientific-data.md) and [results](../docs/HIDDEN_WHOLE_NUMBERS.md) | Compare each field at its original precision. Include any calibration needed at restore. |
+| Robotics | [LeRobot example](examples/lerobot_roundtrip.py) and [walkthrough](docs/robotics.md) | Separate action and state arrays from video. Compare independent episodes and whole-array storage. |
+| Star coordinates | [SAO step recovery](examples/sao_steps.py) and [comparison](docs/HIDDEN_WHOLE_NUMBERS.md#what-does-the-step-search-itself-save) | Hold the backend fixed and compare both coordinate columns with step detection disabled and enabled. |
+| Numeric fields | [Scientific data](docs/scientific-data.md) and [results](docs/HIDDEN_WHOLE_NUMBERS.md) | Compare each field at its original precision. Include any calibration needed at restore. |
 | Historical checkpoint tests | [Comparison records](https://github.com/sofffik/mlcodec/tree/v0.2.12/research/finish/results) | Include model, step interval and optimizer state. ULPack comparisons use a project reimplementation or numbers from the paper. |
-| GPU switching, replay, KV cache | [Experiment notes and raw logs](../docs/experiments.md) | Switching time, storage and end-to-end throughput answer separate questions. |
-| Older measurements | [Evidence ledger](../docs/RESULTS.md) and [archived benchmarks](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks) | Some earlier runs have only a summary or derived estimates. Check the evidence column. |
+| GPU switching, replay, KV cache | [Experiment notes and raw logs](docs/experiments.md) | Switching time, storage and end-to-end throughput answer separate questions. |
+| Older measurements | [Evidence ledger](docs/RESULTS.md) and [archived benchmarks](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks) | Some earlier runs have only a summary or derived estimates. Check the evidence column. |
 
 ## Record a new result
 
@@ -1542,7 +1553,7 @@ Source: docs/MATH.md
 
 # mlcodec: the mathematics of every stage
 
-This technical note documents the derivations behind the package. For the current on-disk formats see the [specification](../SPEC.md).
+This technical note documents the derivations behind the package. For the current on-disk formats see the [specification](SPEC.md).
 
 Historical evidence paths refer to the [v0.2.12 archive](https://github.com/sofffik/mlcodec/tree/v0.2.12), including [research](https://github.com/sofffik/mlcodec/tree/v0.2.12/research), [benchmark outputs](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks/results) and [discrepancy notes](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/DISCREPANCIES.md).
 
@@ -2571,7 +2582,7 @@ package path measures 8.592 / 7.614 / 5.891 / 4.283 bits a value on four ERA5 fi
 
 ### 12.6 Limits
 
-The basic grid fit assumes a single step. The current [rules module](../mlcodec/rules.py) can also try rank coding, listed exceptions and separate rules per slice. Empty and scalar inputs preserve their shape. Version 3 of the rule stream includes a CRC-32 for the original bytes. See the [numerical data guide](scientific-data.md) for choosing an array layout.
+The basic grid fit assumes a single step. The current [rules module](mlcodec/rules.py) can also try rank coding, listed exceptions and separate rules per slice. Empty and scalar inputs preserve their shape. Version 3 of the rule stream includes a CRC-32 for the original bytes. See the [numerical data guide](docs/scientific-data.md) for choosing an array layout.
 
 ---
 
@@ -3012,7 +3023,7 @@ Source: docs/RESULTS.md
 
 # Historical results and evidence
 
-This ledger preserves the measurements and estimates in the original comparison. For current examples and instructions, start with the [benchmark guide](../benchmarks/README.md).
+This ledger preserves the measurements and estimates in the original comparison. For current examples and instructions, start with the [benchmark guide](benchmarks/README.md).
 
 Historical evidence paths refer to the [v0.2.12 archive](https://github.com/sofffik/mlcodec/tree/v0.2.12), including [research](https://github.com/sofffik/mlcodec/tree/v0.2.12/research), [benchmark outputs](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks/results) and [discrepancy notes](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/DISCREPANCIES.md).
 
@@ -3186,7 +3197,7 @@ Source: docs/PRIOR_ART.md
 
 # Prior art and what the project claims as new
 
-This historical comparison records the scope of the original claims. For a reproducible comparison, see the [benchmark guide](../benchmarks/README.md).
+This historical comparison records the scope of the original claims. For a reproducible comparison, see the [benchmark guide](benchmarks/README.md).
 
 Historical evidence paths refer to the [v0.2.12 archive](https://github.com/sofffik/mlcodec/tree/v0.2.12), including [research](https://github.com/sofffik/mlcodec/tree/v0.2.12/research), [benchmark outputs](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks/results) and [discrepancy notes](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/DISCREPANCIES.md).
 
@@ -3281,7 +3292,7 @@ Source: docs/API.md
 
 # API reference
 
-For a first example, see [model storage](model-storage.md), [GGUF](gguf.md) or [scientific data](scientific-data.md). The [package source](../mlcodec/) and [format specification](../SPEC.md) accompany this reference.
+For a first example, see [model storage](docs/model-storage.md), [GGUF](docs/gguf.md) or [scientific data](docs/scientific-data.md). The [package source](mlcodec/) and [format specification](SPEC.md) accompany this reference.
 
 Historical evidence paths refer to the [v0.2.12 archive](https://github.com/sofffik/mlcodec/tree/v0.2.12), including [research](https://github.com/sofffik/mlcodec/tree/v0.2.12/research), [benchmark outputs](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks/results) and [discrepancy notes](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/DISCREPANCIES.md). The original line numbers refer to the December 2026 source snapshot. Use symbol names when navigating later revisions. For sections 13.8–13.12 and 15.10–15.14 of MATH.md, see the [expanded derivations](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/MATH.md).
 
@@ -3779,7 +3790,7 @@ gguf_repo.unpack("m.fdlg", "out", names=["m-Q4_K_M.gguf"])
 
 ## 12. Command line
 
-Installed as `mlcodec` ([pyproject.toml](../pyproject.toml)), or `python -m mlcodec` (`mlcodec/__main__.py`).
+Installed as `mlcodec` ([pyproject.toml](pyproject.toml)), or `python -m mlcodec` (`mlcodec/__main__.py`).
 
 | command | arguments | does |
 |---|---|---|
@@ -3792,7 +3803,7 @@ Installed as `mlcodec` ([pyproject.toml](../pyproject.toml)), or `python -m mlco
 | `stream-compress FILE [OUT]` | `--dtype`, `--shape 4096x4096`, `--ref`, `--block-values`, `--compact` | raw file to `FDL4STRM`; `--storage` is rejected |
 | `stream-decompress FILE [OUT]` | `--ref` | back to a raw file |
 
-For [GGUF archives](gguf.md), use these commands. Run each with `--help` for its options.
+For [GGUF archives](docs/gguf.md), use these commands. Run each with `--help` for its options.
 
 | Command | Purpose |
 |---|---|
@@ -3892,13 +3903,13 @@ Source: docs/ARCHITECTURE.md
 
 # Architecture
 
-See the [Python modules](../mlcodec/), [native code](../src_c/) and [format specification](../SPEC.md).
+See the [Python modules](mlcodec/), [native code](src_c/) and [format specification](SPEC.md).
 
 Extended mathematical sections 13.8–13.12 and 15.10–15.14 refer to the [expanded derivations](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/MATH.md). Historical evidence paths refer to the [v0.2.12 archive](https://github.com/sofffik/mlcodec/tree/v0.2.12), including [research](https://github.com/sofffik/mlcodec/tree/v0.2.12/research), [benchmark outputs](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks/results) and [discrepancy notes](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/DISCREPANCIES.md).
 
 How the pieces fit: what turns a tensor, a file or a repository into bytes and back, which container holds what
 and where it is specified, how threads and memory are used, and how the libraries are built. The mathematics of
-each stage is in [MATH.md](MATH.md); signatures are in [API.md](API.md).
+each stage is in [MATH.md](docs/MATH.md); signatures are in [API.md](docs/API.md).
 
 ## 1. Components
 
@@ -4189,8 +4200,8 @@ decodes, compares, and optionally runs a damaged-input test (`fdl4.c:1084-1144`)
 
 ## 7. Tests and research layout
 
-[Tests](../tests/) include [frozen version-1 examples](../tests/data/format_v1/) for checking backward compatibility.
-The [benchmark guide](../benchmarks/README.md) links to the scripts, inputs and archived outputs for each workload.
+[Tests](tests/) include [frozen version-1 examples](tests/data/format_v1/) for checking backward compatibility.
+The [benchmark guide](benchmarks/README.md) links to the scripts, inputs and archived outputs for each workload.
 
 ====================================================================================================
 ## Glossary
@@ -4199,11 +4210,11 @@ Source: docs/GLOSSARY.md
 
 # Glossary
 
-Start with the [task guides](../README.md) for examples. The [format specification](../SPEC.md) defines the stored bytes.
+Start with the [task guides](README.md) for examples. The [format specification](SPEC.md) defines the stored bytes.
 
 [Expanded reference from v0.2.12](https://github.com/sofffik/mlcodec/blob/v0.2.12/docs/GLOSSARY.md) includes additional findings from the release archive.
 
-Every project term in one or two plain sentences. Section numbers refer to [MATH.md](MATH.md).
+Every project term in one or two plain sentences. Section numbers refer to [MATH.md](docs/MATH.md).
 
 | Term | Meaning |
 |---|---|
@@ -4303,7 +4314,7 @@ Source: docs/DSC.md
 
 # DSC Core · Dynamic Structural Compression
 
-[MLCodec](../README.md) · [Training and serving experiments](experiments.md) · [Training comparison](#5-training-against-adamw)
+[MLCodec](README.md) · [Training and serving experiments](docs/experiments.md) · [Training comparison](#5-training-against-adamw)
 
 > **Research snapshot, 2026-12-02.** Sofia Budman's experiments explore components of a proposed system.
 > The combined system is unfinished. “Re-check” describes internal checks, including arithmetic
@@ -4437,7 +4448,7 @@ settings, run logs and variation across seeds. Compare inference or context chan
 
 The mathematics (theorems, lemmas, counterexamples) and the raw results are kept in a separate research repository.
 
-Copyright (c) 2026 Sofia Budman. Licence: see [LICENSE.md](../LICENSE.md).
+Copyright (c) 2026 Sofia Budman. Licence: see [LICENSE.md](LICENSE.md).
 
 ====================================================================================================
 ## Commercial licence

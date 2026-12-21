@@ -3,7 +3,10 @@
     python tools/build_llms_full.py          # rewrites llms-full.txt at the repository root
     python tools/build_llms_full.py --check  # exit 1 if llms-full.txt is out of date (for CI)
 """
-import os, sys
+import os
+import re
+import sys
+from urllib.parse import urljoin
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PARTS = [  # (path, title)
@@ -37,6 +40,35 @@ PARTS = [  # (path, title)
 ]
 
 
+def rebase_links(path, text):
+    """Resolve inline Markdown links from their source file to the repository root."""
+    if not path.endswith(".md") or "/" not in path:
+        return text
+
+    def replace(match):
+        target = match.group("target")
+        if not target or re.match(r"[/#?]|[a-zA-Z][\w+.-]*:", target):
+            return match.group()
+        return "](" + urljoin(path, target)
+
+    # Keep inline code, optional link titles and the contents of fenced blocks intact.
+    link = re.compile(r"(?P<ticks>`+).*?(?P=ticks)|\]\((?P<target>[^<\s)]+)")
+    fence = None
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if fence:
+            if fence.fullmatch(line):
+                fence = None
+        else:
+            opening = re.match(r" {0,3}(`{3,}|~{3,})", line)
+            if opening:
+                marker = opening.group(1)
+                fence = re.compile(r" {0,3}%s{%d,}\s*" % (marker[0], len(marker)))
+            else:
+                lines[i] = link.sub(replace, line)
+    return "".join(lines)
+
+
 def build():
     out = ["# mlcodec - full documentation in one file",
            "",
@@ -47,7 +79,7 @@ def build():
            ""]
     for path, title in PARTS:
         with open(os.path.join(ROOT, path), encoding="utf-8") as f:
-            text = f.read().strip("\n")
+            text = rebase_links(path, f.read().strip("\n"))
         fence = "```python" if path.endswith((".py", ".pyi")) else "```yaml" if path.endswith(".cff") else None
         out += ["", "=" * 100, "## %s" % title, "Source: %s" % path, "=" * 100, ""]
         out += [fence, text, "```"] if fence else [text]

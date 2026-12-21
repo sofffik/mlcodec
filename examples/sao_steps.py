@@ -46,11 +46,11 @@ def compare_pcodec(x, step):
     return sizes
 
 
-def compare_samples(x, reference):
+def compare_samples(x, reference, trials):
     """Check scale identifiability against the full-column fit, separately from compression."""
     for size in (1024, 6484, 16384, 32768):
         counts = {"match": 0, "half": 0, "other": 0, "no_fit": 0}
-        for seed in range(20):
+        for seed in range(trials):
             sample = np.random.default_rng(seed).choice(x, size, replace=False)
             fit = rules.detect(sample)
             if fit is None:
@@ -58,7 +58,15 @@ def compare_samples(x, reference):
             elif abs(fit["step"] / reference - 1) < 1e-12:
                 label = "match"
             elif abs(fit["step"] / reference - 0.5) < 1e-12:
-                label = "half"
+                # Equivalent grids can survive a bitwise reconstruction test.
+                ticks = fit["n"]
+                step = fit["step"]
+                pred = fit["ref"] + ticks * step
+                coarser = fit["ref"] + (ticks // 2) * (step * 2)
+                if np.all(ticks % 2 == 0) and pred.tobytes() == coarser.tobytes():
+                    label = "half"
+                else:
+                    label = "other"
             else:
                 label = "other"
             counts[label] += 1
@@ -71,8 +79,11 @@ def main():
     parser.add_argument("--pcodec", action="store_true",
                         help="compare pcodec 1.1.0 level 8 with and without the inferred step")
     parser.add_argument("--samples", action="store_true",
-                        help="compare inferred steps across 20 random samples at each size")
+                        help="compare inferred steps across random samples at each size")
+    parser.add_argument("--trials", type=int, default=20, help="samples per size with --samples")
     args = parser.parse_args()
+    if args.trials < 1:
+        parser.error("--trials must be positive")
     data = args.path.read_bytes()
     if data.startswith(b"BZh"):
         data = bz2.decompress(data)
@@ -92,7 +103,7 @@ def main():
         if rules.ranks(x) is None:
             print(f"{name} has too many distinct values for ranks, so the ranks run uses plain coding.")
         if args.samples:
-            compare_samples(x, step)
+            compare_samples(x, step, args.trials)
         if args.pcodec:
             auto, hinted = compare_pcodec(x, float(step))
             print(f"{name} pcodec level 8: auto={auto} bytes, inferred step={hinted} bytes")

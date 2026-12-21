@@ -4,6 +4,8 @@
 
 In an activated virtual environment with Python and a C compiler, run the following from the repository root. The explicit build makes native libraries available to the local package that `bench.py` imports.
 
+On Windows, install Zig in the active environment with `python -m pip install ziglang` before the in-place build.
+
 ```bash
 python -m pip install ".[bench]"
 python build_lib.py

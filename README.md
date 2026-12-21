@@ -101,6 +101,8 @@ The [Python package](mlcodec/), [C sources](src_c/) and [tests](tests/) are in t
 Run the following commands at the root with your virtual environment active. The in-place build
 allows Python to load the native libraries when importing the local checkout.
 
+On Windows, install Zig in the active environment with `python -m pip install ziglang` before the in-place build.
+
 ```bash
 python -m pip install ".[bench]"
 python build_lib.py
