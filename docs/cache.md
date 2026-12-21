@@ -19,8 +19,8 @@ for name, stride in [("shop", 13), ("returns", 17), ("parts", 23)]:
     w.view(torch.int16)[:, ::stride] += 1
     print(store.add(name, {"weight": w}))
 
-store.use("shop")
 print(store.add_pair("shop", "returns"))
+store.prepare_pair("shop", "returns")  # select shop and stage the pair
 for name in ["returns", "shop", "parts", None]:
     store.use(name, verify=True)
     print(store.cache_info())
@@ -30,7 +30,8 @@ store.remove_pair("shop", "returns")
 
 ## What the cache counts
 
-The default `cache_bytes=None` keeps every packed delta on the device. With
+The default `cache_bytes=None` uploads ordinary deltas at registration.
+An exclusive pair can release those copies while it is active. With
 a positive byte limit, the store keeps the host copies and uploads deltas as
 needed. It evicts the least recently used packed stream first. Hits and misses
 refer to stream accesses. One switch may access two streams. Initial checks
@@ -57,9 +58,23 @@ same policy with shared host storage.
 The ordinary fused path reads two packed deltas and uses one pass over the
 weight buffer. A shortcut stores the signed 16-bit difference
 `(delta_B - delta_A) mod 65536`. Switching forward adds that difference.
-Switching backward subtracts it. The original deltas remain available for
-other transitions and for restoring the base. Preparing a shortcut does not
-change the active weights.
+Switching backward subtracts it. The original deltas remain in host RAM.
+Registering a shortcut leaves the model unchanged.
+
+Since 0.2.1, `add_pair(a, b)` defaults to `exclusive=True`. On the first
+A ↔ B transition the store releases the two ordinary streams before uploading
+the pair. It drops the shortcut when leaving the pair and reloads ordinary
+streams on demand. Unrelated streams can remain resident. To avoid a host
+upload on the first request, call `prepare_pair(a, b)` after registration.
+This selects A and stages the shortcut. Warm up both directions once if the
+device also needs to compile Triton kernels. Use `exclusive=False` for the
+previous compact shortcut and shared residency policy.
+
+The fast layout picks one code width and stores exceptions directly as int16
+values. A Triton switch reads this stream in a single kernel. If a hard byte
+limit cannot hold that layout, the store tries the smaller multi-level ladder
+before raising a cache error. On CPU the host records remain allocated even
+when their device views are released.
 
 A pair adds storage and setup time. Build it for observed frequent transitions
 and measure actual switch time. A dense pair can be larger than its inputs.

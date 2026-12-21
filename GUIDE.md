@@ -186,9 +186,12 @@ M_{\mathrm{packed}}=W+\sum_{i=1}^{K}D_i,
 \qquad M_{\mathrm{full}}=(K+1)W.
 $$
 
-Optional [pair shortcuts](docs/cache.md) add their packed size to this total.
-With a byte-limited cache, count only the streams currently resident when
-estimating GPU use. Host RAM must still accommodate all registered streams.
+For a single active [exclusive pair](docs/cache.md) the two ordinary
+deltas remain in host RAM. Its device weight storage is $W+D_{AB}$.
+With a shared shortcut it is $W+D_A+D_B+D_{AB}$. The exclusive layout
+uses a single level when it fits, so the two values of $D_{AB}$ can differ.
+Count any other resident streams separately. Host RAM must accommodate all
+registered streams.
 
 The first term $W$ is the mutable working buffer. Switching back to the base
 undoes the active delta. There is no second full 16-bit base buffer on the GPU.

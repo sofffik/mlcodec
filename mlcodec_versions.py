@@ -59,6 +59,8 @@ def _bits_np(t):                             # a 16-bit tensor -> host uint16 co
 
 def _cost(n, counts, ws):
     """bytes of a ladder: counts[w] = number of values a w-bit stream cannot hold"""
+    if ws == (16,):
+        return n * 2
     left, tot = n, 0.0
     for w in ws:
         tot += left * w / 8 + ((left + BLK - 1) // BLK) * 4
@@ -138,12 +140,16 @@ def _analyze(base, ver, out, start):
 
 
 def _checksum_dev(flat):
-    s1 = s2 = 0
-    for i in range(0, flat.numel(), CH):
-        x = flat[i:i + CH].to(torch.int64) & 0xFFFF
-        idx = (torch.arange(i, i + x.numel(), device=flat.device, dtype=torch.int64) % 251) + 1
-        s1 += int(x.sum()); s2 += int((x * idx).sum())
-    return s1, s2
+    # Bound verification scratch on CUDA and wait for both totals only once.
+    chunk = min(CH, 1 << 20) if flat.is_cuda else CH
+    totals = torch.zeros(2, device=flat.device, dtype=torch.int64)
+    for i in range(0, flat.numel(), chunk):
+        x = flat[i:i + chunk].to(torch.int64).bitwise_and_(0xFFFF)
+        idx = torch.arange(i, i + x.numel(), device=flat.device, dtype=torch.int64)
+        idx.remainder_(251).add_(1)
+        totals[0].add_(x.sum())
+        totals[1].add_(x.mul_(idx).sum())
+    return tuple(totals.tolist())
 
 
 # ---------------------------------------------------------------- device side: the switch
@@ -309,6 +315,7 @@ class VersionStore:
         self._resident = OrderedDict()
         self._used = 0
         self._pairs = {}
+        self._active_pair = None
         self._stats = dict(hits=0, misses=0, evictions=0, via_base=0, pair_switches=0)
         self.model = model; self._layout = []; self._other = {}; off = 0; dev = None
         for name, p in model.named_parameters():
@@ -381,8 +388,18 @@ class VersionStore:
                 raise
         return self.info(name)
 
-    def _pack(self, d, counts):
-        ws = min(LADDERS, key=lambda w: _cost(self.n, counts, w))
+    def _pack(self, d, counts, *, single_level=False):
+        # A frequently used pair can feed literal exceptions straight into
+        # the switch kernel. No expanded exception array or preparation kernel.
+        choices = LADDERS
+        if single_level:
+            choices = [(w,) for w in _LIM if counts[w] < 2 ** 31]
+        ws = min(choices, key=lambda w: _cost(self.n, counts, w), default=(16,))
+        if (single_level and self.cache_bytes is not None
+                and self.cache_bytes < min(self.n * 2, _cost(self.n, counts, ws))):
+            # Preserve the ability to use a smaller multi-level pair in a tight cache.
+            ws = min((w for w in LADDERS if counts[w[0]] < 2 ** 31),
+                     key=lambda w: _cost(self.n, counts, w), default=(16,))
         if _cost(self.n, counts, ws) >= self.n * 2:
             # not a fine-tune of this base (e.g. independently trained weights): any ladder costs more than a copy, so the
             # version is kept whole - 100% of a copy, never more (Qwen2.5-Math vs Qwen2.5 came out at 106% before this)
@@ -395,19 +412,33 @@ class VersionStore:
                 cur = rest
         return {"ladder": list(ws), "levels": levels, "top": cur}
 
-    def _to_device(self, rec):
+    def _to_device(self, rec, *, defer=False):
         """Register host storage. A bounded store defers uploads until the first use."""
         rec["size"] = sum(c.nbytes + o.nbytes for _, _, c, o in rec["levels"]) + rec["top"].nbytes
         if self.cache_bytes is None:
-            rec["dev"] = _streams(rec, self.device)
+            if not defer:
+                rec["dev"] = _streams(rec, self.device)
         elif rec["size"] > self.cache_bytes:
             raise VersionError(f"delta needs {rec['size']} bytes, cache limit is {self.cache_bytes}")
         else:
             # Changed FP32 extras are copied directly from host on activation.
             rec["other"] = {k: t.cpu() for k, t in rec.get("other", {}).items()}
 
+    def _release(self, rec, *, eviction=True):
+        """Drop device streams only. The host copy and live weights remain valid."""
+        if rec.pop("dev", None) is None:
+            return
+        if self._resident.pop(id(rec), None) is not None:
+            self._used -= rec["size"]
+        if eviction:
+            self._stats["evictions"] += 1
+
     def _ensure(self, rec):
-        if rec is None or self.cache_bytes is None:
+        if rec is None:
+            return
+        if self.cache_bytes is None:
+            if "dev" not in rec:
+                rec["dev"] = _streams(rec, self.device)
             return
         key = id(rec)
         if key in self._resident:
@@ -416,24 +447,27 @@ class VersionStore:
             return
         self._stats["misses"] += 1
         while self._used + rec["size"] > self.cache_bytes:
-            _, victim = self._resident.popitem(last=False)
-            del victim["dev"]
-            self._used -= victim["size"]
-            self._stats["evictions"] += 1
+            self._release(next(iter(self._resident.values())))
         rec["dev"] = _streams(rec, self.device)
         self._resident[key] = rec
         self._used += rec["size"]
 
     def cache_info(self):
         """Packed data only, excluding the working model, scratch buffers and FP32 copies."""
-        total = self.memory_bytes() + sum(p["size"] for p in self._pairs.values())
-        used = total if self.cache_bytes is None else self._used
+        streams = list(self.versions.values()) + list(self._pairs.values())
+        total = sum(r["size"] for r in streams)
+        used = sum(r["size"] for r in streams if "dev" in r)
         return dict(self._stats, limit_bytes=self.cache_bytes, resident_bytes=used,
                     packed_bytes=total, resident_versions=[k for k, v in self.versions.items() if "dev" in v],
                     resident_pairs=[p["path"] for p in self._pairs.values() if "dev" in p])
 
-    def add_pair(self, a, b):
-        """Pack B minus A once on the host. Both directions share this optional shortcut."""
+    def add_pair(self, a, b, *, exclusive=True):
+        """Pack B minus A for both directions. By default only the shortcut
+        stays on device for this pair. Set exclusive=False to keep ordinary
+        deltas available for frequent transitions outside the pair.
+        """
+        if type(exclusive) is not bool:
+            raise VersionError("exclusive must be a boolean")
         if a == b or a not in self.versions or b not in self.versions:
             raise VersionError("a pair needs two different registered versions")
         key = frozenset((a, b))
@@ -449,19 +483,48 @@ class VersionStore:
             magnitude = np.abs(part.astype(np.int32))
             for width, limit in _LIM.items():
                 counts[width] += int(np.count_nonzero(magnitude > limit))
-        rec = self._pack(d, counts)
+        rec = self._pack(d, counts, single_level=exclusive)
         rec["path"] = (a, b)
-        self._to_device(rec)
+        rec["exclusive"] = exclusive
+        self._to_device(rec, defer=exclusive)
         self._pairs[key] = rec
-        return {"path": (a, b), "bytes": rec["size"], "share_of_copy": rec["size"] / (2 * self.n)}
+        return {"path": (a, b), "bytes": rec["size"], "share_of_copy": rec["size"] / (2 * self.n),
+                "exclusive": exclusive, "levels": len(rec["levels"])}
 
     def remove_pair(self, a, b):
         """Drop a shortcut without touching either version or the active weights."""
         rec = self._pairs.pop(frozenset((a, b)), None)
         if rec is None:
             raise VersionError("unknown pair")
-        if self._resident.pop(id(rec), None) is not None:
-            self._used -= rec["size"]
+        if self._active_pair is rec:
+            self._active_pair = None
+        self._release(rec, eviction=False)
+
+    def _leave_pair(self):
+        if self._active_pair is not None:
+            self._release(self._active_pair)
+            self._active_pair = None
+
+    def _activate_pair(self, pair):
+        if self._active_pair is not pair:
+            self._leave_pair()
+            if pair["exclusive"]:
+                # Release endpoints before uploading the shortcut.
+                for name in pair["path"]:
+                    self._release(self.versions[name])
+        self._ensure(pair)
+        if pair["exclusive"]:
+            self._active_pair = pair
+
+    def prepare_pair(self, a, b, *, verify=True):
+        """Select A and stage the A/B shortcut before serving the first request."""
+        pair = self._pairs.get(frozenset((a, b)))
+        if pair is None:
+            raise VersionError("unknown pair")
+        if self.current is None and pair["exclusive"]:
+            self._release(self.versions[b])
+        self.use(a, verify=verify)
+        self._activate_pair(pair)
 
     # -- switching
     def use(self, name, verify=False):
@@ -472,13 +535,14 @@ class VersionStore:
         after = self.versions.get(name)
         pair = self._pairs.get(frozenset((self.current, name))) if self._pairs else None
         if pair is not None:
-            self._ensure(pair)
+            self._activate_pair(pair)
             if self.current == pair["path"][0]:
                 _switch(self.flat, None, pair)
             else:
                 _switch(self.flat, pair, None)
             self._stats["pair_switches"] += 1
         else:
+            self._leave_pair()
             if (self.cache_bytes is not None and before is not None and after is not None
                     and before["size"] + after["size"] > self.cache_bytes):
                 # Only one delta fits. Undo the current version before evicting it.
@@ -493,6 +557,7 @@ class VersionStore:
         if verify:
             expected = self.base_check if after is None else tuple(after["check"])
             if _checksum_dev(self.flat) != expected:
+                self._leave_pair()
                 if after is not None:
                     self._ensure(after)
                     _switch(self.flat, after, None)

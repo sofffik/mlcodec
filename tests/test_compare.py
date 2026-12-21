@@ -2,6 +2,7 @@
 import importlib.util
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -26,17 +27,52 @@ def test_offline_benchmark(tmp_path, capsys):
     assert set(report["results"]) == methods
     if "pair" in methods:
         pair = report["results"]["pair"]
+        assert pair["pair_mode"] == "exclusive"
         assert pair["cache"]["pair_switches"] == 6
+        assert pair["cache"]["resident_versions"] == []
+        assert pair["cache"]["resident_bytes"] == pair["pair_bytes"]
         assert pair["cache"]["packed_bytes"] == pair["pair_bytes"] + sum(pair["delta_bytes"].values())
     assert report["results"]["resident"]["working_copies"] == 2
     assert report["results"]["upload"]["pinned_host"] is False
     for result in report["results"].values():
         assert result["verified"]
+        assert result["setup_peak_allocated_bytes"] is None
         for key in ("switch", "ttft"):
             stats = result[key]
             assert stats["p95_ms"] >= stats["p50_ms"] >= 0
             assert stats["samples"] == 2
             assert stats["peak_allocated_bytes"] is None
+
+
+def test_reverse_order_and_shared_pair(capsys):
+    compare.main(SMOKE + ["--methods", "pair", "fused", "--reverse-order",
+                          "--pair-mode", "shared", "--repeats", "2"])
+    report = json.loads(capsys.readouterr().out)
+    assert report["workload"]["method_order"] == ["fused", "pair"]
+    assert list(report["results"]) == ["fused", "pair"]
+    pair = report["results"]["pair"]
+    assert pair["pair_mode"] == "shared"
+    assert pair["cache"]["resident_bytes"] == pair["pair_bytes"] + sum(pair["delta_bytes"].values())
+    assert pair["ttft"]["samples"] == pair["switch"]["samples"] == 4
+
+
+def test_first_token_projects_only_last_position_when_supported():
+    prompt = torch.tensor([[1, 2, 3]])
+
+    class LastToken(torch.nn.Module):
+        def forward(self, input_ids, use_cache, logits_to_keep=0):
+            assert use_cache and logits_to_keep == 1
+            assert torch.equal(input_ids, prompt)
+            return SimpleNamespace(logits=input_ids.float()[:, -logits_to_keep:, None])
+
+    class Legacy(torch.nn.Module):
+        def forward(self, input_ids, use_cache, **kwargs):
+            assert use_cache and not kwargs
+            return SimpleNamespace(logits=input_ids.float()[:, :, None])
+
+    expected = torch.tensor([[3.0]])
+    for model in (LastToken(), Legacy()):
+        assert torch.equal(compare._logits(model, prompt), expected)
 
 
 def test_local_hf_checkpoints(tmp_path, capsys):
@@ -63,6 +99,8 @@ def test_local_hf_checkpoints(tmp_path, capsys):
     ])
     report = json.loads(capsys.readouterr().out)
     assert report["workload"]["synthetic_deltas"] is False
+    assert report["workload"]["fresh_kv_cache"] is True
+    assert report["workload"]["projection"] in ("logits_to_keep", "num_logits_to_keep")
     assert set(report["results"]) == {"fused", "via_base"}
     assert all(row["verified"] for row in report["results"].values())
 
@@ -91,3 +129,27 @@ def test_preflight_rejects_signed_zero_weight_change():
     assert torch.equal(model.embedding.weight, ref.embedding.weight)
     with pytest.raises(AssertionError, match="weight mismatch"):
         compare._check(model, ref, None, None)
+
+
+def test_shared_control_and_exclusive_pair(capsys):
+    compare.main(SMOKE + ["--methods", "pair_shared", "pair"])
+    pair_data = json.loads(capsys.readouterr().out)["results"]
+    pair, shared = pair_data["pair"], pair_data["pair_shared"]
+    assert pair["verified"] and shared["verified"]
+    assert pair["pair_levels"] == 1
+    assert pair["cache"]["resident_versions"] == []
+    assert shared["pair_mode"] == "shared"
+    assert pair["cache"]["resident_bytes"] < shared["cache"]["resident_bytes"]
+    with pytest.raises(SystemExit):
+        compare.main(SMOKE + ["--cuda-graph"])
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_graph_and_eager_are_verified_separately(capsys):
+    compare.main(["--device", "cuda", "--cuda-graph", "--methods", "resident", "pair",
+                  "--repeats", "1", "--warmup", "1"])
+    results = json.loads(capsys.readouterr().out)["results"]
+    for route in results.values():
+        assert route["verified"] and route["graph_ttft"]["verified"]
+        assert route["graph_ttft"]["graphs"] == route["working_copies"]
+        assert route["graph_ttft"]["samples"] == route["ttft"]["samples"] == 2

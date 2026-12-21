@@ -20,7 +20,8 @@ bit-exact switching and the cost of frequent version changes.
 | Goal | Entry point | What to expect |
 |---|---|---|
 | Limit GPU storage | [Bounded cache](docs/cache.md) | `VersionStore(model, cache_bytes=...)` keeps recent deltas on device. |
-| Repeatedly switch the same pair | [Direct deltas](docs/cache.md) | `store.add_pair("a", "b")` stores one extra stream shared by both directions. |
+| Repeatedly switch the same pair | [Direct deltas](docs/cache.md) | `store.add_pair("a", "b")` keeps a single reversible stream on device during repeated A ↔ B switches. |
+| Reduce time to first token | [Prompt prefill](docs/benchmark.md#first-token-inference) | Project only the final position on compatible models. Test CUDA graph replay separately. |
 | Read a large archive | [Mapped reader and optional Rust validator](docs/rust.md) | `VersionStore.load(model, path, loader="auto")` validates packed offsets. |
 | Start computing before later stages finish switching | [Layer streaming](docs/streaming.md) | Experimental CUDA overlap for independent stages of an eval-mode `nn.Sequential`. |
 | Serve offline requests through vLLM | [Worker adapter](docs/vllm.md) | Experimental single-worker eager Llama or Qwen2 with native snapshots. |

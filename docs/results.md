@@ -1,5 +1,8 @@
 # SmolLM2-360M on CPU
 
+These historical measurements used 0.2.0 and the shared shortcut. See the
+[0.2.1 comparison](benchmark.md#measure-an-exclusive-pair) for the current defaults.
+
 **All five routes reproduced the checkpoint weights bit for bit and produced
 identical first-token logits.** The two already resident models were fastest to
 select. A plain CPU memory copy was faster than decoding these packed deltas.

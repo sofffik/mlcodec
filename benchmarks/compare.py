@@ -18,6 +18,7 @@ import torch
 from torch import nn
 
 import mlcodec_versions as versions
+from mlcodec_first_token import FirstTokenGraph, _projection_kwargs, prefill
 
 
 METHODS = ["upload", "via_base", "fused", "resident", "pair"]
@@ -32,10 +33,10 @@ class TinyLM(nn.Module):
         self.qkv = nn.Linear(32, 96)
         self.projection = nn.Linear(32, 128)
 
-    def forward(self, ids):
+    def forward(self, ids, *, logits_to_keep=0):
         q, k, v = self.qkv(self.embedding(ids)).unsqueeze(1).chunk(3, dim=-1)
         x = nn.functional.scaled_dot_product_attention(q, k, v, is_causal=True)
-        return self.projection(x.squeeze(1))
+        return self.projection(x.squeeze(1)[:, -logits_to_keep:, :])
 
 
 def _bits(t):
@@ -113,10 +114,9 @@ def _models(args):
 
 
 def _logits(model, ids):
-    # Each step starts a new request. Never share an attention cache across versions.
     if isinstance(model, TinyLM):
-        return model(ids)[:, -1, :]
-    return model(input_ids=ids, use_cache=True).logits[:, -1, :]
+        return model(ids, logits_to_keep=1)[:, -1, :]
+    return prefill(model, ids).logits[:, -1, :]
 
 
 def _check(model, ref, ids, expected):
@@ -153,7 +153,7 @@ def _upload(model, states, device):
     return switch
 
 
-def _route(method, base, targets, device):
+def _route(method, base, targets, device, pair_mode):
     if method == "resident":
         models = {name: copy.deepcopy(m).to(device) for name, m in targets.items()}
         return models.__getitem__, {"working_copies": 2}, None
@@ -165,8 +165,14 @@ def _route(method, base, targets, device):
     details = {"working_copies": 1, "delta_bytes": {}}
     for name, sd in states.items():
         details["delta_bytes"][name] = store.add(name, sd, verify=False)["bytes"]
-    if method == "pair":
-        details["pair_bytes"] = store.add_pair("a", "b")["bytes"]
+    if method in ("pair", "pair_shared"):
+        if method == "pair_shared":
+            pair_mode = "shared"
+        details["pair_mode"] = pair_mode
+        pair = store.add_pair("a", "b", exclusive=pair_mode == "exclusive")
+        details["pair_bytes"] = pair["bytes"]
+        details["pair_levels"] = pair["levels"]
+        store.prepare_pair("a", "b", verify=False)
 
     def switch(name):
         if method == "via_base":
@@ -182,56 +188,118 @@ def _stats(samples):
     return {"p50_ms": float(median), "p95_ms": float(p95), "samples": len(samples)}
 
 
+def _measure_graph(switch, ids, expected, args):
+    """Use one graph per distinct set of parameter addresses. Keep weights mutable."""
+    graphs = {}
+    # Replay on two versions and a different prompt before recording any timings.
+    torch.cuda.reset_peak_memory_stats()
+    for name in ("a", "b", "a"):
+        model = switch(name)
+        if id(model) not in graphs:
+            graphs[id(model)] = FirstTokenGraph(model, ids, logits_fn=_logits)
+        graph = graphs[id(model)]
+        other = ids.clone()
+        other[:, -1] = (other[:, -1] == 0).long()
+        for prompt, ref in ((other, _logits(model, other).cpu()), (ids, expected[name])):
+            predicted = graph(prompt).item()
+            if not torch.equal(graph._logits.cpu(), ref) or predicted != ref.argmax(-1).item():
+                raise AssertionError(f"graph mismatch for {name}")
+    setup_peak = torch.cuda.max_memory_allocated()
+    tokens = {name: logits.argmax(-1).item() for name, logits in expected.items()}
+
+    def step(name):
+        model = switch(name)
+        return graphs[id(model)](ids).item()
+
+    for _ in range(args.warmup):
+        step("b")
+        step("a")
+    torch.cuda.reset_peak_memory_stats()
+    times = []
+    for _ in range(args.repeats):
+        for name in ("b", "a"):
+            start = time.perf_counter_ns()
+            got = step(name)
+            times.append((time.perf_counter_ns() - start) / 1e6)
+            if got != tokens[name]:
+                raise AssertionError(f"wrong graph token for {name}")
+    return {**_stats(times), "verified": True, "graphs": len(graphs),
+            "setup_peak_allocated_bytes": setup_peak,
+            "peak_allocated_bytes": torch.cuda.max_memory_allocated()}
+
+
 def _measure(method, base, targets, ids, expected, args):
     cuda = args.device == "cuda"
     gc.collect()
     if cuda:
         torch.cuda.synchronize()
         torch.cuda.empty_cache()
-    switch, details, store = _route(method, base, targets, args.device)
+        torch.cuda.reset_peak_memory_stats()
+    switch, details, store = _route(method, base, targets, args.device, args.pair_mode)
+    details["setup_peak_allocated_bytes"] = torch.cuda.max_memory_allocated() if cuda else None
     for name in ("a", "b", "a"):
         _check(switch(name), targets[name], ids, expected[name])
 
-    def run(with_token):
-        def step(name):
-            model = switch(name)
-            if with_token:
-                return _logits(model, ids).argmax(-1).item()
+    if cuda:
+        details["preflight_peak_allocated_bytes"] = torch.cuda.max_memory_allocated()
+    reference_tokens = {name: logits.argmax(-1).item() for name, logits in expected.items()}
+    wait = torch.cuda.current_stream().synchronize if cuda else None
 
-        for _ in range(args.warmup):
-            step("b")
-            step("a")
-        if cuda:
-            torch.cuda.synchronize()
-            torch.cuda.reset_peak_memory_stats()
-        samples = []
-        for _ in range(args.repeats):
+    def step(name, metric):
+        model = switch(name)
+        if metric == "ttft":
+            # Only the selected token crosses to the host. item() already waits
+            # for the preceding switch and forward on this stream.
+            return _logits(model, ids).argmax(-1).item()
+        if wait is not None:
+            wait()
+
+    metrics = ("switch", "ttft")
+    for _ in range(args.warmup):
+        for metric in metrics:
+            step("b", metric)
+            step("a", metric)
+    samples = {key: [] for key in metrics}
+    peaks = {key: 0 if cuda else None for key in metrics}
+    for cycle in range(args.repeats):
+        # Use complete A-B-A cycles so both timings start from identical weights.
+        # Alternate the order to reduce drift due to clocks and warm caches.
+        order = metrics[::-1] if (cycle + args.reverse_order) % 2 else metrics
+        for metric in order:
+            if cuda:
+                torch.cuda.reset_peak_memory_stats()
             for name in ("b", "a"):
                 start = time.perf_counter_ns()
-                token = step(name)
-                if cuda:
-                    torch.cuda.synchronize()
-                samples.append((time.perf_counter_ns() - start) / 1e6)
-                if with_token and token != expected[name].argmax(-1).item():
+                token = step(name, metric)
+                elapsed = time.perf_counter_ns() - start
+                samples[metric].append(elapsed / 1e6)
+                if metric == "ttft" and token != reference_tokens[name]:
                     raise AssertionError(f"wrong greedy token for version {name}")
-        return {**_stats(samples),
-                "peak_allocated_bytes": torch.cuda.max_memory_allocated() if cuda else None}
+            if cuda:
+                peaks[metric] = max(peaks[metric], torch.cuda.max_memory_allocated())
 
-    # Separate runs avoid synchronizing between the switch and the forward pass.
-    result = {"switch": run(False), "ttft": run(True), "verified": True, **details}
+    result = {"verified": True, **details}
+    for metric in metrics:
+        result[metric] = {**_stats(samples[metric]), "peak_allocated_bytes": peaks[metric]}
     if store is not None and hasattr(store, "cache_info"):
         result["cache"] = store.cache_info()
+    if args.cuda_graph:
+        # Keep eager timings available if this model cannot be captured.
+        try:
+            result["graph_ttft"] = _measure_graph(switch, ids, expected, args)
+        except (RuntimeError, AssertionError) as exc:
+            result["graph_ttft"] = {"verified": False, "error": str(exc)[:500]}
     return result
 
 
-@torch.no_grad()
+@torch.inference_mode()
 def compare(args):
     torch.manual_seed(args.seed)
     base, targets, ids = _models(args)
     ids = ids.to(args.device)
     expected = {}
     for name, model in targets.items():
-        expected[name] = _logits(model.to(args.device), ids).cpu().clone()
+        expected[name] = _logits(model.to(args.device), ids).cpu()
         model.cpu()
     cuda = args.device == "cuda"
     results = {}
@@ -260,6 +328,9 @@ def compare(args):
             "base": args.base or ("tiny-random-llama" if args.tiny_hf else "tiny-random-causal"),
             "a": args.a, "b": args.b, "synthetic_deltas": not bool(args.a),
             "architecture": type(base).__name__, "local_files_only": args.local_files_only,
+            "projection": next(iter(_projection_kwargs(type(base))), "full"),
+            "fresh_kv_cache": not isinstance(base, TinyLM),
+            "method_order": args.methods, "reverse_order": args.reverse_order,
             "dtype": args.dtype, "parameters": sum(p.numel() for p in base.parameters()),
             "weight_bytes": sum(p.nbytes for p in base.parameters()),
             "rope_theta": getattr(getattr(base, "config", None), "rope_theta", None),
@@ -267,9 +338,10 @@ def compare(args):
             "warmup_cycles": args.warmup, "measured_cycles": args.repeats,
         },
         "measurement": (
-            "Each cycle alternates A to B and B to A. Separate wall-clock runs for switch "
-            "and switch through first greedy token on host. Input IDs already on device. "
-            "CUDA synchronized. Peaks are total allocated CUDA bytes during warm runs. "
+            "Each cycle measures A to B and B to A for each metric, alternating metric order. "
+            "Switch waits for its stream. TTFT includes switching, prompt prefill and first "
+            "greedy token on host. Input IDs already on device. CUDA peaks are total allocated "
+            "bytes during route setup and separately during warm switch and TTFT runs. "
             "Upload uses one pinned CPU transfer on CUDA. Resident uses model selection."
         ),
         "results": results,
@@ -287,8 +359,14 @@ def main(argv=None):
     parser.add_argument("--device", choices=["cpu", "cuda"],
                         default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--dtype", choices=["bfloat16", "float16"], default="float16")
-    parser.add_argument("--methods", choices=METHODS, nargs="+",
+    parser.add_argument("--methods", choices=METHODS + ["pair_shared"], nargs="+",
                         help="measure just these methods, default all available")
+    parser.add_argument("--cuda-graph", action="store_true",
+                        help="also time a verified fixed-shape first-token CUDA graph")
+    parser.add_argument("--pair-mode", choices=["exclusive", "shared"], default="exclusive",
+                        help="keep only the pair delta on device, or also keep both base deltas")
+    parser.add_argument("--reverse-order", action="store_true",
+                        help="reverse method and initial metric order for a second control run")
     parser.add_argument("--threads", type=int, default=1, help="PyTorch intra-op CPU threads")
     parser.add_argument("--prompt-length", type=int, default=32)
     parser.add_argument("--repeats", type=int, default=20, help="measured A-B-A cycles")
@@ -302,12 +380,16 @@ def main(argv=None):
         parser.error("repeats and prompt length must be positive, warmup must be nonnegative")
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA unavailable. Use --device cpu for a CPU measurement")
+    if args.cuda_graph and args.device != "cuda":
+        parser.error("--cuda-graph requires --device cuda")
     if args.threads < 1:
         parser.error("threads must be positive")
     if args.methods is None:
         args.methods = METHODS if hasattr(versions.VersionStore, "add_pair") else METHODS[:-1]
-    if "pair" in args.methods and not hasattr(versions.VersionStore, "add_pair"):
-        parser.error("the installed VersionStore has no add_pair() method")
+    if args.reverse_order:
+        args.methods = args.methods[::-1]
+    if {"pair", "pair_shared"}.intersection(args.methods) and not hasattr(versions.VersionStore, "prepare_pair"):
+        parser.error("the pair benchmark requires mlcodec-versions 0.2.1 or newer")
     torch.set_num_threads(args.threads)
     result = compare(args)
     report = json.dumps(result, indent=2, allow_nan=False)
