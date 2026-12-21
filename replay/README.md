@@ -13,6 +13,12 @@ Those corrections preserve the original bits even when the kernels round differe
 | Test a different learning rate on one gradient | [Preview the update](#try-another-learning-rate-without-a-second-backward-pass) with `what_if()`. |
 | Choose optimizer settings on a validation set | [Run a grid search](#compare-training-branches) from the same saved step and select a winning branch. |
 
+[Open Replay Studio in Google Colab](https://colab.research.google.com/github/sofffik/mlcodec/blob/feature/standalone-replay/replay/Replay_Studio.ipynb)
+or [read the notebook](Replay_Studio.ipynb). It installs a pinned
+1.0.0 revision, compares six branches on CPU and exports a standalone report
+and a ZIP with the example history. A separate recovery check uses CUDA when
+available and CPU otherwise. The walkthrough is in Russian.
+
 ## Install
 
 From the root of the [MLCodec repository](https://github.com/sofffik/mlcodec), run
