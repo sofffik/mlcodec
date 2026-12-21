@@ -105,6 +105,53 @@ A newly initialized moment is marked `added` and has no comparable magnitude.
 When the two histories share a base and some updates, `diff` decodes their common
 files once. It checks the index on both paths and verifies each distinct endpoint.
 
+### Record in the background
+
+Use one trainer thread for each history handle. Start at the branch tip.
+
+```python
+with run.async_writer(max_pending=2) as writer:
+    for batch in batches:
+        opt.zero_grad(set_to_none=True)
+        model(batch).square().mean().backward()
+        live_step = writer.record()  # includes optimizer.step() exactly once
+    durable_step = writer.flush()   # leaving the context also waits
+assert run.step == durable_step
+```
+
+The trainer still takes CPU snapshots and runs the optimizer. One background
+writer encodes those snapshots and publishes steps in order. The next forward
+and backward passes can overlap this work. The queue includes the write in
+progress. At capacity, `writer.record()` waits before updating the optimizer.
+Start with a limit of one or two. Each pending dense AdamW update can retain a
+full gradient and optimizer snapshot in host memory, in addition to the preceding
+state and temporary buffers. Neighboring jobs share their common snapshot.
+
+- `writer.step` tracks the latest accepted update. `writer.committed_step` and
+  `run.step` track completed commits. `writer.pending` counts unfinished writes.
+- `writer.flush()` waits for every queued step and returns the committed number.
+  Use it before marking related external training state as saved. Context exit
+  drains accepted updates even if the training loop raises.
+- On a write failure the worker discards queued successors. The next
+  `writer.record()`, `writer.flush()` or context exit raises the error and restores
+  live parameters, optimizer state and saved group options to the last successful
+  commit. Leave the failed context before retrying. Rewind any external data
+  loader, RNG and scheduler state yourself.
+- An abrupt process stop can lose up to `max_pending` accepted updates. Reopen
+  with `Replay.open` to resume from the committed index. Unpublished files are
+  ignored. Keep synchronous `run.record()` if every returned step must be durable.
+- Exit the writer before calling `run.record()`, `restore`, `diff`, `branch`,
+  `checkout` or `rollback`. A separate reader can inspect the committed history.
+  Use only one writer per branch. A competing commit is detected at publication.
+
+From a checkout, compare the three training modes with the same model and inputs.
+The benchmark verifies every recorded step against plain AdamW. Elapsed time
+includes queue stalls and final shutdown. Add `--device cuda` to test a GPU.
+
+```bash
+python benchmarks/replay_async.py --steps 12 --width 1024 --max-pending 2
+```
+
 ### Storage and recovery
 
 - Use a new or empty local directory. The initial state is step zero unless you pass
@@ -114,8 +161,9 @@ files once. It checks the index on both paths and verifies each distinct endpoin
   trades disk space for bounded recovery time.
 - Copy the entire directory while recording is stopped. The SQLite index maps branch
   names and step numbers to files in `objects/`. A branch copies only index entries.
-  Steps are written and synced before their index transaction commits. A failed write
-  restores the live pre-update tensors and clears gradients. Recompute the batch to retry.
+  Steps are written and synced before their index transaction commits. A failed
+  synchronous write restores the pre-update tensors and clears gradients. Recompute
+  the batch to retry.
 - The high-level API takes CPU snapshots, verifies checksums over the entire state and
   synchronizes disk writes on each update. Time and memory depend on the full model.
   For snapshots of at least 8 MiB, Replay can compute the new checksum while encoding

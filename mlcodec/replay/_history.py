@@ -2,14 +2,25 @@
 Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0 (LICENSE.md).
 """
 import json
+from contextlib import contextmanager
+from functools import partial
+from threading import Lock
 from time import perf_counter
+from typing import Callable, NamedTuple
 from uuid import uuid4
 
+from ._async import AsyncWriter
 from ._backend import DecodeError
 from ._diff import diff_states
 from ._step import _encode_parts
 from ._store import Store, check_number, copy_branch, fingerprint, tip
 from ._torch import TorchStepRecorder, apply_state
+
+
+class _Update(NamedTuple):
+    state: dict
+    settings: str
+    encode: Callable
 
 
 class _RecordTimer:
@@ -60,6 +71,7 @@ class Replay:
     def __init__(self, path, optimizer, names, level, threads):
         self._store = Store(path)
         self.last_record_ms = None
+        self._writer_lock = Lock()
         self._threads = threads
         self._rec = None
         if optimizer is not None:
@@ -160,6 +172,76 @@ class Replay:
         self._name, self._cursor = name, cursor
         return state
 
+    def _require_idle(self):
+        if self._writer_lock.locked():
+            raise RuntimeError("exit the async_writer context before using the history directly")
+
+    def _before_update(self):
+        if self._rec is None:
+            raise RuntimeError("open the history with an optimizer to record updates")
+        self._check_layout()
+        return _settings(self._rec)
+
+    def _parent(self, db):
+        if tip(db, self.name) != self._cursor:
+            raise RuntimeError("not at the current tip: restore(), branch() or rollback() first")
+        return db.execute("SELECT base,digest,settings FROM nodes WHERE id=?", (self._cursor[1],)).fetchone()
+
+    def _advance(self, prev, grads, meta, timer=None):
+        """Run on the trainer. The returned encoder closes over CPU snapshots only."""
+        rec = self._rec
+        rec.opt.step()
+        new = rec.state()
+        if timer:
+            timer.mark("update_snapshot")
+        groups = rec._groups(prev, grads, meta, new)
+        # A hook modifying inactive parameters cannot be encoded by a gradient-only step.
+        if any(fingerprint({k: prev[k]}) != fingerprint({k: new[k]}) for k in prev if k not in grads):
+            raise RuntimeError("an optimizer hook changed a parameter without a gradient")
+        encode = partial(_encode_parts, rec.kind, groups, prev, grads, new, rec.level, rec.threads)
+        return _Update(new, _settings(rec), encode)
+
+    def _append(self, db, base, number, new, settings, encode, timer=None):
+        def encode_delta():
+            if timer:
+                timer.mark("checksum_outside_encode")
+            payload = encode()
+            if timer:
+                timer.mark("encode")
+            return payload
+
+        if self._interval and (number - self._start) % self._interval == 0:
+            base = number
+        if timer:
+            timer.mark("prepare")
+        return self._store.append(db, self.name, number, self._cursor[1], base, new, settings,
+                                  encode_delta, self._threads, timer)
+
+    @contextmanager
+    def async_writer(self, *, max_pending=2):
+        """Yield a bounded, ordered background writer and drain it before exit.
+
+        Call writer.record() in place of optimizer.step(). Its return value is
+        the live step. Use writer.flush() for a durability barrier. While the
+        context is active, this handle's step tracks completed commits.
+        """
+        if type(max_pending) is not int or max_pending < 1:
+            raise ValueError("max_pending must be a positive integer")
+        if not self._writer_lock.acquire(blocking=False):
+            raise RuntimeError("an async_writer is already active on this history")
+        try:
+            self._before_update()
+            with self._store.transaction() as db:
+                parent = self._parent(db)
+            self.last_record_ms = None
+            writer = AsyncWriter(self, max_pending, parent)
+            try:
+                yield writer
+            finally:
+                writer._close()
+        finally:
+            self._writer_lock.release()
+
     def record(self, *, profile=False):
         """Run exactly one optimizer update, commit it, and return its step number.
 
@@ -168,24 +250,18 @@ class Replay:
         With profile=True, expose wall-clock phases in last_record_ms on success.
         Any new attempt clears the previous timing report.
         """
+        self._require_idle()
         self.last_record_ms = None
         timer = _RecordTimer() if profile else None
-        rec = self._rec
-        if rec is None:
-            raise RuntimeError("open the history with an optimizer to record updates")
-        self._check_layout()
-        settings = _settings(rec)
+        settings = self._before_update()
         number = check_number(self.step + 1)
         updated = False
         try:
             with self._store.transaction(write=True) as db:
-                if tip(db, self.name) != self._cursor:
-                    raise RuntimeError("not at the current tip: restore(), branch() or rollback() first")
-                parent = self._cursor[1]
-                row = db.execute("SELECT base,digest,settings FROM nodes WHERE id=?", (parent,)).fetchone()
+                row = self._parent(db)
                 if timer:
                     timer.mark("preflight")
-                prev, grads, meta = rec._capture(full=True)
+                prev, grads, meta = self._rec._capture(full=True)
                 if timer:
                     timer.mark("capture")
                 if not grads:
@@ -195,31 +271,8 @@ class Replay:
                 if timer:
                     timer.mark("verify")
                 updated = True
-                rec.opt.step()
-                new = rec.state()
-                if timer:
-                    timer.mark("update_snapshot")
-                groups = rec._groups(prev, grads, meta, new)
-                # A hook modifying inactive parameters cannot be encoded by a gradient-only step.
-                if any(fingerprint({k: prev[k]}) != fingerprint({k: new[k]}) for k in prev if k not in grads):
-                    raise RuntimeError("an optimizer hook changed a parameter without a gradient")
-
-                def encode_delta():
-                    if timer:
-                        timer.mark("checksum_outside_encode")
-                    payload = _encode_parts(rec.kind, groups, prev, grads, new, rec.level, rec.threads)
-                    if timer:
-                        timer.mark("encode")
-                    return payload
-
-                base = row["base"]
-                if self._interval and (number - self._start) % self._interval == 0:
-                    base = number
-                new_settings = _settings(rec)
-                if timer:
-                    timer.mark("prepare")
-                node = self._store.append(db, self.name, number, parent, base, new, new_settings,
-                                          encode_delta, rec.threads, timer)
+                update = self._advance(prev, grads, meta, timer)
+                node = self._append(db, row["base"], number, *update, timer=timer)
         except BaseException:
             if updated:
                 self._apply(prev, settings)
@@ -232,12 +285,14 @@ class Replay:
 
     def restore(self, step=None):
         """Select a step (default tip), apply it if bound, and return its NumPy state."""
+        self._require_idle()
         with self._store.transaction() as db:
             entry = self._store.read(db, self.name, step, self._threads)
         return self._select(self.name, entry)
 
     def diff(self, first, second, *, other_branch=None):
         """Compare two recorded states without touching the live optimizer or cursor."""
+        self._require_idle()
         with self._store.transaction() as db:
             branch = self.name if other_branch is None else other_branch
             a, b = self._store.read_pair(db, self.name, check_number(first),
@@ -246,12 +301,14 @@ class Replay:
 
     def checkout(self, name):
         """Switch to an existing branch at its latest step."""
+        self._require_idle()
         with self._store.transaction() as db:
             entry = self._store.read(db, name, None, self._threads)
         return self._select(name, entry)
 
     def branch(self, step=None, name=None):
         """Create and select a branch at step (default cursor). Return its name."""
+        self._require_idle()
         if name is None:
             name = "branch-" + uuid4().hex[:12]
         if self._rec is not None:
@@ -266,6 +323,7 @@ class Replay:
 
     def rollback(self, step=None):
         """Move this branch back to step, or back one update. Return the old tip's backup branch."""
+        self._require_idle()
         if self._rec is not None:
             self._check_layout()
         with self._store.transaction(write=True) as db:

@@ -2,6 +2,15 @@
 
 All notable changes to `mlcodec` are recorded here.
 
+## MLCodec Replay 0.3.0 - bounded background recording
+
+- Add `Replay.async_writer(max_pending=2)` for ordered compression and durable
+  writes on a background thread. Use `writer.flush()` to wait for all commits.
+- Restore the last committed state on a background write failure. Keep the
+  synchronous API, SQLite schema and MLRSTEP1 format unchanged.
+- Add a benchmark comparing plain AdamW, synchronous and asynchronous recording
+  with the final queue drain included in total time.
+
 ## MLCodec Replay 0.2.2 - recording times
 
 - Pass `profile=True` to `Replay.record` to measure CPU snapshots, verification,
