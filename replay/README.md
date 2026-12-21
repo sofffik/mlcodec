@@ -56,6 +56,14 @@ Small tensors and dense updates can take more space or time with v2.
 [Compare both levels](#compare-compression-levels) on the same training
 updates before choosing one for a long run.
 
+In [CPU tests with AdamW](https://github.com/sofffik/mlcodec/tree/feature/standalone-replay/replay/checks#adaptive-compression-in-13),
+the 1.3 adaptive encoder used 3.309 bytes per parameter per update on
+dense FP32 gradients with fused AdamW, down from 3.636 in 1.2 balanced.
+With BF16 autocast the figures were 1.341 and 1.616 respectively.
+These figures measure step files only. A separate 10.5M-parameter
+transformer history, including the initial checkpoint and the index,
+shrank by 2.75%. Timings varied across runs. All measurements were on CPU.
+
 ### Recording options from 1.2
 
 The balanced profile reduces CPU work on large FP32 corrections at a small
