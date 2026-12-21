@@ -205,6 +205,8 @@ Restore a numbered step, compare states with `diff()` or preview a different lea
 for one stored gradient with `what_if(step=12, lr=0.006)`. Use `branch()` to continue
 training independently. A `rollback()` preserves the old tip on a backup branch.
 Try `python -m mlcodec_replay.demo` after installing standalone Replay and PyTorch.
+For a longer comparison, `run.explore()` trains and scores a branch for each learning
+rate. Run `python -m mlcodec_replay.explore_demo` to try four rates on CPU.
 
 Replay recovers FP32
 parameters, moments and per-parameter Adam counters from the first update onward. Save the

@@ -2,6 +2,17 @@
 
 All notable changes to `mlcodec` are recorded here.
 
+## MLCodec Replay 0.5.0 - compare training branches
+
+- Add `Replay.explore` for multi-step learning-rate experiments with fresh
+  gradients and a validation callback. Keep each continuation as an ordinary
+  branch. Use `checkout(result.best_branch)` to continue the selected run.
+- Share the starting checkpoint and optional input batches. Reset default
+  random generators between trials and restore the caller's live parameters,
+  optimizer, gradients and RNG state on exit, including callback failures.
+- Add an offline example with four learning rates and 100 updates each.
+  The SQLite and MLRSTEP1 formats remain unchanged.
+
 ## MLCodec Replay 0.4.0 - preview a learning rate and reuse private snapshots
 
 - Add `Replay.what_if(step=..., lr=...)` to predict a single update from its

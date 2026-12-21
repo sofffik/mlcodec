@@ -12,6 +12,7 @@ from uuid import uuid4
 from ._async import AsyncWriter
 from ._backend import DecodeError
 from ._diff import diff_states
+from ._explore import explore
 from ._step import _encode_parts
 from ._store import Store, check_number, copy_branch, fingerprint, tip
 from ._torch import TorchStepRecorder, _same_state, apply_state
@@ -180,7 +181,7 @@ class Replay:
 
     def _require_idle(self):
         if self._writer_lock.locked():
-            raise RuntimeError("exit the async_writer context before using the history directly")
+            raise RuntimeError("wait for explore() or async_writer() to finish before using this handle")
 
     def _before_update(self):
         if self._rec is None:
@@ -265,7 +266,7 @@ class Replay:
         if type(max_pending) is not int or max_pending < 1:
             raise ValueError("max_pending must be a positive integer")
         if not self._writer_lock.acquire(blocking=False):
-            raise RuntimeError("an async_writer is already active on this history")
+            raise RuntimeError("an async_writer or explore operation is already active on this history")
         try:
             self._before_update()
             with self._store.transaction() as db:
@@ -321,6 +322,23 @@ class Replay:
         with self._store.transaction() as db:
             entry = self._store.read(db, self.name, step, self._threads)
         return self._select(self.name, entry)
+
+    def explore(self, step, *, learning_rates, horizon, train_step, evaluate,
+                mode="min", batches=None):
+        """Train one persistent branch per learning rate from a recorded step.
+
+        train_step(number) computes gradients for the next absolute step.
+        With batches, train_step(number, batch) receives a fresh copy of the
+        same item for each rate. Replay owns zero_grad, optimizer.step and
+        recording. evaluate() returns a final scalar under torch.no_grad().
+        Use checkout(result.best_branch) to adopt a winning continuation.
+        """
+        if not self._writer_lock.acquire(blocking=False):
+            raise RuntimeError("an async_writer or explore operation is already active on this history")
+        try:
+            return explore(self, step, learning_rates, horizon, train_step, evaluate, mode, batches)
+        finally:
+            self._writer_lock.release()
 
     def what_if(self, step, *, lr):
         """Preview one recorded update at a common learning rate as a NumPy state.

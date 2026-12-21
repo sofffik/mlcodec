@@ -8,6 +8,10 @@ from the original kernel without losing any bits.
 
 [Open the GPU experiment in Google Colab](https://colab.research.google.com/github/sofffik/mlcodec/blob/033132eb7b8f2fc2f7dc560235389a85a1929e3f/replay/Replay_Colab.ipynb) · [Notebook source](Replay_Colab.ipynb)
 
+For a multi-step comparison with **Replay 0.5.0**, try
+[`explore()`](#compare-training-branches) or run `python -m mlcodec_replay.explore_demo` locally.
+The existing GPU benchmark stays pinned to 0.4.0 and 0.3.0 for reproducibility.
+
 The notebook trains a second model with plain AdamW on identical batches and checks
 every weight, moment and counter against both models. It reports bytes for gradients,
 corrections and headers, times a full restore, then verifies a branch and rollback.
@@ -96,6 +100,7 @@ compare steps without modifying a live model.
 | `run.restore(step=15000)` | Load the selected state. With a live optimizer, replace its parameters, moments, counters and saved group settings, then clear gradients. Omit the step to return to the tip. |
 | `run.diff(15000, 15001)` | Count changed weights and report each tensor's changes. Pass `other_branch=` to read the second step from another branch. Does not move the cursor. |
 | `run.what_if(step=15001, lr=0.006)` | Preview one recorded gradient update at another learning rate. Return a NumPy state without moving the cursor or writing a branch. |
+| `run.explore(step=15000, learning_rates=rates, horizon=100, train_step=train, evaluate=score)` | Train each candidate for 100 new updates, score it and return the best branch name and all trials. |
 | `run.branch(step=15000, name="trial")` | Create and switch to a branch. Defaults to the selected step and a generated name. Returns the name. |
 | `run.rollback()` | Move back one update from the branch tip, or pass an earlier `step=`. Returns a backup branch name for the complete former history. |
 
@@ -112,7 +117,7 @@ files once. It checks the index on both paths and verifies each distinct endpoin
 
 ### Try another learning rate without a second backward pass
 
-Replay 0.4.0 can also open histories recorded by 0.3.0. Use the example above to
+Replay 0.5.0 can also open histories recorded by 0.3.0 and 0.4.0. Use the example above to
 create `experiment`, then compare three versions of the third update on the same
 held-out inputs. The reader only needs NumPy and the Replay native libraries.
 The evaluation below uses a separate PyTorch model.
@@ -149,6 +154,82 @@ for rate in (0.0001, 0.001, 0.003):
   optimizer settings and the selected step alone. To train beyond a changed
   update, branch at the preceding step and recompute gradients on that branch.
   The original future gradients belong to the original trajectory.
+
+### Compare training branches
+
+A learning rate that helps on one update can hurt after several more.
+`what_if(step=12, lr=...)` previews the update **from 11 to 12**.
+`explore(step=12, horizon=100, ...)` starts **after 12** and records
+steps 13 through 112 with fresh gradients on each branch. It can start
+from a full checkpoint too.
+
+Run the complete CPU example with PyTorch and a new or empty directory.
+
+```bash
+python -m mlcodec_replay.explore_demo --horizon 100 --path lr-study
+```
+
+The following example continues from the `experiment` history created above.
+It reopens the original branch, prepares a fixed validation set and generates
+the same training inputs for each step from the absolute step number.
+
+```python
+import torch
+from mlcodec_replay import Replay
+
+model = torch.nn.Linear(8, 2)
+opt = torch.optim.AdamW(model.parameters(), lr=0.001)
+run = Replay.open("experiment", opt, model.named_parameters())
+validation = torch.randn(128, 8, generator=torch.Generator().manual_seed(91))
+
+def train_step(number):
+    x = torch.randn(16, 8, generator=torch.Generator().manual_seed(1000 + number))
+    model(x).square().mean().backward()
+
+def evaluate():
+    return model(validation).square().mean().item()
+
+result = run.explore(
+    step=3, learning_rates=[0.001, 0.002, 0.004, 0.006],
+    horizon=100, train_step=train_step, evaluate=evaluate,
+)
+for trial in result.trials:
+    print(trial.lr, trial.score, trial.branch)
+print(result.best_lr, result.best_score)
+run.checkout(result.best_branch)
+assert run.step == 103
+```
+
+- Use a handle bound to a PyTorch optimizer and call between training steps.
+  Replay clears gradients before `train_step(number)`, then invokes `record()`
+  once. The callback computes gradients, including any clipping. Leave the
+  optimizer update, learning rate and recording to Replay. Each candidate
+  sets one fixed learning rate across all groups.
+- Alternatively, pass `batches=iter(loader)` and define
+  `train_step(number, batch)`. Replay consumes exactly `horizon` batches once
+  and deep-copies each for every trial, including tensors. This needs memory
+  proportional to the number of batches. For large datasets, fetch the same
+  data by step number inside the one-argument callback instead.
+- `evaluate()` runs once per branch under `torch.no_grad()` after the last
+  update. Return a real scalar. The lowest finite score wins by default.
+  Use `mode="max"` for higher-is-better metrics. Ties favor the earliest
+  candidate. Nonfinite scores remain visible but cannot win. If none are
+  finite, the call raises `ValueError`.
+- Trials share the verified history through the starting step. Each new
+  update is committed synchronously. Budget disk space for one full
+  continuation per candidate, including periodic checkpoints. Already
+  committed work remains available through `branches()` if a callback fails.
+- The active branch and cursor stay selected. Replay restores the caller's
+  weights, gradients, optimizer state, parameter groups and default Python,
+  NumPy, torch CPU and participating CUDA random generators on exit. Each
+  trial starts with the same random states from this call. Earlier training
+  RNG states are outside the history. Avoid concurrent access to these
+  generators and live model during exploration.
+- Use stateless callbacks or manage other state yourself. Module training
+  modes, BatchNorm running statistics, custom generators, data iterators,
+  schedulers and external side effects are outside Replay. Use a fixed
+  validation set separate from the final test set. Deterministic execution
+  also depends on the backend and kernels.
 
 ### Record in the background
 
@@ -188,7 +269,7 @@ A compressed payload can also remain in memory until its turn to commit.
 - An abrupt process stop can lose up to `max_pending` accepted updates. Reopen
   with `Replay.open` to resume from the committed index. Unpublished files are
   ignored. Keep synchronous `run.record()` if every returned step must be durable.
-- Exit the writer before calling `run.record()`, `restore`, `diff`, `what_if`, `branch`,
+- Exit the writer before calling `run.record()`, `restore`, `diff`, `what_if`, `explore`, `branch`,
   `checkout` or `rollback`. A separate reader can inspect the committed history.
   Use only one writer per branch. A competing commit is detected at publication.
 
