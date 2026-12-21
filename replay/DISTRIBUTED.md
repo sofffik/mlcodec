@@ -113,3 +113,20 @@ elastic resizing, asynchronous recording and NCCL-only groups are unsupported.
 The two-process tests use PyTorch DDP with a CPU FileStore test transport and
 also exercise Gloo on systems that allow local interface discovery. The
 FileStore transport is confined to the tests.
+
+## Check the installed package
+
+From the repository root with the standalone package installed, run
+
+```bash
+python tests/test_replay_distributed.py --installed -v TestDistributed.test_gloo_ddp
+```
+
+This starts two CPU processes on a single host using Gloo and loopback.
+It compares both workers with an independent, uninterrupted DDP run,
+including the exact weights, AdamW moments, counters and rank-local Torch
+RNG after recovery. It injects a failed write on one worker, divergent
+learning rates and a missing history object. A missing Gloo backend or
+denied access to network interfaces fails this explicit check. To exercise
+the same scenarios with the test-only FileStore transport, substitute
+`TestDistributed.test_file_store_ddp` on a Gloo-capable build.

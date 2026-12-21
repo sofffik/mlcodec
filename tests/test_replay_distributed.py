@@ -1,4 +1,10 @@
-"""Run identical recovery scenarios on two actual PyTorch DDP processes."""
+"""Run identical recovery scenarios on two actual PyTorch DDP processes.
+
+python tests/test_replay_distributed.py --installed -v
+
+The standalone check requires Gloo and treats network permission errors as
+failures. The ordinary checkout suite can skip Gloo on restricted hosts.
+"""
 from contextlib import nullcontext
 from datetime import timedelta
 import os
@@ -11,15 +17,27 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-from mlcodec.replay import TrainingState
-from mlcodec.replay.distributed import DistributedReplay, DistributedReplayError
+INSTALLED = __name__ == "__main__" and sys.argv[1:2] == ["--installed"]
+if INSTALLED:
+    del sys.argv[1]
+    from mlcodec_replay import TrainingState
+    from mlcodec_replay.distributed import DistributedReplay, DistributedReplayError
+else:
+    sys.path.insert(0, str(ROOT))
+    from mlcodec.replay import TrainingState
+    from mlcodec.replay.distributed import DistributedReplay, DistributedReplayError
 
 try:
     import torch
     import torch.distributed as dist
 except ImportError:
     dist = None
+
+if INSTALLED:
+    if not __debug__:
+        raise RuntimeError("run validation without Python optimization")
+    if dist is None or not dist.is_available() or not dist.is_gloo_available():
+        raise RuntimeError("the standalone DDP check requires PyTorch with Gloo")
 
 
 def _register_test_group():
@@ -78,6 +96,17 @@ def _scenario(root, rank):
         x = torch.randn(7, 3) + rank
         model(x).square().mean().backward()
 
+    def snapshot():
+        tensors = [torch.get_rng_state()]
+        for p in model.parameters():
+            adam = opt.state[p]
+            tensors.extend((p, adam["exp_avg"], adam["exp_avg_sq"], adam["step"]))
+        return tuple(t.detach().cpu().contiguous().numpy().tobytes() for t in tensors)
+
+    def compare(step):
+        if snapshot() != control[step]:
+            raise AssertionError("rank %d differs from uninterrupted DDP at step %d" % (rank, step))
+
     def resume(branch="main"):
         return DistributedReplay.resume(root, opt, model.named_parameters(),
                                         training=TrainingState(model), branch=branch, threads=1)
@@ -88,18 +117,26 @@ def _scenario(root, rank):
         with unittest.TestCase().assertRaisesRegex(DistributedReplayError, "resume"):
             writer.record()
 
+    # Independent uninterrupted DDP with rank-specific data and Dropout.
+    model, opt = build()
+    control = {}
+    for step in range(1, 5):
+        backward()
+        opt.step()
+        control[step] = snapshot()
+
     model, opt = build()
     history = DistributedReplay.create(root, opt, model.named_parameters(),
                                        training=TrainingState(model), threads=1)
     for step in (1, 2):
         backward()
         assert history.record(metrics={"rank": rank}) == step
-    rng = torch.get_rng_state()
+        compare(step)
     model, opt = build()
     history = resume()
     assert (history.step, history.name) == (2, "main")
     assert history.local.metrics() == {"rank": rank}
-    assert torch.equal(torch.get_rng_state(), rng)
+    compare(2)
 
     # Fail one disk after backward. The other rank may already have committed.
     backward()
@@ -110,9 +147,10 @@ def _scenario(root, rank):
     history = resume()
     assert history.name.startswith("ddp-recovery-")
     assert history.recovery.requested_step == 3 and history.step == 2
-    assert torch.equal(torch.get_rng_state(), rng)
+    compare(2)
     backward()
     history.record()
+    compare(3)
     if not rank:
         assert history.local.diff(3, 3, other_branch="main")["changed"] == 0
 
@@ -126,8 +164,10 @@ def _scenario(root, rank):
     history = resume(branch)
     assert history.step == 3 and history.name != branch
     assert opt.param_groups[0]["lr"] == 0.01
+    compare(3)
     backward()
     assert history.record() == 4
+    compare(4)
     assert all(row["valid"] for row in history.local.verify())
 
     # Damage one rank's file. Preserve all source tips.
@@ -137,6 +177,10 @@ def _scenario(root, rank):
     history = resume(source)
     assert history.step == 3 and history.name != source
     assert history.local.branches()[source] == 4
+    compare(3)
+    backward()
+    assert history.record() == 4
+    compare(4)
 
     # Incompatible startup metadata on one worker must reject the whole job.
     if rank:
@@ -164,7 +208,7 @@ def _worker(root, rank, backend):
         dist.init_process_group(backend, init_method=(root / "init").as_uri(), rank=rank,
                                 world_size=2, timeout=timedelta(seconds=15))
     except RuntimeError as exc:
-        if backend == "gloo" and "Operation not permitted" in str(exc):
+        if not INSTALLED and backend == "gloo" and "Operation not permitted" in str(exc):
             sys.exit(77)
         raise
     try:
@@ -188,9 +232,12 @@ class TestDistributed(unittest.TestCase):
             workers = []
             try:
                 deadline = monotonic() + 80
+                command = [sys.executable, str(Path(__file__).resolve())]
+                if INSTALLED:
+                    command.append("--installed")
                 for rank in range(2):
                     workers.append(subprocess.Popen(
-                        [sys.executable, str(Path(__file__).resolve()), "--worker", root, str(rank), backend],
+                        command + ["--worker", root, str(rank), backend],
                         cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
                 logs = [p.communicate(timeout=max(1, deadline - monotonic()))[0] for p in workers]
             finally:
@@ -198,7 +245,7 @@ class TestDistributed(unittest.TestCase):
                     if p.poll() is None:
                         p.kill()
                         p.communicate()
-            if all(p.returncode == 77 for p in workers):
+            if not INSTALLED and backend == "gloo" and all(p.returncode == 77 for p in workers):
                 self.skipTest("Gloo cannot access local network interfaces on this host")
             self.assertEqual([p.returncode for p in workers], [0, 0], "\n".join(logs))
 
