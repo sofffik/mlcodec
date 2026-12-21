@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from examples.dsc_attention import reuse
+from examples.dsc_attention import full_pass, matching_runs, reuse
 
 
 def dense_attention(x, projection, window):
@@ -55,7 +55,31 @@ class TestAttentionReuse(unittest.TestCase):
         self.check_edit(b"X" + self.original, 65, [65] * 4)
 
     def test_repeated_contexts_across_batches(self):
-        self.check_edit(self.original * 9, 4, [24, 48, 72, 96])
+        self.check_edit(b"X" * 513 + self.original * 2, 4, [519, 525, 531, 537])
+
+    def test_append_skips_matching_even_when_text_repeats(self):
+        self.assertEqual(matching_runs(self.original, self.original * 9, 64, 4), [])
+        self.check_edit(self.original * 9, 4, [512] * 4)
+
+    def test_changed_line_endings_are_distinct_tokens(self):
+        self.original = b"abc\ndef\n" * 8
+        edited = self.original.replace(b"\n", b"\r\n")
+        self.check_edit(edited, 8, [len(edited) - 3] * 4)
+
+    def test_cached_prefix_and_window_results(self):
+        cached = full_pass(self.original, self.embeddings, self.projections, 4)
+        for edited, prefix in [(self.original, 64), (self.original + b"XY", 64),
+                               (self.original[:30], 30), (b"XYZ", 0),
+                               (self.original[:20] + b"X" + self.original[20:], 20)]:
+            expected = full_pass(edited, self.embeddings, self.projections, 4)
+            for method in ("prefix", "dictionary", "local"):
+                layers = list(reuse(self.original, edited, self.embeddings, self.projections,
+                                    4, cached=cached, method=method))
+                self.assertEqual(len(layers), len(expected))
+                for (actual, count), reference in zip(layers, expected):
+                    np.testing.assert_allclose(actual, reference, atol=1e-12, rtol=0)
+                    if method == "prefix":
+                        self.assertEqual(count, len(edited) - prefix)
 
     def test_incompatible_inputs(self):
         with self.assertRaises(ValueError):

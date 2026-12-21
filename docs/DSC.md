@@ -1,11 +1,16 @@
 # DSC Core · Dynamic Structural Compression
 
-[Attention example](#1-attention-after-one-edit) · [Source history](#2-repeated-windows-in-source-code) · [Training results](#5-training-against-adamw) · [Next experiments](#6-what-to-test-next)
+[Простыми словами](DSC.ru.md) · [CPU timings](#when-does-reuse-save-time) · [Run the example](#1-attention-after-one-edit) · [Training results](#5-training-against-adamw) · [Next experiments](#6-what-to-test-next)
 
-**Which parts of a neural network's work can we reuse when something changes?**
-After a one-token edit, a local attention layer can keep outputs outside the edited token's reach.
-After an optimiser step, the harder question is whether a representation built from earlier
-gradients still captures enough of the loss surface to guide the next update.
+**You change one function near the top of a long file. How much work must an AI editor repeat?**
+A prefix cache saves the work before the edit. A model with local attention looks only a limited
+distance back. Once the changed lines are out of reach, much of the rest of the file looks
+exactly as it did before. The model can reuse the results it saved for those passages.
+
+This could help a coding assistant recheck a file after each edit, a review tool compare
+successive patches, or a document editor revisit a long draft. The best case is a small
+edit followed by a long unchanged passage. If you append a line, the prefix cache already
+covers the old text. For unrelated files, searching for matches adds work.
 
 DSC Core is Sofia Budman's research into neural network optimisation. [MLCodec](../README.md)
 stores tensors losslessly. DSC Core studies computation during inference and training.
@@ -14,7 +19,7 @@ The combined system is unfinished and has no public MLCodec API.
 | Question | What the evidence supports |
 |---|---|
 | Can we skip some attention outputs? | **Reproducible example.** A four-layer model recomputes 34 of 256 rows after one edit with a four-token window. Full causal attention needs 192 rows for the same edit. |
-| Does reuse extend to real edits? | **Public data, small model.** On 45 pairs of source revisions, local attention recomputed 65.7% fewer output rows than prefix reuse. Elapsed time and memory remain unmeasured. |
+| Does reuse extend to real edits? | **Public data, small model.** On 45 pairs of source revisions, local attention recomputed 64.7% fewer output rows than prefix reuse. [Measured times](#when-does-reuse-save-time) include the cost of finding matches. |
 | Can we compress gradients and curvature together? | **Internal experiments.** Some small models share useful directions. Peak memory and training quality at a fixed memory budget remain open. |
 | Does DSC improve training? | **Preliminary.** DSC Light took longer per step than AdamW. It reached lower validation loss in five of six pairs at equal measured time. |
 
@@ -45,9 +50,14 @@ Each additional layer extends that reach by three. Full causal attention can car
 to every later token immediately. In that case the method gives no advantage over prefix reuse.
 
 At layer `L` with window `W`, each output depends on at most `1 + L × (W − 1)` consecutive bytes.
-The example looks up that entire byte string in the old version. With fixed weights and no
-position-dependent inputs, a match can be reused even after an insertion or deletion shifts it.
-It checks each layer against full recomputation with the **same attention mask** at absolute
+The example keeps the common prefix. It then probes up to 256 positions in the remaining
+text and extends exact byte matches in both directions. It finds those runs once. Each layer
+discards the first `L × (W − 1)` positions of a matched run because they could still see the edit.
+With fixed weights and no position-dependent inputs, later positions are safe to reuse even if
+the edit moved them. A missed match means extra computation. An append or truncation takes
+the prefix path directly.
+
+The example checks each layer against full recomputation with the **same attention mask** at absolute
 tolerance `1e-12`. The tests use a separate dense implementation and cover shifted and repeated
 contexts, overlapping edits, boundaries and unchanged inputs. Changing the window changes the model.
 
@@ -64,13 +74,77 @@ within `1e-12` in the CPU run (Python 3.12, NumPy 2.3.5, seed 42).
 |---|---:|
 | Full recomputation | 7,826,216 |
 | Reuse only the unchanged prefix | 5,705,172 |
-| Reuse matching local contexts | 1,958,196 |
+| Index every context at each layer | 1,958,196 |
+| Find unchanged runs once | 2,011,785 |
 
 The prefix baseline counts rows from the first difference onward at each layer. Local reuse evaluated
-**65.7% fewer rows** relative to that baseline. The code still projects the entire edited input
-for layers with any missing rows. The counts exclude computing the original version, building
-the dictionary, looking up contexts and copying outputs. They cannot predict speed or peak memory.
-These random weights test numerical agreement only. The experiment says nothing about training quality.
+**64.7% fewer rows** relative to that baseline. Searching for runs misses some short matches,
+so it computes more rows than the exhaustive dictionary. It avoids rebuilding an index at each
+layer. The projections span the first through the last missing row, plus the preceding inputs
+needed for the first window.
+
+### When does reuse save time?
+
+A small edit near the start leaves many results worth recovering after the edit. When text is
+appended, keeping the prefix already saves almost all the work. Here are [eight repeats](../benchmarks/dsc_scenarios.csv)
+per case on 4,096 random bytes (seed 2026). Times are median milliseconds for the new input
+with the previous version available. Each insertion adds one byte.
+
+| Change | Full pass | Prefix only | Dictionary per layer | Find runs once |
+|---|---:|---:|---:|---:|
+| Insert at byte 128 | 49.63 | 49.25 | 10.38 | **2.36** |
+| Insert at byte 2,048 | 51.85 | 29.47 | 10.28 | **2.52** |
+| Append | 56.66 | 0.54 | 9.68 | 0.40 |
+| Replace the entire input | 48.95 | 49.55 | 57.01 | 49.60 |
+
+On append, the prefix and run methods take the same computation path. Treat the small
+difference as timing variation. A completely new file offers no useful work to reuse.
+
+### Timings on the 45 revision pairs
+
+The [raw measurements](../benchmarks/dsc_history.csv) contain four repeats per method and pair.
+The table sums the median edit time for each pair. The last column adds one pass over each
+original version (23.06 s total). All times are in seconds.
+
+| Method | Edits with prior results available | Originals and edits |
+|---|---:|---:|
+| Full recomputation | 24.47 | 47.52 |
+| Prefix reuse | 17.82 | 40.88 |
+| Dictionary per layer | 11.31 | 34.36 |
+| Find runs once | **6.66** | **29.72** |
+
+Finding runs once reduced total edit time by **41.1%** versus indexing every window and
+**62.6%** versus prefix reuse. It beat those methods on 45/45 and 43/45 pairs respectively.
+With original processing included, the saving over prefix reuse was 27.3%.
+The cached outputs of the four layers occupied 7.4–37.8 MiB per original. This excludes the input,
+temporary workspaces and Python objects. Peak memory remains unmeasured.
+
+Line endings illustrate the limit. Eight pairs switched between LF and CRLF, inserting
+or removing a byte on nearly every line. That breaks many contexts. The example preserves
+the input bytes even when the extra work leaves little opportunity for reuse.
+
+Both losses to prefix reuse came from this group. On `mlcodec/gguf_repo.py` at `0bb713`
+and `src_c/ggufq.c` at `fec349`, the run method eliminated only 2.45% and 1.19% of the
+remaining rows. A separate check alternating the two methods 12 times per pair gave
+median times of 512 vs 523 ms and 466 vs 446 ms respectively (runs vs prefix).
+One ranking reversed. These follow-up measurements are excluded from the totals.
+
+The [benchmark](../benchmarks/bench_dsc_attention.py) used Python 3.12.16, NumPy 2.3.5,
+OpenBLAS 0.3.30 with one thread, Linux x86-64 and an AMD EPYC 9V74 CPU. Each method uses the
+same four layers, 64-byte local window and attention kernel. The timer includes reading the
+input bytes into the model, searching for matches, projecting inputs, computing missing rows
+and copying results. It excludes Git, disk I/O, model initialisation and numerical checks.
+The benchmark checks every layer against a
+full pass after every repeat, with absolute tolerance `1e-12`.
+
+One warm-up per method on the first pair precedes the measured edits. Method order rotates
+across repeats. Each edit starts with the same previous version. The cost of processing that
+version is measured once per pair. These are independent pairs, so a revision may count as
+the new version in one pair and the old version in another.
+
+This measures a small NumPy attention model on one CPU. A trained language model may use
+different tokens, positions, attention patterns and kernels. Its latency and training
+quality need their own tests.
 
 ### Historical estimate from byte windows
 
@@ -94,16 +168,24 @@ byte. It approximates a token by four bytes and assumes a 64-token sliding windo
 the context spans up to `4 × (1 + 63 × L)` bytes. It runs neither a tokenizer nor a model.
 Matching bytes alone cannot establish that positions, masks and hidden states permit reuse.
 
-### Reproduce both checks
+### Reproduce the measurements
 
-From this repository's root, use a separate checkout with full history. The pinned revision
-fixes the files and their histories. The first Python command checks attention outputs.
-The second reproduces the historical script's rounded ratios.
+For the four synthetic cases, run these commands from the repository root in a POSIX shell.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONHASHSEED=0
+python benchmarks/bench_dsc_attention.py --scenarios > scenarios.csv
+```
+
+For real edits, use the same environment and a separate checkout with full history.
+The pinned revision fixes the files and their histories. The final command reproduces the
+older byte-window estimate.
 
 ```bash
 git clone --branch dev https://github.com/sofffik/mlcodec.git mlcodec-history
 git -C mlcodec-history switch --detach 346609e14ac74c65f6ff780ab3d4e36922646d69
 python examples/dsc_attention.py --history mlcodec-history
+python benchmarks/bench_dsc_attention.py --history mlcodec-history > history.csv
 python mlcodec-history/research/codec_free/dsc_versions.py mlcodec-history
 ```
 

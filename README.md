@@ -126,11 +126,14 @@ See [architecture](docs/ARCHITECTURE.md) and [API](docs/API.md).
 
 ## DSC Core research
 
-How much of a network's work can survive a change to its input or weights?
-[DSC Core](docs/DSC.md) studies attention reuse, compact representations of gradients and
-curvature, and alternatives to standard optimiser updates. The [NumPy example](examples/dsc_attention.py)
-checks which attention outputs can be reused after a single edit. The training results are
-preliminary. DSC Core is a separate research project outside the MLCodec API.
+Imagine a code editor checking a long file after you change one function. An ordinary prefix
+cache keeps the work before the edit. With local attention, the model can also reuse work
+farther down the file once the nearby text matches again. If you only append text, keeping
+the prefix may already be enough.
+
+[DSC Core](docs/DSC.md) explores this idea in a small [NumPy model](examples/dsc_attention.py).
+See [when it saves time](docs/DSC.md#when-does-reuse-save-time) · [Простыми словами](docs/DSC.ru.md).
+DSC Core is separate from the MLCodec API. Its training experiments are preliminary.
 
 ## Measured results
 

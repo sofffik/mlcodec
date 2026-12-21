@@ -31,7 +31,7 @@ Keep the base file with its delta. Include its size when calculating total stora
 ## Separate research
 
 - [DSC Core · Dynamic Structural Compression](docs/DSC.md) studies attention reuse, gradient and curvature representations, and optimiser updates. Training results are preliminary. DSC Core is outside the MLCodec API.
-- [Attention example](examples/dsc_attention.py) checks numerical agreement and counts recomputed rows. It makes no timing claim.
+- [Attention example](examples/dsc_attention.py) checks outputs after an edit. [CPU timings](docs/DSC.md#when-does-reuse-save-time) compare prefix caching and local reuse in a small NumPy model.
 
 ## Docs
 
