@@ -15,10 +15,22 @@ bit-exact switching and the cost of frequent version changes.
 
 [Open the Colab demo](https://colab.research.google.com/github/sofffik/mlcodec/blob/mlcodec-versions/examples/Colab.ipynb) · [Run locally](examples/Colab.ipynb) · [See CPU results](docs/results.md)
 
+## Try 100 versions on CPU
+
+After installation run `python examples/many_versions.py`. The example creates
+100 small versions, loads three from a local archive, and checks that six
+independent requests return the same answers when grouped into three batches.
+It requires no model download, GPU or account.
+
 ## Choose a workflow
 
 | Goal | Entry point | What to expect |
 |---|---|---|
+| Work with a large archive | [Streaming saves and mapped reads](docs/archives.md) | Save safely, keep direct pairs and load only named versions. |
+| Skip unchanged weights | [Sparse switching](docs/cache.md#skip-unchanged-blocks) | Select changed CPU runs automatically for suitable direct pairs. Test the optional Triton path separately. |
+| Select direct pairs from a trace | [Switch planner](docs/planner.md) | Bound the number and packed size of shortcuts. |
+| Keep popular versions ready | [Serving policy](docs/serving.md) | Spend an explicit extra memory budget on full copies and plan pairs for the remaining traffic. |
+| Serve independent requests | [Version batching](docs/batching.md) | Group requests within a bounded window and return results in input order. |
 | Reduce peak VRAM at startup | [CPU preparation](docs/cache.md#start-a-pair-with-one-gpu-weight-buffer) | Prepare the pair on CPU and use `store = host.copy_to("cuda")` to allocate one destination weight buffer. |
 | Limit GPU storage | [Bounded cache](docs/cache.md) | `VersionStore(model, cache_bytes=...)` keeps recent deltas on device. |
 | Repeatedly switch the same pair | [Direct deltas](docs/cache.md) | `store.add_pair("a", "b")` keeps a single reversible stream on device during repeated A ↔ B switches. |
@@ -86,11 +98,12 @@ store.save("versions.mlcv")
 To reload, pass a fresh model with **the original base weights** to
 `VersionStore.load(fresh_base, "versions.mlcv")`. The file contains deltas and
 metadata. Keep the base checkpoint separately. The bundled `mlcodec.versions`
-API and this package both read and write the original MLCVERS1 format.
+API and this package both read and write the original MLCVERS1 format by
+default. Saving pair payloads requires a reader with the 0.3.0 extension.
 
 ## Serving a model
 
-- Move the model to its final device and dtype before creating the store. All
+- Choose the final dtype and either create the store on the target device or [stage it on CPU](docs/cache.md#start-a-pair-with-one-gpu-weight-buffer). All
   FP16 and BF16 parameters must share one device. Construction repacks them into
   a flat buffer. Use one store per model and leave its weights under the store's control.
 - Pass a state dict, a safetensors path or a shard directory to `add(name, source)`.

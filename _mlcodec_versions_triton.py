@@ -47,9 +47,8 @@ def _level(codes, offsets, escapes, out, n, W: tl.constexpr, BLOCK: tl.constexpr
 
 
 @triton.jit
-def _switch(old_c, old_o, old_e, new_c, new_o, new_e, weights, n,
-            OLD: tl.constexpr, NEW: tl.constexpr, BLOCK: tl.constexpr):
-    pid = tl.program_id(0).to(tl.int64)
+def _apply_block(pid, old_c, old_o, old_e, new_c, new_o, new_e, weights, n,
+                 OLD: tl.constexpr, NEW: tl.constexpr, BLOCK: tl.constexpr):
     i = pid * BLOCK + tl.arange(0, BLOCK)
     valid = i < n
     old = _decode(old_c, old_o, old_e, pid, i, valid, OLD)
@@ -60,6 +59,21 @@ def _switch(old_c, old_o, old_e, new_c, new_o, new_e, weights, n,
     ordered = (ordered - old + new) & 0xFFFF
     result = ordered ^ ((ordered >> 15) * 0x7FFF)
     tl.store(weights + i, result.to(tl.int16), mask=valid)
+
+
+@triton.jit
+def _switch(old_c, old_o, old_e, new_c, new_o, new_e, weights, n,
+            OLD: tl.constexpr, NEW: tl.constexpr, BLOCK: tl.constexpr):
+    pid = tl.program_id(0).to(tl.int64)
+    _apply_block(pid, old_c, old_o, old_e, new_c, new_o, new_e, weights, n, OLD, NEW, BLOCK)
+
+
+@triton.jit
+def _switch_sparse(block_ids, old_c, old_o, old_e, new_c, new_o, new_e, weights, n,
+                   OLD: tl.constexpr, NEW: tl.constexpr, BLOCK: tl.constexpr):
+    # Codes, escape offsets and weights all use the original block address.
+    pid = tl.load(block_ids + tl.program_id(0)).to(tl.int64)
+    _apply_block(pid, old_c, old_o, old_e, new_c, new_o, new_e, weights, n, OLD, NEW, BLOCK)
 
 
 def _prepare(rec, block):
@@ -82,4 +96,12 @@ def switch(flat, before, after, block):
     old, src = _prepare(before, block)
     new, dst = _prepare(after, block)
     n = flat.numel()
+    # A pair uses one delta in either direction. A two-record switch may
+    # change blocks that are untouched by one of its inputs.
+    single = after if before is None else before if after is None else None
+    ids = single.get("block_ids") if single is not None else None
+    if ids is not None and block == 1024 and len(single["dev"][0]) == 1:
+        if ids.numel():
+            _switch_sparse[(ids.numel(),)](ids, *src, *dst, flat, n, OLD=old, NEW=new, BLOCK=block)
+        return
     _switch[(triton.cdiv(n, block),)](*src, *dst, flat, n, OLD=old, NEW=new, BLOCK=block)

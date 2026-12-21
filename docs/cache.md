@@ -118,7 +118,32 @@ and measure actual switch time. A dense pair can be larger than its inputs.
 Remove it when the traffic changes. Building shortcuts for all version pairs
 would require a quadratic number of entries.
 
-Save the store on the base as usual. Shortcuts, counters and the residency
-budget are runtime choices. Recreate them after loading with
-`VersionStore.load(model, path, cache_bytes=...)`. The archive stays compatible
-with MLCVERS1 readers.
+Save on the base. By default, recreate shortcuts after loading. Use
+[`include_pairs=True`](archives.md) to persist them in a 0.3.0 archive.
+The residency budget and counters are runtime choices.
+
+## Skip unchanged blocks
+
+A single-level shortcut can skip 1,024-weight blocks whose entire reversible
+difference is zero. This only helps when updates are localized. A single
+changed value makes its entire block active. A small number of changes
+spread across the model can therefore leave every block active.
+
+- `store.add_pair(a, b)` uses `sparse="auto"`. On CPU it selects the
+  sparse path if at most half the blocks change and the number of
+  contiguous active ranges is at most one per 32 blocks. These are
+  conservative heuristics. An empty difference touches no 16-bit weights.
+- `sparse=False` keeps the dense path. Use it as a timing control.
+- `sparse=True` uses CPU ranges for single-level pairs and requests an
+  experimental Triton index when there are blocks to skip. It costs four
+  packed-cache bytes per active block. A tight cache drops the optional
+  index first. A device without Triton uses the dense PyTorch fallback.
+- `store.pair_info()` reports registered pairs including cold ones.
+  `changed_blocks` is absent from the calculation for a multi-level or
+  restored pair, and the field is then `None`. CPU run metadata is outside
+  the packed stream budget. Extra FP32 values still switch independently.
+
+In the FP16 SmolLM2-360M pilot pair, all 353,341 blocks had at least one
+change. Automatic selection kept the dense path. Sparse switching on CUDA
+has interpreter and compilation tests. Measure throughput on the target
+device before enabling it.

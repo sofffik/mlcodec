@@ -245,8 +245,8 @@ bandwidth both operations need at once.
 |---|---|---|
 | Calculate deltas and pack bits on CPU | Optional C++ with NumPy fallback | Compare full `add()` latency and peak RAM on real checkpoints. Keep the byte-for-byte tests. |
 | Switch GPU weights | Triton with PyTorch fallback | Test CUDA C++ if profiling shows register pressure, poor memory access or launch overhead. Compare on the same card and the same version pairs. |
-| Read and validate `.mlcv` files | Read-only memory mapping with optional [Rust validation](docs/rust.md) | Measure total load time and host memory before moving further parsing into Rust. Both readers verify offsets and sizes before GPU use. |
-| Coordinate requests | Application code | Add a scheduler when the measured cost of frequent switches exceeds the waiting cost of grouping requests. |
+| Read and validate `.mlcv` files | Memory mapping with optional [Rust validation](docs/rust.md) | Measure total load time and host memory before moving further parsing into Rust. Both readers verify offsets and sizes before GPU use. |
+| Coordinate requests | [Bounded batching](docs/batching.md) and [trace-based selection](docs/serving.md) | Compare queue delay and switch counts before increasing the lookahead window. |
 
 In one local CPU run, adding a synthetic fine-tune with 8,388,608 FP16 weights
 took **247.73 ms with NumPy and 35.20 ms with the C++ extension**. Those are

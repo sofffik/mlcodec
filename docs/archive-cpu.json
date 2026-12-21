@@ -1,0 +1,110 @@
+{
+  "32": {
+    "0.2.2": {
+      "elements": 2097152,
+      "versions": 32,
+      "archive_bytes": 67376763,
+      "sha256": "c10eb89dbedcaa1d716e7f02d866d973c515e310db6b59cc5ea4bf133a1485f6",
+      "save": {
+        "peak_bytes": 69526081,
+        "retained_bytes": 8550,
+        "seconds": 0.1288
+      },
+      "metric": "tracemalloc in bytes, excludes mapped pages and untracked native allocations",
+      "load": {
+        "peak_bytes": 67526695,
+        "retained_bytes": 67500998,
+        "seconds": 0.1391,
+        "records": 32,
+        "packed_bytes": 67371008
+      }
+    },
+    "0.3.0": {
+      "elements": 2097152,
+      "versions": 32,
+      "archive_bytes": 67376763,
+      "sha256": "c10eb89dbedcaa1d716e7f02d866d973c515e310db6b59cc5ea4bf133a1485f6",
+      "save": {
+        "peak_bytes": 509456,
+        "retained_bytes": 41052,
+        "seconds": 0.2106
+      },
+      "metric": "tracemalloc in bytes, excludes mapped pages and untracked native allocations",
+      "load": {
+        "peak_bytes": 67546307,
+        "retained_bytes": 67517778,
+        "seconds": 0.1622,
+        "records": 32,
+        "packed_bytes": 67371008
+      },
+      "mapped": {
+        "peak_bytes": 132427,
+        "retained_bytes": 95697,
+        "seconds": 0.1415,
+        "records": 32,
+        "packed_bytes": 67371008
+      },
+      "selected": {
+        "peak_bytes": 60467,
+        "retained_bytes": 18101,
+        "seconds": 0.0303,
+        "records": 1,
+        "packed_bytes": 2105344
+      }
+    }
+  },
+  "100": {
+    "0.2.2": {
+      "elements": 2097152,
+      "versions": 100,
+      "archive_bytes": 210552123,
+      "sha256": "1c7223ca2401a44cf4ba96319351cef4c511397a32433da5cd5501bf862bc078",
+      "save": {
+        "peak_bytes": 212779225,
+        "retained_bytes": 11366,
+        "seconds": 1.2037
+      },
+      "metric": "tracemalloc in bytes, excludes mapped pages and untracked native allocations",
+      "load": {
+        "peak_bytes": 210843153,
+        "retained_bytes": 210768668,
+        "seconds": 0.408,
+        "records": 100,
+        "packed_bytes": 210534400
+      }
+    },
+    "0.3.0": {
+      "elements": 2097152,
+      "versions": 100,
+      "archive_bytes": 210552123,
+      "sha256": "1c7223ca2401a44cf4ba96319351cef4c511397a32433da5cd5501bf862bc078",
+      "save": {
+        "peak_bytes": 509456,
+        "retained_bytes": 45660,
+        "seconds": 0.8672
+      },
+      "metric": "tracemalloc in bytes, excludes mapped pages and untracked native allocations",
+      "load": {
+        "peak_bytes": 210853184,
+        "retained_bytes": 210769659,
+        "seconds": 0.5225,
+        "records": 100,
+        "packed_bytes": 210534400
+      },
+      "mapped": {
+        "peak_bytes": 321343,
+        "retained_bytes": 229617,
+        "seconds": 0.3373,
+        "records": 100,
+        "packed_bytes": 210534400
+      },
+      "selected": {
+        "peak_bytes": 143685,
+        "retained_bytes": 20789,
+        "seconds": 0.0252,
+        "records": 1,
+        "packed_bytes": 2105344
+      }
+    }
+  }
+}

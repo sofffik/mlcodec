@@ -23,10 +23,15 @@ versions took 7.9-9.7 ms on an L4 against 58.7 ms to upload a full copy from pin
 Parameters that are not 16-bit (float32 norms, ...) are kept as full copies per version when they differ.
 CUDA uses Triton when available. CPU uses C++ or NumPy. PyTorch is the CUDA fallback.
 Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial use needs a written licence (LICENSE.md)."""
-import copy, hashlib, itertools, json, os, struct
+import copy, itertools, os
 from collections import OrderedDict
 import numpy as np
 import torch
+
+if __package__:
+    from .mlcodec_sparse import apply_runs, build_runs
+else:
+    from mlcodec_sparse import apply_runs, build_runs
 
 try:
     import _mlcodec_versions_native as _native
@@ -249,6 +254,14 @@ def _streams(rec, device):
     return levels, torch.from_numpy(rec["top"]).to(device)
 
 
+def _stage(rec, device):
+    """Keep auxiliary sparse indices on the same device and LRU as their codes."""
+    dev = _streams(rec, device)
+    if "index" in rec:
+        rec["block_ids"] = torch.from_numpy(rec["index"]).to(device)
+    rec["dev"] = dev
+
+
 def _decode_table(w):
     # Little-endian codes, with one sentinel for escapes at every width.
     c = _unpack_codes(np.arange(256, dtype=np.uint8), 256 * (8 // w), w)
@@ -314,10 +327,12 @@ def _host_chunks(rec, n):
 def _switch_cpu(flat, before, after):
     n = flat.numel()
     raw = flat.numpy().view(np.uint16)
-    if (before is None) != (after is None) and hasattr(_native, "apply_delta"):
+    if (before is None) != (after is None):
         rec = after if before is None else before
         levels = rec["levels"]
-        if len(levels) == 1 and levels[0][0] != 16:
+        if "runs" in rec:
+            return apply_runs(raw, rec, 1 if before is None else -1, _native, _decode_chunk)
+        if len(levels) == 1 and levels[0][0] != 16 and hasattr(_native, "apply_delta"):
             width, _, codes, _ = levels[0]
             _native.apply_delta(raw, codes, width, rec["top"], 1 if before is None else -1)
             return
@@ -381,6 +396,7 @@ class VersionStore:
         if cache_bytes is not None and (type(cache_bytes) is not int or cache_bytes <= 0):
             raise VersionError("cache_bytes must be a positive integer or None")
         self.cache_bytes = cache_bytes
+        self.mapped = False
         self._resident = OrderedDict()
         self._used = 0
         self._pairs = {}
@@ -405,6 +421,31 @@ class VersionStore:
         self.base_check = _checksum_dev(flat)
         self.versions = {}; self.current = None
 
+    def _copy_live(self, device):
+        """Copy just the current inference model and its single 16-bit buffer."""
+        flat = self.flat.detach().to(device=device, copy=True)
+        # Bind every parameter before deepcopy to avoid duplicate weight storage.
+        memo = {}
+        for _, p, start, n in self._layout:
+            view = flat.narrow(0, start, n).view(p.dtype).view(p.shape)
+            memo[id(p)] = torch.nn.Parameter(view, requires_grad=p.requires_grad)
+        for p in self._other.values():
+            tensor = p.detach().to(flat.device, copy=True)
+            memo[id(p)] = torch.nn.Parameter(tensor, requires_grad=p.requires_grad)
+        for buf in self.model.buffers():
+            if id(buf) not in memo:
+                memo[id(buf)] = buf.detach().to(flat.device, copy=True)
+        expected = {k: memo[id(p)] for k, p in self.model.named_parameters()}
+        buffers = {k: memo[id(t)] for k, t in self.model.named_buffers()}
+        model = copy.deepcopy(self.model, memo)
+        params = dict(model.named_parameters())
+        copied = dict(model.named_buffers())
+        if (model is self.model or params.keys() != expected.keys() or copied.keys() != buffers.keys()
+                or any(params[k] is not p for k, p in expected.items())
+                or any(copied[k] is not t for k, t in buffers.items())):
+            raise VersionError("deepcopy did not preserve independent parameters and buffers")
+        return model, flat
+
     @torch.inference_mode(False)
     @torch.no_grad()
     def copy_to(self, device):
@@ -415,41 +456,22 @@ class VersionStore:
         arrays are shared read-only. Requires a deepcopy-compatible module.
         """
         replica = copy.copy(self)
-        replica.flat = self.flat.detach().to(device=device, copy=True)
+        replica.model, replica.flat = self._copy_live(device)
         target = replica.device = replica.flat.device
-
-        # Seed deepcopy with the final views. Copying the model to the target
-        # first would temporarily allocate two complete sets of weights.
-        memo = {}
-        replica._layout = []
-        for name, p, start, n in self._layout:
-            view = replica.flat.narrow(0, start, n).view(p.dtype).view(p.shape)
-            param = torch.nn.Parameter(view, requires_grad=p.requires_grad)
-            memo[id(p)] = param
-            replica._layout.append((name, param, start, n))
-        replica._other = {}
-        for name, p in self._other.items():
-            param = torch.nn.Parameter(p.detach().to(target, copy=True), requires_grad=p.requires_grad)
-            memo[id(p)] = replica._other[name] = param
-        for buf in self.model.buffers():
-            if id(buf) not in memo:
-                memo[id(buf)] = buf.detach().to(target, copy=True)
-        replica.model = copy.deepcopy(self.model, memo)
         params = dict(replica.model.named_parameters())
-        if (any(params.get(k) is not p for k, p, _, _ in replica._layout)
-                or any(params.get(k) is not p for k, p in replica._other.items())):
-            raise VersionError("model copy did not preserve parameter bindings")
+        replica._layout = [(k, params[k], start, n) for k, _, start, n in self._layout]
+        replica._other = {k: params[k] for k in self._other}
         replica._base_other = {k: t.to(target, copy=True) for k, t in self._base_other.items()}
 
         records = {}
 
         def copy_record(rec):
-            local = {k: v for k, v in rec.items() if k != "dev"}
+            local = {k: v for k, v in rec.items() if k not in ("dev", "block_ids")}
             if "other" in rec:
                 where = "cpu" if self.cache_bytes is not None else target
                 local["other"] = {k: t.to(where, copy=True) for k, t in rec["other"].items()}
             if "dev" in rec:
-                local["dev"] = _streams(local, target)
+                _stage(local, target)
             records[id(rec)] = local
             return local
 
@@ -539,9 +561,15 @@ class VersionStore:
     def _to_device(self, rec, *, defer=False):
         """Register host storage. A bounded store defers uploads until the first use."""
         rec["size"] = sum(c.nbytes + o.nbytes for _, _, c, o in rec["levels"]) + rec["top"].nbytes
+        if "index" in rec:
+            # A compact ladder may fit the cache even when its auxiliary index does not.
+            if self.cache_bytes is not None and rec["size"] + rec["index"].nbytes > self.cache_bytes:
+                del rec["index"]
+            else:
+                rec["size"] += rec["index"].nbytes
         if self.cache_bytes is None:
             if not defer:
-                rec["dev"] = _streams(rec, self.device)
+                _stage(rec, self.device)
         elif rec["size"] > self.cache_bytes:
             raise VersionError(f"delta needs {rec['size']} bytes, cache limit is {self.cache_bytes}")
         else:
@@ -552,6 +580,7 @@ class VersionStore:
         """Drop device streams only. The host copy and live weights remain valid."""
         if rec.pop("dev", None) is None:
             return
+        rec.pop("block_ids", None)
         if self._resident.pop(id(rec), None) is not None:
             self._used -= rec["size"]
         if eviction:
@@ -562,7 +591,7 @@ class VersionStore:
             return
         if self.cache_bytes is None:
             if "dev" not in rec:
-                rec["dev"] = _streams(rec, self.device)
+                _stage(rec, self.device)
             return
         key = id(rec)
         if key in self._resident:
@@ -572,7 +601,7 @@ class VersionStore:
         self._stats["misses"] += 1
         while self._used + rec["size"] > self.cache_bytes:
             self._release(next(iter(self._resident.values())))
-        rec["dev"] = _streams(rec, self.device)
+        _stage(rec, self.device)
         self._resident[key] = rec
         self._used += rec["size"]
 
@@ -585,11 +614,23 @@ class VersionStore:
                     packed_bytes=total, resident_versions=[k for k, v in self.versions.items() if "dev" in v],
                     resident_pairs=[p["path"] for p in self._pairs.values() if "dev" in p])
 
-    def add_pair(self, a, b, *, exclusive=True):
+    def pair_info(self):
+        """Describe registered shortcuts, including cold ones. No uploads occur."""
+        return [dict(path=r["path"], bytes=r["size"], exclusive=r["exclusive"],
+                     levels=len(r["levels"]), resident="dev" in r,
+                     sparse_cpu="runs" in r, indexed_cuda="index" in r,
+                     changed_blocks=r.get("changed_blocks"))
+                for r in self._pairs.values()]
+
+    def add_pair(self, a, b, *, exclusive=True, sparse="auto"):
         """Pack B minus A for both directions. By default only the shortcut
         stays on device for this pair. Set exclusive=False to keep ordinary
         deltas available for frequent transitions outside the pair.
+        sparse="auto" skips large unchanged CPU ranges when worthwhile.
+        True also builds an experimental Triton block index. False disables both.
         """
+        if type(sparse) is not bool and not (isinstance(sparse, str) and sparse == "auto"):
+            raise VersionError("sparse must be a boolean or 'auto'")
         if type(exclusive) is not bool:
             raise VersionError("exclusive must be a boolean")
         if a == b or a not in self.versions or b not in self.versions:
@@ -610,6 +651,19 @@ class VersionStore:
         rec = self._pack(d, counts, single_level=exclusive)
         rec["path"] = (a, b)
         rec["exclusive"] = exclusive
+        if sparse is not False and len(rec["levels"]) == 1:
+            runs = build_runs(d, BLK)
+            blocks = (self.n + BLK - 1) // BLK
+            active = int(((runs[:, 1] - runs[:, 0] + BLK - 1) // BLK).sum())
+            rec["changed_blocks"] = active
+            # Python overhead can outweigh the saving for tiny, fragmented runs.
+            if sparse is True or (2 * active <= blocks and len(runs) * 32 <= blocks):
+                rec["runs"] = runs
+            if sparse is True and active < blocks and blocks <= 2 ** 31:
+                ids = np.zeros(blocks, dtype=np.bool_)
+                for start, end in runs:
+                    ids[start // BLK:(end + BLK - 1) // BLK] = True
+                rec["index"] = np.flatnonzero(ids).astype(np.int32)
         self._to_device(rec, defer=exclusive)
         self._pairs[key] = rec
         return {"path": (a, b), "bytes": rec["size"], "share_of_copy": rec["size"] / (2 * self.n),
@@ -707,46 +761,49 @@ class VersionStore:
         return sum(rec["size"] for rec in self.versions.values())
 
     # -- files
-    def save(self, path):
-        if self.current is not None: raise VersionError("switch back to the base (use(None)) before saving")
-        layout = [[nm, n, str(p.dtype).replace("torch.", "")] for nm, p, a, n in self._layout]
-        head = {"format": FORMAT, "n": self.n, "layout": layout, "base_check": list(self.base_check), "versions": []}
-        blobs = []
-        for name, rec in self.versions.items():
-            parts = []
-            for w, n, c, o in rec["levels"]: parts += [c.tobytes(), o.tobytes()]
-            parts.append(rec["top"].tobytes())
-            ot = []
-            for k, t in rec["other"].items():
-                b = t.detach().cpu().contiguous().view(-1).view(torch.uint8).numpy().tobytes(); parts.append(b)
-                ot.append([k, str(t.dtype).replace("torch.", ""), list(t.shape), len(b)])
-            payload = b"".join(parts)
-            head["versions"].append({"name": name, "ladder": rec["ladder"], "check": list(rec["check"]),
-                                     "levels": [[w, n, c.size, o.size] for w, n, c, o in rec["levels"]], "top": int(rec["top"].size),
-                                     "other": ot, "bytes": len(payload), "digest": hashlib.blake2b(payload, digest_size=16).hexdigest()})
-            blobs.append(payload)
-        hb = json.dumps(head, separators=(",", ":")).encode()
-        with open(path, "wb") as f:
-            f.write(MAGIC + struct.pack("<I", len(hb)) + hb + hashlib.blake2b(hb, digest_size=8).digest())
-            for b in blobs: f.write(b)
+    def save(self, path, *, include_pairs=False, sparse_file=False):
+        """Atomically stream a base-state archive. Pair payloads are opt-in."""
+        if __package__:
+            from .mlcodec_writer import save_versions
+        else:
+            from mlcodec_writer import save_versions
+        save_versions(self, path, include_pairs=include_pairs, sparse_file=sparse_file)
 
     @classmethod
-    def load(cls, model, path, verify=True, *, loader="auto", cache_bytes=None):
-        """Attach a verified .mlcv archive to its original base, optionally using Rust."""
+    def load(cls, model, path, verify=True, *, loader="auto", cache_bytes=None, mapped=False, names=None):
+        """Attach an archive to its base. Keep mapped source files immutable.
+
+        With names specified, read only selected payloads and pairs whose two
+        endpoints were selected. Other payloads are skipped without verification.
+        """
         if __package__:
             from .mlcodec_loader import load_versions
         else:
             from mlcodec_loader import load_versions
-        return load_versions(cls, model, path, verify, loader=loader, cache_bytes=cache_bytes)
+        return load_versions(cls, model, path, verify, loader=loader, cache_bytes=cache_bytes,
+                             mapped=mapped, names=names)
 
-    def _parse(self, v, payload, validate_level=None):
-        """rebuild one version from its bytes and VALIDATE its structure, so the kernel can never read out of range"""
+    def _verify_pair(self, rec):
+        """Check the complete reversible difference without mutating the live model."""
+        a, b = rec["path"]
+        for left, right, direct in zip(_host_chunks(self.versions[a], self.n),
+                                       _host_chunks(self.versions[b], self.n),
+                                       _host_chunks(rec, self.n)):
+            if not np.array_equal(np.subtract(right, left, dtype=np.int16), direct):
+                raise VersionError("pair delta does not match its endpoints")
+
+    def _parse(self, v, payload, validate_level=None, *, mapped=False, pair=False):
+        """Validate the complete structure before exposing any streams to kernels."""
+        def array(dtype, size, offset):
+            view = np.frombuffer(payload, dtype, size, offset)
+            return view if mapped else view.copy()
+
         levels, p, expect_n = [], 0, self.n
         ladder = v.get("ladder")
         if ladder == [16]:                                               # a version kept whole (not a fine-tune of the base)
             if len(v["levels"]) != 1 or v["levels"][0] != [16, self.n, 2 * self.n, 0] or v["top"] != 0:
                 raise VersionError("whole-version sizes inconsistent")
-            c = np.frombuffer(payload, np.uint8, 2 * self.n, p).copy(); p += 2 * self.n
+            c = array(np.uint8, 2 * self.n, p); p += 2 * self.n
             levels.append((16, self.n, c, np.zeros(0, np.int32))); expect_n = 0
         elif not (isinstance(ladder, list) and ladder and all(w in (1, 2, 4, 8) for w in ladder) and ladder == sorted(set(ladder))):
             raise VersionError("bad ladder %r" % (ladder,))
@@ -754,31 +811,41 @@ class VersionStore:
         for (w, n, nc, no), lw in ([] if ladder == [16] else zip(v["levels"], ladder)):
             if w != lw or n != expect_n: raise VersionError("level sizes inconsistent")
             if nc != (n + 8 // w - 1) // (8 // w) or no != (n + BLK - 1) // BLK: raise VersionError("level byte counts inconsistent")
-            c = np.frombuffer(payload, np.uint8, nc, p).copy(); p += nc
-            o = np.frombuffer(payload, np.int32, no, p).copy(); p += no * 4
+            c = array(np.uint8, nc, p); p += nc
+            o = array(np.int32, no, p); p += no * 4
             if validate_level is not None:
-                expect_n = validate_level(c, o, n, w)
+                expect_n = validate_level(c, np.require(o, requirements=["A"]), n, w)
                 levels.append((w, n, c, o))
                 continue
-            per = 8 // w; cnts = []                                   # the true escape counts, block by block, in chunks
+            per = 8 // w
+            expect_n = 0
             for i in range(0, n, CH):
                 j = min(n, i + CH)
                 e = _unpack_codes(c[i // per:(j + per - 1) // per], j - i, w) == _ESC[w]
-                cnts.append(np.add.reduceat(e.astype(np.int64), np.arange(0, j - i, BLK)))
-            cnt = np.concatenate(cnts) if cnts else np.zeros(0, np.int64)
-            want = np.concatenate(([0], np.cumsum(cnt)[:-1])) if n else np.zeros(0, np.int64)
-            if not np.array_equal(o.astype(np.int64), want): raise VersionError("block offsets do not match the codes")
-            levels.append((w, n, c, o)); expect_n = int(cnt.sum())
+                cnt = np.add.reduceat(e, np.arange(0, j - i, BLK), dtype=np.int64)
+                ends = np.cumsum(cnt) + expect_n
+                if not np.array_equal(o[i // BLK:i // BLK + cnt.size], ends - cnt):
+                    raise VersionError("block offsets do not match the codes")
+                expect_n = int(ends[-1])
+            levels.append((w, n, c, o))
         if v["top"] != expect_n: raise VersionError("top stream size does not match the escapes")
-        top = np.frombuffer(payload, np.int16, v["top"], p).copy(); p += v["top"] * 2
+        top = array(np.int16, v["top"], p); p += v["top"] * 2
         other = {}
         for k, dt, shape, nb in v["other"]:
             if k not in self._other or dt != str(self._other[k].dtype).split(".")[-1]:
                 raise VersionError("unknown extra tensor %r" % k)
-            t = torch.frombuffer(bytearray(payload[p:p + nb]), dtype=torch.uint8).view(self._other[k].dtype).reshape(shape)
+            if not nb:
+                t = torch.empty_like(self._other[k], device="cpu")
+            else:
+                t = torch.frombuffer(bytearray(payload[p:p + nb]), dtype=torch.uint8).view(self._other[k].dtype).reshape(shape)
             p += nb
             if t.shape != self._other[k].shape: raise VersionError("extra tensor %r has the wrong shape" % k)
             other[k] = t if self.cache_bytes is not None else t.to(self._other[k].device)
-        if p != len(payload): raise VersionError("version %r: payload size mismatch" % v["name"])
+        if p != len(payload):
+            raise VersionError("payload size mismatch")
+        if pair:
+            rec = dict(ladder=ladder, levels=levels, top=top, exclusive=v["exclusive"], path=tuple(v["path"]))
+            self._to_device(rec, defer=rec["exclusive"])
+            return rec
         rec = {"ladder": ladder, "levels": levels, "top": top, "check": tuple(v["check"]), "other": other, "missing": []}
         self._to_device(rec); return rec

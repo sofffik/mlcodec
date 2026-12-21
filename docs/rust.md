@@ -3,9 +3,10 @@
 Loading a large file used to create a Python byte string containing the entire
 file, then another for each version. Both reader modes now map the archive
 read-only and pass each payload as a borrowed view. Python checks the header,
-per-version digests, model layout and tensor sizes. The store owns its packed
+per-version digests, model layout and tensor sizes. By default the store owns its packed
 arrays once loading finishes. You may close or remove the original file
-afterward.
+afterward. The optional [mapped mode](archives.md) keeps a private mapping
+alive. Keep mapped files immutable until their last views are released.
 
 The optional Rust library validates packed streams. Each 1,024-value block
 stores an offset into the next stream. Rust counts overflow codes directly
@@ -63,8 +64,8 @@ silently bypassing a deployment error. The loader never searches the input
 file's directory for executable code.
 
 Keep `verify=True` for a round trip through every version after loading.
-`verify=False` skips those switches. Both modes always check the stored digests,
-payload boundaries and block offsets before decoding. A checksum detects
+`verify=False` skips those switches. Both modes check payload bounds and verify the digests and block offsets
+of every selected record before decoding. A checksum detects
 accidental damage. Use a trusted source for the original model and archive.
 
 ## Measure loading

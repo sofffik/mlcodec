@@ -1,10 +1,12 @@
-"""Read immutable MLCVERS1 archives through a read-only map, with optional Rust validation.
+"""Read immutable MLCVERS1 archives with optional file-backed arrays and Rust validation.
 Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0.
 Commercial use requires a separate written licence. See LICENSE.md.
 """
+from contextlib import nullcontext
 import ctypes
 import hashlib
 import json
+import math
 import mmap
 import os
 from pathlib import Path
@@ -81,18 +83,19 @@ def _natural(x):
     return type(x) is int and x >= 0
 
 
-def _payload_size(v, store):
+def _valid_name(name):
+    return isinstance(name, (str, int)) or (isinstance(name, float) and math.isfinite(name))
+
+
+def _payload_size(v, store, *, pair=False):
     """Check counts and tensor byte ranges before constructing any views."""
     if not isinstance(v, dict):
         raise VersionError("invalid version record")
-    name = v.get("name")
-    if not isinstance(name, (str, int, float)) or name in store.versions:
-        raise VersionError("reserved or duplicate version name")
     levels, ladder, check = v.get("levels"), v.get("ladder"), v.get("check")
     if (not isinstance(ladder, list) or not 1 <= len(ladder) <= 4
             or not all(_natural(w) for w in ladder)
             or not isinstance(levels, list) or len(levels) != len(ladder)
-            or not isinstance(check, list) or len(check) != 2 or not all(map(_natural, check))
+            or (not pair and (not isinstance(check, list) or len(check) != 2 or not all(map(_natural, check))))
             or not _natural(v.get("top")) or not _natural(v.get("bytes"))
             or not isinstance(v.get("other"), list)):
         raise VersionError("invalid version metadata")
@@ -120,34 +123,82 @@ def _payload_size(v, store):
     return size
 
 
-def load_versions(cls, model, path, verify=True, *, loader="auto", **store_kwargs):
-    """Map input once. Each archive must stay immutable until load returns."""
+def _read_payloads(store, head, view, pos, validate, mapped, selected, verify):
+    seen, pairs = set(), set()
+    if not isinstance(head.get("pairs", []), list):
+        raise VersionError("invalid pair directory")
+    for is_pair, records in ((False, head["versions"]), (True, head.get("pairs", []))):
+        for v in records:
+            end = pos + _payload_size(v, store, pair=is_pair)
+            if end > len(view):
+                raise VersionError("version payload runs past the end of the file")
+            if is_pair:
+                path = v.get("path")
+                if (not isinstance(path, list) or len(path) != 2 or path[0] == path[1]
+                        or not all(_valid_name(k) and k in seen for k in path)
+                        or type(v.get("exclusive")) is not bool or v["other"]):
+                    raise VersionError("invalid pair metadata or unknown endpoints")
+                key = frozenset(path)
+                if key in pairs:
+                    raise VersionError("duplicate pair")
+                pairs.add(key)
+                wanted = selected is None or key <= selected
+            else:
+                key = v.get("name")
+                if not _valid_name(key) or key in seen:
+                    raise VersionError("reserved or duplicate version name")
+                seen.add(key)
+                wanted = selected is None or key in selected
+            if wanted:
+                with view[pos:end] as payload:
+                    if hashlib.blake2b(payload, digest_size=16).hexdigest() != v.get("digest"):
+                        raise VersionError(f"version or pair {key!r}: data checksum mismatch")
+                    rec = store._parse(v, payload, validate_level=validate, mapped=mapped, pair=is_pair)
+                if is_pair:
+                    if verify:
+                        store._verify_pair(rec)
+                    store._pairs[key] = rec
+                else:
+                    store.versions[key] = rec
+            pos = end
+    if pos != len(view):
+        raise VersionError("trailing bytes after the last version")
+    if selected is not None and selected - seen:
+        raise VersionError(f"unknown version names: {selected - seen!r}")
+
+
+def load_versions(cls, model, path, verify=True, *, loader="auto", mapped=False, names=None, **store_kwargs):
+    """Read selected records. In mapped mode the file must stay immutable for the store's lifetime."""
+    if type(mapped) is not bool:
+        raise VersionError("mapped must be a boolean")
+    if isinstance(names, (str, bytes)):
+        raise VersionError("names must be a collection of version names")
+    try:
+        selected = None if names is None else frozenset(names)
+    except TypeError as exc:
+        raise VersionError("names must be a collection of version names") from exc
+    if selected is not None and not all(map(_valid_name, selected)):
+        raise VersionError("invalid version name")
     validate = _validator(loader)
     with open(path, "rb") as src:
         if os.fstat(src.fileno()).st_size < 20:
             raise VersionError("not an mlcodec versions file")
-        with mmap.mmap(src.fileno(), 0, access=mmap.ACCESS_READ) as buf:
+        # ACCESS_COPY makes NumPy views usable by torch.from_numpy without
+        # letting tensor writes change the source. The last live view owns
+        # the mapping. Default loads still close their map immediately.
+        buf = mmap.mmap(src.fileno(), 0, access=mmap.ACCESS_COPY if mapped else mmap.ACCESS_READ)
+        with nullcontext(buf) if mapped else buf:
             head, pos = _header(buf)
             store = cls(model, **store_kwargs)
             store.loader_backend = "rust" if validate is not None else "python"
+            store.mapped = mapped
             layout = [[key, n, str(p.dtype).replace("torch.", "")] for key, p, _, n in store._layout]
             if head.get("layout") != layout or head.get("n") != store.n:
                 raise VersionError("the model's parameters differ from the saved base (names, sizes or types)")
             if head.get("base_check") != list(store.base_check):
                 raise VersionError("the model holds a DIFFERENT base than the one these versions were made against")
             with memoryview(buf) as view:
-                for v in head["versions"]:
-                    end = pos + _payload_size(v, store)
-                    if end > len(view):
-                        raise VersionError("version payload runs past the end of the file")
-                    with view[pos:end] as payload:
-                        if hashlib.blake2b(payload, digest_size=16).hexdigest() != v.get("digest"):
-                            raise VersionError(f"version {v['name']!r}: data checksum mismatch")
-                        # _parse owns its result arrays. Retained tensors own their storage.
-                        store.versions[v["name"]] = store._parse(v, payload, validate_level=validate)
-                    pos = end
-                if pos != len(view):
-                    raise VersionError("trailing bytes after the last version")
+                _read_payloads(store, head, view, pos, validate, mapped, selected, verify)
     if verify:
         for name in store.versions:
             store.use(name, verify=True)
