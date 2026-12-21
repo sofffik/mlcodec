@@ -6,15 +6,17 @@ For each delta, Replay stores the gradient, predicts the update with a determini
 then encodes any differences from the optimizer's actual output. A prediction can differ
 from the original kernel without losing any bits.
 
-[Open the GPU experiment in Google Colab](https://colab.research.google.com/github/sofffik/mlcodec/blob/e36e8a89b833d5cd5ad53b0f97e51f8d00e06c68/replay/Replay_Colab.ipynb) · [Notebook source](Replay_Colab.ipynb)
+[Open the GPU experiment in Google Colab](https://colab.research.google.com/github/sofffik/mlcodec/blob/033132eb7b8f2fc2f7dc560235389a85a1929e3f/replay/Replay_Colab.ipynb) · [Notebook source](Replay_Colab.ipynb)
 
 The notebook trains a second model with plain AdamW on identical batches and checks
 every weight, moment and counter against both models. It reports bytes for gradients,
 corrections and headers, times a full restore, then verifies a branch and rollback.
-The notebook uses Replay 0.3.0. It also compares full runs of plain AdamW,
-synchronous recording and background recording in both orders. Times include
+The notebook compares 0.4.0 and 0.3.0 with plain AdamW, synchronous and
+background recording in both orders on the same machine. Times include
 waiting for the last write. Each recorded file must match the reference step
-byte for byte. CPU runs are labeled separately.
+byte for byte. It also measures prediction error at three learning rates
+with `what_if()` and checks the predictions against the available branches.
+CPU runs are labeled separately.
 
 ## Install
 
