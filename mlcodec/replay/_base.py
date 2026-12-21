@@ -25,8 +25,8 @@ def _validate(name, parts):
             raise ValueError("expected matching float32 arrays for %r" % name)
 
 
-def save_base(path, state, fsync=False):
-    """Atomically save an uncompressed NumPy archive of a replay state. Return its size."""
+def save_base(path, state, fsync=False, *, adaptive=False):
+    """Atomically save a NumPy archive, optionally compressing redundant states."""
     # Keep user names outside ZIP paths. An index identifies each parameter's arrays.
     arrays = {}
     for index, (name, parts) in enumerate(state.items()):
@@ -34,7 +34,16 @@ def save_base(path, state, fsync=False):
         for key, array in parts.items():
             arrays["%s_%d" % (key, index)] = array
     with _atomic_write(path, fsync) as f:
-        np.savez(f, names=np.asarray(list(state), dtype=np.str_), **arrays)
+        save = np.savez
+        if adaptive:
+            import zlib
+            # Bound sampling work and avoid costly DEFLATE for dense noisy weights.
+            largest = max(arrays.values(), key=lambda a: a.nbytes, default=None)
+            if largest is not None and largest.size:
+                sample = largest.ravel()[:8192].tobytes()
+                if len(zlib.compress(sample, 1)) < len(sample) * 0.8:
+                    save = np.savez_compressed
+        save(f, names=np.asarray(list(state), dtype=np.str_), **arrays)
         return f.tell()
 
 

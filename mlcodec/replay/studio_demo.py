@@ -18,19 +18,19 @@ def _demand(torch, size, seed):
     return features, demand[:, None]
 
 
-def run(path):
+def run(path, *, advanced=False):
     """Train in a new or empty directory and return the selected Replay handle."""
     import torch
 
     threads = torch.get_num_threads()
     torch.set_num_threads(1)
     try:
-        return _experiment(path, torch)
+        return _experiment(path, torch, advanced)
     finally:
         torch.set_num_threads(threads)
 
 
-def _experiment(path, torch):
+def _experiment(path, torch, advanced):
     from . import Replay, TrainingState
 
     def build():
@@ -42,7 +42,7 @@ def _experiment(path, torch):
     torch.random.default_generator.manual_seed(731)
     model, opt = build()
     history = Replay.create(path, opt, model.named_parameters(), training=TrainingState(model),
-                            checkpoint_interval=10, threads=1)
+                            checkpoint_interval=10, threads=1, adaptive=advanced)
     probe, target = _demand(torch, 1024, 8851)
 
     @torch.no_grad()
@@ -82,13 +82,35 @@ def _experiment(path, torch):
     record_until(40)
     main_score = evaluate()
     print(f"main at step 40 · validation MSE {main_score:.7f}")
+    options = {}
+    rates = [0.0005, 0.004, 0.02]
+    if advanced:
+        # Isolate the fault injection. No invalid tensor ever enters the source branch.
+        history.branch(32, name="fault-injection")
+        guard = history.guard()
+        opt.zero_grad(set_to_none=True)
+        metrics = train_step(33)
+        next(model.parameters()).grad.fill_(float("inf"))
+        rejected = guard.record(metrics=metrics)
+        if rejected.accepted or rejected.step != 32 or rejected.reason != "nonfinite_gradient":
+            raise AssertionError("guard did not intercept the injected fault")
+        opt.zero_grad(set_to_none=True)
+        if not guard.record(metrics=train_step(33)).accepted:
+            raise AssertionError("guard did not accept a clean retry")
+        print(f"Rejected an infinite gradient and retried step 33 on {history.name}")
+        history.checkout("main")
+        rates = [0.0005, 0.001, 0.004, 0.01, 0.02, 0.05]
+        options = dict(strategy="bayes", seed=17, max_trials=6, prune_every=5, prune_margin=0.001)
     result = history.optimize(
-        step=32, horizon=20, search_space={"lr": [0.0005, 0.004, 0.02], "weight_decay": [0., 0.1]},
-        train_step=train_step, evaluate=evaluate,
+        step=32, horizon=20, search_space={"lr": rates, "weight_decay": [0., 0.1]},
+        train_step=train_step, evaluate=evaluate, **options,
     )
     if (history.name, history.step, history.head) != ("main", 40, 40) or evaluate() != main_score:
         raise AssertionError("optimization changed the original model")
     for trial in result.trials:
+        if trial.pruned:
+            print(f"Pruned {trial.params} at step {history.branches()[trial.branch]}")
+            continue
         label = " · best" if trial.branch == result.best_branch else ""
         print(f"lr {trial.params['lr']:.4f} · weight decay {trial.params['weight_decay']:.1f}"
               f" · validation MSE {trial.score:.7f}{label}")

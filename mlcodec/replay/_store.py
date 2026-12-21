@@ -11,7 +11,7 @@ from itertools import zip_longest
 from pathlib import Path
 
 from ._backend import DecodeError, _MAXBLK
-from ._metadata import save_annotation
+from ._metadata import has_table, save_annotation
 from ._base import load_base, save_base
 from ._step import _write_parts, load_step
 
@@ -69,6 +69,16 @@ class Store:
         self.root = Path(path).resolve()
         self.index = self.root / "history.sqlite3"
         self.objects = self.root / "objects"
+        self.adaptive = False
+        self.max_chain_bytes = None
+
+    def load_policy(self, db):
+        if has_table(db, "storage_policy"):
+            row = db.execute("SELECT max_chain_bytes, adaptive FROM storage_policy").fetchone()
+            if (row is None or row[1] not in (0, 1) or (row[0] is not None and
+                    (type(row[0]) is not int or row[0] < 1))):
+                raise DecodeError("invalid history storage policy")
+            self.max_chain_bytes, self.adaptive = row[0], bool(row[1])
 
     @contextmanager
     def transaction(self, write=False):
@@ -109,11 +119,15 @@ class Store:
             db.execute("""CREATE TABLE history(
                 branch TEXT NOT NULL, step INTEGER NOT NULL, node INTEGER REFERENCES nodes(id),
                 PRIMARY KEY(branch,step)) WITHOUT ROWID""")
+            if self.adaptive or self.max_chain_bytes is not None:
+                db.execute("CREATE TABLE storage_policy(max_chain_bytes INTEGER, adaptive INTEGER NOT NULL)")
+                db.execute("INSERT INTO storage_policy VALUES (?,?)",
+                           (self.max_chain_bytes, int(self.adaptive)))
             node, digest = self.append(db, "main", start, None, start, state, settings)
             if training is not None:
                 # Readers without PyTorch must also notice a missing annotation.
                 db.execute("CREATE TABLE training_config(version INTEGER NOT NULL)")
-                db.execute("INSERT INTO training_config VALUES (1)")
+                db.execute("INSERT INTO training_config VALUES (?)", (2 if self.adaptive else 1,))
             save_annotation(db, node, training=training)
             return node, digest
 
@@ -139,6 +153,15 @@ class Store:
         if timer:
             # Add only the wait and setup outside encode_delta, never count overlap twice.
             timer.mark("checksum_outside_encode")
+        db.execute("""CREATE TABLE IF NOT EXISTS replay_sizes(
+                      node INTEGER PRIMARY KEY REFERENCES nodes(id), raw_bytes INTEGER NOT NULL,
+                      object_bytes INTEGER NOT NULL, chain_bytes INTEGER NOT NULL)""")
+        chain = 0
+        if base != step:
+            row = db.execute("SELECT chain_bytes FROM replay_sizes WHERE node=?", (parent,)).fetchone()
+            chain = (row[0] if row else 0) + sum(map(len, payload))
+            if self.max_chain_bytes is not None and chain > self.max_chain_bytes:
+                base, chain = step, 0
         # Never reuse a dangling ID after recovery from a damaged index.
         db.execute("CREATE INDEX IF NOT EXISTS replay_history_nodes ON history(node)")
         cur = db.execute("""INSERT INTO nodes(id,parent,base,digest,settings)
@@ -148,9 +171,14 @@ class Store:
         node = cur.lastrowid
         path = self._path(node, base == step)
         if base == step:
-            save_base(path, state, fsync=True)
+            size = save_base(path, state, fsync=True, adaptive=True) if self.adaptive else save_base(
+                path, state, fsync=True)
+        elif self.adaptive and self._share_delta(db, base, digest, node, path, payload):
+            size = sum(map(len, payload))
         else:
-            _write_parts(path, payload, fsync=True)
+            size = _write_parts(path, payload, fsync=True)
+        raw = sum(a.nbytes for parts in state.values() for a in parts.values())
+        db.execute("INSERT INTO replay_sizes VALUES(?,?,?,?)", (node, raw, size, chain))
         # The payload must exist before the SQLite commit publishes its index entry.
         if os.name == "posix":
             fd = os.open(self.objects, os.O_RDONLY)
@@ -162,6 +190,25 @@ class Store:
             timer.mark("write")
         db.execute("INSERT INTO history VALUES (?,?,?)", (branch, step, node))
         return node, digest
+
+    def _share_delta(self, db, base, digest, node, path, payload):
+        # Same resulting state alone is insufficient. what_if needs the exact
+        # original gradient. Compare the entire encoded recipe before linking.
+        db.execute("CREATE INDEX IF NOT EXISTS replay_identical ON nodes(digest)")
+        candidates = db.execute("""SELECT id FROM nodes
+            WHERE base=? AND digest=? AND id<>?""", (base, digest, node))
+        for (other,) in candidates:
+            src = self._path(other, False)
+            try:
+                with src.open("rb") as f:
+                    if not all(f.read(len(p)) == p for p in payload) or f.read(1):
+                        continue
+                os.link(src, path)
+                return True
+            except OSError:
+                # Normal write on filesystems without hard links, or an orphaned target.
+                continue
+        return False
 
     def _target(self, db, branch, step):
         if step is None:

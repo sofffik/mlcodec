@@ -25,6 +25,7 @@ def _parser():
     commands = parser.add_subparsers(dest="command", required=True)
     demo = commands.add_parser("demo", help="train a small PyTorch model and export its dashboard")
     demo.set_defaults(verify=True)
+    demo.add_argument("--advanced", action="store_true", help="inject a gradient failure and prune Bayesian trials")
     demo.add_argument("path", type=Path, help="new or empty history directory")
     dashboard = commands.add_parser("dashboard", help="export a standalone HTML dashboard")
     dashboard.add_argument("--verify", action="store_true", help="verify the recorded states before rendering")
@@ -35,12 +36,17 @@ def _parser():
     recover = commands.add_parser("recover", help="fork at the latest usable step if the tip is damaged")
     restore = commands.add_parser("restore", help="export weights and optimizer arrays as a NumPy archive")
     restore.add_argument("--step", type=int, required=True, help="recorded step number")
-    for command in (dashboard, ui, verify, recover, restore):
+    commands.add_parser("storage", help="show disk usage and shared objects as JSON").add_argument("path", type=Path)
+    commands.add_parser("events", help="show recorded guard events as JSON").add_argument("path", type=Path)
+    compact = commands.add_parser("compact", help="copy a branch suffix into a separate history")
+    compact.add_argument("--keep-last", type=int, help="number of states to keep, including the tip")
+    compact.add_argument("--max-bytes", type=int, help="maximum bytes of index and model objects")
+    for command in (dashboard, ui, verify, recover, restore, compact):
         command.add_argument("path", type=Path, help="existing history directory")
         command.add_argument("--branch", default="main", help="branch name (default: main)")
-    for command in (demo, dashboard, restore):
+    for command in (demo, dashboard, restore, compact):
         command.add_argument("-o", "--output", type=Path, required=True,
-                             help="new file to create (existing files are never replaced)")
+                             help="new destination to create (existing files are never replaced)")
     return parser
 
 
@@ -68,7 +74,7 @@ def _execute(args):
     if args.command in ("demo", "dashboard"):
         if args.command == "demo":
             from . import studio_demo
-            run = studio_demo.run(args.path)
+            run = studio_demo.run(args.path, advanced=True) if args.advanced else studio_demo.run(args.path)
         else:
             run = Replay.open(args.path, branch=args.branch)
         args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -79,8 +85,15 @@ def _execute(args):
         print(json.dumps(run.recovery._asdict()))
         return 0
 
-    run = Replay.open(args.path, branch=args.branch)
-    if args.command == "ui":
+    run = Replay.open(args.path, branch=getattr(args, "branch", "main"))
+    if args.command == "storage":
+        print(json.dumps(run.storage()))
+    elif args.command == "events":
+        print(json.dumps(run.events()))
+    elif args.command == "compact":
+        copied = run.compact(args.output, keep_last=args.keep_last, max_bytes=args.max_bytes)
+        print(json.dumps(dict(start=copied._start, step=copied.step, storage=copied.storage())))
+    elif args.command == "ui":
         from ._server import serve
         serve(run, port=args.port, open_browser=args.open)
     elif args.command == "restore":

@@ -15,6 +15,7 @@ from uuid import uuid4
 
 import numpy as np
 
+from ._bayes import BayesianOrder, MAX_EVALUATIONS, MAX_GRID
 from ._store import check_number, copy_branch, tip
 from ._torch import _same_state
 
@@ -50,9 +51,22 @@ class Candidate(NamedTuple):
     branch: str
     score: float
 
+    @property
+    def pruned(self):
+        return False
+
+
+class _PrunedCandidate(Candidate):
+    # Keep the original tuple interface (params, branch, score).
+    __slots__ = ()
+
+    @property
+    def pruned(self):
+        return True
+
 
 class Optimization(NamedTuple):
-    """Grid results in input order. Nonfinite scores cannot win."""
+    """Trials in evaluation order. Only finite full-horizon scores can win."""
     trials: Tuple[Candidate, ...]
     best: Candidate
 
@@ -100,7 +114,7 @@ def _setting(name, value):
     return x
 
 
-def _grid(optimizer, space, limit):
+def _grid(optimizer, space, limit, label="max_trials"):
     """Bound each axis as it is consumed, even for an infinite generator."""
     if not isinstance(space, Mapping) or not space:
         raise ValueError("search_space must map parameter names to candidate values")
@@ -118,7 +132,7 @@ def _grid(optimizer, space, limit):
         axis, seen = [], set()
         for value in values:
             if limit is not None and size * (len(axis) + 1) > limit:
-                raise ValueError("search_space exceeds max_trials=%d" % limit)
+                raise ValueError("search_space exceeds %s=%d" % (label, limit))
             value = _setting(name, value)
             if value in seen:
                 raise ValueError("%s candidates must be distinct" % name)
@@ -195,11 +209,61 @@ def _check_params(opt, params):
                 raise RuntimeError("callbacks must not change the candidate %s" % label)
 
 
-def _train(worker, params, horizon, train_step, evaluate, batches, reset_eval):
+def _evaluate(worker, params, evaluate, reset_eval):
+    import torch
+    opt = worker._rec.opt
+    opt.zero_grad(set_to_none=True)
+    settings = worker._before_update()
+    reset_eval()
+    with torch.no_grad(), opt.register_step_pre_hook(_forbid_step):
+        score = _number(evaluate(), "evaluation score")
+    # A score must describe the state checkout() can actually retrieve.
+    worker._check_layout()
+    _check_params(opt, params)
+    with worker._store.transaction() as db:
+        final = worker._cached_parent(worker._parent(db))
+    if worker._before_update() != settings:
+        raise RuntimeError("evaluate() changed optimizer group settings")
+    if not _same_state(final, worker._rec._snapshot(copy=False)):
+        raise RuntimeError("evaluate() changed weights or optimizer state")
+    # A bounded validation metric (e.g. accuracy) can still be finite when
+    # Adam's second moment has overflowed. Never adopt an unusable endpoint.
+    if any(not np.isfinite(array).all() for parts in final.values() for array in parts.values()):
+        score = float("nan")
+    return score
+
+
+class _MedianPruner:
+    """Compare equal training budgets against previously completed trials."""
+
+    def __init__(self, mode, margin):
+        self.scores = defaultdict(list)
+        self.mode = mode
+        self.margin = margin
+
+    def __call__(self, count, score):
+        if not math.isfinite(score):
+            return True
+        values = sorted(self.scores[count])
+        if not values:
+            return False
+        mid = len(values) // 2
+        median = values[mid] if len(values) % 2 else 0.5 * values[mid - 1] + 0.5 * values[mid]
+        worse = score - median if self.mode == "min" else median - score
+        return worse > self.margin
+
+    def observe(self, interim):
+        for count, score in interim:
+            self.scores[count].append(score)
+
+
+def _train(worker, params, horizon, train_step, evaluate, batches, reset_eval,
+           check_every, prune, reset_interim, devices):
     import torch
     opt = worker._rec.opt
     for group in opt.param_groups:
         group.update(params)
+    interim = []
     for i in range(horizon):
         opt.zero_grad(set_to_none=True)
         number = worker.step + 1
@@ -214,37 +278,40 @@ def _train(worker, params, horizon, train_step, evaluate, batches, reset_eval):
         else:
             worker.record()
         _check_params(opt, params)
-    opt.zero_grad(set_to_none=True)
-    reset_eval()
-    with torch.no_grad(), opt.register_step_pre_hook(_forbid_step):
-        score = _number(evaluate(), "evaluation score")
-    # A score must describe the state checkout() can actually retrieve.
-    worker._check_layout()
-    _check_params(opt, params)
-    with worker._store.transaction() as db:
-        final = worker._cached_parent(worker._parent(db))
-    if not _same_state(final, worker._rec._snapshot(copy=False)):
-        raise RuntimeError("evaluate() changed weights or optimizer state")
-    # A bounded validation metric (e.g. accuracy) can still be finite when
-    # Adam's second moment has overflowed. Never adopt an unusable endpoint.
-    if any(not np.isfinite(array).all() for parts in final.values() for array in parts.values()):
-        score = float("nan")
-    return Candidate(params, worker.name, score)
+        count = i + 1
+        if check_every and count < horizon and count % check_every == 0:
+            # Do not shift the next training batch, dropout sequence, module
+            # modes, or tracked buffers simply by measuring an interim score.
+            with _preserve_rng(devices), worker._trial_context():
+                score = _evaluate(worker, params, evaluate, reset_interim)
+            interim.append((count, score if math.isfinite(score) else None))
+            if prune(count, score):
+                return _PrunedCandidate(params, worker.name, float("nan")), interim
+    score = _evaluate(worker, params, evaluate, reset_eval)
+    return Candidate(params, worker.name, score), interim
 
 
-def _publish(store, study, trials, endpoints, mode, horizon):
+def _publish(store, study, trials, endpoints, mode, start, horizon, strategy, details):
     """Publish a study together. Scores belong to immutable nodes, even after rollback."""
     with store.transaction(write=True) as db:
         db.execute("""CREATE TABLE IF NOT EXISTS trials(
                       node INTEGER PRIMARY KEY REFERENCES nodes(id), study TEXT NOT NULL,
                       params TEXT NOT NULL, score REAL, mode TEXT NOT NULL, horizon INTEGER NOT NULL)""")
-        for trial, endpoint in zip(trials, endpoints):
+        if details is not None:
+            db.execute("""CREATE TABLE IF NOT EXISTS trial_details(
+                          node INTEGER PRIMARY KEY REFERENCES trials(node), strategy TEXT NOT NULL,
+                          pruned INTEGER NOT NULL, target_horizon INTEGER NOT NULL, interim TEXT NOT NULL)""")
+        for i, (trial, endpoint) in enumerate(zip(trials, endpoints)):
             if tip(db, trial.branch) != endpoint:
                 raise RuntimeError("candidate branch changed before scoring completed")
             params = json.dumps(trial.params, allow_nan=False, separators=(",", ":"))
             score = trial.score if math.isfinite(trial.score) else None
             db.execute("INSERT INTO trials(node,study,params,score,mode,horizon) VALUES(?,?,?,?,?,?)",
-                       (endpoint[1], study, params, score, mode, horizon))
+                       (endpoint[1], study, params, score, mode, endpoint[0] - start))
+            if details is not None:
+                db.execute("INSERT INTO trial_details VALUES(?,?,?,?,?)",
+                           (endpoint[1], strategy, int(trial.pruned), horizon,
+                            json.dumps(details[i], allow_nan=False, separators=(",", ":"))))
 
 
 @contextmanager
@@ -257,7 +324,8 @@ def _preserve_rng(devices):
         restore_rng()
 
 
-def _search(run, step, search_space, horizon, train_step, evaluate, mode, batches, limit):
+def _search(run, step, search_space, horizon, train_step, evaluate, mode, batches, limit,
+            strategy="grid", seed=0, prune_every=None, prune_margin=0.0):
     if run._rec is None:
         raise RuntimeError("open the history with an optimizer to compare branches")
     run._before_update()
@@ -265,13 +333,34 @@ def _search(run, step, search_space, horizon, train_step, evaluate, mode, batche
     if type(horizon) is not int or horizon < 1:
         raise ValueError("horizon must be a positive integer")
     check_number(step + horizon)
+    if strategy not in ("grid", "bayes"):
+        raise ValueError("strategy must be 'grid' or 'bayes'")
+    if type(seed) is not int or seed < 0:
+        raise ValueError("seed must be a nonnegative integer")
+    if prune_every is not None and (type(prune_every) is not int or not 0 < prune_every < horizon):
+        raise ValueError("prune_every must be a positive integer smaller than horizon")
+    prune_margin = _number(prune_margin, "prune_margin")
+    if not math.isfinite(prune_margin) or prune_margin < 0:
+        raise ValueError("prune_margin must be finite and nonnegative")
+    if prune_every is None and prune_margin:
+        raise ValueError("prune_margin requires prune_every")
     if mode not in ("min", "max"):
         raise ValueError("mode must be 'min' or 'max'")
     if not callable(train_step) or not callable(evaluate):
         raise TypeError("train_step and evaluate must be callable")
     devices = {p.device for _, p in run._names if p.is_cuda}
     with _preserve_rng(devices), run._trial_context():
-        grid = _grid(type(run._rec.opt).__name__, search_space, limit)
+        optimizer = type(run._rec.opt).__name__
+        order = None
+        if strategy == "bayes":
+            grid = _grid(optimizer, search_space, MAX_GRID, "Bayesian grid size")
+            budget = min(len(grid), limit)
+            if budget > MAX_EVALUATIONS:
+                raise ValueError("Bayesian search supports at most %d evaluations" % MAX_EVALUATIONS)
+            order = BayesianOrder(grid, mode, seed)
+        else:
+            grid = _grid(optimizer, search_space, limit)
+            budget = len(grid)
         if batches is not None:
             # An iterator may repeatedly yield the same mutable buffer.
             batches = tuple(deepcopy(batch) for batch in islice(batches, horizon))
@@ -280,8 +369,8 @@ def _search(run, step, search_space, horizon, train_step, evaluate, mode, batche
 
         operation = "explore" if limit is None else "optimize"
         study = "%s-%d-%s" % (operation, step, uuid4().hex[:12])
-        names = [study + "-%d" % i + ("-lr%s" % p["lr"] if "lr" in p else "")
-                 for i, p in enumerate(grid, 1)]
+        names = [study + "-%d" % i + ("-lr%s" % p["lr"] if order is None and "lr" in p else "")
+                 for i, p in enumerate(grid[:budget], 1)]
         # Read the shared prefix once. Pin all forks to the same node before
         # invoking user code. No training callback holds a SQLite transaction.
         with run._store.transaction(write=True) as db:
@@ -296,16 +385,25 @@ def _search(run, step, search_space, horizon, train_step, evaluate, mode, batche
                 copy_branch(db, run.name, name, step)
 
         reset_train, reset_eval = _common_rng(devices), _common_rng(devices)
-        trials, endpoints = [], []
+        reset_interim = _common_rng(devices)
+        prune = _MedianPruner(mode, prune_margin)
+        trials, endpoints, details = [], [], []
         with _isolate(run) as reset_optimizer:
-            for name, params in zip(names, grid):
+            for i, name in enumerate(names):
+                params = order.pick(trials) if order is not None else grid[i]
                 reset_optimizer()
                 worker = run._trial_worker(name, anchor)
                 reset_train()
-                trials.append(_train(worker, params, horizon, train_step, evaluate, batches, reset_eval))
+                trial, interim = _train(worker, params, horizon, train_step, evaluate, batches, reset_eval,
+                                        prune_every, prune, reset_interim, devices)
+                if math.isfinite(trial.score):
+                    prune.observe(interim)
+                trials.append(trial)
+                details.append(interim)
                 endpoints.append(worker._cursor)
                 del worker
-    _publish(run._store, study, trials, endpoints, mode, horizon)
+    _publish(run._store, study, trials, endpoints, mode, step, horizon, strategy,
+             details if order is not None or prune_every else None)
     valid = [t for t in trials if math.isfinite(t.score)]
     if not valid:
         raise ValueError("no finite evaluation scores in the recorded branches")
@@ -313,10 +411,12 @@ def _search(run, step, search_space, horizon, train_step, evaluate, mode, batche
     return Optimization(tuple(trials), choose(valid, key=lambda t: t.score))
 
 
-def optimize(run, step, search_space, horizon, train_step, evaluate, mode, batches, max_trials):
+def optimize(run, step, search_space, horizon, train_step, evaluate, mode, batches, max_trials,
+             *, strategy="grid", seed=0, prune_every=None, prune_margin=0.0):
     if type(max_trials) is not int or max_trials < 1:
         raise ValueError("max_trials must be a positive integer")
-    return _search(run, step, search_space, horizon, train_step, evaluate, mode, batches, max_trials)
+    return _search(run, step, search_space, horizon, train_step, evaluate, mode, batches, max_trials,
+                   strategy, seed, prune_every, prune_margin)
 
 
 def explore(run, step, learning_rates, horizon, train_step, evaluate, mode, batches):

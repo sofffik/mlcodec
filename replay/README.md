@@ -1,4 +1,4 @@
-# MLCodec Replay 1.0 — Time Travel for Neural Networks
+# MLCodec Replay 1.1 — Time Travel for Neural Networks
 
 Record each PyTorch optimizer update and revisit its exact FP32 weights and
 optimizer tensors. For each delta, Replay stores the gradient, predicts the
@@ -12,6 +12,25 @@ Those corrections preserve the original bits even when the kernels round differe
 | Undo a bad update while keeping it for debugging | [Roll back or branch](#record-and-revisit-training) from a saved step. |
 | Test a different learning rate on one gradient | [Preview the update](#try-another-learning-rate-without-a-second-backward-pass) with `what_if()`. |
 | Choose optimizer settings on a validation set | [Run a grid search](#compare-training-branches) from the same saved step and select a winning branch. |
+
+## New in 1.1
+
+[Run the local notebook](Replay_Local.ipynb) after installing the package,
+PyTorch and Jupyter. The Russian walkthrough injects a bad update, automatically
+retries it, trains a Bayesian study and exports a ten-state suffix. It needs
+no remote runtime or data service.
+
+| Task | Guide |
+| --- | --- |
+| Inspect an incident, compare curves and see which layers changed | [Replay Studio](STUDIO.md) |
+| Automatically catch and retry a bad step, reduce LR or adjust weight decay | [Training guard](GUARD.md) |
+| Compare a bounded Bayesian search with an exhaustive grid and stop weak trials | [Search](SEARCH.md) |
+| Tune compression, checkpoint size and grouped writes, or read multiple snapshots | [Storage](STORAGE.md) |
+| Export a branch suffix or limit a rolling history | [Retention](RETENTION.md) |
+| Use Transformers, Lightning, TensorBoard, MLflow, W&B or Jupyter | [Integrations](INTEGRATIONS.md) |
+| Coordinate recovery across CPU data-parallel workers | [Distributed Replay](DISTRIBUTED.md) |
+
+### Earlier notebook
 
 [Open Replay Studio in Google Colab](https://colab.research.google.com/github/sofffik/mlcodec/blob/feature/standalone-replay/replay/Replay_Studio.ipynb)
 or [read the notebook](Replay_Studio.ipynb). It installs a pinned
@@ -52,7 +71,17 @@ configurations from step 32 and checks the winning branch at step 52.
 mlcodec-replay demo demo-history --output studio.html
 ```
 
-Open `studio.html` directly in a browser. The self-contained report works
+For the 1.1 scenario, use a second new directory. This experiment injects one
+infinite gradient on a separate branch, retries with a lower learning rate,
+then samples six configurations from twelve using Bayesian search. Intermediate
+scores can stop weak candidates before they reach the target horizon.
+
+```bash
+mlcodec-replay demo advanced-history --advanced -o advanced.html
+mlcodec-replay ui advanced-history --open
+```
+
+Open `studio.html` or `advanced.html` directly in a browser. The self-contained report works
 offline. Browse metrics, compare trial scores and inspect checkpoint sizes
 at export time. The report includes branch names and omits model tensors.
 To inspect a growing run or create a branch from the browser, start the
@@ -183,7 +212,8 @@ error can therefore coexist with a usable tip.
   optimizer or training context must be corrected before continuing.
 - Recovery runs when your application calls `resume`. A job scheduler or
   process supervisor must relaunch a stopped trainer. A high validation loss
-  alone does not trigger recovery. Use `rollback()` for that decision.
+  alone does not trigger recovery in `resume`. Use [a training guard](GUARD.md)
+  for automatic retry policies during training or `rollback()` for a manual decision.
 
 ## Try a branch and a rollback
 

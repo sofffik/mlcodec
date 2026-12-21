@@ -18,6 +18,7 @@ from ._metadata import annotation, has_table, prepare_metrics, save_annotation
 from ._recovery import inspect_history, recover
 from ._training import TrainingState
 from ._step import _encode_parts
+from ._storage import storage, restore_many
 from ._store import Store, check_number, copy_branch, fingerprint, tip
 from ._torch import TorchStepRecorder, _same_state, apply_state
 from ._what_if import preview
@@ -105,15 +106,22 @@ class Replay:
 
     @classmethod
     def create(cls, path, optimizer, names=None, *, start_step=0, checkpoint_interval=100,
-               level=1, threads=None, training=None):
+               level=1, threads=None, training=None, adaptive=False, max_chain_bytes=None):
         """Save the initial state on main in a new or empty directory.
 
-        Every checkpoint_interval updates, write an independent base instead
-        of a delta. Zero keeps only the initial base.
+        Periodically write an independent base. Zero disables periodic bases.
+        max_chain_bytes additionally limits delta bytes per chain. adaptive=True
+        selects compression by stream and shares identical training blocks.
         """
         if optimizer is None:
             raise ValueError("creating a history requires an optimizer")
         self = cls(path, optimizer, names, level, threads, training)
+        if type(adaptive) is not bool:
+            raise TypeError("adaptive must be a boolean")
+        if max_chain_bytes is not None and not check_number(max_chain_bytes):
+            raise ValueError("max_chain_bytes must be positive")
+        self._store.adaptive = adaptive
+        self._store.max_chain_bytes = max_chain_bytes
         self._start = check_number(start_step)
         self._interval = check_number(checkpoint_interval)
         self._layout = _layout(self._rec)
@@ -145,9 +153,10 @@ class Replay:
             if config is None or config["version"] != 1:
                 raise DecodeError("unsupported Replay history version")
             _, self._start, self._interval, self._layout = config
+            self._store.load_policy(db)
             if has_table(db, "training_config"):
                 version = db.execute("SELECT version FROM training_config").fetchone()
-                if version is None or version[0] != 1:
+                if version is None or version[0] not in (1, 2):
                     raise DecodeError("unsupported Replay training context version")
                 self._tracks_training = True
             self._name = branch
@@ -170,6 +179,52 @@ class Replay:
         with self._store.transaction() as db:
             _, row = self._store._target(db, self.name, self.step if step is None else step)
             return json.loads(annotation(db, row["node"]).metrics or "{}")
+
+    def log_metrics(self, metrics):
+        """Merge late scalar observations into the current tip, including its shared aliases."""
+        self._require_idle()
+        values = prepare_metrics(metrics, None)
+        if values is None:
+            raise TypeError("metrics must be a mapping")
+        with self._store.transaction(write=True) as db:
+            self._parent(db)
+            node = self._cursor[1]
+            old = annotation(db, node)
+            merged = json.loads(old.metrics or "{}")
+            merged.update(json.loads(values))
+            self._read_extra(db, node)
+            if has_table(db, "annotations"):
+                db.execute("DELETE FROM annotations WHERE node=?", (node,))
+            save_annotation(db, node, prepare_metrics(merged, None), old.training, old.update_settings)
+
+    def guard(self, **options):
+        """Monitor synchronous updates and restart from a good step on anomalies."""
+        from ._guard import TrainingGuard
+        return TrainingGuard(self, **options)
+
+    def events(self):
+        """List recorded training incidents on all branches."""
+        from ._guard import events
+        return events(self)
+
+    def storage(self):
+        """Report actual disk usage, deduplication, and full-state byte counts."""
+        return storage(self)
+
+    def restore_many(self, steps, *, branch=None, workers=2):
+        """Read a dict of independent NumPy snapshots without moving the cursor."""
+        self._require_idle()
+        return restore_many(self, steps, branch=branch, workers=workers)
+
+    def compact(self, destination, *, keep_last=None, max_bytes=None, branch=None):
+        """Copy a bounded suffix to a new history without changing the source."""
+        from ._retention import compact
+        return compact(self, destination, keep_last=keep_last, max_bytes=max_bytes, branch=branch)
+
+    def rolling_writer(self, destination, *, keep_last=None, max_bytes=None):
+        """Start an independent continuation with explicit retention limits."""
+        from ._retention import RollingWriter
+        return RollingWriter(self, destination, keep_last=keep_last, max_bytes=max_bytes)
 
     def dashboard(self, path, *, verify=False):
         """Write a standalone interactive HTML report containing no model tensors."""
@@ -317,6 +372,11 @@ class Replay:
         rec.opt.step()
         if after_step is not None:
             after_step()
+        return self._finish_update(prev, grads, meta, timer, metrics=metrics, used=used)
+
+    def _finish_update(self, prev, grads, meta, timer=None, *, metrics=None, used=None):
+        """Capture a completed update, including one performed by a trainer hook."""
+        rec = self._rec
         new = rec.state()
         blob = self._training.capture() if self._training is not None else None
         if timer:
@@ -325,7 +385,8 @@ class Replay:
         # A hook modifying inactive parameters cannot be encoded by a gradient-only step.
         if any(not _same_state({k: prev[k]}, {k: new[k]}) for k in prev if k not in grads):
             raise RuntimeError("an optimizer hook changed a parameter without a gradient")
-        encode = partial(_encode_parts, rec.kind, groups, prev, grads, new, rec.level, rec.threads)
+        level = "adaptive" if self._store.adaptive else rec.level
+        encode = partial(_encode_parts, rec.kind, groups, prev, grads, new, level, rec.threads)
         return _Update(new, _settings(rec), encode, blob, metrics, used)
 
     def _checkpoint(self, number):
@@ -349,6 +410,11 @@ class Replay:
                                           encode_delta, self._threads, timer, prepared)
         save_annotation(db, node, metrics, training, update_settings)
         return node, digest
+
+    def grouped_writer(self):
+        """Commit a short synchronous block of updates in one SQLite transaction."""
+        from ._group import grouped_writer
+        return grouped_writer(self)
 
     @contextmanager
     def async_writer(self, *, max_pending=2):
@@ -437,19 +503,23 @@ class Replay:
         worker = type(self)(self._store.root, self._rec.opt, self._names, self._rec.level,
                             self._threads, training=self._training)
         worker._layout, worker._start, worker._interval = self._layout, self._start, self._interval
+        worker._store.adaptive = self._store.adaptive
+        worker._store.max_chain_bytes = self._store.max_chain_bytes
         worker._select(name, anchor)
         return worker
 
     def optimize(self, step, *, search_space, horizon, train_step, evaluate,
-                 mode="min", batches=None, max_trials=32, adopt=False):
-        """Train and score a bounded grid on separate branches. Optionally select the winner."""
+                 mode="min", batches=None, max_trials=32, adopt=False, strategy="grid",
+                 seed=0, prune_every=None, prune_margin=0.0):
+        """Run grid or Bayesian trials. Optionally prune weak runs and adopt the winner."""
         if type(adopt) is not bool:
             raise ValueError("adopt must be a boolean")
         if not self._writer_lock.acquire(blocking=False):
             raise RuntimeError("an async_writer or explore operation is already active on this history")
         try:
             result = optimize(self, step, search_space, horizon, train_step, evaluate,
-                              mode, batches, max_trials)
+                              mode, batches, max_trials, strategy=strategy, seed=seed,
+                              prune_every=prune_every, prune_margin=prune_margin)
             if adopt:
                 name = result.best_branch
                 with self._store.transaction() as db:

@@ -20,7 +20,9 @@ def _sources():
     root = here.parent
     with tempfile.TemporaryDirectory() as directory:
         stage = Path(directory)
-        for name in ("pyproject.toml", "_build.py", "MANIFEST.in", "README.md"):
+        for guide in here.glob("*.md"):
+            shutil.copyfile(guide, stage / guide.name)
+        for name in ("pyproject.toml", "_build.py", "MANIFEST.in", "policy_cpu.json", "Replay_Local.ipynb"):
             shutil.copyfile(here / name, stage / name)
         for name in ("setup.py", "build_lib.py", "LICENSE.md", "COMMERCIAL.md", "AUTHORS"):
             shutil.copyfile(root / name, stage / name)

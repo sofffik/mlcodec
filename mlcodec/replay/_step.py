@@ -68,7 +68,19 @@ def _encode_parts(kind, groups, prev, grads, new, level, threads):
 
     def add(a, ref=None):
         nonlocal off
-        blob = compress(a, ref=ref, level=level, threads=threads)
+        profile = level
+        if level == "adaptive":
+            # Dense gradients favor fast encoding. Use the compact profile for
+            # structured low-precision gradients and mostly exact predictions.
+            profile = 0
+            if ref is not None and a.size:
+                stride = max(1, a.size // 1024)
+                target = a.view(np.uint32)[::stride]
+                same = np.count_nonzero(target == ref.view(np.uint32)[::stride])
+                profile = int(same * 2 >= target.size)
+            elif a.dtype.itemsize == 2:
+                profile = 1
+        blob = compress(a, ref=ref, level=profile, threads=threads)
         blobs.append(blob)
         entry = [off, len(blob)]
         off += len(blob)

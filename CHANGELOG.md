@@ -2,6 +2,19 @@
 
 All notable changes to `mlcodec` are recorded here.
 
+## MLCodec Replay 1.1.0 - Guarded training and history management
+
+- Detect unsafe updates before publication, retry from verified states and
+  record interventions. Add Bayesian optimization and median pruning.
+- Add adaptive compression and deduplication, byte-based checkpoint placement,
+  group commit, parallel reads, branch compaction and rolling retention.
+- Show shared branch history, experiment comparisons, per-tensor changes,
+  storage and incidents in Replay Studio. Add an advanced CPU demo.
+- Provide optional Transformers and Lightning callbacks, TensorBoard, MLflow
+  and W&B metric export, Jupyter display and coordinated CPU DDP recovery.
+- Read legacy histories and retain the frozen MLRSTEP1 format. New adaptive
+  training context blocks require the 1.1 reader.
+
 ## MLCodec Replay 1.0.0 - Training history, recovery and parameter search
 
 - Add optional `TrainingState` snapshots, scalar metrics and a scheduler hook for
