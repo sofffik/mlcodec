@@ -40,7 +40,7 @@ all = ["torch", "safetensors", "pytorch-lightning", "zstandard"]
 mlcodec = "mlcodec.__main__:main"
 
 [tool.setuptools]
-packages = ["mlcodec"]
+packages = ["mlcodec", "mlcodec.versions_lib"]
 
 [tool.setuptools.package-data]
 mlcodec = ["_lib/*"]

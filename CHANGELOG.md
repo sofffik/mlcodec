@@ -2,6 +2,14 @@
 
 All notable changes to `mlcodec` are recorded here.
 
+## Unreleased
+
+- [MLCodec Versions](mlcodec/versions_lib/) now installs independently. The full package keeps
+  `mlcodec.versions` and the MLCVERS1 format. The direct Triton switch combines the old and new
+  deltas in a single pass over the weights. Standalone builds can use C++ to scan deltas on CPU.
+- The store rejects reserved names and incompatible shapes and owns copies of changed FP32
+  parameters. A failed verification restores the extra parameters.
+
 ## Format version 1 frozen - 2026-12-03 (tag `format-v1`)
 
 - Decided by the author on 2026-12-03 together with the merges of the branches `finish`, `rules-c` and `ints-speed`

@@ -202,6 +202,13 @@ against 6.4-7.1 for a plain difference. Replay bits are identical on Linux x86-6
 
 ### 8. Many fine-tunes of one base on one GPU (experimental, `mlcodec.versions`)
 
+[MLCodec Versions](mlcodec/versions_lib/) installs separately with
+`python -m pip install ./mlcodec/versions_lib`. Use `from mlcodec_versions import VersionStore`.
+The full package keeps `from mlcodec.versions import VersionStore`. Both support the same
+`.mlcv` files. For A → B the Triton kernel now combines both deltas in one pass over the weights.
+
+Earlier measurements on the original switch follow.
+
 The base stays on the card; each other version is a compact difference a Triton kernel turns back into the exact
 weights. Switching a SmolLM2-360M version takes 7.9-9.7 ms against 58.7 ms to upload a full copy (L4); a light
 fine-tune costs 12.6 % of a full copy, an instruction-tuned one 58.4 %. Serving throughput rises only 1.07-1.25x: the

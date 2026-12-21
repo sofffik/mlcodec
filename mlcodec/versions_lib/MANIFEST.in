@@ -1,0 +1,2 @@
+include benchmarks/switch.py
+recursive-include tests *.py

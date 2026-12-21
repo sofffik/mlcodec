@@ -2,6 +2,7 @@
 mlcodec.versions: many versions of one base held next to it and switched in place. Runs on the CPU (torch fallback);
 where CUDA and Triton exist, the GPU kernel is checked against the same expectations and against the fallback."""
 import os, sys, tempfile
+from unittest import SkipTest
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, ".."))
 if ROOT not in sys.path: sys.path.insert(0, ROOT)
@@ -46,7 +47,7 @@ def devices():
     return d
 
 def test_round_trip_every_kind():
-    if torch is None: return
+    if torch is None: raise SkipTest("requires PyTorch")
     from mlcodec.versions import VersionStore
     for dev in devices():
         for dt in (torch.bfloat16, torch.float16):
@@ -63,7 +64,7 @@ def test_round_trip_every_kind():
             assert sh["same"] < 0.07 and sh["light"] < sh["mixed"] < sh["heavy"], sh
 
 def test_save_load_and_wrong_base():
-    if torch is None: return
+    if torch is None: raise SkipTest("requires PyTorch")
     from mlcodec.versions import VersionStore, VersionError
     m = model(torch.bfloat16, "cpu"); st = VersionStore(m)
     v = fine_tune(m, "mixed", 7); st.add("v", v)
@@ -77,7 +78,7 @@ def test_save_load_and_wrong_base():
         except VersionError: pass
 
 def test_damaged_file_never_wrong():
-    if torch is None: return
+    if torch is None: raise SkipTest("requires PyTorch")
     from mlcodec.versions import VersionStore, VersionError
     m = model(torch.bfloat16, "cpu"); st = VersionStore(m); v = fine_tune(m, "mixed", 3); st.add("v", v)
     rng = np.random.default_rng(5); rejected = harmless = wrong = 0
@@ -100,9 +101,9 @@ def test_damaged_file_never_wrong():
     assert wrong == 0 and rejected > 0
 
 def test_from_safetensors_file():
-    if torch is None: return
+    if torch is None: raise SkipTest("requires PyTorch")
     try: from safetensors.torch import save_file
-    except ImportError: return
+    except ImportError: raise SkipTest("requires safetensors")
     from mlcodec.versions import VersionStore
     m = model(torch.bfloat16, "cpu"); st = VersionStore(m); v = fine_tune(m, "light", 9)
     v32 = {k: t.float() for k, t in v.items()}                       # published in float32: cast to the base type
@@ -114,7 +115,7 @@ BOUNDARY = np.array(sorted(set(range(-130, 131)) | {-32768, 32767, -255, 255, -1
 
 def every_ladder(dev):
     """every ladder, forced, on differences that hit every stream's limits (+-1, +-2, +-7, +-8, +-127, +-128, 16-bit ends)"""
-    from mlcodec import versions as V
+    from mlcodec.versions_lib import mlcodec_versions as V
     r = np.random.default_rng(11); n = 3 * V.BLK + 517                # several blocks plus a ragged tail
     base = r.integers(0, 65536, n).astype(np.uint16)
     d = np.zeros(n, np.int64); k = r.random(n) < 0.6; d[k] = r.choice(BOUNDARY, int(k.sum()))
@@ -130,14 +131,14 @@ def every_ladder(dev):
         rec = {"levels": levels, "top": cur}
         rec["dev"] = ([(w, nn, torch.from_numpy(c).to(dev), torch.from_numpy(of).to(dev)) for w, nn, c, of in levels], torch.from_numpy(cur).to(dev))
         flat = torch.from_numpy(base.view(np.int16).copy()).to(dev)
-        V._switch(flat, rec, +1)
+        V._switch(flat, None, rec)
         if not np.array_equal(flat.cpu().numpy().view(np.uint16), want_bits): bad.append(("in", ws)); continue
-        V._switch(flat, rec, -1)
+        V._switch(flat, rec, None)
         if not np.array_equal(flat.cpu().numpy().view(np.uint16), base): bad.append(("back", ws))
     return bad
 
 def test_every_ladder_at_the_limits():
-    if torch is None: return
+    if torch is None: raise SkipTest("requires PyTorch")
     for dev in devices():
         bad = every_ladder(dev)
         assert not bad, "%s: ladders that did not rebuild bit for bit: %s" % (dev, bad)
@@ -145,7 +146,7 @@ def test_every_ladder_at_the_limits():
 def test_structure_checks_catch_resigned_damage():
     """damage AFTER which the checksums are recomputed, so only the structure validation can catch it - it is what keeps
     the GPU kernel from reading out of range"""
-    if torch is None: return
+    if torch is None: raise SkipTest("requires PyTorch")
     import hashlib, json, struct
     from mlcodec.versions import VersionStore, VersionError
     m = model(torch.bfloat16, "cpu"); st = VersionStore(m); st.add("v", fine_tune(m, "mixed", 3))
@@ -177,7 +178,7 @@ def test_structure_checks_catch_resigned_damage():
 def test_foreign_weights_never_cost_more_than_a_copy():
     """a 'version' that is not a fine-tune of the base (independent weights, like Qwen2.5-Math next to Qwen2.5) must be
     kept whole: <= a full copy (the ladder alone gave 106% on the real pair), exact, and through save / load"""
-    if torch is None: return
+    if torch is None: raise SkipTest("requires PyTorch")
     from mlcodec.versions import VersionStore
     for dev in devices():
         m = model(torch.bfloat16, dev); st = VersionStore(m)
@@ -195,9 +196,10 @@ def test_more_than_2_31_values_on_the_gpu():
     """the kernel indexed values in 32 bits and wrote out of range on Qwen2.5-3B (3.09 G values, 2026-11-30); a model
     above 2^31 values with changes BEYOND that boundary must switch exactly. GPU + Triton + ~10 GB free; opt in with
     MLCODEC_BIG_TEST=1 (skipped otherwise)."""
-    if torch is None or not torch.cuda.is_available() or os.environ.get("MLCODEC_BIG_TEST") != "1": return
-    from mlcodec import versions as V
-    if not V._kernels(): return
+    if torch is None or not torch.cuda.is_available() or os.environ.get("MLCODEC_BIG_TEST") != "1":
+        raise SkipTest("requires CUDA and MLCODEC_BIG_TEST=1")
+    from mlcodec.versions_lib import mlcodec_versions as V
+    if not V._kernels(): raise SkipTest("requires Triton")
     n = (1 << 31) + 5000
     class Big(torch.nn.Module):
         def __init__(s):
@@ -211,9 +213,10 @@ def test_more_than_2_31_values_on_the_gpu():
     assert torch.equal(got, u[pos]), "values beyond 2^31 were not switched exactly"
 
 def test_kernel_matches_fallback():
-    if torch is None or not torch.cuda.is_available(): return
-    from mlcodec import versions as V
-    if not V._kernels(): return
+    if torch is None or not torch.cuda.is_available():
+        raise SkipTest("requires CUDA")
+    from mlcodec.versions_lib import mlcodec_versions as V
+    if not V._kernels(): raise SkipTest("requires Triton")
     m = model(torch.bfloat16, "cuda"); st = V.VersionStore(m); v = fine_tune(m, "mixed", 4); st.add("v", v, verify=False)
     other = model(torch.bfloat16, "cpu", seed=5)                      # a whole version goes through its own kernel
     st.add("w", {k: p.detach().clone() for k, p in other.named_parameters()}, verify=False)
@@ -230,4 +233,10 @@ def test_kernel_matches_fallback():
 
 if __name__ == "__main__":
     for k, f in list(globals().items()):
-        if k.startswith("test_") and callable(f): f(); print("[PASS]", k)
+        if k.startswith("test_") and callable(f):
+            try:
+                f()
+            except SkipTest as exc:
+                print("[SKIP]", k, exc)
+            else:
+                print("[PASS]", k)

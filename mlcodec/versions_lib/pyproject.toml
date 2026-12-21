@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mlcodec-versions"
+version = "0.1.0"
+description = "Switch between bit-exact fine-tunes of one PyTorch model in place"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.21", "torch>=2.0"]
+authors = [{name = "Sofia Budman"}]
+license = "PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE.md", "COMMERCIAL.md"]
+keywords = ["pytorch", "triton", "inference", "fine-tuning", "compression"]
+
+[project.optional-dependencies]
+safetensors = ["safetensors>=0.4"]
+test = ["pytest>=7", "safetensors>=0.4"]
+
+[project.urls]
+Homepage = "https://github.com/sofffik/mlcodec"
+Issues = "https://github.com/sofffik/mlcodec/issues"
+
+[tool.setuptools]
+py-modules = ["mlcodec_versions", "_mlcodec_versions_triton"]
+
+[[tool.setuptools.ext-modules]]
+name = "_mlcodec_versions_native"
+sources = ["_mlcodec_versions_native.cpp"]
+language = "c++"
+optional = true

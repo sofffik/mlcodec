@@ -380,23 +380,26 @@ code: `_part_decode`, `_uncopy`, `_unrank`, `_piece`, `_plain`, `_copy`, `_rank`
 
 ## 10. `mlcodec.versions`
 
-Many fine-tunes of one base on one device (MATH.md section 14). Imports torch at module import; Triton is
-optional. Not re-exported.
+Many fine-tunes of one base on one device (MATH.md section 14). Requires PyTorch. Triton is
+optional. The [standalone package](../mlcodec/versions_lib/) also exposes the same API through
+`from mlcodec_versions import VersionStore, VersionError` without loading the native codec.
 
 ### `class VersionStore(model)`
-`mlcodec/versions.py:268`. Moves every bfloat16 / float16 parameter of `model` into one flat buffer (each
+Moves every bfloat16 / float16 parameter of `model` into one flat buffer (each
 parameter becomes a view). `VersionError` if the model has no such parameter or they sit on several devices.
 
 | method | meaning |
 |---|---|
-| `add(name, source, verify=True) -> dict` | packs a version; `source` a state dict, a safetensors file, or a directory of `.safetensors` shards. Returns `info(name)`. `VersionError` if the name exists or a tensor's element count differs |
+| `add(name, source, verify=True) -> dict` | packs a version; `source` a state dict, a safetensors file, or a directory of `.safetensors` shards. Returns `info(name)`. `VersionError` for a duplicate name, the reserved name `None` or a shape mismatch |
 | `use(name, verify=False)` | switches the weights in place; `None` = the base. With `verify`, raises `VersionError` on a checksum mismatch |
 | `info(name) -> dict` | `name`, `ladder`, `bytes`, `share_of_copy`, `other_tensors`, `missing` |
-| `memory_bytes() -> int` | bytes held for all versions |
+| `memory_bytes() -> int` | total bytes in packed 16-bit deltas, excluding additional tensors and scratch space |
 | `save(path)` | writes `MLCVERS1`; must be on the base |
 | `VersionStore.load(model, path, verify=True)` (classmethod) | attaches saved versions to a model holding the same base; `VersionError` for any damage, a different layout or a different base |
 
-`class VersionError(ValueError)` (`versions.py:36`).
+`VersionError` is a subclass of `ValueError`. The default switch A → B subtracts A and adds B
+before writing each 16-bit weight. Verification adds a separate checksum scan. Finish any active
+inference before switching and keep caches separate between versions.
 
 ```python
 from mlcodec.versions import VersionStore
