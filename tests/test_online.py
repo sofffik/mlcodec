@@ -1,4 +1,5 @@
 """Deadline, priority and worker ownership checks with CPU-only models."""
+import asyncio
 from concurrent.futures import CancelledError, ThreadPoolExecutor, wait
 from queue import Full
 from threading import Event, get_ident
@@ -258,3 +259,47 @@ def test_completion_callback_cannot_strand_another_request():
         assert second.result(timeout=3) == ("A", 2)
         third = worker.submit("B", 3)
     assert third.result(timeout=3) == ("B", 3)
+
+
+@pytest.mark.parametrize("error", [asyncio.CancelledError, SystemExit])
+@pytest.mark.parametrize("index", [0, 2, 3])
+def test_shutdown_notifies_all_waiters_before_reraising_callback_error(error, index):
+    def interrupt(_):
+        raise error("interrupted")
+
+    worker = OnlineBatcher(Store(), infer, max_wait_ms=60_000, max_batch_size=8)
+    jobs = [worker.submit("A", i) for i in range(4)]
+    jobs[index].add_done_callback(interrupt)
+    try:
+        with pytest.raises(error, match="interrupted"):
+            worker.close(cancel_pending=True)
+        assert not worker._thread.is_alive()
+        done, pending = wait(jobs, timeout=1)
+        assert not pending and len(done) == 4
+        assert all(job.cancelled() for job in jobs)
+        stats = worker.stats()
+        assert stats["idle"] and stats["closed"] and stats["cancelled"] == 4
+    finally:
+        worker.close()
+
+
+def test_shutdown_keeps_first_error_and_allows_reentrant_cancellation():
+    worker = OnlineBatcher(Store(), infer, max_wait_ms=60_000, max_batch_size=8)
+    jobs = [worker.submit("A", i) for i in range(4)]
+
+    def cancel_other(_):
+        assert jobs[2].cancel()
+        raise asyncio.CancelledError()
+
+    def stop(_):
+        raise SystemExit()
+
+    jobs[0].add_done_callback(cancel_other)
+    jobs[1].add_done_callback(stop)
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            worker.close(wait=False, cancel_pending=True)
+        assert not wait(jobs, timeout=1).not_done
+        assert worker.stats()["cancelled"] == 4
+    finally:
+        worker.close()

@@ -44,10 +44,11 @@ def main():
     rng = np.random.default_rng(45)
     bits = rng.integers(0, 65536, args.elements, dtype=np.uint16)
     print(f"{args.elements:,} weights, medians of {args.cycles * 2} calls after warmup")
-    for width in (1, 8):
+    for width in (1, 8, 2, 4):  # Retain the seeded 1- and 8-bit control inputs.
         delta = np.zeros(args.elements, dtype=np.int16)
-        if width == 8:
-            delta[:] = rng.integers(-127, 128, args.elements, dtype=np.int16)
+        if width > 1:
+            limit = (1 << (width - 1)) - 1
+            delta[:] = rng.integers(-limit, limit + 1, args.elements, dtype=np.int16)
         delta[::53] = -32768
         measure(bits, delta, width, args.threads, args.cycles)
 

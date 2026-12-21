@@ -110,7 +110,7 @@ def test_frozen_mlcv_v1(numpy_only, monkeypatch, tmp_path):
     store.add("a", {"weight": a, "bias": torch.ones(2)})
     store.add("b", {"weight": b})
     file = tmp_path / "versions.mlcv"
-    store.save(file)
+    store.save(file, legacy=True)
     assert hashlib.sha256(file.read_bytes()).hexdigest() == (
         "2b0e2bab7534555fd6066ebf083d6c67ed71b0afbdc9dbaea90b4af509055552"
     )

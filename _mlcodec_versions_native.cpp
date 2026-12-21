@@ -186,8 +186,35 @@ PyObject *simd_backend(PyObject *, PyObject *) {
 }
 
 #ifdef MLCV_X86
-// Count full vector lanes only. The final partial byte, including padding,
-// always goes through the same scalar validation as on non-x86 machines.
+// Expand 32 little-endian codes to signed bytes. Each lane contains either
+// its true delta or -128, a common marker for the next exception stream.
+template<int W>
+__attribute__((target("avx2")))
+inline __m256i expand_codes(const unsigned char *src) {
+    if (W == 8)
+        return _mm256_loadu_si256(reinterpret_cast<const __m256i *>(src));
+
+    __m256i codes;
+    __m128i lookup;
+    if (W == 4) {
+        // Move each high nibble into a separate byte in the same 16-bit lane.
+        codes = _mm256_cvtepu8_epi16(_mm_loadu_si128(reinterpret_cast<const __m128i *>(src)));
+        codes = _mm256_or_si256(codes, _mm256_slli_epi16(codes, 4));
+        codes = _mm256_and_si256(codes, _mm256_set1_epi8(15));
+        lookup = _mm_setr_epi8(-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, -128);
+    } else {
+        // Split bytes into nibbles 16 bits apart, then pairs of bits 8 bits apart.
+        codes = _mm256_cvtepu8_epi32(_mm_loadl_epi64(reinterpret_cast<const __m128i *>(src)));
+        codes = _mm256_or_si256(codes, _mm256_slli_epi32(codes, 12));
+        codes = _mm256_and_si256(codes, _mm256_set1_epi16(15));
+        codes = _mm256_or_si256(codes, _mm256_slli_epi16(codes, 6));
+        codes = _mm256_and_si256(codes, _mm256_set1_epi8(3));
+        lookup = _mm_setr_epi8(0, 1, -1, -128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    }
+    return _mm256_shuffle_epi8(_mm256_broadcastsi128_si256(lookup), codes);
+}
+
+// Count full vectors only. The scalar remainder ignores byte padding.
 template<int W>
 __attribute__((target("avx2,popcnt")))
 Py_ssize_t count_vectors(const unsigned char *src, Py_ssize_t n) {
@@ -199,10 +226,16 @@ Py_ssize_t count_vectors(const unsigned char *src, Py_ssize_t n) {
             hits += __builtin_popcountll(mask);
         }
     } else {
-        for (Py_ssize_t i = 0; i < n; i += 32) {
-            auto bytes = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(src + i));
-            auto mask = _mm256_cmpeq_epi8(bytes, _mm256_set1_epi8(-128));
-            hits += __builtin_popcount(_mm256_movemask_epi8(mask));
+        constexpr int per = 8 / W;
+        for (Py_ssize_t i = 0; i < n; i += per * 32) {
+            const auto bytes = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(src + i / per));
+            for (int j = 0; j < per; ++j) {
+                // Narrow escapes have every bit set. For 8-bit codes only
+                // the single signed byte -128 escapes.
+                const auto code = _mm256_set1_epi8(W == 8 ? -128 : ((1 << W) - 1) << (j * W));
+                const auto part = W == 8 ? bytes : _mm256_and_si256(bytes, code);
+                hits += __builtin_popcount(_mm256_movemask_epi8(_mm256_cmpeq_epi8(part, code)));
+            }
         }
     }
     return hits;
@@ -219,10 +252,10 @@ bool apply_avx512(const unsigned char *src, const char *tail, char *dst, Py_ssiz
         __mmask32 mask;
         if (W == 1) {
             std::memcpy(&mask, src + i / 8, 4);
-            if (!mask) continue;
+            if (!mask && Direction) continue;
             delta = _mm512_setzero_si512();
         } else {
-            const auto bytes = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(src + i));
+            const auto bytes = expand_codes<W>(src + i / (8 / W));
             delta = _mm512_cvtepi8_epi16(bytes);
             mask = _mm512_cmpeq_epi16_mask(delta, _mm512_set1_epi16(-128));
         }
@@ -231,6 +264,10 @@ bool apply_avx512(const unsigned char *src, const char *tail, char *dst, Py_ssiz
             if (available - used < count) return false;
             delta = _mm512_mask_expandloadu_epi16(delta, mask, tail + 2 * used);
             used += count;
+        }
+        if (!Direction) {
+            _mm512_storeu_si512(dst + 2 * i, delta);
+            continue;
         }
         auto x = _mm512_loadu_si512(dst + 2 * i);
         x = _mm512_xor_si512(x, _mm512_srli_epi16(_mm512_srai_epi16(x, 15), 1));
@@ -245,28 +282,39 @@ template<int W, int Direction>
 __attribute__((target("avx2,popcnt")))
 bool apply_avx2(const unsigned char *src, const char *tail, char *dst, Py_ssize_t n,
                 Py_ssize_t available, Py_ssize_t &used) {
-    for (Py_ssize_t i = 0; i < n; i += 16) {
+    for (Py_ssize_t i = 0; i < n; i += 32) {
         unsigned mask;
         if (W == 1) {
-            mask = src[i / 8] | (unsigned(src[i / 8 + 1]) << 8);
+            std::memcpy(&mask, src + i / 8, 4);
+            if (!Direction) std::memset(dst + 2 * i, 0, 64);
         } else {
-            // Apply the sign-extended codes first, then correct -128 sentinels.
-            const auto bytes = _mm_loadu_si128(reinterpret_cast<const __m128i *>(src + i));
-            mask = _mm_movemask_epi8(_mm_cmpeq_epi8(bytes, _mm_set1_epi8(-128)));
-            auto *p = reinterpret_cast<__m256i *>(dst + 2 * i);
-            auto x = _mm256_loadu_si256(p);
-            x = _mm256_xor_si256(x, _mm256_srli_epi16(_mm256_srai_epi16(x, 15), 1));
-            const auto delta = _mm256_cvtepi8_epi16(bytes);
-            x = Direction > 0 ? _mm256_add_epi16(x, delta) : _mm256_sub_epi16(x, delta);
-            x = _mm256_xor_si256(x, _mm256_srli_epi16(_mm256_srai_epi16(x, 15), 1));
-            _mm256_storeu_si256(p, x);
+            // AVX2 has no masked expansion. Apply the signed bytes first,
+            // then correct the -128 markers in the same cache line.
+            const auto bytes = expand_codes<W>(src + i / (8 / W));
+            mask = _mm256_movemask_epi8(_mm256_cmpeq_epi8(bytes, _mm256_set1_epi8(-128)));
+            for (int half = 0; half < 2; ++half) {
+                auto *p = reinterpret_cast<__m256i *>(dst + 2 * i + 32 * half);
+                const auto b = half ? _mm256_extracti128_si256(bytes, 1) : _mm256_castsi256_si128(bytes);
+                const auto delta = _mm256_cvtepi8_epi16(b);
+                if (!Direction) {
+                    _mm256_storeu_si256(p, delta);
+                    continue;
+                }
+                auto x = _mm256_loadu_si256(p);
+                x = _mm256_xor_si256(x, _mm256_srli_epi16(_mm256_srai_epi16(x, 15), 1));
+                x = Direction > 0 ? _mm256_add_epi16(x, delta) : _mm256_sub_epi16(x, delta);
+                x = _mm256_xor_si256(x, _mm256_srli_epi16(_mm256_srai_epi16(x, 15), 1));
+                _mm256_storeu_si256(p, x);
+            }
         }
         while (mask) {
             if (used == available) return false;
+            char *slot = dst + 2 * (i + __builtin_ctz(mask));
             std::int16_t value;
             std::memcpy(&value, tail + 2 * used, 2);
             ++used;
-            update_weight(dst + 2 * (i + __builtin_ctz(mask)), Direction * (value + (W == 8 ? 128 : 0)));
+            if (Direction) update_weight(slot, Direction * (value + (W == 1 ? 0 : 128)));
+            else std::memcpy(slot, &value, 2);
             mask &= mask - 1;
         }
     }
@@ -279,8 +327,8 @@ Py_ssize_t count_escapes(const unsigned char *src, Py_ssize_t n, Backend backend
     constexpr int per = 8 / W, mask = (1 << W) - 1, escape = W == 8 ? 128 : mask;
     Py_ssize_t hits = 0, i = 0;
 #ifdef MLCV_X86
-    if ((W == 1 || W == 8) && backend != Backend::Scalar) {
-        const int lanes = W == 1 ? 64 : 32;
+    if (backend != Backend::Scalar) {
+        constexpr int lanes = W == 1 ? 64 : 32 * (8 / W);
         i = n - n % lanes;
         hits = count_vectors<W>(src, i);
     }
@@ -307,10 +355,9 @@ bool unpack(const unsigned char *src, const char *tail, char *dst, Py_ssize_t n,
     constexpr int per = 8 / W, mask = (1 << W) - 1, escape = W == 8 ? 128 : mask;
     Py_ssize_t used = 0, i = 0;
 #ifdef MLCV_X86
-    if (Direction && (W == 1 || W == 8) && backend != Backend::Scalar) {
-        const bool wide = backend == Backend::Avx512;
-        i = n - n % (wide ? 32 : 16);
-        if (wide) {
+    if (backend != Backend::Scalar) {
+        i = n - n % 32;
+        if (backend == Backend::Avx512) {
             if (!apply_avx512<W, Direction>(src, tail, dst, i, available, used)) return false;
         } else {
             if (!apply_avx2<W, Direction>(src, tail, dst, i, available, used)) return false;
@@ -391,7 +438,7 @@ bool process(const Buffer &codes, const Buffer &next, Buffer &out, int threads, 
     auto tail = static_cast<const char *>(next.view.buf);
     auto dst = static_cast<char *>(out.view.buf);
     const Py_ssize_t n = out.view.len / 2, available = next.view.len / 2;
-    if (!Direction) return unpack<W, 0>(src, tail, dst, n, available, Backend::Scalar);
+    if (!Direction) return unpack<W, 0>(src, tail, dst, n, available, backend);
     if (n == 0) return available == 0;
 
     // Each task starts at a full 1024-value block, including the last short
@@ -427,7 +474,7 @@ bool process(const Buffer &codes, const Buffer &next, Buffer &out, int threads, 
 }
 
 template<int Direction>
-PyObject *decode_level(PyObject *src, int w, PyObject *tail, PyObject *dst, int threads = 1, Backend backend = Backend::Scalar) {
+PyObject *decode_level(PyObject *src, int w, PyObject *tail, PyObject *dst, int threads, Backend backend) {
     if (w != 1 && w != 2 && w != 4 && w != 8) {
         PyErr_SetString(PyExc_ValueError, "width must be 1, 2, 4 or 8");
         return nullptr;
@@ -457,11 +504,27 @@ PyObject *decode_level(PyObject *src, int w, PyObject *tail, PyObject *dst, int 
     Py_RETURN_NONE;
 }
 
+bool select_backend(const char *mode, Backend &backend) {
+    const Backend supported = detect_backend();
+    if (std::strcmp(mode, "auto") == 0) backend = supported;
+    else if (std::strcmp(mode, "scalar") == 0) backend = Backend::Scalar;
+    else if (std::strcmp(mode, "avx2") == 0 && supported >= Backend::Avx2) backend = Backend::Avx2;
+    else if (std::strcmp(mode, "avx512") == 0 && supported == Backend::Avx512) backend = Backend::Avx512;
+    else {
+        PyErr_SetString(PyExc_ValueError, "unknown or unsupported CPU backend");
+        return false;
+    }
+    return true;
+}
+
 PyObject *decode(PyObject *, PyObject *args) {
     PyObject *src, *tail, *dst;
     int w;
-    if (!PyArg_ParseTuple(args, "OiOO:decode", &src, &w, &tail, &dst)) return nullptr;
-    return decode_level<0>(src, w, tail, dst);
+    const char *mode = "auto";
+    if (!PyArg_ParseTuple(args, "OiOO|s:decode", &src, &w, &tail, &dst, &mode)) return nullptr;
+    Backend backend;
+    if (!select_backend(mode, backend)) return nullptr;
+    return decode_level<0>(src, w, tail, dst, 1, backend);
 }
 
 PyObject *apply_delta(PyObject *, PyObject *args) {
@@ -476,16 +539,8 @@ PyObject *apply_delta(PyObject *, PyObject *args) {
         PyErr_SetString(PyExc_ValueError, "threads must be an integer in 1..256");
         return nullptr;
     }
-    const Backend supported = detect_backend();
     Backend backend;
-    if (std::strcmp(mode, "auto") == 0) backend = supported;
-    else if (std::strcmp(mode, "scalar") == 0) backend = Backend::Scalar;
-    else if (std::strcmp(mode, "avx2") == 0 && supported >= Backend::Avx2) backend = Backend::Avx2;
-    else if (std::strcmp(mode, "avx512") == 0 && supported == Backend::Avx512) backend = Backend::Avx512;
-    else {
-        PyErr_SetString(PyExc_ValueError, "unknown or unsupported CPU backend");
-        return nullptr;
-    }
+    if (!select_backend(mode, backend)) return nullptr;
     if (direction == 1) return decode_level<1>(codes, w, tail, weights, int(threads), backend);
     if (direction == -1) return decode_level<-1>(codes, w, tail, weights, int(threads), backend);
     PyErr_SetString(PyExc_ValueError, "direction must be +1 or -1");
@@ -493,7 +548,7 @@ PyObject *apply_delta(PyObject *, PyObject *args) {
 }
 
 PyMethodDef methods[] = {
-    {"simd_backend", simd_backend, METH_NOARGS, "Return the best available CPU pair backend."},
+    {"simd_backend", simd_backend, METH_NOARGS, "Return the best available CPU decode and update backend."},
     {"apply_delta", apply_delta, METH_VARARGS, "Apply or undo one ladder level on uint16 weights."},
     {"decode", decode, METH_VARARGS, "Decode one 1/2/4/8-bit ladder level into an int16 buffer."},
     {"pack_level", pack_level, METH_VARARGS, "Pack one 1/2/4/8-bit ladder level."},

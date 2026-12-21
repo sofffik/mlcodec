@@ -213,11 +213,21 @@ class OnlineBatcher:
                 cancelled, self._pending = self._pending, []
                 self._counts["cancelled"] += len(cancelled)
             self._cv.notify_all()
+        # Future.cancel() invokes user callbacks. A BaseException from one
+        # callback must not strand the rest of the queue or its waiters.
+        failure = None
         for job in cancelled:
-            job.future.cancel()
-            job.future.set_running_or_notify_cancel()
+            try:
+                job.future.cancel()
+            except BaseException as exc:
+                if failure is None:
+                    failure = exc
+            finally:
+                job.future.set_running_or_notify_cancel()
         if wait and current_thread() is not self._thread:
             self._thread.join()
+        if failure is not None:
+            raise failure
 
     def __enter__(self):
         return self

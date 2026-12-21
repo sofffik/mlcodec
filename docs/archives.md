@@ -29,7 +29,8 @@ base while no one else is modifying the store.
 
 | Setting | Effect |
 |---|---|
-| Defaults | Keeps the original MLCVERS1 byte layout. Save the base checkpoint separately. |
+| Defaults | Uses MLCVERS1 with a base manifest and any missing 16-bit parameter names in the header. Save the base checkpoint separately. |
+| `legacy=True` | Writes the pre-0.5 header for byte compatibility. This omits the manifest and missing names. |
 | `include_pairs=True` | Appends direct streams with endpoints and the exclusive or shared policy. Use a 0.3.0 or newer reader. Older readers may reject trailing pair data. |
 | `sparse_file=True` | Seeks over long zero ranges. The logical bytes and digests are identical. Disk savings depend on the filesystem, data distribution and how the archive is copied. |
 
@@ -39,7 +40,6 @@ rebuilds CPU ranges for suitable single-level pairs while checking the
 pair. With `verify=False`, it still scans the selected pair in chunks to
 identify changed blocks. Set `sparse=False` to skip this analysis or
 `sparse=True` to request the [optional device index](cache.md#skip-unchanged-blocks).
-The file format is unchanged.
 An exclusive pair starts inactive. Call `prepare_pair` to stage it.
 
 In a separate filesystem test, eight synthetic partial fine-tunes each
@@ -48,6 +48,31 @@ Both archives contained exactly 13,882,018 logical bytes. The filesystem
 reported 13,885,440 bytes allocated for the regular file and 1,339,392 for
 the sparse one. Dense streams may save no disk space.
 
+## Verify the base model
+
+Two tensors can have the same flat values but different shapes. An
+unchanged FP32 bias can also change a model's output if a worker loads a
+different base. The original header only records the names, element
+counts, dtypes and combined checksum of the FP16 and BF16 parameters.
+
+Starting in 0.5.0, a default save adds a base manifest to the header. It
+records parameter shapes, tied parameter names, and the dtype and a
+16-byte BLAKE2b digest for every other base parameter, including unchanged
+FP32 values. The extra values are read in bounded chunks. Buffers and
+tokenizers remain the caller's responsibility.
+
+The loader checks the manifest whenever it is present, even with
+`verify=False` or `names=[]`. Set `strict_base=True` to require a manifest
+and reject older files. Otherwise older files still load with their
+original checks. For an upgrade, use a known-good base to load the old
+archive and save it again. Older readers can skip the new header fields,
+so use a current reader to enforce the additional checks.
+
+For partially populated checkpoints, `store.info(name)["missing"]`
+reports the number of omitted 16-bit parameters after reloading a new
+archive. Legacy files lack this information and report zero. Re-saving
+such a file cannot recover the original omissions.
+
 ## Load what a worker needs
 
 ```python
@@ -55,7 +80,8 @@ from mlcodec_versions import VersionStore
 
 host = VersionStore.load(
     fresh_cpu_base, "shops.mlcv",
-    names=["sales", "returns"], mapped=True, cache_bytes=512 << 20,
+    names=["sales", "returns"], mapped=True, strict_base=True,
+    cache_bytes=512 << 20,
 )
 print(host.pair_info())
 host.prepare_pair("sales", "returns")

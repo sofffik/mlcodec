@@ -68,6 +68,11 @@ building the deltas. Repeated sweeps can reuse them.
 
 ### Which feature should you try first?
 
+- **Two shops alternate on a CPU server.** Keep the smaller update and
+  the direct difference between shops with [CompactPair](docs/compact.md).
+  Either shop is one step from the other. One shop needs two steps to
+  return to the original. [Time the whole request](docs/cpu.md) to
+  choose how many CPU threads to dedicate to each stage.
 - **A shop has a small adapter.** [Import a compatible LoRA](docs/lora.md)
   and measure how much memory the merged version takes. Keep the smaller
   adapter for distribution if space is tight.
@@ -215,14 +220,35 @@ undoes the active delta. There is no second full 16-bit base buffer on the GPU.
 extra parameters such as FP32 norms, decoding scratch space, activations, KV
 caches and allocator overhead. The store also retains packed arrays in host RAM.
 
+### How much can two shops save on CPU?
+
+On a dedicated CPU worker the regular store retains both original deltas
+even while a direct pair is live. The [compact layout](docs/compact.md)
+retains the cheaper base edge. With 16-bit parameters only, the model
+and packed streams therefore cost
+
+$$
+M_{\mathrm{compact}} = W + \min(D_A,D_B) + D_{AB}.
+$$
+
+The saving over the regular store with the same shortcut is
+$\max(D_A,D_B)$. Compared with two full copies, the compact layout wins
+when $\min(D_A,D_B)+D_{AB}<W$. For [two FP16 pilots](docs/results.md),
+retaining the smaller base edge removed 332 MB. Constructing the compact
+model still requires temporary space. Release the source store and any
+other references to its model once the worker is ready.
+
 ### What gets faster?
 
 A pass over the working weights reads $2N$ bytes and writes $2N$ bytes.
 Going through the base moves $8N$ bytes of weight data. The direct kernel
 moves $4N$. Both paths also read the deltas. Auxiliary levels may need their own
 kernel launches and the direct path can keep two decoded overflow streams live.
-`verify=True` adds a checksum scan. Halving the traffic for the working buffer
-does **not** guarantee twice the speed.
+`verify=True` adds a checksum scan and comparisons for any extra parameters.
+The [CPU verification pass](docs/verification.md) groups values into 251
+columns before applying their repeating multipliers. This keeps the same two sums with
+small temporary storage. Total latency also depends on the prompt, the
+forward pass and queueing.
 
 For a batch of $q$ requests that share one switch taking $s$ milliseconds,
 the switch contributes $s/q$ milliseconds of GPU time per request on average.

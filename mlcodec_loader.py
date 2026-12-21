@@ -17,8 +17,10 @@ import numpy as np
 
 if __package__:
     from .mlcodec_versions import FORMAT, MAGIC, VersionError
+    from .mlcodec_writer import _base_manifest
 else:
     from mlcodec_versions import FORMAT, MAGIC, VersionError
+    from mlcodec_writer import _base_manifest
 
 
 def _validator(loader):
@@ -125,6 +127,7 @@ def _payload_size(v, store, *, pair=False):
 
 def _read_payloads(store, head, view, pos, validate, mapped, selected, verify, sparse):
     seen, pairs = set(), set()
+    parameters = {name for name, _, _, _ in store._layout}
     if not isinstance(head.get("pairs", []), list):
         raise VersionError("invalid pair directory")
     for is_pair, records in ((False, head["versions"]), (True, head.get("pairs", []))):
@@ -147,6 +150,11 @@ def _read_payloads(store, head, view, pos, validate, mapped, selected, verify, s
                 key = v.get("name")
                 if not _valid_name(key) or key in seen:
                     raise VersionError("reserved or duplicate version name")
+                missing = v.get("missing", [])
+                if (not isinstance(missing, list)
+                        or not all(isinstance(k, str) and k in parameters for k in missing)
+                        or len(set(missing)) != len(missing)):
+                    raise VersionError("invalid missing parameter names")
                 seen.add(key)
                 wanted = selected is None or key in selected
             if wanted:
@@ -166,10 +174,13 @@ def _read_payloads(store, head, view, pos, validate, mapped, selected, verify, s
         raise VersionError(f"unknown version names: {selected - seen!r}")
 
 
-def load_versions(cls, model, path, verify=True, *, loader="auto", mapped=False, names=None, sparse="auto", **store_kwargs):
+def load_versions(cls, model, path, verify=True, *, loader="auto", mapped=False, names=None,
+                  sparse="auto", strict_base=False, **store_kwargs):
     """Read selected records. In mapped mode the file must stay immutable for the store's lifetime."""
     if type(mapped) is not bool:
         raise VersionError("mapped must be a boolean")
+    if type(strict_base) is not bool:
+        raise VersionError("strict_base must be a boolean")
     if isinstance(names, (str, bytes)):
         raise VersionError("names must be a collection of version names")
     try:
@@ -188,6 +199,8 @@ def load_versions(cls, model, path, verify=True, *, loader="auto", mapped=False,
         buf = mmap.mmap(src.fileno(), 0, access=mmap.ACCESS_COPY if mapped else mmap.ACCESS_READ)
         with nullcontext(buf) if mapped else buf:
             head, pos = _header(buf)
+            if strict_base and "base_manifest" not in head:
+                raise VersionError("strict_base requires an archive with a base manifest")
             store = cls(model, **store_kwargs)
             store.loader_backend = "rust" if validate is not None else "python"
             store.mapped = mapped
@@ -196,6 +209,12 @@ def load_versions(cls, model, path, verify=True, *, loader="auto", mapped=False,
                 raise VersionError("the model's parameters differ from the saved base (names, sizes or types)")
             if head.get("base_check") != list(store.base_check):
                 raise VersionError("the model holds a DIFFERENT base than the one these versions were made against")
+            if "base_manifest" in head:
+                manifest = head["base_manifest"]
+                # An equal JSON value can still have the wrong type (e.g. true == 1).
+                if (manifest != _base_manifest(store)
+                        or not all(_natural(d) for shape in manifest["shapes"].values() for d in shape)):
+                    raise VersionError("base manifest mismatch (parameter shapes, ties or extra weights)")
             with memoryview(buf) as view:
                 _read_payloads(store, head, view, pos, validate, mapped, selected, verify, sparse)
     if verify:

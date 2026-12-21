@@ -81,7 +81,7 @@ def test_legacy_archive_is_private_and_lives_until_last_view(tmp_path, backend):
         host.add(name, state(name))
     assert host.info("whole")["ladder"] == "whole"
     host.add_pair("a", "whole")
-    host.save(path)
+    host.save(path, legacy=True)
     assert "pairs" not in split_archive(path)[0]
     saved = path.read_bytes()
     store = VersionStore.load(model(), path, mapped=True, loader=backend)

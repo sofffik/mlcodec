@@ -67,7 +67,7 @@ def test_legacy_bytes_and_load(tmp_path, monkeypatch, empty):
     path = tmp_path / "версии.mlcv"
     path.write_bytes(b"old content" * 2048)
     path.chmod(0o640)
-    store.save(path)
+    store.save(path, legacy=True)
     assert path.read_bytes() == _legacy_bytes(store)
     if os.name != "nt":
         assert stat.S_IMODE(path.stat().st_mode) == 0o640

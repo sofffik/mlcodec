@@ -57,9 +57,125 @@ def test_mixed_names_base_first_small_batches_and_order():
     requests = [(0, "a"), ("B", "b"), (None, "c"), (0, "d"), (0, "e"), ("B", "f")]
     assert q.run(requests) == requests
     assert calls == [(None, ["c"]), (0, ["a", "d"]), (0, ["e"]), ("B", ["b", "f"])]
-    assert store.calls == [(0, True), ("B", True)]
+    assert store.calls == [(None, True), (0, True), ("B", True)]
+    assert q.switches == 2  # Verification of the active base is not a switch.
     assert q.run([("C", 7), ("B", 8), (None, 9)]) == [("C", 7), ("B", 8), (None, 9)]
     assert store.calls[-2:] == [("C", True), (None, True)]
+
+
+def _make_store(*pairs, shifts=(3, 4, 5, 6), names="ABCDE", limit=2100):
+    import torch
+    from mlcodec_versions import VersionStore
+
+    model = torch.nn.Linear(64, 64, bias=False, dtype=torch.float16).eval()
+    model.weight.data.fill_(1)
+    store = VersionStore(model, cache_bytes=limit)
+    for name, shift in zip(names, shifts):
+        w = model.weight.detach().clone()
+        w.view(torch.int16).add_(shift)
+        store.add(name, {"weight": w})
+    for left, right in pairs:
+        store.add_pair(left, right)
+    store.use(names[0])
+    return store
+
+
+@pytest.mark.parametrize("route,expected,via,direct", [
+    ("arrival", "ABCD", 3, 0),
+    ("pairs", "ACBD", 1, 2),
+])
+def test_pair_routing_uses_real_cache_and_preserves_answers(route, expected, via, direct):
+    import torch
+
+    store = _make_store("AC", "BD")
+    calls = []
+
+    def predict(model, payloads):
+        calls.append(store.current)
+        weight = model.weight.view(torch.int16)[0, 0].item()
+        return [(weight, x) for x in payloads]
+
+    jobs = list(zip("BCADACBD", range(8)))
+    batcher = VersionBatcher(store, predict, route_policy=route, verify=True)
+    result = batcher.run(jobs)
+    assert result == [(15360 + 3 + "ABCD".index(key), x) for key, x in jobs]
+    assert calls == list(expected)
+    assert store.current == "D"
+    assert store.cache_info()["via_base"] == via
+    assert store.cache_info()["pair_switches"] == direct
+    assert (batcher.switches, batcher.batches, batcher.requests) == (3, 4, 8)
+
+
+def test_preserve_final_group_between_windows_and_handle_mixed_names():
+    store = _make_store(("A", 0), names=("A", "B", 0))
+    calls = []
+
+    def record(model, payloads):
+        calls.append(store.current)
+        return [(store.current, x) for x in payloads]
+
+    # The original final group is the base, which should run first next window.
+    jobs = list(zip(("A", "B", 0, None, 0, "A", None, "B"), range(8)))
+    batcher = VersionBatcher(store, record, lookahead=4, route_policy="pairs")
+    assert batcher.run(jobs) == jobs
+    assert calls == ["A", 0, "B", None, None, 0, "A", "B"]
+    assert batcher.switches == 6
+
+
+def test_pair_policy_falls_back_on_equal_or_more_expensive_routes():
+    from mlcodec_serving import prepare_serving
+
+    for store, names in [
+        (_make_store("AC", "CD"), "ABCD"),  # equal-cost candidate ACBD
+        (_make_store("AC", "BD", limit=None), "ABCD"),  # all switches fit
+        (_make_store("AC", "BD", limit=4200), "ABCD"),  # all switches fit
+        (_make_store("AC", shifts=(0, 3, 1, 4, 5), limit=3200), "ABCDE"),  # ACBDE adds a pass
+        (prepare_serving(_make_store("AC", "BD"), "ABCD", max_pairs=0), "ABCD"),
+        (Store(), "ABC"),
+    ]:
+        calls = []
+
+        def record(model, payloads):
+            calls.append(store.current)
+            return payloads
+
+        batcher = VersionBatcher(store, record, route_policy="pairs")
+        assert batcher.run(zip(names, names)) == list(names)
+        assert calls == list(names)
+
+
+@pytest.mark.parametrize("bad", ["pair", None, True, []])
+def test_invalid_route_policy(bad):
+    with pytest.raises(ValueError, match="route_policy"):
+        VersionBatcher(Store(), infer, route_policy=bad)
+
+
+def test_invalid_current_model_cannot_reach_callback():
+    store = Store()
+
+    def reject():
+        raise RuntimeError("invalid state")
+
+    store._require_valid = reject
+    q = VersionBatcher(store, lambda *args: pytest.fail("inference ran"))
+    with pytest.raises(RuntimeError, match="invalid state"):
+        q.run([(None, 123)])
+    assert q.requests == q.batches == q.switches == 0
+
+
+def test_real_current_weights_are_verified_before_inference():
+    from mlcodec_versions import VersionError
+
+    store = _make_store()
+    store.flat[0] = 0
+    q = VersionBatcher(store, lambda *args: pytest.fail("inference ran"), verify=True)
+    with pytest.raises(VersionError):
+        q.run([("A", 123)])
+    assert q.requests == q.batches == q.switches == 0
+
+    # A second batcher cannot reuse this damaged version with checks off.
+    with pytest.raises(VersionError):
+        VersionBatcher(store, lambda *args: pytest.fail("inference ran")).run([("A", 123)])
 
 
 def test_bounded_read_ahead_and_no_starvation():

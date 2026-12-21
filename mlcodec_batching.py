@@ -6,6 +6,11 @@ from itertools import islice
 from threading import Lock
 from weakref import WeakKeyDictionary
 
+if __package__:
+    from .mlcodec_versions import VersionStore
+else:
+    from mlcodec_versions import VersionStore
+
 __all__ = ["VersionBatcher"]
 
 # All batchers attached to the same store share a guard. Keep it outside the
@@ -14,25 +19,69 @@ _guards = WeakKeyDictionary()
 _registry_lock = Lock()
 
 
+def _pair_order(store, order):
+    """Preserve the last group and use direct pairs only if fewer passes suffice."""
+    if (len(order) < 3 or not isinstance(store, VersionStore)
+            or store.cache_bytes is None or not store._pairs):
+        return order
+
+    def via_base(route):
+        # Both orders visit exactly the same groups with the live version
+        # first when requested. Only the extra passes through the base differ.
+        source = store.current
+        extra = 0
+        for target in route:
+            if (source != target and source is not None and target is not None
+                    and frozenset((source, target)) not in store._pairs
+                    and store.versions[source]["size"] + store.versions[target]["size"] > store.cache_bytes):
+                extra += 1
+            source = target
+        return extra
+
+    original = via_base(order)
+    if not original:
+        return order
+
+    # Greedy search within the input window. Break ties by first appearance
+    # so numeric names, string names and the base need no shared ordering.
+    remaining = dict.fromkeys(order[:-1])
+    candidate = []
+    source = store.current
+    while remaining:
+        if source not in remaining:
+            source = next((name for name in remaining if frozenset((source, name)) in store._pairs),
+                          next(iter(remaining)))
+        candidate.append(source)
+        del remaining[source]
+    candidate.append(order[-1])
+    return candidate if via_base(candidate) < original else order
+
+
 class VersionBatcher:
     """Serve (version, payload) pairs, returning results in input order.
 
     infer(model, payloads) must finish the batch on the selected weights and
     return one result per payload, in order. Only submit independent requests.
     Pass a finite queue snapshot or an iterable that can supply a whole window.
+    route_policy="pairs" can reorder groups to reduce passes through the base
+    on a VersionStore with a bounded cache.
     """
 
-    def __init__(self, store, infer, *, lookahead=32, max_batch_size=8, verify=False):
+    def __init__(self, store, infer, *, lookahead=32, max_batch_size=8, verify=False,
+                 route_policy="arrival"):
         for key, value in (("lookahead", lookahead), ("max_batch_size", max_batch_size)):
             if type(value) is not int or value <= 0:
                 raise ValueError(f"{key} must be a positive integer")
         if not callable(infer):
             raise TypeError("infer must be a synchronous callable")
+        if not isinstance(route_policy, str) or route_policy not in ("arrival", "pairs"):
+            raise ValueError("route_policy must be 'arrival' or 'pairs'")
         self._store = store
         self._infer = infer
         self.lookahead = lookahead
         self.max_batch_size = max_batch_size
         self.verify = verify
+        self.route_policy = route_policy
         self.switches = self.batches = self.requests = 0
         with _registry_lock:
             # A ServingPolicy and its underlying mutable store share ownership.
@@ -71,17 +120,25 @@ class VersionBatcher:
                 raise ValueError(f"unknown version {name!r} at window index {index}")
             groups.setdefault(name, []).append((index, payload))
 
-        # Start on the live version if possible. Every other group follows
-        # first appearance order, even when names have different types.
+        # Start on the live version if possible.
         order = list(groups)
         if store.current in groups:
             order.remove(store.current)
             order.insert(0, store.current)
+        if self.route_policy == "pairs":
+            order = _pair_order(store, order)
         results = [None] * len(window)
         for name in order:
-            if store.current != name:
+            changed = store.current != name
+            if changed or self.verify:
                 store.use(name, verify=self.verify)
-                self.switches += 1
+                self.switches += int(changed)
+            else:
+                # A failed switch can invalidate the model even when the
+                # requested name still matches the active version.
+                require_valid = getattr(getattr(store, "_batch_owner", store), "_require_valid", None)
+                if require_valid is not None:
+                    require_valid()
             group = groups[name]
             for start in range(0, len(group), self.max_batch_size):
                 batch = group[start:start + self.max_batch_size]

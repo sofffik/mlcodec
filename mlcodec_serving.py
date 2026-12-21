@@ -10,10 +10,10 @@ import torch
 
 if __package__:
     from .mlcodec_planner import plan_switches
-    from .mlcodec_versions import VersionError, _checksum_dev
+    from .mlcodec_versions import VersionError
 else:
     from mlcodec_planner import plan_switches
-    from mlcodec_versions import VersionError, _checksum_dev
+    from mlcodec_versions import VersionError
 
 __all__ = ["prepare_serving", "ServingPolicy"]
 
@@ -109,14 +109,15 @@ class ServingPolicy:
     @torch.inference_mode()
     def use(self, name, verify=False):
         """Select a resident replica or switch the one mutable working model."""
+        self._store._require_valid()
         if self._predictions is not None:
             guess = self._predictions.get(self.current)
         if name in self._replicas:
             model, flat = self._replicas[name]
-            if verify:
-                check = self._store.base_check if name is None else self.versions[name]["check"]
-                if _checksum_dev(flat) != tuple(check):
-                    raise VersionError(f"replica {name!r} checksum mismatch")
+            if verify and not self._store._matches(name, model, flat):
+                if self._active is not None and self._active[0] == name:
+                    self._active = None
+                raise VersionError(f"replica {name!r} checksum mismatch")
             self._active = (name, model)
         else:
             self._store.use(name, verify=verify)

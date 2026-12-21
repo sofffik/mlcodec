@@ -36,8 +36,9 @@ assert (worker.switches, worker.batches, worker.requests) == (3, 3, 6)
 
 - Submit pairs of `(version, payload)`. Use `None` for base weights. Each
   window holds at most `lookahead` requests. The current version runs first if
-  requested. The others follow their first appearance. Within each group the
-  input order stays intact. Each callback gets at most `max_batch_size` inputs.
+  requested. With the default `route_policy="arrival"`, the others follow
+  their first appearance. Within each group the input order stays intact.
+  Each callback gets at most `max_batch_size` inputs.
 - The worker finishes every group before reading the next window. At most
   `lookahead - 1` other requests in that window can go ahead of any request.
   A busy version in later windows cannot starve an earlier one. Set
@@ -51,6 +52,42 @@ assert (worker.switches, worker.batches, worker.requests) == (3, 3, 6)
 - Counters accumulate across calls. `switches` counts successful changes of
   selected version. A memory-limited store may internally pass through the
   base. `batches` and `requests` count completed callbacks and their inputs.
+- `verify=True` checks the weights before each version group, including
+  a group that uses the already active model. Checking the current version
+  leaves the switch count unchanged. Verification takes extra time.
+
+## Make use of existing direct pairs
+
+For a [bounded cache](cache.md), try
+`VersionBatcher(store, predict, route_policy="pairs")`. The batcher tries
+to follow direct pairs in the window. It keeps the last group from the
+default order so that the next window starts on the same weights. It
+accepts a new order only when that order needs fewer passes through the
+base. It creates no new pairs and reads no additional requests.
+
+Consider a worker on A with direct pairs A ↔ C and B ↔ D. The cache fits
+each separate delta and either direct pair. Every other switch between
+versions needs two passes because the endpoint deltas exceed the cache
+when combined. A window with groups A, B, C and D can use both shortcuts.
+
+| Policy | Group order | Direct switches | Switches via base | Weight passes |
+|---|---|---:|---:|---:|
+| `arrival` | A B C D | 0 | 3 | 6 |
+| `pairs` | A C B D | 2 | 1 | 4 |
+
+A fused switch also takes one pass. If all endpoints fit, both policies
+keep the default order. The same fallback applies to serving policies
+with replicas, compact pairs and stores without route information. The
+search considers only the distinct groups in a window and takes at most
+quadratic time in their count.
+
+Run [the CPU benchmark](../benchmarks/batching.py) with
+`python benchmarks/batching.py`. It checks 32 answers from a synthetic
+FP16 linear layer against independent outputs in the original request
+order. It reports the median time per window and cache counters for
+each policy. In this example cache misses increase from three to four
+even as weight passes fall. Measure latency on your own workload,
+especially when cache misses lead to device transfers.
 
 ## Keep a batch on one set of weights
 

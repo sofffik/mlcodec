@@ -1,0 +1,538 @@
+{
+  "cpu": "AMD EPYC 9V74",
+  "regular_0.4.0_bf16": {
+    "environment": {
+      "python": "3.12.16",
+      "torch": "2.10.0+cpu",
+      "transformers": "4.57.3",
+      "machine": "x86_64",
+      "device": "cpu",
+      "simd": "avx512",
+      "switch_threads": 4
+    },
+    "workload": {
+      "base": "models/SmolLM2-360M",
+      "a": "models/smollm2-360m-e2-pilot-lr1e-5",
+      "b": "models/smollm2-360m-e2-pilot-lr5e-5",
+      "dtype": "bfloat16",
+      "seed": 17,
+      "prompt_length": 32,
+      "compact": false,
+      "streaming_pack": true,
+      "thread_order": [
+        4,
+        4
+      ],
+      "warmup_cycles_per_block": 1,
+      "measured_cycles_per_block": 4
+    },
+    "measurement": "Each block alternates A to B and B to A. TTFT starts before switching and ends at the first greedy token. Prefill includes token selection. Input IDs are ready. Working plus packed bytes excludes reference models, buffers, extra copies and scratch.",
+    "storage": {
+      "source_delta_bytes": {
+        "a": 91008798,
+        "b": 158829718
+      },
+      "pair_bytes": 211446724,
+      "source_packed_bytes": 461285240,
+      "weight_bytes": 723642240,
+      "packed_bytes": 461285240,
+      "working_plus_packed_bytes": 1184927480
+    },
+    "results": {
+      "4": {
+        "verified": true,
+        "same_logits_as_first_setting": true,
+        "tokens": {
+          "a": 30,
+          "b": 30
+        },
+        "switch": {
+          "p50_ms": 464.3271775,
+          "p95_ms": 756.766833,
+          "samples": 16
+        },
+        "prefill": {
+          "p50_ms": 254.1893485,
+          "p95_ms": 647.7369425,
+          "samples": 16
+        },
+        "ttft": {
+          "p50_ms": 753.257296,
+          "p95_ms": 1355.57179475,
+          "samples": 16
+        }
+      }
+    }
+  },
+  "regular_0.5.0_bf16": {
+    "environment": {
+      "python": "3.12.16",
+      "torch": "2.10.0+cpu",
+      "transformers": "4.57.3",
+      "machine": "x86_64",
+      "device": "cpu",
+      "simd": "avx512",
+      "switch_threads": 4
+    },
+    "workload": {
+      "base": "models/SmolLM2-360M",
+      "a": "models/smollm2-360m-e2-pilot-lr1e-5",
+      "b": "models/smollm2-360m-e2-pilot-lr5e-5",
+      "dtype": "bfloat16",
+      "seed": 17,
+      "prompt_length": 32,
+      "compact": false,
+      "streaming_pack": true,
+      "thread_order": [
+        4,
+        4
+      ],
+      "warmup_cycles_per_block": 1,
+      "measured_cycles_per_block": 4
+    },
+    "measurement": "Each block alternates A to B and B to A. TTFT starts before switching and ends at the first greedy token. Prefill includes token selection. Input IDs are ready. Working plus packed bytes excludes reference models, buffers, extra copies and scratch.",
+    "storage": {
+      "source_delta_bytes": {
+        "a": 91008798,
+        "b": 158829718
+      },
+      "pair_bytes": 211446724,
+      "source_packed_bytes": 461285240,
+      "weight_bytes": 723642240,
+      "packed_bytes": 461285240,
+      "working_plus_packed_bytes": 1184927480
+    },
+    "results": {
+      "4": {
+        "verified": true,
+        "same_logits_as_first_setting": true,
+        "tokens": {
+          "a": 30,
+          "b": 30
+        },
+        "switch": {
+          "p50_ms": 59.884105500000004,
+          "p95_ms": 99.3737405,
+          "samples": 16
+        },
+        "prefill": {
+          "p50_ms": 262.45142899999996,
+          "p95_ms": 3603.4857782500003,
+          "samples": 16
+        },
+        "ttft": {
+          "p50_ms": 362.5961325,
+          "p95_ms": 3667.333162,
+          "samples": 16
+        }
+      }
+    }
+  },
+  "compact_0.5.0_fp16": {
+    "environment": {
+      "python": "3.12.16",
+      "torch": "2.10.0+cpu",
+      "transformers": "4.57.3",
+      "machine": "x86_64",
+      "device": "cpu",
+      "simd": "avx512",
+      "switch_threads": 4
+    },
+    "workload": {
+      "base": "models/SmolLM2-360M",
+      "a": "models/smollm2-360m-e2-pilot-lr1e-5",
+      "b": "models/smollm2-360m-e2-pilot-lr5e-5",
+      "dtype": "float16",
+      "seed": 17,
+      "prompt_length": 32,
+      "compact": true,
+      "streaming_pack": true,
+      "thread_order": [
+        1,
+        4,
+        4,
+        1
+      ],
+      "warmup_cycles_per_block": 1,
+      "measured_cycles_per_block": 4
+    },
+    "measurement": "Each block alternates A to B and B to A. TTFT starts before switching and ends at the first greedy token. Prefill includes token selection. Input IDs are ready. Working plus packed bytes excludes reference models, buffers, extra copies and scratch.",
+    "storage": {
+      "source_delta_bytes": {
+        "a": 236842741,
+        "b": 332053222
+      },
+      "pair_bytes": 376992092,
+      "source_packed_bytes": 945888055,
+      "compact": {
+        "anchor": "a",
+        "anchor_bytes": 236842741,
+        "pair_bytes": 376992092,
+        "original_bytes": 945888055,
+        "packed_bytes": 613834833,
+        "weight_bytes": 723642240,
+        "extra_bytes": 0,
+        "buffer_bytes": 64,
+        "run_bytes": 0,
+        "total_bytes": 1337477137
+      },
+      "weight_bytes": 723642240,
+      "packed_bytes": 613834833,
+      "working_plus_packed_bytes": 1337477073
+    },
+    "results": {
+      "1": {
+        "verified": true,
+        "same_logits_as_first_setting": true,
+        "tokens": {
+          "a": 30,
+          "b": 30
+        },
+        "switch": {
+          "p50_ms": 59.6866665,
+          "p95_ms": 105.91813074999999,
+          "samples": 16
+        },
+        "prefill": {
+          "p50_ms": 1215.3228885,
+          "p95_ms": 1509.5522102500001,
+          "samples": 16
+        },
+        "ttft": {
+          "p50_ms": 1291.267398,
+          "p95_ms": 1574.694089,
+          "samples": 16
+        }
+      },
+      "4": {
+        "verified": true,
+        "same_logits_as_first_setting": true,
+        "tokens": {
+          "a": 30,
+          "b": 30
+        },
+        "switch": {
+          "p50_ms": 44.709083,
+          "p95_ms": 117.85465775,
+          "samples": 16
+        },
+        "prefill": {
+          "p50_ms": 424.768319,
+          "p95_ms": 759.0751552500001,
+          "samples": 16
+        },
+        "ttft": {
+          "p50_ms": 461.94606,
+          "p95_ms": 811.1116625,
+          "samples": 16
+        }
+      }
+    }
+  },
+  "compact_0.5.0_bf16": {
+    "environment": {
+      "python": "3.12.16",
+      "torch": "2.10.0+cpu",
+      "transformers": "4.57.3",
+      "machine": "x86_64",
+      "device": "cpu",
+      "simd": "avx512",
+      "switch_threads": 4
+    },
+    "workload": {
+      "base": "models/SmolLM2-360M",
+      "a": "models/smollm2-360m-e2-pilot-lr1e-5",
+      "b": "models/smollm2-360m-e2-pilot-lr5e-5",
+      "dtype": "bfloat16",
+      "seed": 17,
+      "prompt_length": 32,
+      "compact": true,
+      "streaming_pack": true,
+      "thread_order": [
+        4,
+        4
+      ],
+      "warmup_cycles_per_block": 1,
+      "measured_cycles_per_block": 4
+    },
+    "measurement": "Each block alternates A to B and B to A. TTFT starts before switching and ends at the first greedy token. Prefill includes token selection. Input IDs are ready. Working plus packed bytes excludes reference models, buffers, extra copies and scratch.",
+    "storage": {
+      "source_delta_bytes": {
+        "a": 91008798,
+        "b": 158829718
+      },
+      "pair_bytes": 211446724,
+      "source_packed_bytes": 461285240,
+      "compact": {
+        "anchor": "a",
+        "anchor_bytes": 91008798,
+        "pair_bytes": 211446724,
+        "original_bytes": 461285240,
+        "packed_bytes": 302455522,
+        "weight_bytes": 723642240,
+        "extra_bytes": 0,
+        "buffer_bytes": 64,
+        "run_bytes": 0,
+        "total_bytes": 1026097826
+      },
+      "weight_bytes": 723642240,
+      "packed_bytes": 302455522,
+      "working_plus_packed_bytes": 1026097762
+    },
+    "results": {
+      "4": {
+        "verified": true,
+        "same_logits_as_first_setting": true,
+        "tokens": {
+          "a": 30,
+          "b": 30
+        },
+        "switch": {
+          "p50_ms": 58.546473500000005,
+          "p95_ms": 79.922499,
+          "samples": 16
+        },
+        "prefill": {
+          "p50_ms": 112.869137,
+          "p95_ms": 369.07559475,
+          "samples": 16
+        },
+        "ttft": {
+          "p50_ms": 172.18070799999998,
+          "p95_ms": 449.48092575,
+          "samples": 16
+        }
+      }
+    }
+  },
+  "alternating_decoders": {
+    "description": "Alternating 0.4.0 and 0.5.0 _switch_cpu and matching compiled extensions on one 0.5.0 store, BF16, four threads for each stage. Timings in ms. Checksums measured separately on one thread.",
+    "verified": true,
+    "samples": {
+      "0.4.0": {
+        "switch": [
+          502.61696,
+          591.38283,
+          539.57516,
+          584.73803,
+          555.95397,
+          675.35349,
+          593.48097,
+          491.49122,
+          706.26735,
+          470.58108,
+          464.04687,
+          461.44549,
+          450.31325,
+          665.84109,
+          550.87163,
+          578.38586,
+          611.99138,
+          614.40798,
+          682.2015,
+          503.3714,
+          836.3573,
+          379.06641,
+          396.60653,
+          412.45752,
+          452.22192,
+          720.14398,
+          512.57887,
+          438.65049,
+          760.38565,
+          481.32685,
+          612.27287,
+          445.96816
+        ],
+        "prefill": [
+          257.40857,
+          205.94998,
+          356.97126,
+          416.49687,
+          395.1789,
+          298.72003,
+          437.29488,
+          178.67641,
+          459.68915,
+          159.68355,
+          171.97942,
+          500.44529,
+          181.3802,
+          170.7958,
+          293.25732,
+          248.79369,
+          299.48538,
+          427.32352,
+          406.97435,
+          189.52387,
+          198.5856,
+          141.01832,
+          154.11549,
+          553.52056,
+          185.44525,
+          402.52369,
+          854.73938,
+          304.01929,
+          414.16268,
+          431.09615,
+          181.75807,
+          179.23676
+        ],
+        "ttft": [
+          760.02553,
+          797.3328,
+          896.54642,
+          1001.23491,
+          951.13287,
+          974.07352,
+          1030.77585,
+          670.16763,
+          1165.9565,
+          630.26463,
+          636.02628,
+          961.89078,
+          631.69345,
+          836.63689,
+          844.12896,
+          827.17955,
+          911.47676,
+          1041.7315,
+          1089.17585,
+          692.89527,
+          1034.9429,
+          520.08472,
+          550.72202,
+          965.97808,
+          637.66716,
+          1122.66767,
+          1367.31826,
+          742.66978,
+          1174.54833,
+          912.423,
+          794.03094,
+          625.20492
+        ]
+      },
+      "0.5.0": {
+        "switch": [
+          45.31853,
+          48.45854,
+          63.08169,
+          60.13874,
+          62.25942,
+          59.14947,
+          56.47111,
+          66.69929,
+          49.32044,
+          59.96558,
+          70.09611,
+          50.29803,
+          54.70827,
+          46.78523,
+          46.18889,
+          54.10184,
+          54.13105,
+          64.90129,
+          41.29214,
+          55.51923,
+          52.8154,
+          62.79956,
+          53.69985,
+          56.1943,
+          54.04849,
+          54.13987,
+          72.44068,
+          61.55845,
+          61.32457,
+          67.17297,
+          50.67081,
+          50.62944
+        ],
+        "prefill": [
+          150.24156,
+          529.89807,
+          470.67799,
+          386.69808,
+          434.58329,
+          349.06938,
+          183.87295,
+          205.1989,
+          172.4522,
+          148.27131,
+          150.96173,
+          187.25007,
+          171.4734,
+          184.34095,
+          419.1168,
+          332.14099,
+          262.74896,
+          244.82127,
+          200.87427,
+          172.66686,
+          145.91747,
+          167.90236,
+          182.54511,
+          179.02344,
+          193.78328,
+          173.07107,
+          227.11508,
+          406.71271,
+          1206.20244,
+          663.63535,
+          183.48956,
+          537.64907
+        ],
+        "ttft": [
+          195.56009,
+          578.35661,
+          533.75968,
+          446.83682,
+          496.84271,
+          408.21885,
+          240.34405,
+          271.89819,
+          221.77264,
+          208.2369,
+          221.05785,
+          237.54809,
+          226.18166,
+          231.12618,
+          465.30569,
+          386.24283,
+          316.88001,
+          309.72256,
+          242.16641,
+          228.18609,
+          198.73287,
+          230.70192,
+          236.24496,
+          235.21774,
+          247.83177,
+          227.21094,
+          299.55576,
+          468.27116,
+          1267.52701,
+          730.80832,
+          234.16037,
+          588.27851
+        ]
+      }
+    },
+    "checksum": {
+      "0.4.0": [
+        1784.81905,
+        1978.2965,
+        2151.5953,
+        2288.42561,
+        2099.59082
+      ],
+      "0.5.0": [
+        172.32697,
+        188.70494,
+        180.31233,
+        187.86581,
+        172.66181
+      ]
+    }
+  }
+}

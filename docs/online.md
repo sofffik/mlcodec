@@ -81,7 +81,16 @@ requests. A stateful callback must leave the model safe for further work.
 Keep completion callbacks short. Waiting for another result from the same
 worker inside a callback can deadlock it.
 
+Use `verify=True` to check the selected weights before every batch, even if
+the previous batch requested the same version. Verification adds latency.
+
 Use a context manager or call `close()` to drain accepted jobs and join the
 worker. `close(wait=False, cancel_pending=True)` cancels waiting requests
 and lets active inference finish in the background. An exceptional context
 exit cancels queued jobs and waits for active inference.
+
+Cancelling a future runs its completion callbacks. If a callback raises
+`asyncio.CancelledError` or another exception that escapes `Future.cancel()`,
+`close(cancel_pending=True)` finishes cancelling the rest of the queue and
+notifies all waiters before propagating the first such error. The usual
+`wait` setting still applies to active work.

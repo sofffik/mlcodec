@@ -64,6 +64,30 @@ def _bits_np(t):                             # a 16-bit tensor -> host uint16 co
     return t.detach().reshape(-1).contiguous().view(torch.int16).cpu().numpy().view(np.uint16)
 
 
+def _byte_view(flat):
+    # PyTorch treats a singleton with stride > 1 as contiguous. Reinterpreting
+    # as bytes nevertheless requires a unit stride, even for one element.
+    if flat.stride(0) != 1:
+        flat = flat.clone(memory_format=torch.contiguous_format)
+    return flat.view(torch.uint8)
+
+
+def _same_bits(left, right):
+    """Exact equality for stored extras, including signed zeroes and NaNs."""
+    if left.shape != right.shape or left.dtype != right.dtype:
+        return False
+    left, right = left.detach(), right.detach()
+    if left.is_contiguous() and right.is_contiguous() and left.device == right.device:
+        return torch.equal(_byte_view(left.view(-1)), _byte_view(right.view(-1)))
+    # Slice both inputs at identical boundaries even if their strides differ.
+    if left.numel() <= CH:
+        return torch.equal(_byte_view(left.reshape(-1)), _byte_view(right.to(left.device).reshape(-1)))
+    step = max(1, CH // (left.numel() // left.size(0)))
+    if step == 1:
+        return all(_same_bits(left[i], right[i]) for i in range(left.size(0)))
+    return all(_same_bits(left[i:i + step], right[i:i + step]) for i in range(0, left.size(0), step))
+
+
 def _cost(n, counts, ws):
     """bytes of a ladder: counts[w] = number of values a w-bit stream cannot hold"""
     if ws == (16,):
@@ -142,16 +166,19 @@ def _unpack_codes(codes, n, w):
     return c[:n].astype(np.int32)
 
 
+_WEIGHTS = np.arange(1, 252, dtype=np.uint64)
+
+
 def _checksum_np(u16, start):
-    """(sum of values, sum of value * (index mod 251 + 1)) over a uint16 run that starts at global index `start`"""
-    s1 = s2 = 0
-    for i in range(0, u16.size, CH):
-        x = u16[i:i + CH]
-        idx = np.arange(start + i, start + i + x.size, dtype=np.int64)
-        idx %= 251
-        idx += 1
-        s1 += int(x.sum()); s2 += int((x * idx).sum())
-    return s1, s2
+    """Compute the two MLCVERS1 sums using just 251 column accumulators."""
+    # Each column has a constant positional multiplier. Rotate the factors
+    # for a tile that starts partway through the 251-element period.
+    stop = u16.size // 251 * 251
+    columns = u16[:stop].reshape(-1, 251).sum(axis=0, dtype=np.uint64)
+    columns[:u16.size - stop] += u16[stop:]
+    offset = start % 251
+    weights = np.roll(_WEIGHTS, -offset) if offset else _WEIGHTS
+    return int(columns.sum()), int(columns @ weights)
 
 
 def _analyze(base, ver, out, start):
@@ -169,6 +196,8 @@ def _analyze(base, ver, out, start):
 
 
 def _checksum_dev(flat):
+    if flat.device.type == "cpu":
+        return _checksum_np(_bits_np(flat), 0)
     # Bound verification scratch on CUDA and wait for both totals only once.
     totals = torch.zeros(2, device=flat.device, dtype=torch.int64)
     for i in range(0, flat.numel(), CH):
@@ -355,7 +384,34 @@ def _validate_sparse(sparse):
         raise VersionError("sparse must be a boolean or 'auto'")
 
 
+def _apply_nested(raw, rec, direction):
+    """Decode only nested exceptions and update live weights in the native loop."""
+    width, n, codes, offsets = rec["levels"][0]
+    per = 8 // width
+    for start in range(0, n, CH):
+        end = min(n, start + CH)
+        left = int(offsets[start // BLK])
+        right = int(offsets[end // BLK]) if end < n else rec["levels"][1][1]
+        tail = _decode_span(rec, 1, left, right)
+        packed = codes[start // per:(end + per - 1) // per]
+        _native.apply_delta(raw[start:end], packed, width, tail, direction)
+
+
+def _is_unchanged(rec):
+    # In a validated 1-bit stream only exceptions can encode nonzero values.
+    if rec is None:
+        return True
+    levels = rec["levels"]
+    return levels[0][0] == 1 and (levels[1][1] if len(levels) > 1 else rec["top"].size) == 0
+
+
 def _switch_cpu(flat, before, after):
+    if _is_unchanged(before):
+        before = None
+    if _is_unchanged(after):
+        after = None
+    if before is None and after is None:
+        return
     n = flat.numel()
     raw = flat.numpy().view(np.uint16)
     if (before is None) != (after is None):
@@ -363,7 +419,9 @@ def _switch_cpu(flat, before, after):
         levels = rec["levels"]
         if "runs" in rec:
             return apply_runs(raw, rec, 1 if before is None else -1, _native, _decode_chunk)
-        if len(levels) == 1 and levels[0][0] != 16 and hasattr(_native, "apply_delta"):
+        if levels[0][0] != 16 and hasattr(_native, "apply_delta"):
+            if len(levels) > 1:
+                return _apply_nested(raw, rec, 1 if before is None else -1)
             width, _, codes, _ = levels[0]
             threads = rec.get("cpu_threads", 1)
             extra = (threads,) if threads > 1 and hasattr(_native, "simd_backend") else ()
@@ -472,6 +530,7 @@ class VersionStore:
                 self._other[name] = p
         if not off: raise VersionError("the model has no bfloat16 / float16 values")
         self.device = dev; self.n = off
+        self._spec = {key: (p.shape, p.dtype) for key, p, _, _ in self._layout}
         flat = torch.empty(off, dtype=torch.int16, device=dev)
         for name, p, a, n in self._layout:                         # one flat buffer; each parameter becomes a view
             flat[a:a + n].copy_(p.detach().reshape(-1).view(torch.int16))
@@ -480,9 +539,15 @@ class VersionStore:
         self._base_other = {k: p.detach().clone() for k, p in self._other.items()}
         self.base_check = _checksum_dev(flat)
         self.versions = {}; self.current = None
+        self._invalid = False
+
+    def _require_valid(self):
+        if self._invalid:
+            raise VersionError("invalid model state after a failed switch or verification, reload a clean base")
 
     def _copy_live(self, device):
         """Copy just the current inference model and its single 16-bit buffer."""
+        self._require_valid()
         flat = self.flat.detach().to(device=device, copy=True)
         # Bind every parameter before deepcopy to avoid duplicate weight storage.
         memo = {}
@@ -545,6 +610,7 @@ class VersionStore:
     # -- building
     def add(self, name, source, verify=True, *, streaming=False):
         """Pack a version (source: state dict, safetensors file, or directory of shards) and keep it on the device."""
+        self._require_valid()
         if name is None:
             raise VersionError("None is reserved for the base")
         if not isinstance(name, (str, int, float)) or (isinstance(name, float) and not np.isfinite(name)):
@@ -602,8 +668,7 @@ class VersionStore:
                 if t.shape != p.shape:
                     raise VersionError("%s has shape %s, expected %s" % (k, tuple(t.shape), tuple(p.shape)))
                 t = t.to(device=p.device, dtype=p.dtype)
-                if not torch.equal(t.contiguous().view(-1).view(torch.uint8),
-                                   self._base_other[k].contiguous().view(-1).view(torch.uint8)):
+                if not _same_bits(t, self._base_other[k]):
                     other[k] = t.clone()
         rec.update(check=checks[0], other=other, missing=missing)
         self._to_device(rec)
@@ -707,6 +772,7 @@ class VersionStore:
         sparse="auto" skips large unchanged CPU ranges when worthwhile.
         True also builds an experimental Triton block index. False disables both.
         """
+        self._require_valid()
         _validate_sparse(sparse)
         if type(streaming) is not bool:
             raise VersionError("streaming must be a boolean")
@@ -779,6 +845,7 @@ class VersionStore:
 
     def prepare_pair(self, a, b, *, verify=True):
         """Select A and stage the A/B shortcut before serving the first request."""
+        self._require_valid()
         pair = self._pairs.get(frozenset((a, b)))
         if pair is None:
             raise VersionError("unknown pair")
@@ -788,20 +855,53 @@ class VersionStore:
         self._activate_pair(pair)
 
     # -- switching
+    def _matches(self, name, model, flat):
+        """Check the live parameter bindings, both 16-bit sums and every extra."""
+        rec = self.versions.get(name)
+        expected = self.base_check if rec is None else tuple(rec["check"])
+        if _checksum_dev(flat) != expected:
+            return False
+        params = dict(model.named_parameters())
+        if len(params) != len(self._layout) + len(self._other):
+            return False
+        for key, original, start, n in self._layout:
+            param = params.get(key)
+            if (param is None or param.device != flat.device or (param.shape, param.dtype) != self._spec[key]
+                    or (model is self.model and param is not original) or not param.is_contiguous()
+                    or (n and param.data_ptr() != flat.data_ptr() + 2 * start)):
+                return False
+        extras = {} if rec is None else rec["other"]
+        return all(k in params and (model is not self.model or params[k] is self._other[k])
+                   and _same_bits(params[k], extras.get(k, base)) for k, base in self._base_other.items())
+
+    def _recover_base(self, after):
+        """Leave the store blocked unless rollback can prove it recovered the base."""
+        self._leave_pair()
+        if after is not None:
+            self._ensure(after)
+            _switch(self.flat, after, None)
+        for key, original in self._base_other.items():
+            self._other[key].data.copy_(original)
+        if self._matches(None, self.model, self.flat):
+            self.current = None
+            self._invalid = False
+
     def use(self, name, verify=False):
-        """Switch the model's weights to version `name` (None = the base), in place and bit for bit."""
-        if name == self.current: return
-        if name is not None and name not in self.versions: raise VersionError("no version %r" % (name,))
+        """Switch in place. Explicit verification also checks an already live version."""
+        self._require_valid()
+        if name == self.current:
+            if verify and not self._matches(name, self.model, self.flat):
+                self._invalid = True
+                raise VersionError(f"active version {name!r} checksum mismatch, reload a clean base")
+            return
+        if name is not None and name not in self.versions:
+            raise VersionError("no version %r" % (name,))
         before = self.versions.get(self.current)
         after = self.versions.get(name)
         pair = self._pairs.get(frozenset((self.current, name))) if self._pairs else None
         if pair is not None:
             self._activate_pair(pair)
-            if self.current == pair["path"][0]:
-                _switch(self.flat, None, pair)
-            else:
-                _switch(self.flat, pair, None)
-            self._stats["pair_switches"] += 1
+            src, dst = (None, pair) if self.current == pair["path"][0] else (pair, None)
         else:
             self._leave_pair()
             if (self.cache_bytes is not None and before is not None and after is not None
@@ -812,25 +912,26 @@ class VersionStore:
                 return self.use(name, verify=verify)
             self._ensure(before)
             self._ensure(after)
-            _switch(self.flat, before, after)
+            src, dst = before, after
+
+        # A failed kernel or an interrupted copy may have modified some weights.
+        # Do not let the next request reuse them under the old version name.
+        self._invalid = True
+        _switch(self.flat, src, dst)
+        if pair is not None:
+            self._stats["pair_switches"] += 1
         old_other = before["other"] if before is not None else {}
         new_other = after["other"] if after is not None else {}
-        if verify:
-            expected = self.base_check if after is None else tuple(after["check"])
-            if _checksum_dev(self.flat) != expected:
-                self._leave_pair()
-                if after is not None:
-                    self._ensure(after)
-                    _switch(self.flat, after, None)
-                for k in old_other:
-                    self._other[k].data.copy_(self._base_other[k])
-                self.current = None
-                raise VersionError("version %r did not rebuild bit for bit (checksum mismatch)" % (name,))
         for k in old_other.keys() - new_other.keys():
             self._other[k].data.copy_(self._base_other[k])
         for k, t in new_other.items():
             self._other[k].data.copy_(t)
+        if verify and not self._matches(name, self.model, self.flat):
+            self._recover_base(after)
+            detail = ", reload a clean base" if self._invalid else ""
+            raise VersionError(f"version {name!r} did not rebuild bit for bit (checksum mismatch){detail}")
         self.current = name
+        self._invalid = False
 
     # -- reporting
     def info(self, name):
@@ -844,21 +945,23 @@ class VersionStore:
         return sum(rec["size"] for rec in self.versions.values())
 
     # -- files
-    def save(self, path, *, include_pairs=False, sparse_file=False):
-        """Atomically stream a base-state archive. Pair payloads are opt-in."""
+    def save(self, path, *, include_pairs=False, sparse_file=False, legacy=False):
+        """Stream a base-state archive. Use legacy=True for the original header."""
+        self._require_valid()
         if __package__:
             from .mlcodec_writer import save_versions
         else:
             from mlcodec_writer import save_versions
-        save_versions(self, path, include_pairs=include_pairs, sparse_file=sparse_file)
+        save_versions(self, path, include_pairs=include_pairs, sparse_file=sparse_file, legacy=legacy)
 
     @classmethod
     def load(cls, model, path, verify=True, *, loader="auto", cache_bytes=None, mapped=False, names=None,
-             sparse="auto", cpu_threads=1):
+             sparse="auto", cpu_threads=1, strict_base=False):
         """Attach an archive to its base. Keep mapped source files immutable.
 
         With names specified, read only selected payloads and pairs whose two
         endpoints were selected. Other payloads are skipped without verification.
+        strict_base=True requires the additional shape and base checks in 0.5 archives.
         """
         if __package__:
             from .mlcodec_loader import load_versions
@@ -866,7 +969,8 @@ class VersionStore:
             from mlcodec_loader import load_versions
         _validate_sparse(sparse)
         return load_versions(cls, model, path, verify, loader=loader, cache_bytes=cache_bytes,
-                             mapped=mapped, names=names, sparse=sparse, cpu_threads=cpu_threads)
+                             mapped=mapped, names=names, sparse=sparse, cpu_threads=cpu_threads,
+                             strict_base=strict_base)
 
     def _restore_pair(self, rec, verify, sparse):
         """Rebuild shortcuts and their indices during the same bounded scan."""
@@ -939,5 +1043,5 @@ class VersionStore:
         if pair:
             rec = dict(ladder=ladder, levels=levels, top=top, exclusive=v["exclusive"], path=tuple(v["path"]))
             return rec
-        rec = {"ladder": ladder, "levels": levels, "top": top, "check": tuple(v["check"]), "other": other, "missing": []}
+        rec = {"ladder": ladder, "levels": levels, "top": top, "check": tuple(v["check"]), "other": other, "missing": v.get("missing", [])}
         self._to_device(rec); return rec

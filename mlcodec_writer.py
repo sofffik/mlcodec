@@ -53,6 +53,27 @@ def _tensor_chunks(t):
         yield flat.view(torch.uint8).numpy()
 
 
+def _base_manifest(store):
+    """Supplement the original flat 16-bit layout with shapes, ties and extra weights."""
+    shapes, aliases, first = {}, {}, {}
+    for name, p in store.model.named_parameters(remove_duplicate=False):
+        primary = first.setdefault(id(p), name)
+        if name == primary:
+            shapes[name] = list(p.shape)
+        else:
+            aliases[name] = primary
+
+    # A version may leave an extra tensor unchanged, in which case the
+    # original archive contains no record of that parameter at all.
+    other = {}
+    for name, tensor in store._base_other.items():
+        digest = hashlib.blake2b(digest_size=16)
+        for part in _tensor_chunks(tensor):
+            digest.update(part)
+        other[name] = [str(tensor.dtype).replace("torch.", ""), digest.hexdigest()]
+    return dict(shapes=shapes, aliases=aliases, other=other)
+
+
 def _parts(rec):
     for _, _, codes, offsets in rec["levels"]:
         yield codes
@@ -105,11 +126,16 @@ def _write_payload(f, rec, entry, sparse_file=False):
     entry["digest"] = digest.hexdigest()
 
 
-def _write_archive(f, store, include_pairs, sparse_file=False):
+def _write_archive(f, store, include_pairs, sparse_file=False, legacy=False):
     layout = [[key, n, str(p.dtype).replace("torch.", "")] for key, p, _, n in store._layout]
     head = {"format": FORMAT, "n": store.n, "layout": layout, "base_check": list(store.base_check)}
     head["versions"] = [_metadata(rec, name=name, ladder=rec["ladder"], check=list(rec["check"]))
                         for name, rec in store.versions.items()]
+    if not legacy:
+        head["base_manifest"] = _base_manifest(store)
+        for rec, entry in zip(store.versions.values(), head["versions"]):
+            if rec["missing"]:
+                entry["missing"] = rec["missing"]
     if include_pairs:
         head["pairs"] = [_metadata(rec, path=list(rec["path"]), exclusive=rec["exclusive"],
                                    ladder=rec["ladder"]) for rec in store._pairs.values()]
@@ -137,7 +163,7 @@ def _write_archive(f, store, include_pairs, sparse_file=False):
         f.truncate(end)
 
 
-def save_versions(store, path, *, include_pairs=False, sparse_file=False):
+def save_versions(store, path, *, include_pairs=False, sparse_file=False, legacy=False):
     """Atomically save an archive, optionally leaving long zero ranges unallocated."""
     if store.current is not None:
         raise VersionError("switch back to the base (use(None)) before saving")
@@ -145,6 +171,8 @@ def save_versions(store, path, *, include_pairs=False, sparse_file=False):
         raise VersionError("include_pairs must be a boolean")
     if type(sparse_file) is not bool:
         raise VersionError("sparse_file must be a boolean")
+    if type(legacy) is not bool:
+        raise VersionError("legacy must be a boolean")
     path = os.path.abspath(os.fsdecode(path))
     try:
         mode = os.lstat(path).st_mode
@@ -154,7 +182,7 @@ def save_versions(store, path, *, include_pairs=False, sparse_file=False):
                                        suffix=".tmp", delete=False)
     try:
         with temp as f:
-            _write_archive(f, store, include_pairs, sparse_file)
+            _write_archive(f, store, include_pairs, sparse_file, legacy)
             f.flush()
             if mode is not None and stat.S_ISREG(mode):
                 os.chmod(f.name, mode & 0o777)

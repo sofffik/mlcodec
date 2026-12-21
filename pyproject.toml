@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mlcodec-versions"
-version = "0.4.0"
+version = "0.5.0"
 description = "Switch between bit-exact fine-tunes of one PyTorch model in place"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -25,7 +25,7 @@ Homepage = "https://github.com/sofffik/mlcodec/tree/mlcodec-versions"
 Issues = "https://github.com/sofffik/mlcodec/issues"
 
 [tool.setuptools]
-py-modules = ["mlcodec_versions", "_mlcodec_versions_triton", "mlcodec_loader", "mlcodec_streaming", "mlcodec_vllm", "mlcodec_first_token", "mlcodec_writer", "mlcodec_sparse", "mlcodec_planner", "mlcodec_batching", "mlcodec_serving", "mlcodec_packing", "mlcodec_graph", "mlcodec_blocks", "mlcodec_lora", "mlcodec_online", "mlcodec_http"]
+py-modules = ["mlcodec_versions", "_mlcodec_versions_triton", "mlcodec_loader", "mlcodec_streaming", "mlcodec_vllm", "mlcodec_first_token", "mlcodec_writer", "mlcodec_sparse", "mlcodec_planner", "mlcodec_batching", "mlcodec_serving", "mlcodec_packing", "mlcodec_graph", "mlcodec_compact", "mlcodec_blocks", "mlcodec_lora", "mlcodec_online", "mlcodec_http"]
 
 [[tool.setuptools.ext-modules]]
 name = "_mlcodec_versions_native"

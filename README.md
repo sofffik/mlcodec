@@ -1,6 +1,6 @@
 # MLCodec Versions
 
-Keep one PyTorch model and several fine-tunes on the same GPU. Each fine-tune stores
+Keep several fine-tunes of one PyTorch model on a GPU or CPU. Each fine-tune stores
 the bits needed to turn the base weights into its weights. Switch in place without
 loading a checkpoint during a request. The model keeps its parameter objects.
 
@@ -15,13 +15,19 @@ bit-exact switching and the cost of frequent version changes.
 
 [Open the Colab demo](https://colab.research.google.com/github/sofffik/mlcodec/blob/mlcodec-versions/examples/Colab.ipynb) · [Run locally](examples/Colab.ipynb) · [See CPU results](docs/results.md)
 
-## What's new in 0.4.0
+## What's new in 0.5.0
 
-On two SmolLM2-360M fine-tunes the median CPU switch took **121 ms on one
-thread** and **42 ms with four switching threads**, down from 218 ms in
-0.3.0. The best median time through the first token was 1.28 s with one
-thread. [See the workload, limitations and raw results](docs/results.md).
-For a local service try [the HTTP example](docs/http.md).
+For a CPU worker that alternates between two fine-tunes, [CompactPair](docs/compact.md)
+keeps the faster direct route and just one base delta. The working model
+and streams for two FP16 SmolLM2-360M pilots take **1,337 MB**, down from
+1,670 MB with both base deltas and the shortcut. Returning from the more
+distant endpoint to the base takes two steps.
+
+The C++ extension now decodes all four packed widths with AVX2 or AVX-512.
+[Measure CPU switching and prompt time separately](docs/cpu.md), then
+[compare the results on two full checkpoints](docs/results.md).
+New archives check parameter shapes, ties and higher-precision base values.
+[Explicit verification](docs/verification.md) checks even a repeated selection.
 
 ## Try 100 versions on CPU
 
@@ -35,6 +41,8 @@ It requires no model download, GPU or account.
 | Goal | Entry point | What to expect |
 |---|---|---|
 | Build versions with less temporary RAM | [Chunked packing](docs/packing.md) | Trade an extra preparation pass for lower peak allocations. |
+| Serve two fine-tunes on CPU | [Compact pair](docs/compact.md) | Keep direct A ↔ B switching and the smaller base delta. |
+| Tune first-token time on CPU | [CPU benchmark](docs/cpu.md) | Compare PyTorch inference threads and native switching threads separately. |
 | Accelerate direct CPU switches | [C++ SIMD and threads](docs/native.md) | Use AVX2 or AVX-512 when available and tune the per-store thread limit. |
 | Register an adapter | [LoRA import](docs/lora.md) | Merge supported linear layers into switchable versions on CPU. |
 | Serve requests as they arrive | [Online batching](docs/online.md) and [local HTTP](docs/http.md) | Limit queue size, group by version and return one result per caller. |
@@ -44,7 +52,7 @@ It requires no model download, GPU or account.
 | Skip unchanged weights | [Sparse switching](docs/cache.md#skip-unchanged-blocks) | Select changed CPU runs automatically for suitable direct pairs. Test the optional Triton path separately. |
 | Select direct pairs from a trace | [Switch planner](docs/planner.md) | Bound the number and packed size of shortcuts. |
 | Keep popular versions ready | [Serving policy](docs/serving.md) | Spend an explicit extra memory budget on full copies and plan pairs for the remaining traffic. |
-| Serve independent requests | [Version batching](docs/batching.md) | Group requests within a bounded window and return results in input order. |
+| Serve independent requests | [Version batching](docs/batching.md) | Use `route_policy="pairs"` to reduce passes via the base within a bounded window. Return outputs in input order. |
 | Reduce peak VRAM at startup | [CPU preparation](docs/cache.md#start-a-pair-with-one-gpu-weight-buffer) | Prepare the pair on CPU and use `store = host.copy_to("cuda")` to allocate one destination weight buffer. |
 | Limit GPU storage | [Bounded cache](docs/cache.md) | `VersionStore(model, cache_bytes=...)` keeps recent deltas on device. |
 | Repeatedly switch the same pair | [Direct deltas](docs/cache.md) | `store.add_pair("a", "b")` keeps a single reversible stream on device during repeated A ↔ B switches. |
@@ -112,8 +120,11 @@ store.save("versions.mlcv")
 To reload, pass a fresh model with **the original base weights** to
 `VersionStore.load(fresh_base, "versions.mlcv")`. The file contains deltas and
 metadata. Keep the base checkpoint separately. The bundled `mlcodec.versions`
-API and this package both read and write the original MLCVERS1 format by
-default. Saving pair payloads requires a reader with the 0.3.0 extension.
+API and this package read earlier MLCVERS1 files. New files include a
+[base manifest](docs/archives.md#verify-the-base-model). Load with
+`strict_base=True` to require it. For the original header, use
+`store.save(path, legacy=True)`. Storing direct pairs requires a reader
+that supports the 0.3.0 extension.
 
 ## Serving a model
 
@@ -126,8 +137,10 @@ default. Saving pair payloads requires a reader with the 0.3.0 extension.
   Only named parameters switch. Tokenizers, buffers and KV caches stay outside
   the store. Use merged weights or [import a supported LoRA adapter](docs/lora.md).
 - `add()` and `load()` verify by default. `use(name)` skips checksum scans by
-  default. Use `verify=True` for a check of the resulting 16-bit weights.
-  `None` selects the base. Restore it before saving.
+  default. Use `verify=True` to check the 16-bit checksum and the exact
+  bytes of other parameters, even for the active version. If a failed
+  switch leaves the state invalid, rebuild from a clean base before
+  serving more requests. `None` selects the base. Restore it before saving.
 - Serialize switching and inference on the model. Finish a request before
   switching, use the same CUDA stream or synchronize streams, and keep
   per-version caches separate. Group requests for the current version where possible.
@@ -159,6 +172,8 @@ python -m pip install ".[test,benchmark]"
 python -m pytest -q -rs tests
 python benchmarks/switch.py --device cpu --elements 1048576 --repeats 5
 python benchmarks/compare.py --device cpu --tiny-hf --repeats 3
+python benchmarks/cpu.py --threads 1 4 --switch-threads 4 --compact
+python benchmarks/batching.py
 # On CUDA hardware
 python benchmarks/streaming.py --device cuda --repeats 25
 ```

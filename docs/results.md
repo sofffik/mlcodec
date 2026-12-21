@@ -1,5 +1,95 @@
 # SmolLM2-360M on CPU
 
+## 0.5.0 CPU switching and compact storage
+
+We tested the two [pilot fine-tunes](#reproduce-the-check) with four native
+switching threads on a shared AMD EPYC 9V74. Every route matched the
+independently loaded weights and final-position logits in the same dtype.
+[JSON reports and alternating samples](smollm2-050-cpu.json) include
+software versions, workload settings and timings. The results below
+cover CPU execution only.
+
+### Alternate the decoders on one working model
+
+The BF16 shortcut used 4-bit codes with 16-bit exceptions. Both kernels
+operated on the same packed pair. Each request switched weights, processed
+the same 32 input IDs with a fresh KV cache, then selected one greedy token.
+
+| CPU decoder | Switch median (ms) | Prompt and selection median (ms) | First token median (ms) | First token p95 (ms) |
+|---|---:|---:|---:|---:|
+| 0.4.0 | 545.2 | 296.0 | 870.3 | 1169.8 |
+| 0.5.0 | 55.1 | 197.3 | 245.0 | 652.4 |
+
+The median switch took 9.9 times as long with the 0.4.0 decoder.
+First-token timing includes the switch. Each column is computed independently,
+so medians need not add up. The working weights stayed BF16 throughout.
+
+This controlled run kept the model and 0.5.0 store fixed. We alternated
+the two versions of `_switch_cpu` together with their matching compiled
+extensions. Both decoders used AVX-512 and four switching threads. PyTorch
+also used four threads. Each decoder performed a warmup cycle followed by
+16 measured A → B → A cycles. We reversed the order of the two implementations
+on each cycle, checked the parameters in both directions before and after
+timing, and checked every request's first-token logits.
+
+A separate one-thread scan of pilot A's 361,821,120 weights took a median
+of 2,099.6 ms with 0.4.0 and 180.3 ms with the new
+[CPU checksum](verification.md#why-the-cpu-scan-uses-less-temporary-memory).
+Both sums matched the stored values over five timed scans per implementation.
+The switch and first-token timers exclude verification.
+
+### Installed packages and inference threads
+
+Each row below uses 16 measured requests with one warmup round trip at
+the start of each of two blocks. These runs used the complete packages
+and the [CPU benchmark](cpu.md). Timing starts with input IDs ready and
+excludes loading, packing, construction, tokenization and request queues.
+
+| Package and layout | PyTorch threads | Switch median (ms) | Prompt and selection median (ms) | First token median (ms) | First token p95 (ms) |
+|---|---:|---:|---:|---:|---:|
+| 0.4.0 BF16 regular | 4 | 464.3 | 254.2 | 753.3 | 1,355.6 |
+| 0.5.0 BF16 regular | 4 | 59.9 | 262.5 | 362.6 | 3,667.3 |
+| 0.5.0 BF16 compact | 4 | 58.5 | 112.9 | 172.2 | 449.5 |
+| 0.5.0 FP16 compact | 1 | 59.7 | 1,215.3 | 1,291.3 | 1,574.7 |
+| 0.5.0 FP16 compact | 4 | 44.7 | 424.8 | 461.9 | 811.1 |
+
+In the separate regular BF16 runs the median improved, while the 95th
+percentile increased. The slow requests spent most of their time in prompt
+processing. These small samples came from a shared host. Use the alternating comparison
+to evaluate the decoder and a longer run on your own host for tail latency.
+Both layouts use the same direct update during repeated A ↔ B requests.
+Compact storage reduces retained bytes. It does not change the compute
+required to process the prompt.
+
+### Storage on the CPU worker
+
+| Model and packed streams | FP16 (MB) | BF16 (MB) |
+|---|---:|---:|
+| Two full fine-tunes | 1,447.28 | 1,447.28 |
+| One working model, two base deltas and the direct pair | 1,669.53 | 1,184.93 |
+| [CompactPair](compact.md) with one retained base delta | 1,337.48 | 1,026.10 |
+
+Both compact runs kept the base ↔ A delta. The worker can switch A ↔ B in
+one step. B ↔ base now requires two steps through A. With FP16 this removed
+332,053,222 bytes. With BF16 it removed 158,829,718 bytes. The totals count
+working weights and packed streams in decimal MB. Construction memory,
+reference models, runtime buffers, activations and allocator overhead are
+excluded. These figures do not measure peak process RAM or VRAM.
+
+### Reproduce the package runs
+
+Install each wheel with its corresponding native extension. Run the 0.5.0
+benchmark script with both packages, using the ordinary BF16 command for
+0.4.0. Run the other two commands with 0.5.0.
+
+```sh
+set -- --base models/SmolLM2-360M --a models/smollm2-360m-e2-pilot-lr1e-5 \
+  --b models/smollm2-360m-e2-pilot-lr5e-5 --switch-threads 4 --warmup 1 --repeats 4
+python benchmarks/cpu.py "$@" --threads 4 --dtype bfloat16 --output regular.json
+python benchmarks/cpu.py "$@" --threads 4 --dtype bfloat16 --compact --output compact-bf16.json
+python benchmarks/cpu.py "$@" --threads 1 4 --dtype float16 --compact --output compact-fp16.json
+```
+
 ## 0.4.0 paired switching and first token
 
 The two [pilot checkpoints](#reproduce-the-check) contain 361,821,120 FP16
