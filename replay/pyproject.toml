@@ -5,13 +5,16 @@ backend-path = ["."]
 
 [project]
 name = "mlcodec-replay"
-version = "0.5.0"
+version = "1.0.0"
 description = "Lossless per-step training checkpoints for AdamW, Adam and SGD"
 readme = "README.md"
 requires-python = ">=3.8"
 dependencies = ["numpy"]
 authors = [{ name = "Sofia Budman" }]
 license = { text = "PolyForm-Noncommercial-1.0.0; commercial use needs a written licence (see LICENSE.md)" }
+
+[project.scripts]
+mlcodec-replay = "mlcodec_replay.__main__:main"
 
 [project.urls]
 Source = "https://github.com/sofffik/mlcodec"

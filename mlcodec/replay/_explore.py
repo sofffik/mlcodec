@@ -2,9 +2,11 @@
 Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0 (LICENSE.md).
 """
 from collections import defaultdict
+from collections.abc import Mapping
 from contextlib import contextmanager
 from copy import deepcopy
-from itertools import islice
+from itertools import islice, product
+import json
 import math
 from numbers import Real
 import random
@@ -13,7 +15,7 @@ from uuid import uuid4
 
 import numpy as np
 
-from ._store import check_number, copy_branch
+from ._store import check_number, copy_branch, tip
 from ._torch import _same_state
 
 
@@ -42,6 +44,31 @@ class Exploration(NamedTuple):
         return self.best.score
 
 
+class Candidate(NamedTuple):
+    """One set of optimizer settings and the validation score of its branch."""
+    params: dict
+    branch: str
+    score: float
+
+
+class Optimization(NamedTuple):
+    """Grid results in input order. Nonfinite scores cannot win."""
+    trials: Tuple[Candidate, ...]
+    best: Candidate
+
+    @property
+    def best_params(self):
+        return self.best.params
+
+    @property
+    def best_branch(self):
+        return self.best.branch
+
+    @property
+    def best_score(self):
+        return self.best.score
+
+
 def _number(x, label):
     import torch
     if isinstance(x, (np.ndarray, torch.Tensor)) and x.ndim == 0:
@@ -52,6 +79,56 @@ def _number(x, label):
         return float(x)
     except OverflowError as exc:
         raise ValueError("%s is out of range" % label) from exc
+
+
+def _setting(name, value):
+    if name == "betas":
+        if isinstance(value, (Mapping, bytes, bytearray, set, frozenset)):
+            raise ValueError("betas must be ordered pairs")
+        try:
+            pair = tuple(_number(x, name) for x in islice(value, 3))
+        except TypeError as exc:
+            raise ValueError("betas must be pairs of numbers") from exc
+        if len(pair) != 2 or not all(0 <= x < 1 for x in pair):
+            raise ValueError("betas must be pairs with each value in [0, 1)")
+        return pair
+    x = _number(value, name)
+    if not math.isfinite(x) or x < 0:
+        raise ValueError("%s must be finite and nonnegative" % name)
+    if name == "eps" and x == 0:
+        raise ValueError("eps must be positive")
+    return x
+
+
+def _grid(optimizer, space, limit):
+    """Bound each axis as it is consumed, even for an infinite generator."""
+    if not isinstance(space, Mapping) or not space:
+        raise ValueError("search_space must map parameter names to candidate values")
+    allowed = {
+        "Adam": {"lr", "betas", "eps"},
+        "AdamW": {"lr", "betas", "eps", "weight_decay"},
+        "SGD": {"lr", "momentum", "weight_decay"},
+    }[optimizer]
+    axes, size = {}, 1
+    for name, values in space.items():
+        if name not in allowed:
+            raise ValueError("unsupported %s setting %r" % (optimizer, name))
+        if isinstance(values, (Mapping, bytes, bytearray, str)):
+            raise ValueError("%s requires an iterable of candidate values" % name)
+        axis, seen = [], set()
+        for value in values:
+            if limit is not None and size * (len(axis) + 1) > limit:
+                raise ValueError("search_space exceeds max_trials=%d" % limit)
+            value = _setting(name, value)
+            if value in seen:
+                raise ValueError("%s candidates must be distinct" % name)
+            axis.append(value)
+            seen.add(value)
+        if not axis:
+            raise ValueError("%s requires at least one candidate" % name)
+        axes[name] = axis
+        size *= len(axis)
+    return [dict(zip(axes, values)) for values in product(*axes.values())]
 
 
 def _random_state(devices):
@@ -69,8 +146,8 @@ def _random_state(devices):
     return reset
 
 
-def _common_evaluation(devices):
-    """Use the first trial's post-training RNG state for every evaluation."""
+def _common_rng(devices):
+    """Give every trial the same initial RNG state for this callback phase."""
     reset = None
 
     def begin():
@@ -107,44 +184,83 @@ def _isolate(run):
 
 
 def _forbid_step(*args):
-    raise RuntimeError("explore() owns optimizer.step(). Only compute gradients in train_step")
+    raise RuntimeError("Replay owns optimizer.step(). Only compute gradients in train_step")
 
 
-def _train(worker, lr, horizon, train_step, evaluate, batches, reset_eval):
+def _check_params(opt, params):
+    for group in opt.param_groups:
+        for key, value in params.items():
+            if group.get(key) != value:
+                label = "learning rate" if key == "lr" else key
+                raise RuntimeError("callbacks must not change the candidate %s" % label)
+
+
+def _train(worker, params, horizon, train_step, evaluate, batches, reset_eval):
     import torch
     opt = worker._rec.opt
     for group in opt.param_groups:
-        group["lr"] = lr
+        group.update(params)
     for i in range(horizon):
         opt.zero_grad(set_to_none=True)
         number = worker.step + 1
         with torch.enable_grad(), opt.register_step_pre_hook(_forbid_step):
             if batches is None:
-                train_step(number)
+                metrics = train_step(number)
             else:
-                train_step(number, deepcopy(batches[i]))
-        if any(group["lr"] != lr for group in opt.param_groups):
-            raise RuntimeError("train_step must not change the candidate learning rate")
-        worker.record()
-        if any(group["lr"] != lr for group in opt.param_groups):
-            raise RuntimeError("optimizer changed the candidate learning rate")
+                metrics = train_step(number, deepcopy(batches[i]))
+        _check_params(opt, params)
+        if isinstance(metrics, Mapping):
+            worker.record(metrics=metrics)
+        else:
+            worker.record()
+        _check_params(opt, params)
     opt.zero_grad(set_to_none=True)
     reset_eval()
     with torch.no_grad(), opt.register_step_pre_hook(_forbid_step):
         score = _number(evaluate(), "evaluation score")
     # A score must describe the state checkout() can actually retrieve.
     worker._check_layout()
+    _check_params(opt, params)
     with worker._store.transaction() as db:
         final = worker._cached_parent(worker._parent(db))
     if not _same_state(final, worker._rec._snapshot(copy=False)):
         raise RuntimeError("evaluate() changed weights or optimizer state")
-    return Trial(lr, worker.name, score)
+    # A bounded validation metric (e.g. accuracy) can still be finite when
+    # Adam's second moment has overflowed. Never adopt an unusable endpoint.
+    if any(not np.isfinite(array).all() for parts in final.values() for array in parts.values()):
+        score = float("nan")
+    return Candidate(params, worker.name, score)
 
 
-def explore(run, step, learning_rates, horizon, train_step, evaluate, mode, batches):
+def _publish(store, study, trials, endpoints, mode, horizon):
+    """Publish a study together. Scores belong to immutable nodes, even after rollback."""
+    with store.transaction(write=True) as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS trials(
+                      node INTEGER PRIMARY KEY REFERENCES nodes(id), study TEXT NOT NULL,
+                      params TEXT NOT NULL, score REAL, mode TEXT NOT NULL, horizon INTEGER NOT NULL)""")
+        for trial, endpoint in zip(trials, endpoints):
+            if tip(db, trial.branch) != endpoint:
+                raise RuntimeError("candidate branch changed before scoring completed")
+            params = json.dumps(trial.params, allow_nan=False, separators=(",", ":"))
+            score = trial.score if math.isfinite(trial.score) else None
+            db.execute("INSERT INTO trials(node,study,params,score,mode,horizon) VALUES(?,?,?,?,?,?)",
+                       (endpoint[1], study, params, score, mode, horizon))
+
+
+@contextmanager
+def _preserve_rng(devices):
+    # Materializing the input batches may itself advance a sampler or generator.
+    restore_rng = _random_state(devices)
+    try:
+        yield
+    finally:
+        restore_rng()
+
+
+def _search(run, step, search_space, horizon, train_step, evaluate, mode, batches, limit):
     if run._rec is None:
-        raise RuntimeError("open the history with an optimizer to explore")
-    run._check_layout()
+        raise RuntimeError("open the history with an optimizer to compare branches")
+    run._before_update()
     check_number(step)
     if type(horizon) is not int or horizon < 1:
         raise ValueError("horizon must be a positive integer")
@@ -154,47 +270,56 @@ def explore(run, step, learning_rates, horizon, train_step, evaluate, mode, batc
     if not callable(train_step) or not callable(evaluate):
         raise TypeError("train_step and evaluate must be callable")
     devices = {p.device for _, p in run._names if p.is_cuda}
-    restore_rng = _random_state(devices)
-    try:
-        rates = tuple(_number(lr, "learning rate") for lr in learning_rates)
-        if not rates or any(not math.isfinite(lr) or lr < 0 for lr in rates):
-            raise ValueError("provide at least one finite nonnegative learning rate")
-        if len(set(rates)) != len(rates):
-            raise ValueError("learning rates must be distinct")
+    with _preserve_rng(devices), run._trial_context():
+        grid = _grid(type(run._rec.opt).__name__, search_space, limit)
         if batches is not None:
             # An iterator may repeatedly yield the same mutable buffer.
             batches = tuple(deepcopy(batch) for batch in islice(batches, horizon))
             if len(batches) != horizon:
                 raise ValueError("batches must supply at least horizon items")
 
-        prefix = "explore-%d-%s" % (step, uuid4().hex[:12])
-        names = ["%s-%d-lr%s" % (prefix, i, lr) for i, lr in enumerate(rates, 1)]
+        operation = "explore" if limit is None else "optimize"
+        study = "%s-%d-%s" % (operation, step, uuid4().hex[:12])
+        names = [study + "-%d" % i + ("-lr%s" % p["lr"] if "lr" in p else "")
+                 for i, p in enumerate(grid, 1)]
         # Read the shared prefix once. Pin all forks to the same node before
         # invoking user code. No training callback holds a SQLite transaction.
         with run._store.transaction(write=True) as db:
             anchor = run._store.read(db, run.name, step, run._threads)
             if step == run.step and anchor[0] != run._cursor:
                 raise RuntimeError("the selected step was replaced: restore() first")
+            run._read_extra(db, anchor[0][1])
+            if any(p.get("momentum") == 0 for p in grid):
+                if any(group.get("nesterov") for group in json.loads(anchor[2])):
+                    raise ValueError("Nesterov requires positive momentum")
             for name in names:
                 copy_branch(db, run.name, name, step)
 
-        reset_train = _random_state(devices)
-        reset_eval = _common_evaluation(devices)
-        trials = []
+        reset_train, reset_eval = _common_rng(devices), _common_rng(devices)
+        trials, endpoints = [], []
         with _isolate(run) as reset_optimizer:
-            for name, rate in zip(names, rates):
+            for name, params in zip(names, grid):
                 reset_optimizer()
-                worker = type(run)(run._store.root, run._rec.opt, run._names,
-                                   run._rec.level, run._threads)
-                worker._layout, worker._start, worker._interval = run._layout, run._start, run._interval
-                worker._select(name, anchor)
+                worker = run._trial_worker(name, anchor)
                 reset_train()
-                trials.append(_train(worker, rate, horizon, train_step, evaluate, batches, reset_eval))
+                trials.append(_train(worker, params, horizon, train_step, evaluate, batches, reset_eval))
+                endpoints.append(worker._cursor)
                 del worker
-        valid = [t for t in trials if math.isfinite(t.score)]
-        if not valid:
-            raise ValueError("no finite evaluation scores in the recorded branches")
-        choose = min if mode == "min" else max
-        return Exploration(tuple(trials), choose(valid, key=lambda t: t.score))
-    finally:
-        restore_rng()
+    _publish(run._store, study, trials, endpoints, mode, horizon)
+    valid = [t for t in trials if math.isfinite(t.score)]
+    if not valid:
+        raise ValueError("no finite evaluation scores in the recorded branches")
+    choose = min if mode == "min" else max
+    return Optimization(tuple(trials), choose(valid, key=lambda t: t.score))
+
+
+def optimize(run, step, search_space, horizon, train_step, evaluate, mode, batches, max_trials):
+    if type(max_trials) is not int or max_trials < 1:
+        raise ValueError("max_trials must be a positive integer")
+    return _search(run, step, search_space, horizon, train_step, evaluate, mode, batches, max_trials)
+
+
+def explore(run, step, learning_rates, horizon, train_step, evaluate, mode, batches):
+    result = _search(run, step, {"lr": learning_rates}, horizon, train_step, evaluate, mode, batches, None)
+    trials = tuple(Trial(t.params["lr"], t.branch, t.score) for t in result.trials)
+    return Exploration(trials, next(t for t in trials if t.branch == result.best_branch))

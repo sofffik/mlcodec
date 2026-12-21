@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Condition, Event, Thread, current_thread
 
 from ._backend import DecodeError
+from ._metadata import prepare_metrics
 from ._store import _can_overlap, check_number
 
 
@@ -21,6 +22,7 @@ class AsyncWriter:
         self._settings = parent["settings"]
         self._digest = parent["digest"]
         self._last = run._cached_parent(parent)
+        self._extra = run._training_blob
         self._jobs = deque()
         self._encoder = None
         self._cleanup_error = None
@@ -90,6 +92,7 @@ class AsyncWriter:
                 return
             with self._condition:
                 run._cursor = (number, node)
+                run._training_blob = update.training
                 self._committed = number
                 self._settings = update.settings
                 self._digest = digest
@@ -105,7 +108,7 @@ class AsyncWriter:
         self._last = None
         self._step = self._committed
         try:
-            self._run._apply(state, self._settings)
+            self._run._undo(state, self._settings, self._run._training_blob)
         except BaseException as recovery:
             raise recovery from exc
         raise exc
@@ -123,27 +126,27 @@ class AsyncWriter:
         if failed:
             self._recover()
 
-    def record(self):
+    def record(self, *, metrics=None, after_step=None):
         """Wait for capacity, update once and return the queued step number."""
         self._wait(self._limit)
         self._recording = True
         try:
-            return self._record()
+            return self._record(prepare_metrics(metrics, after_step), after_step)
         finally:
             self._recording = False
 
-    def _record(self):
+    def _record(self, metrics, after_step):
         run = self._run
         number = check_number(self.step + 1)
         settings = run._before_update()
         prev, grads, meta = run._capture_update(self._last, self.step, self._settings, self._digest)
         try:
-            update = run._advance(prev, grads, meta)
+            update = run._advance(prev, grads, meta, metrics=metrics, after_step=after_step)
             if self._submit(number, prev, update):
                 return number
         except BaseException:
             if self._step != number:
-                run._apply(prev, settings)
+                run._undo(prev, settings, self._extra)
             raise
         # A previous write failed while the trainer was computing this update.
         self._recover()
@@ -154,7 +157,7 @@ class AsyncWriter:
                 return False
             # Interruption under the lock can still undo the submission.
             # After release the worker owns the update.
-            last = self._last
+            last, extra = self._last, self._extra
             prepared = job = None
             try:
                 # Reuse a spare CPU worker for large deltas. It can start the
@@ -167,7 +170,7 @@ class AsyncWriter:
                     prepared = self._encoder.submit(update.encode)
                 job = (number, prev, update, prepared)
                 self._jobs.append(job)
-                self._last = update.state
+                self._last, self._extra = update.state, update.training
                 self._step = number
                 self._condition.notify_all()
             except BaseException:
@@ -175,7 +178,7 @@ class AsyncWriter:
                     prepared.cancel()
                 if self._jobs and self._jobs[-1] is job:
                     self._jobs.pop()
-                self._last, self._step = last, number - 1
+                self._last, self._extra, self._step = last, extra, number - 1
                 raise
             return True
 

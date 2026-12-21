@@ -4,15 +4,19 @@ Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0 (LICENSE.md).
 import json
 from contextlib import contextmanager
 from functools import partial
+from pathlib import Path
 from threading import Lock
 from time import perf_counter
-from typing import Callable, NamedTuple
+from typing import Callable, NamedTuple, Optional
 from uuid import uuid4
 
 from ._async import AsyncWriter
 from ._backend import DecodeError
 from ._diff import diff_states
-from ._explore import explore
+from ._explore import explore, optimize
+from ._metadata import annotation, has_table, prepare_metrics, save_annotation
+from ._recovery import inspect_history, recover
+from ._training import TrainingState
 from ._step import _encode_parts
 from ._store import Store, check_number, copy_branch, fingerprint, tip
 from ._torch import TorchStepRecorder, _same_state, apply_state
@@ -23,6 +27,9 @@ class _Update(NamedTuple):
     state: dict
     settings: str
     encode: Callable
+    training: Optional[bytes]
+    metrics: Optional[str]
+    update_settings: Optional[str]
 
 
 class _RecordTimer:
@@ -70,7 +77,19 @@ class Replay:
     an earlier step, or roll back to retain the old tip under a backup name.
     """
 
-    def __init__(self, path, optimizer, names, level, threads):
+    def __init__(self, path, optimizer, names, level, threads, training=None):
+        if training is not None:
+            if not isinstance(training, TrainingState) or optimizer is None:
+                raise ValueError("training requires a TrainingState and a live optimizer")
+            if getattr(training.scheduler, "optimizer", optimizer) is not optimizer:
+                raise ValueError("scheduler must use this optimizer")
+            params = {id(p) for p in training.model.parameters()}
+            if any(id(p) not in params for group in optimizer.param_groups for p in group["params"]):
+                raise ValueError("optimizer parameters must belong to the tracked model")
+        self._tracks_training = training is not None
+        self._training = training
+        self._training_blob = None
+        self.recovery = None
         self._store = Store(path)
         self.last_record_ms = None
         self._writer_lock = Lock()
@@ -86,7 +105,7 @@ class Replay:
 
     @classmethod
     def create(cls, path, optimizer, names=None, *, start_step=0, checkpoint_interval=100,
-               level=1, threads=None):
+               level=1, threads=None, training=None):
         """Save the initial state on main in a new or empty directory.
 
         Every checkpoint_interval updates, write an independent base instead
@@ -94,33 +113,72 @@ class Replay:
         """
         if optimizer is None:
             raise ValueError("creating a history requires an optimizer")
-        self = cls(path, optimizer, names, level, threads)
+        self = cls(path, optimizer, names, level, threads, training)
         self._start = check_number(start_step)
         self._interval = check_number(checkpoint_interval)
         self._layout = _layout(self._rec)
         self._name = "main"
         state, settings = self._rec.state(), _settings(self._rec)
+        if training is not None:
+            self._training_blob = training.capture()
         node, digest = self._store.initialize(
-            start_step, checkpoint_interval, self._layout, state, settings)
+            start_step, checkpoint_interval, self._layout, state, settings, self._training_blob)
         self._cursor = (start_step, node)
         self._cache = (self._cursor, digest, settings, state)
         return self
 
     @classmethod
-    def open(cls, path, optimizer=None, names=None, *, branch="main", level=1, threads=None):
+    def open(cls, path, optimizer=None, names=None, *, branch="main", level=1, threads=None, training=None):
         """Reopen a branch, applying its tip to the optional live optimizer."""
-        self = cls(path, optimizer, names, level, threads)
+        return cls._load(path, optimizer, names, branch, level, threads, training, False)
+
+    @classmethod
+    def resume(cls, path, optimizer=None, names=None, *, branch="main", level=1, threads=None, training=None):
+        """Resume the latest verified finite state. Keep a damaged source branch intact."""
+        return cls._load(path, optimizer, names, branch, level, threads, training, True)
+
+    @classmethod
+    def _load(cls, path, optimizer, names, branch, level, threads, training, resume):
+        self = cls(path, optimizer, names, level, threads, training)
         with self._store.transaction() as db:
             config = db.execute("SELECT version,start,interval,layout FROM config").fetchone()
             if config is None or config["version"] != 1:
                 raise DecodeError("unsupported Replay history version")
             _, self._start, self._interval, self._layout = config
+            if has_table(db, "training_config"):
+                version = db.execute("SELECT version FROM training_config").fetchone()
+                if version is None or version[0] != 1:
+                    raise DecodeError("unsupported Replay training context version")
+                self._tracks_training = True
             self._name = branch
             self._cursor = tip(db, branch)
             if self._rec is not None:
                 self._check_layout()
-                self._select(branch, self._store.read(db, branch, None, threads))
+                if not resume:
+                    self._select(branch, self._store.read(db, branch, None, threads), db=db)
+        if resume:
+            self.recovery = recover(self)
         return self
+
+    def verify(self, branch=None):
+        """Return per-step integrity and finiteness diagnostics without changing the cursor."""
+        self._require_idle()
+        return inspect_history(self, branch)
+
+    def metrics(self, step=None):
+        """Retrieve scalar metrics for a recorded step (default cursor)."""
+        with self._store.transaction() as db:
+            _, row = self._store._target(db, self.name, self.step if step is None else step)
+            return json.loads(annotation(db, row["node"]).metrics or "{}")
+
+    def dashboard(self, path, *, verify=False):
+        """Write a standalone interactive HTML report containing no model tensors."""
+        from ._dashboard import render
+        page = render(self, verify=verify)
+        path = Path(path)
+        with path.open("x", encoding="utf-8") as f:
+            f.write(page)
+        return path
 
     @property
     def name(self):
@@ -170,10 +228,38 @@ class Replay:
             raise
         rec.opt.zero_grad(set_to_none=True)
 
-    def _select(self, name, entry):
+    def _read_extra(self, db, node):
+        blob = annotation(db, node).training
+        if self._tracks_training and blob is None:
+            raise DecodeError("missing TrainingState at node %s" % node)
+        return blob
+
+    def _undo(self, state, settings, blob):
+        self._apply(state, settings)
+        if self._training is not None:
+            self._training.restore(blob)
+
+    def _select(self, name, entry, *, db=None):
         cursor, state, settings = entry
+        if db is None and self._rec is not None:
+            with self._store.transaction() as connection:
+                return self._select(name, entry, db=connection)
         if self._rec is not None:
-            self._apply(state, settings)
+            blob = self._read_extra(db, cursor[1])
+            if self._training is None:
+                self._apply(state, settings)
+            else:
+                old, options = self._rec.state(), _settings(self._rec)
+                grads = [p.grad for _, p in self._names]
+                self._apply(state, settings)
+                try:
+                    self._training.restore(blob)
+                except BaseException:
+                    self._apply(old, options)
+                    for (_, p), grad in zip(self._names, grads):
+                        p.grad = grad
+                    raise
+            self._training_blob = blob
         # The returned arrays belong to the caller and may be edited freely.
         self._cache = None
         self._name, self._cursor = name, cursor
@@ -186,6 +272,8 @@ class Replay:
     def _before_update(self):
         if self._rec is None:
             raise RuntimeError("open the history with an optimizer to record updates")
+        if self._training is None and self._tracks_training:
+            raise RuntimeError("reopen with training=TrainingState(...) to continue this history")
         self._check_layout()
         return _settings(self._rec)
 
@@ -222,11 +310,15 @@ class Replay:
             timer.mark("verify")
         return previous, grads, meta
 
-    def _advance(self, prev, grads, meta, timer=None):
+    def _advance(self, prev, grads, meta, timer=None, *, metrics=None, after_step=None):
         """Run on the trainer. The returned encoder closes over CPU snapshots only."""
         rec = self._rec
+        used = _settings(rec) if after_step is not None else None
         rec.opt.step()
+        if after_step is not None:
+            after_step()
         new = rec.state()
+        blob = self._training.capture() if self._training is not None else None
         if timer:
             timer.mark("update_snapshot")
         groups = rec._groups(prev, grads, meta, new)
@@ -234,12 +326,13 @@ class Replay:
         if any(not _same_state({k: prev[k]}, {k: new[k]}) for k in prev if k not in grads):
             raise RuntimeError("an optimizer hook changed a parameter without a gradient")
         encode = partial(_encode_parts, rec.kind, groups, prev, grads, new, rec.level, rec.threads)
-        return _Update(new, _settings(rec), encode)
+        return _Update(new, _settings(rec), encode, blob, metrics, used)
 
     def _checkpoint(self, number):
         return self._interval > 0 and (number - self._start) % self._interval == 0
 
-    def _append(self, db, base, number, new, settings, encode, timer=None, prepared=None):
+    def _append(self, db, base, number, new, settings, encode, training, metrics, update_settings,
+                timer=None, prepared=None):
         def encode_delta():
             if timer:
                 timer.mark("checksum_outside_encode")
@@ -252,8 +345,10 @@ class Replay:
             base = number
         if timer:
             timer.mark("prepare")
-        return self._store.append(db, self.name, number, self._cursor[1], base, new, settings,
-                                  encode_delta, self._threads, timer, prepared)
+        node, digest = self._store.append(db, self.name, number, self._cursor[1], base, new, settings,
+                                          encode_delta, self._threads, timer, prepared)
+        save_annotation(db, node, metrics, training, update_settings)
+        return node, digest
 
     @contextmanager
     def async_writer(self, *, max_pending=2):
@@ -281,16 +376,19 @@ class Replay:
         finally:
             self._writer_lock.release()
 
-    def record(self, *, profile=False):
+    def record(self, *, profile=False, metrics=None, after_step=None):
         """Run exactly one optimizer update, commit it, and return its step number.
 
         Refuse stale writers and unrecorded changes before updating the optimizer.
         If the update or publication fails, restore the pre-step tensors.
+        Supply scalar metrics and an optional zero-argument after_step hook
+        (e.g. scheduler.step), run before capturing the new training state.
         With profile=True, expose wall-clock phases in last_record_ms on success.
         Any new attempt clears the previous timing report.
         """
         self._require_idle()
         self.last_record_ms = None
+        metrics = prepare_metrics(metrics, after_step)
         timer = _RecordTimer() if profile else None
         settings = self._before_update()
         number = check_number(self.step + 1)
@@ -303,12 +401,13 @@ class Replay:
                 prev, grads, meta = self._capture_update(
                     self._cached_parent(row), self.step, row["settings"], row["digest"], timer)
                 updated = True
-                update = self._advance(prev, grads, meta, timer)
+                update = self._advance(prev, grads, meta, timer, metrics=metrics, after_step=after_step)
                 node, digest = self._append(db, row["base"], number, *update, timer=timer)
         except BaseException:
             if updated:
-                self._apply(prev, settings)
+                self._undo(prev, settings, self._training_blob)
             raise
+        self._training_blob = update.training
         self._cursor = (number, node)
         self._cache = (self._cursor, digest, update.settings, update.state)
         if timer:
@@ -322,6 +421,47 @@ class Replay:
         with self._store.transaction() as db:
             entry = self._store.read(db, self.name, step, self._threads)
         return self._select(self.name, entry)
+
+    @contextmanager
+    def _trial_context(self):
+        if self._training is None:
+            yield
+            return
+        original = self._training.capture()
+        try:
+            yield
+        finally:
+            self._training.restore(original)
+
+    def _trial_worker(self, name, anchor):
+        worker = type(self)(self._store.root, self._rec.opt, self._names, self._rec.level,
+                            self._threads, training=self._training)
+        worker._layout, worker._start, worker._interval = self._layout, self._start, self._interval
+        worker._select(name, anchor)
+        return worker
+
+    def optimize(self, step, *, search_space, horizon, train_step, evaluate,
+                 mode="min", batches=None, max_trials=32, adopt=False):
+        """Train and score a bounded grid on separate branches. Optionally select the winner."""
+        if type(adopt) is not bool:
+            raise ValueError("adopt must be a boolean")
+        if not self._writer_lock.acquire(blocking=False):
+            raise RuntimeError("an async_writer or explore operation is already active on this history")
+        try:
+            result = optimize(self, step, search_space, horizon, train_step, evaluate,
+                              mode, batches, max_trials)
+            if adopt:
+                name = result.best_branch
+                with self._store.transaction() as db:
+                    entry = self._store.read(db, name, None, self._threads)
+                    if (entry[0][0] != step + horizon or not db.execute(
+                            "SELECT 1 FROM trials WHERE node=? AND score=?",
+                            (entry[0][1], result.best_score)).fetchone()):
+                        raise RuntimeError("the selected trial changed before adoption")
+                    self._select(name, entry, db=db)
+        finally:
+            self._writer_lock.release()
+        return result
 
     def explore(self, step, *, learning_rates, horizon, train_step, evaluate,
                 mode="min", batches=None):
@@ -378,7 +518,7 @@ class Replay:
             if step is None and entry[0] != self._cursor:
                 raise RuntimeError("the selected step has been replaced: restore() first")
             copy_branch(db, self.name, name, entry[0][0])
-        self._select(name, entry)
+            self._select(name, entry, db=db)
         return name
 
     def rollback(self, step=None):
@@ -397,5 +537,5 @@ class Replay:
             backup = "backup-%d-%s" % (head, uuid4().hex[:12])
             copy_branch(db, self.name, backup, head)
             db.execute("DELETE FROM history WHERE branch=? AND step>?", (self.name, target))
-        self._select(self.name, entry)
+            self._select(self.name, entry, db=db)
         return backup

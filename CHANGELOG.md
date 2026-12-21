@@ -2,6 +2,19 @@
 
 All notable changes to `mlcodec` are recorded here.
 
+## MLCodec Replay 1.0.0 - Training history, recovery and parameter search
+
+- Add optional `TrainingState` snapshots, scalar metrics and a scheduler hook for
+  synchronous and background recording. Store these alongside the node in the
+  same SQLite transaction. Existing MLRSTEP1 files need no migration.
+- Verify history in order with `verify()`. At restart, `Replay.resume()` selects
+  the latest verified finite state and forks if the source tip is damaged.
+- Compare multiple optimizer settings with `optimize()`. Persist scores on
+  the evaluated nodes. Set `adopt=True` to continue on the winning branch.
+- Browse metrics, checkpoints, integrity and trial rankings in a standalone
+  HTML report. The local UI also compares tensors, creates and recovers
+  branches and exports selected states. Add the `mlcodec-replay` CLI.
+
 ## MLCodec Replay 0.5.0 - compare training branches
 
 - Add `Replay.explore` for multi-step learning-rate experiments with fresh

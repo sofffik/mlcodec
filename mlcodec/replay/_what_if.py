@@ -9,6 +9,7 @@ from numbers import Real
 import numpy as np
 
 from ._backend import DecodeError
+from ._metadata import annotation
 from ._native import replay, scalars
 from ._step import _decode_step
 
@@ -44,7 +45,8 @@ def preview(store, branch, step, threads, layout, lr):
             raise DecodeError("broken history at step %d" % step)
         _, prev, _ = store.read(db, branch, step - 1, threads)
         try:
-            options = _parameters(layout, target["settings"], prev)
+            settings = annotation(db, target["node"]).update_settings or target["settings"]
+            options = _parameters(layout, settings, prev)
         except (ValueError, TypeError, KeyError) as e:
             raise DecodeError("invalid optimizer metadata for step %d" % step) from e
         changes = {}

@@ -194,7 +194,7 @@ Where floats hide no whole numbers it is level with pcodec and OpenZL, and pcode
 in pcodec was reported to its maintainer ([pcodec#435](https://github.com/pcodec/pcodec/issues/435)); a fix is in
 preparation. Write-up: [docs/HIDDEN_WHOLE_NUMBERS.md](docs/HIDDEN_WHOLE_NUMBERS.md).
 
-### 7. Exact checkpoints after every step (experimental, `mlcodec.replay`)
+### 7. MLCodec Replay 1.0 · Training history for PyTorch
 
 [MLCodec Replay](replay/README.md) is also a standalone package. From this checkout, run
 `python -m pip install ./replay` and `import mlcodec_replay as replay`. The full installation
@@ -208,12 +208,21 @@ Try `python -m mlcodec_replay.demo` after installing standalone Replay and PyTor
 For a longer comparison, `run.explore()` trains and scores a branch for each learning
 rate. Run `python -m mlcodec_replay.explore_demo` to try four rates on CPU.
 
-Replay recovers FP32
-parameters, moments and per-parameter Adam counters from the first update onward. Save the
-scheduler, RNG, data position and model buffers separately to resume an entire training run.
+Use `TrainingState` to capture model buffers, random generators, a scheduler and a stateful
+sampler alongside the FP32 optimizer tensors. `Replay.resume()` verifies the branch at startup
+and creates a recovery branch if its tip is unusable. `run.optimize()` compares a bounded
+grid of optimizer settings from the same step. See the [standalone guide](replay/README.md)
+for supported configurations and recovery limits.
 
-On [ten sampled GPU captures](research/finish/results/replay_shipped_results.txt), each step took
-1.08–1.16 bytes per parameter. Run the [training benchmark](benchmarks/replay_training.py) to
+Try the local dashboard with a synthetic CPU experiment and PyTorch installed.
+
+```bash
+mlcodec-replay demo demo-history --output studio.html
+mlcodec-replay ui demo-history --open
+```
+
+On [ten sampled GPU captures](research/finish/results/replay_shipped_results.txt), the optimizer delta took
+1.08–1.16 bytes per parameter. This excludes full snapshots, the index and optional training state. Run the [training benchmark](benchmarks/replay_training.py) to
 measure every parameter and verify the next update after restoration on your own hardware.
 
 ### 8. Many fine-tunes of one base on one GPU (experimental, `mlcodec.versions`)

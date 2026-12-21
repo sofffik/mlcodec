@@ -11,6 +11,7 @@ from itertools import zip_longest
 from pathlib import Path
 
 from ._backend import DecodeError, _MAXBLK
+from ._metadata import save_annotation
 from ._base import load_base, save_base
 from ._step import _write_parts, load_step
 
@@ -82,14 +83,14 @@ class Store:
                 db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
                 yield db
 
-    def initialize(self, start, interval, layout, state, settings):
+    def initialize(self, start, interval, layout, state, settings, training=None):
         self.root.mkdir(parents=True, exist_ok=True)
         if any(self.root.iterdir()):
             raise FileExistsError("use an empty directory or Replay.open() for an existing history")
         self.objects.mkdir()
         self.index.touch(exist_ok=False)
         try:
-            return self._initialize_index(start, interval, layout, state, settings)
+            return self._initialize_index(start, interval, layout, state, settings, training)
         except BaseException:
             # No other operation can create a second history in this directory.
             # Remove only the files reserved for our failed first snapshot.
@@ -98,7 +99,7 @@ class Store:
             self.objects.rmdir()
             raise
 
-    def _initialize_index(self, start, interval, layout, state, settings):
+    def _initialize_index(self, start, interval, layout, state, settings, training=None):
         with self.transaction(write=True) as db:
             db.execute("CREATE TABLE config(version INTEGER, start INTEGER, interval INTEGER, layout TEXT)")
             db.execute("INSERT INTO config VALUES (1,?,?,?)", (start, interval, layout))
@@ -108,7 +109,13 @@ class Store:
             db.execute("""CREATE TABLE history(
                 branch TEXT NOT NULL, step INTEGER NOT NULL, node INTEGER REFERENCES nodes(id),
                 PRIMARY KEY(branch,step)) WITHOUT ROWID""")
-            return self.append(db, "main", start, None, start, state, settings)
+            node, digest = self.append(db, "main", start, None, start, state, settings)
+            if training is not None:
+                # Readers without PyTorch must also notice a missing annotation.
+                db.execute("CREATE TABLE training_config(version INTEGER NOT NULL)")
+                db.execute("INSERT INTO training_config VALUES (1)")
+            save_annotation(db, node, training=training)
+            return node, digest
 
     def _path(self, node, base):
         return self.objects / ("%016x.%s" % (node, "npz" if base else "mlrs"))
@@ -132,7 +139,11 @@ class Store:
         if timer:
             # Add only the wait and setup outside encode_delta, never count overlap twice.
             timer.mark("checksum_outside_encode")
-        cur = db.execute("INSERT INTO nodes(parent,base,digest,settings) VALUES (?,?,?,?)",
+        # Never reuse a dangling ID after recovery from a damaged index.
+        db.execute("CREATE INDEX IF NOT EXISTS replay_history_nodes ON history(node)")
+        cur = db.execute("""INSERT INTO nodes(id,parent,base,digest,settings)
+                         SELECT max(coalesce((SELECT max(id) FROM nodes),0),
+                                    coalesce((SELECT max(node) FROM history),0))+1,?,?,?,?""",
                          (parent, base, digest, settings))
         node = cur.lastrowid
         path = self._path(node, base == step)
