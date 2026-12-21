@@ -2,6 +2,7 @@
 Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0 (LICENSE.md).
 """
 import json
+from time import perf_counter
 from uuid import uuid4
 
 from ._backend import DecodeError
@@ -9,6 +10,18 @@ from ._diff import diff_states
 from ._step import _encode_parts
 from ._store import Store, check_number, copy_branch, fingerprint, tip
 from ._torch import TorchStepRecorder, apply_state
+
+
+class _RecordTimer:
+    """Consecutive intervals on the caller's clock. No extra CUDA barriers."""
+    def __init__(self):
+        self.ms = {"encode": 0.0}
+        self.since = perf_counter()
+
+    def mark(self, name):
+        now = perf_counter()
+        self.ms[name] = self.ms.get(name, 0.0) + (now - self.since) * 1000
+        self.since = now
 
 
 def _layout(rec):
@@ -46,6 +59,7 @@ class Replay:
 
     def __init__(self, path, optimizer, names, level, threads):
         self._store = Store(path)
+        self.last_record_ms = None
         self._threads = threads
         self._rec = None
         if optimizer is not None:
@@ -146,12 +160,16 @@ class Replay:
         self._name, self._cursor = name, cursor
         return state
 
-    def record(self):
+    def record(self, *, profile=False):
         """Run exactly one optimizer update, commit it, and return its step number.
 
         Refuse stale writers and unrecorded changes before updating the optimizer.
         If the update or publication fails, restore the pre-step tensors.
+        With profile=True, expose wall-clock phases in last_record_ms on success.
+        Any new attempt clears the previous timing report.
         """
+        self.last_record_ms = None
+        timer = _RecordTimer() if profile else None
         rec = self._rec
         if rec is None:
             raise RuntimeError("open the history with an optimizer to record updates")
@@ -165,32 +183,51 @@ class Replay:
                     raise RuntimeError("not at the current tip: restore(), branch() or rollback() first")
                 parent = self._cursor[1]
                 row = db.execute("SELECT base,digest,settings FROM nodes WHERE id=?", (parent,)).fetchone()
+                if timer:
+                    timer.mark("preflight")
                 prev, grads, meta = rec._capture(full=True)
+                if timer:
+                    timer.mark("capture")
                 if not grads:
                     raise RuntimeError("record() needs gradients: call backward() first")
                 if fingerprint(prev, self.step, row["settings"]) != row["digest"]:
                     raise RuntimeError("unrecorded tensor changes: restore() before recording")
+                if timer:
+                    timer.mark("verify")
                 updated = True
                 rec.opt.step()
                 new = rec.state()
+                if timer:
+                    timer.mark("update_snapshot")
                 groups = rec._groups(prev, grads, meta, new)
                 # A hook modifying inactive parameters cannot be encoded by a gradient-only step.
                 if any(fingerprint({k: prev[k]}) != fingerprint({k: new[k]}) for k in prev if k not in grads):
                     raise RuntimeError("an optimizer hook changed a parameter without a gradient")
 
                 def encode_delta():
-                    return _encode_parts(rec.kind, groups, prev, grads, new, rec.level, rec.threads)
+                    if timer:
+                        timer.mark("checksum_outside_encode")
+                    payload = _encode_parts(rec.kind, groups, prev, grads, new, rec.level, rec.threads)
+                    if timer:
+                        timer.mark("encode")
+                    return payload
 
                 base = row["base"]
                 if self._interval and (number - self._start) % self._interval == 0:
                     base = number
-                node = self._store.append(db, self.name, number, parent, base, new, _settings(rec),
-                                          encode_delta, rec.threads)
+                new_settings = _settings(rec)
+                if timer:
+                    timer.mark("prepare")
+                node = self._store.append(db, self.name, number, parent, base, new, new_settings,
+                                          encode_delta, rec.threads, timer)
         except BaseException:
             if updated:
                 self._apply(prev, settings)
             raise
         self._cursor = (number, node)
+        if timer:
+            timer.mark("commit")
+            self.last_record_ms = dict(timer.ms, total=sum(timer.ms.values()))
         return number
 
     def restore(self, step=None):

@@ -2,6 +2,12 @@
 
 All notable changes to `mlcodec` are recorded here.
 
+## MLCodec Replay 0.2.2 - recording times
+
+- Pass `profile=True` to `Replay.record` to measure CPU snapshots, verification,
+  the optimizer update and new snapshot, encoding, writes and index commit.
+  The call still returns the committed step. Timing data stays in memory.
+
 ## MLCodec Replay 0.2.1 - step sizes and comparisons
 
 - Add `step_stats` for gradient storage types, correction streams and file overhead.

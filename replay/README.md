@@ -125,6 +125,36 @@ files once. It checks the index on both paths and verifies each distinct endpoin
   and relevant Adam or SGD coefficients. Tensor-valued learning rates and training
   loops requiring optimizer closures or a separate scaler step need a custom adapter.
 
+### Measure one update
+
+After `backward()`, replace the usual `run.record()` call for any step of interest.
+
+```python
+step = run.record(profile=True)
+print(step, run.last_record_ms)
+```
+
+The report contains elapsed milliseconds on the calling thread. The nine intervals
+sum to `total`. A subsequent recording attempt clears the report. Failed and
+unprofiled updates leave it set to `None`. Timings never enter the history files.
+
+| Interval | Work included |
+| --- | --- |
+| `preflight` | Validate layout, lock the index and check the branch tip |
+| `capture` | Copy gradients and pre-update state to CPU |
+| `verify` | Verify the previous state against the saved checksum |
+| `update_snapshot` | Run the optimizer and copy its new state to CPU |
+| `prepare` | Build the prediction recipe and check inactive tensors |
+| `encode` | Predict and compress a delta, zero on full checkpoint steps |
+| `checksum_outside_encode` | New-state checksum work and thread management outside encoding |
+| `write` | Allocate an index node, write the payload and sync the file and directory |
+| `commit` | Publish the step, commit and close the database |
+
+The checksum can run concurrently with encoding. Overlap counts only in `encode`.
+There are no additional CUDA barriers. Earlier GPU work can show up in `capture`.
+Synchronize before recording for an isolated measurement. Measure a complete
+iteration separately to assess the effect on training throughput.
+
 ## Low-level step files
 
 For direct control over paths and optimizer calls, use `TorchStepRecorder` and the

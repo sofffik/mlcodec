@@ -58,6 +58,46 @@ class ReplayHistory(unittest.TestCase):
         self.assertEqual((self.h.head, self.h.step), (step, step))
         return _state(self.model, self.opt)
 
+    def test_profile_covers_serial_parallel_and_checkpoint_records(self):
+        phases = {"preflight", "capture", "verify", "update_snapshot", "prepare",
+                  "encode", "checksum_outside_encode", "write", "commit"}
+        for threads in (1, 2):
+            with self.subTest(threads=threads), patch.object(_store, "_PARALLEL_BYTES", 0):
+                model = _model()
+                opt = torch.optim.AdamW(model.parameters(), lr=0.01)
+                path = self.path.parent / ("profile-%d" % threads)
+                run = R.Replay.create(path, opt, model.named_parameters(),
+                                      threads=threads, checkpoint_interval=2)
+                self.assertIsNone(run.last_record_ms)
+                for step in (1, 2):
+                    _backward(model, opt)
+                    self.assertEqual(run.record(profile=True), step)
+                    report = run.last_record_ms
+                    self.assertEqual(set(report), phases | {"total"})
+                    self.assertTrue(all(t >= 0 for t in report.values()))
+                    self.assertAlmostEqual(sum(report[k] for k in phases), report["total"])
+                    if step == 2:
+                        self.assertEqual(report["encode"], 0)
+                    reader = R.Replay.open(path)
+                    self.assertIsNone(reader.last_record_ms)
+                    self.assertState(reader.restore(step), _state(model, opt))
+                _backward(model, opt)
+                self.assertEqual(run.record(), 3)
+                self.assertIsNone(run.last_record_ms)
+
+    def test_failed_profile_clears_report_and_restores_state(self):
+        _backward(self.model, self.opt)
+        self.h.record(profile=True)
+        self.assertIsNotNone(self.h.last_record_ms)
+        before = _state(self.model, self.opt)
+        _backward(self.model, self.opt)
+        with patch("mlcodec.replay._step.os.replace", side_effect=OSError("write failed")):
+            with self.assertRaisesRegex(OSError, "write failed"):
+                self.h.record(profile=True)
+        self.assertIsNone(self.h.last_record_ms)
+        self.assertEqual((self.h.step, self.h.head), (1, 1))
+        self.assertState(_state(self.model, self.opt), before)
+
     def test_restore_from_intermediate_checkpoint_and_continue(self):
         initial = _state(self.model, self.opt)
         one = self.record(1, bias=False)

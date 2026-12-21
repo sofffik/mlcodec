@@ -113,7 +113,8 @@ class Store:
     def _path(self, node, base):
         return self.objects / ("%016x.%s" % (node, "npz" if base else "mlrs"))
 
-    def append(self, db, branch, step, parent, base, state, settings, encode_delta=None, threads=None):
+    def append(self, db, branch, step, parent, base, state, settings, encode_delta=None,
+               threads=None, timer=None):
         # Only private CPU snapshots cross threads. Keep the codec's scratch buffer
         # on the calling thread, and finish both operations before creating a file.
         if base != step and _can_overlap(state, threads):
@@ -125,6 +126,9 @@ class Store:
             digest = fingerprint(state, step, settings)
             if base != step:
                 payload = encode_delta()
+        if timer:
+            # Add only the wait and setup outside encode_delta, never count overlap twice.
+            timer.mark("checksum_outside_encode")
         cur = db.execute("INSERT INTO nodes(parent,base,digest,settings) VALUES (?,?,?,?)",
                          (parent, base, digest, settings))
         node = cur.lastrowid
@@ -140,6 +144,8 @@ class Store:
                 os.fsync(fd)
             finally:
                 os.close(fd)
+        if timer:
+            timer.mark("write")
         db.execute("INSERT INTO history VALUES (?,?,?)", (branch, step, node))
         return node
 
