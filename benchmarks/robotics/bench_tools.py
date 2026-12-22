@@ -37,25 +37,22 @@ def main(data, name, work, out):
                                "decode_MBps": round(raw / sum(n / j["decode_MBps"] for n, j in spd), 1),
                                "rd_share": round(sum(j["rowgroups_rd"] for _, j in spd) / sum(j["rowgroups"] for _, j in spd), 3)}
             print("ALP", name, lay, res["alp"][lay], flush=True)
-            res["openzl"][lay] = r = {}
-            width = xs[0].itemsize * 8
-            if len({x.itemsize for x in xs}) > 1: raise RuntimeError("mixed value widths")
-            prof = f"le-u{width}"
-            trained = tmp / f"{lay}.zlc"; t = time.time()
-            rc, o = sh(zli, "train", "--profile", prof, d, "-o", trained, "--max-time-secs", TRAIN_SECS, "--force")
-            r["train_seconds"] = round(time.time() - t); r["compressor_bytes"] = trained.stat().st_size if trained.exists() else None
-            if rc: r["train_error"] = o[-400:]
-            opts = {"default": ["--profile", prof], "level 9": ["--profile", prof, "--level", 9]}
-            if trained.exists(): opts["trained"] = ["--compressor", trained]
-            for nm, a in opts.items():
-                tot = 0
-                for f in files:
-                    z, y = tmp / "a.zl", tmp / "a.raw"
-                    rc, o = sh(zli, "compress", *a, f, "-o", z, "--force"); assert rc == 0, o[-500:]
-                    rc, o = sh(zli, "decompress", z, "-o", y, "--force"); assert rc == 0, o[-500:]
-                    if y.read_bytes() != f.read_bytes(): raise RuntimeError(f"OpenZL {nm} not exact")
-                    tot += z.stat().st_size
-                r[nm] = tot
+            res["openzl"][lay] = r = {"default": 0, "level 9": 0, "trained": 0, "train_seconds": 0, "compressor_bytes": 0}
+            for w in sorted({x.itemsize for x in xs}):       # OpenZL trains one compressor per value width
+                fs = [f for f, x in zip(files, xs) if x.itemsize == w]; prof = f"le-u{8 * w}"
+                td = tmp / f"{lay}_train{w}"; td.mkdir()
+                for f in fs: os.link(f, td / f.name)
+                trained = tmp / f"{lay}{w}.zlc"; t = time.time()
+                rc, o = sh(zli, "train", "--profile", prof, td, "-o", trained, "--max-time-secs", TRAIN_SECS, "--force")
+                if rc or not trained.exists(): raise RuntimeError("zli train: " + o[-600:])
+                r["train_seconds"] += round(time.time() - t); r["compressor_bytes"] += trained.stat().st_size
+                for nm, a in {"default": ["--profile", prof], "level 9": ["--profile", prof, "--level", 9], "trained": ["--compressor", trained]}.items():
+                    for f in fs:
+                        z, y = tmp / "a.zl", tmp / "a.raw"
+                        rc, o = sh(zli, "compress", *a, f, "-o", z, "--force"); assert rc == 0, o[-500:]
+                        rc, o = sh(zli, "decompress", z, "-o", y, "--force"); assert rc == 0, o[-500:]
+                        if y.read_bytes() != f.read_bytes(): raise RuntimeError(f"OpenZL {nm} not exact")
+                        r[nm] += z.stat().st_size
             print("OPENZL", name, lay, r, flush=True)
     Path(out).write_text(json.dumps(res, indent=1))
 

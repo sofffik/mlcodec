@@ -1,0 +1,652 @@
+[
+ {
+  "id": "lerobot/aloha_static_coffee",
+  "total": 1566268108,
+  "data": 3328560,
+  "videos": 1562779988,
+  "images": null,
+  "hours": 0.31,
+  "images_in_parquet": false,
+  "cameras": 4
+ },
+ {
+  "id": "lerobot/aloha_sim_transfer_cube_human",
+  "total": 69883518,
+  "data": 2261480,
+  "videos": 67515747,
+  "images": null,
+  "hours": 0.11,
+  "images_in_parquet": false,
+  "cameras": 1
+ },
+ {
+  "id": "lerobot/pusht",
+  "total": 7686801,
+  "data": 674393,
+  "videos": 6890970,
+  "images": null,
+  "hours": 0.71,
+  "images_in_parquet": false,
+  "cameras": 1
+ },
+ {
+  "id": "lerobot/svla_so100_pickplace",
+  "total": 470117094,
+  "data": 476455,
+  "videos": 469547685,
+  "images": null,
+  "hours": 0.18,
+  "images_in_parquet": false,
+  "cameras": 2
+ },
+ {
+  "id": "lerobot/svla_so101_pickplace",
+  "total": 86126357,
+  "data": 369943,
+  "videos": 85666122,
+  "images": null,
+  "hours": 0.11,
+  "images_in_parquet": false,
+  "cameras": 2
+ },
+ {
+  "id": "lerobot/droid_1.0.1",
+  "total": 414709277264,
+  "data": 14345122263,
+  "videos": 399662023064,
+  "images": null,
+  "hours": 511.67,
+  "images_in_parquet": false,
+  "cameras": 3
+ },
+ {
+  "id": "IPEC-COMMUNITY/bridge_orig_lerobot",
+  "total": 21688806316,
+  "data": 345845776,
+  "videos": 21336950312,
+  "images": null,
+  "hours": 105.17,
+  "images_in_parquet": false,
+  "cameras": 4
+ },
+ {
+  "id": "lerobot/berkeley_autolab_ur5",
+  "total": 15490528643,
+  "data": 4863218,
+  "videos": 15484984177,
+  "images": null,
+  "hours": 5.44,
+  "images_in_parquet": false,
+  "cameras": 3
+ },
+ {
+  "id": "unitreerobotics/G1_Dex3_ToastedBread_Dataset",
+  "total": 14847127290,
+  "data": 78061627,
+  "videos": 14768102179,
+  "images": null,
+  "hours": 3.26,
+  "images_in_parquet": false,
+  "cameras": 4
+ },
+ {
+  "id": "robot-lev/reassemble",
+  "total": 86334690716,
+  "data": 454159784,
+  "videos": 39964565002,
+  "images": null,
+  "hours": 13.27,
+  "images_in_parquet": false,
+  "cameras": 4
+ },
+ {
+  "id": "HubLabs/HubEgo-100K",
+  "total": 121990961747235,
+  "data": null,
+  "videos": null,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "IPEC-COMMUNITY/droid_lerobot",
+  "total": 392082659867,
+  "data": 2563544490,
+  "videos": 389509135316,
+  "images": null,
+  "hours": 500.82,
+  "images_in_parquet": false,
+  "cameras": 3
+ },
+ {
+  "id": "groundedsi/RoboCap-10k",
+  "total": 126762360344508,
+  "data": null,
+  "videos": null,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "lerobot/FineART",
+  "total": 1855974100202,
+  "data": 25139509900,
+  "videos": 1830797478751,
+  "images": null,
+  "hours": 1717.91,
+  "images_in_parquet": false,
+  "cameras": 4
+ },
+ {
+  "id": "LehongWu/language_table_sim-lerobot",
+  "total": 16913665619,
+  "data": 983760760,
+  "videos": 15549965525,
+  "images": null,
+  "hours": 124.57,
+  "images_in_parquet": false,
+  "cameras": 1
+ },
+ {
+  "id": "behavior-1k/2025-challenge-demos",
+  "total": 1945529063486,
+  "data": 164533534213,
+  "videos": 1761496908750,
+  "images": null,
+  "hours": 1102.73,
+  "images_in_parquet": false,
+  "cameras": 9
+ },
+ {
+  "id": "cadene/droid",
+  "total": 400726386189,
+  "data": 2765748231,
+  "videos": 397700505860,
+  "images": null,
+  "hours": 500.82,
+  "images_in_parquet": false,
+  "cameras": 3
+ },
+ {
+  "id": "LingYu-Robotics/lingyu-realworld-robotics-dataset",
+  "total": 9160736929462,
+  "data": null,
+  "videos": null,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "IPEC-COMMUNITY/language_table_lerobot",
+  "total": 80990770405,
+  "data": 1891686416,
+  "videos": 79044666257,
+  "images": null,
+  "hours": 195.71,
+  "images_in_parquet": false,
+  "cameras": 1
+ },
+ {
+  "id": "IPEC-COMMUNITY/fractal20220817_data_lerobot",
+  "total": 21945326099,
+  "data": 629794709,
+  "videos": 21308047457,
+  "images": null,
+  "hours": 350.59,
+  "images_in_parquet": false,
+  "cameras": 1
+ },
+ {
+  "id": "cadene/droid_1.0.1",
+  "total": 399337912128,
+  "data": 11682420341,
+  "videos": 386676539808,
+  "images": null,
+  "hours": 511.34,
+  "images_in_parquet": false,
+  "cameras": 3
+ },
+ {
+  "id": "TacVerse/TacVerse",
+  "total": 2556225124968,
+  "data": null,
+  "videos": null,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "EgoSteer/EgoSteer-RealWorld",
+  "total": 3174532670349,
+  "data": 16728476656,
+  "videos": 3157264837993,
+  "images": null,
+  "hours": 192.14,
+  "images_in_parquet": false,
+  "cameras": 4
+ },
+ {
+  "id": "albertwilcox/mesa-all-train-lerobot",
+  "total": 131584770458,
+  "data": 6844914125,
+  "videos": 123950401400,
+  "images": null,
+  "hours": 163.22,
+  "images_in_parquet": false,
+  "cameras": 3
+ },
+ {
+  "id": "yaak-ai/L2D",
+  "total": 4759595516711,
+  "data": 1163833247,
+  "videos": 4758333416497,
+  "images": null,
+  "hours": 735.19,
+  "images_in_parquet": false,
+  "cameras": 7
+ },
+ {
+  "id": "allenai/MolmoAct2-BimanualYAM-Dataset",
+  "total": 2346286879808,
+  "data": 3284795948,
+  "videos": 2342926854880,
+  "images": null,
+  "hours": 704.14,
+  "images_in_parquet": false,
+  "cameras": 3
+ },
+ {
+  "id": "BitRobot/HIW-500-LeRobot",
+  "total": 2150165807187,
+  "data": 13217915443,
+  "videos": 2136819052767,
+  "images": null,
+  "hours": 378.15,
+  "images_in_parquet": false,
+  "cameras": 3
+ },
+ {
+  "id": "jesbu1/bridge_v2_lerobot",
+  "total": 23013205664,
+  "data": 380558075,
+  "videos": 22626636650,
+  "images": null,
+  "hours": 111.08,
+  "images_in_parquet": false,
+  "cameras": 4
+ },
+ {
+  "id": "cadene/agibot_alpha_v30",
+  "total": 1876447275089,
+  "data": 21180809239,
+  "videos": 1855251499846,
+  "images": null,
+  "hours": 0.07,
+  "images_in_parquet": false,
+  "cameras": 8
+ },
+ {
+  "id": "IPEC-COMMUNITY/kuka_lerobot",
+  "total": 35326899120,
+  "data": 924662964,
+  "videos": 34388134316,
+  "images": null,
+  "hours": 68.22,
+  "images_in_parquet": false,
+  "cameras": 1
+ },
+ {
+  "id": "lerobot/abc_130k_v3_train",
+  "total": 3428250202570,
+  "data": 49756360884,
+  "videos": 3378199512864,
+  "images": null,
+  "hours": 3541.37,
+  "images_in_parquet": false,
+  "cameras": 3
+ },
+ {
+  "id": "adityx23/Pi-Atlas-Full",
+  "total": 635546611746,
+  "data": 760358791,
+  "videos": 382546360924,
+  "images": null,
+  "hours": 17.65,
+  "images_in_parquet": false,
+  "cameras": 4
+ },
+ {
+  "id": "IPEC-COMMUNITY/bc_z_lerobot",
+  "total": 15393998260,
+  "data": 599941172,
+  "videos": 14705422920,
+  "images": null,
+  "hours": 151.99,
+  "images_in_parquet": false,
+  "cameras": 1
+ },
+ {
+  "id": "zekaiwang/trex_dataset",
+  "total": 1529272197225,
+  "data": 3663807714,
+  "videos": 1525536772406,
+  "images": null,
+  "hours": 50.68,
+  "images_in_parquet": false,
+  "cameras": 23
+ },
+ {
+  "id": "physical-intelligence/libero",
+  "total": 34938927454,
+  "data": 34938730091,
+  "videos": null,
+  "images": null,
+  "hours": 7.6,
+  "images_in_parquet": true,
+  "cameras": 2
+ },
+ {
+  "id": "EgoSteer/EgoSteer-Egocentric",
+  "total": 3712389002277,
+  "data": null,
+  "videos": null,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "adityx23/icl-dataset",
+  "total": 16039907112,
+  "data": 303830958,
+  "videos": 15721536108,
+  "images": null,
+  "hours": 22.09,
+  "images_in_parquet": false,
+  "cameras": 3
+ },
+ {
+  "id": "lerobot/community_dataset_v3",
+  "total": 963728805471,
+  "data": null,
+  "videos": null,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "periphanes/droid_filter_lerobot",
+  "total": 86173735077,
+  "data": 4408225810,
+  "videos": 81666270693,
+  "images": null,
+  "hours": 452.64,
+  "images_in_parquet": false,
+  "cameras": 3
+ },
+ {
+  "id": "lerobot/libero",
+  "total": 1935512060,
+  "data": 20264464,
+  "videos": 1915134134,
+  "images": null,
+  "hours": 7.6,
+  "images_in_parquet": false,
+  "cameras": 2
+ },
+ {
+  "id": "Crobotia/iUMI",
+  "total": 8634390378401,
+  "data": null,
+  "videos": null,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "RoboColosseum/RoboColosseum-25K",
+  "total": 275798689481,
+  "data": null,
+  "videos": null,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "lerobot/LIBERO-Cosmos3",
+  "total": 4387283248,
+  "data": 28541965,
+  "videos": 4357328016,
+  "images": null,
+  "hours": 3.8,
+  "images_in_parquet": false,
+  "cameras": 2
+ },
+ {
+  "id": "lerobot/LIBERO_10-Cosmos3",
+  "total": 635592558,
+  "data": 10254705,
+  "videos": 624976746,
+  "images": null,
+  "hours": 1.41,
+  "images_in_parquet": false,
+  "cameras": 2
+ },
+ {
+  "id": "SpaceVision-AI/ARCADE-Checkout-FFW-SH5",
+  "total": 31742604,
+  "data": 15950901,
+  "videos": null,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "yuanxuewei/lerobot_robocasa",
+  "total": 28595787743,
+  "data": null,
+  "videos": null,
+  "images": null,
+  "hours": 0.14,
+  "images_in_parquet": false,
+  "cameras": 3
+ },
+ {
+  "id": "SpaceVision-AI/ARCADE-Checkout-G1",
+  "total": 12506587,
+  "data": 7421466,
+  "videos": null,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "Dario-Shit4/behavior-1k_2025-challenge-demos",
+  "total": 1945529063486,
+  "data": 164533534213,
+  "videos": 1761496908750,
+  "images": null,
+  "hours": 1102.73,
+  "images_in_parquet": false,
+  "cameras": 9
+ },
+ {
+  "id": "qure-science/open-surgery-suturing-egocentric-multi-view-human-demonstrations-lerobot",
+  "total": 21026468066,
+  "data": null,
+  "videos": null,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "mliu48/telearms-yam-cube-v5-realistic",
+  "total": 2790986848991,
+  "data": 389728617596,
+  "videos": 2401118121251,
+  "images": null,
+  "hours": 12533.0,
+  "images_in_parquet": false,
+  "cameras": 3
+ },
+ {
+  "id": "lerobot/aloha_sim_insertion_human",
+  "total": 91348537,
+  "data": 2852242,
+  "videos": 88389634,
+  "images": null,
+  "hours": 0.14,
+  "images_in_parquet": false,
+  "cameras": 1
+ },
+ {
+  "id": "allenai/toyblocks-data",
+  "total": 8881653237162,
+  "data": null,
+  "videos": null,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "lerobot/high_quality_folding",
+  "total": 90174586200,
+  "data": 200883389,
+  "videos": 89931252617,
+  "images": null,
+  "hours": 30.13,
+  "images_in_parquet": false,
+  "cameras": 3
+ },
+ {
+  "id": "lerobot/abc_130k_v3_smoke",
+  "total": 2968393411,
+  "data": 41113004,
+  "videos": 2926909833,
+  "images": null,
+  "hours": 2.9,
+  "images_in_parquet": false,
+  "cameras": 3
+ },
+ {
+  "id": "EngineAI-Embodied/Awaken-Human-800h",
+  "total": 1512767144124,
+  "data": null,
+  "videos": null,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "declare-lab/RoboQuest",
+  "total": 336227148977,
+  "data": null,
+  "videos": null,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "sii-rhos-ai/vifailback-dataset-lerobot",
+  "total": 29215133223,
+  "data": 214063565,
+  "videos": 28947332146,
+  "images": null,
+  "hours": 14.41,
+  "images_in_parquet": false,
+  "cameras": 3
+ },
+ {
+  "id": "IPEC-COMMUNITY/furniture_bench_dataset_lerobot",
+  "total": 19633036759,
+  "data": 335547562,
+  "videos": 19297116632,
+  "images": null,
+  "hours": 109.67,
+  "images_in_parquet": false,
+  "cameras": 2
+ },
+ {
+  "id": "LeCAR-Lab/Wanda",
+  "total": 265137503723,
+  "data": null,
+  "videos": null,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "lerobot/so101_sim_blue_cube",
+  "total": 671021082,
+  "data": 4725666,
+  "videos": 665860182,
+  "images": null,
+  "hours": 0.57,
+  "images_in_parquet": false,
+  "cameras": 2
+ },
+ {
+  "id": "IPEC-COMMUNITY/fmb_dataset_lerobot",
+  "total": 13337877725,
+  "data": 117491101,
+  "videos": 13194089773,
+  "images": null,
+  "hours": 31.6,
+  "images_in_parquet": false,
+  "cameras": 4
+ },
+ {
+  "id": "configinc/HABIT",
+  "total": 252863548736,
+  "data": null,
+  "videos": null,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "origin-data-lab/produce-packing-egocentric-stereo-imu-lerobot",
+  "total": 5347645607,
+  "data": 15106774,
+  "videos": 5163540133,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ },
+ {
+  "id": "HuggingFaceVLA/libero",
+  "total": 34926157548,
+  "data": 34925150020,
+  "videos": null,
+  "images": null,
+  "hours": 7.6,
+  "images_in_parquet": true,
+  "cameras": 2
+ },
+ {
+  "id": "RoboCOIN/Cobot_Magic_make_hamburger",
+  "total": 49773652727,
+  "data": 344356281,
+  "videos": 49395347066,
+  "images": null,
+  "hours": null,
+  "images_in_parquet": false,
+  "cameras": 0
+ }
+]
