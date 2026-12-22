@@ -60,6 +60,30 @@ Two layouts are shown because they answer different questions. The whole recordi
 reading one episode from it means decoding everything. GrandTour is one long recording; its "episodes" are blocks of
 fixed length.
 
+## Against GPU codecs
+
+nvCOMP 6.1.0 on a Tesla T4: Cascaded, Bitcomp, ANS, Zstd, GDeflate (default and level 5) and LZ4, each on the plain bytes and on byte
+planes (`split+`), all checked bit for bit. The table shows the smallest of the 14 results; sizes in bytes:
+
+| Dataset | Recording: rules | nvCOMP | mode | difference | Episode: rules | nvCOMP | mode | difference |
+|---|---:|---:|---|---:|---:|---:|---|---:|
+| pusht | 151,230 | 203,912 | split+GDeflate 5 | -26 % | 292,033 | 241,010 | split+Zstd | +21 % |
+| so101 | 55,838 | 170,903 | Zstd | -67 % | 223,842 | 242,045 | Zstd | -8 % |
+| aloha_coffee | 314,004 | 1,344,030 | Zstd | -77 % | 814,879 | 1,598,791 | Zstd | -49 % |
+| transfer_cube | 695,360 | 1,075,344 | split+GDeflate 5 | -35 % | 1,057,117 | 1,160,540 | split+GDeflate 5 | -9 % |
+| so100 | 79,687 | 261,808 | GDeflate 5 | -70 % | 247,404 | 305,452 | split+Zstd | -19 % |
+| droid | 10,556,282 | 12,464,664 | split+GDeflate 5 | -15 % | 14,676,399 | 13,105,134 | split+Zstd | +12 % |
+| bridge | 1,381,882 | 1,414,784 | split+GDeflate 5 | -2 % | 2,518,046 | 1,734,506 | split+Zstd | +45 % |
+| berkeley_ur5 | 1,956,740 | 2,863,628 | split+GDeflate 5 | -32 % | 4,251,830 | 3,419,962 | split+Zstd | +24 % |
+| g1_humanoid | 18,651,418 | 22,244,764 | split+GDeflate 5 | -16 % | 21,120,555 | 23,050,784 | split+GDeflate 5 | -8 % |
+| reassemble | 18,282,801 | 21,721,604 | split+GDeflate 5 | -16 % | 18,681,749 | 22,013,148 | split+GDeflate 5 | -15 % |
+| grandtour | 10,451,946 | 9,094,276 | split+Zstd | +15 % | 9,648,238 | 9,347,610 | split+Zstd | +3 % |
+| robomimic_can | 13,277,317 | 11,698,332 | split+GDeflate 5 | +13 % | 19,714,589 | 12,322,352 | split+Zstd | +60 % |
+
+On whole recordings `mlcodec.rules` is smaller on 10 of 12 sets, on single episodes on 6 of 12. nvCOMP is built for speed: whole recordings of the larger
+sets decode on the card at up to 45 GB/s in its fastest mode and at 1.5 to 8 GB/s in its smallest one. The CPU codecs above (pcodec, OpenZL) are smaller than nvCOMP on
+every set. Raw results: [gpu_nvcomp_t4.json](../benchmarks/robotics/results/gpu_nvcomp_t4.json).
+
 ## Is the saving worth money?
 
 | 46 public LeRobot sets with video | |
@@ -74,8 +98,7 @@ little of it: high-rate telemetry, logs of a fleet, a link with little bandwidth
 
 ## Limits of this study
 
-- **GPU not measured.** Scripts for nvCOMP and for a training loader are in the folder (`bench_gpu.py`, `bench_loader.py`),
-  but they have not been run. Nothing here says how `mlcodec.rules` compares with a GPU codec.
+- **The training loader of this folder (`bench_loader.py`) has not been run.** `mlcodec.rules` has no GPU decoder; its speed is not compared with nvCOMP's here.
 - **Speed is not reported.** Only two sets were timed, on a machine with other work. There `mlcodec.rules` decoded
   4-8 times slower than pcodec (level 8) on whole recordings and about 20 times slower on single episodes, and encoded
   10-40 times slower.
