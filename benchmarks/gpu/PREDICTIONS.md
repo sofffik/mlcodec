@@ -18,3 +18,10 @@ SmolLM2-360M (0.72 GB) costs about 59 ms and a copy of Qwen2.5-1.5B (3.09 GB) ab
 | 10 | Tokens/s, 1 new token per batch, switch before every batch | Versions 1.5-2.5x the pinned upload; prefetch in between | the case where Versions wins on speed |
 | 11 | Bits after 1000 random switches | equal to the reference in every version; generated tokens equal to resident copies | any difference stops the work |
 | 12 | LoRA adapters | under 5 % of a copy each, switch under 5 ms, 10-30 % slower tokens in PEFT unless merged | for LoRA fine-tunes, serve LoRA, do not use Versions |
+
+Added before the first GPU run on a real card, after the prior-art search found cmx (Scale AI, December 2026):
+
+| # | Question | Prediction | What it decides |
+|---|---|---|---|
+| 13 | cmx archives given the base, on the same card | 20-30 % smaller than the ladder, decode 10-25 ms for 360M (similar to Versions), but one more full copy of VRAM because the base has to stay intact | if cmx is also faster, Versions keeps only the "no second copy" advantage: better below about 4 copies' worth of packed deltas, worse above |
+| 14 | cmx archives in pinned host RAM | light: 12-25 ms, heavy: 35-50 ms, beats packed Versions in host RAM on heavy fine-tunes | same |

@@ -6,7 +6,7 @@
 One JSON line per result, flushed at once. Sizes are bytes. Times are milliseconds, taken with the CUDA
 queue drained before and after. "vram_extra" is what a method keeps on the card beside one set of weights.
 Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0."""
-import argparse, gc, json, os, sys, time, traceback
+import argparse, gc, json, os, sys, tempfile, time, traceback
 from types import SimpleNamespace
 
 import numpy as np
@@ -80,10 +80,6 @@ def reference(store, source):
 def drain(): torch.cuda.synchronize()
 
 
-def exact(live, ref):
-    return all(torch.equal(live[i:i + (1 << 27)], ref[i:i + (1 << 27)].cuda()) for i in range(0, live.numel(), 1 << 27))
-
-
 def used():                                           # everything on the card, nvCOMP's own pool included
     free, total = torch.cuda.mem_get_info()
     return total - free
@@ -98,6 +94,7 @@ def clean():
 
 def restore(ctx):
     """Put the exact base back whatever the last method did."""
+    for _, p, a, n in ctx.store._layout: p.data = ctx.store.flat[a:a + n].view(p.dtype).view(p.shape)
     ctx.store.flat.copy_(ctx.base); ctx.store.current = None; ctx.store._invalid = False
     clean()
 
@@ -130,12 +127,12 @@ def micro(cls, ctx, args, emit):
         peak_used = max(peak_used, used() - u0)
     peak = torch.cuda.max_memory_allocated() - a0
     for name in ctx.names:
-        m.switch(name); drain(); rebuilt[name] = exact(m.live(), ctx.refs[name])
+        m.switch(name); drain(); rebuilt[name] = m.exact(name)
     every = [x for v in times.values() for x in v]
     emit(kind="switch", method=m.name, ms=pct(every), per_version={k: pct(v) for k, v in times.items() if v},
-         vram_extra=max(kept), vram_peak_extra=peak, vram_used_extra=peak_used, setup_s=setup_s,
+         vram_extra=max(kept) - m.credit, vram_peak_extra=peak - m.credit, vram_used_extra=peak_used - m.credit, setup_s=setup_s,
          first_pass={"total_ms": sum(cold), "max_ms": max(cold), "n": len(cold)},
-         exact=rebuilt, sizes=getattr(m, "sizes", None), lru_slots=ctx.lru_slots if m.name == "resident_lru" else None)
+         exact=rebuilt, sizes=getattr(m, "sizes", None), pack_s=getattr(m, "pack_s", None), lru_slots=ctx.lru_slots if m.name == "resident_lru" else None)
     if m.name == "xor_delta_sparse":
         emit(kind="sizes", method=m.name, bytes={n: sum(t.nbytes for t in d) for n, d in m.d.items()})
     if m.name == "bitmap_delta":
@@ -160,6 +157,7 @@ def answer(model, ids, new):
 
 def serve(cls, ctx, prompts, order, new, want):
     """Batches arrive in a known order. The queue is visible, so prefetching methods see the next version."""
+    clean(); ctx.idle = torch.cuda.memory_allocated()
     m = cls(ctx); m.setup(); clean()
     for name in ctx.names: m.switch(name); answer(ctx.model, prompts[0], 2)
     drain(); torch.cuda.reset_peak_memory_stats(); misses = getattr(m, "misses", 0)
@@ -174,7 +172,9 @@ def serve(cls, ctx, prompts, order, new, want):
         if want is not None: same &= torch.equal(got, want[i])
         else: ctx.answers.append(got)
     drain(); total = time.perf_counter() - start
-    r = dict(tokens_per_s=len(order) * prompts[0].shape[0] * new / total, ttft_ms=pct(first), total_s=total,
+    copies = ctx.model_bytes
+    r = dict(vram_peak_extra=torch.cuda.max_memory_allocated() - ctx.idle - m.credit, copy_bytes=copies,
+             tokens_per_s=len(order) * prompts[0].shape[0] * new / total, ttft_ms=pct(first), total_s=total,
              same_tokens_as_resident=same, vram_peak=torch.cuda.max_memory_allocated())
     if hasattr(m, "misses"): r["misses"] = m.misses - misses
     m.close(); del m; restore(ctx)
@@ -205,7 +205,8 @@ def main():
     model, sources, vocab = load(args, emit)
     store = mv.VersionStore(model)
     store.cache_bytes = 1 << 60                        # keep host arrays only while packing; methods stage them
-    ctx = SimpleNamespace(store=store, model=model, names=list(sources), refs={}, lru_slots=2)
+    ctx = SimpleNamespace(store=store, model=model, names=list(sources), refs={}, lru_slots=2,
+                          work=tempfile.mkdtemp(), model_bytes=2 * store.n)
     ctx.base = store.flat.detach().cpu().pin_memory()
     copy_bytes = 2 * store.n
     for name, src in sources.items():
@@ -235,16 +236,17 @@ def main():
         m = cls(ctx); m.setup()
         order = M.walk(ctx.names, args.many, 7)          # a different order from the timed one
         for name in order: m.switch(name)
-        drain(); last = exact(m.live(), ctx.refs[order[-1]])
+        drain(); last = m.exact(order[-1])
         every = {}
-        for name in ctx.names: m.switch(name); drain(); every[name] = exact(m.live(), ctx.refs[name])
+        for name in ctx.names: m.switch(name); drain(); every[name] = m.exact(name)
         base = None
-        if cls is M.Versions: store.use(None); base = exact(store.flat, ctx.base)
+        if cls is M.Versions: store.use(None); ctx.refs[None] = ctx.base; base = m.exact(None)
         emit(kind="many", method=cls.name, switches=args.many, last_exact=last, every_exact=every, base_exact=base)
         m.close(); del m; restore(ctx)
         assert last and all(every.values()) and base is not False
 
     if vocab:
+        broken = set()
         g = torch.Generator().manual_seed(3)
         prompts = [torch.randint(vocab, (args.batch, args.prompt), generator=g).cuda() for _ in range(4)]
         for spec in args.plan.split(","):
@@ -255,8 +257,11 @@ def main():
                 for cls in (M.SERVING if r % 2 == 0 else [M.Resident] + M.SERVING[:0:-1]):
                     try:
                         got = serve(cls, ctx, prompts, order, new, want)
-                    except torch.cuda.OutOfMemoryError as e:
-                        emit(kind="failed", method=cls.name, plan=spec, error="out of card memory"); restore(ctx); continue
+                    except Exception as e:
+                        if cls.name in broken: continue
+                        broken.add(cls.name); restore(ctx)
+                        emit(kind="failed", method=cls.name, plan=spec, error="%s: %s" % (type(e).__name__, str(e)[:300]))
+                        continue
                     if want is None: want = ctx.answers
                     emit(kind="serve", method=cls.name, new_tokens=new, batches_per_version=run, batches=count,
                          batch=args.batch, prompt=args.prompt, round=r, **got)

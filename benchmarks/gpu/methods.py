@@ -26,6 +26,12 @@ class Method:
     def switch(self, name): raise NotImplementedError
     def close(self): pass
     def live(self): return self.c.store.flat
+    credit = 0                             # bytes this method would not need next to the live buffer
+
+    def exact(self, name):
+        live, ref = self.live(), self.c.refs[name]
+        return all(torch.equal(live[i:i + (1 << 27)], ref[i:i + (1 << 27)].cuda())
+                   for i in range(0, live.numel(), 1 << 27))
 
 
 class Upload(Method):
@@ -254,6 +260,71 @@ class VersionsHostPrefetch(VersionsHost):
         super().switch(name)
 
 
+class Cmx(Method):
+    """cmx (github.com/scaleapi/cmx, MIT): rANS archives given the base, decoded by its own CUDA kernels.
+
+    The base must stay on the card untouched, so the running version needs a second buffer."""
+    name, on_card = "cmx_on_card", True
+
+    def setup(self):
+        import os, subprocess, sys, time
+        from safetensors.torch import save_file
+        root = os.environ["CMX_DIR"]
+        sys.path.insert(0, os.path.join(root, "python"))
+        import cmx_torch
+        s, work = self.c.store, os.path.join(self.c.work, "cmx")
+        os.makedirs(work, exist_ok=True)
+
+        def write(name, flat):
+            path = os.path.join(work, name + ".safetensors")
+            if not os.path.exists(path):
+                save_file({k: flat[a:a + n].view(p.dtype).view(p.shape).contiguous() for k, p, a, n in s._layout}, path)
+            return path
+
+        base = write("base", self.c.base.clone())
+        self.ref = cmx_torch.upload_file(base)
+        self.groups, self.sizes, self.pack_s = {}, {}, {}
+        for n in self.c.names:
+            arc = os.path.join(work, n + ".cmx")
+            if not os.path.exists(arc):
+                src = write(n, self.c.refs[n].clone())
+                t = time.perf_counter()
+                subprocess.run([os.path.join(root, "cmx"), "c", src, arc, "--ref", base, "-t", str(os.cpu_count())],
+                               check=True, stdout=subprocess.DEVNULL)
+                self.pack_s[n] = time.perf_counter() - t
+                os.remove(src)
+            self.sizes[n] = os.path.getsize(arc)
+            a = cmx_torch.Archive(arc, ref=self.ref)
+            g = self.groups[n] = cmx_torch.Group([(a, k) for k, _, _, _ in s._layout], device="cuda")
+            if not self.on_card: g.offload()
+        size = max(g.size for g in self.groups.values())
+        self.buf = torch.empty(size, dtype=torch.uint8, device="cuda")
+        self.credit = 2 * s.n                   # the store's own live buffer is idle here
+        views = g.views(self.buf)
+        self.own = [(p, p.data) for _, p, _, _ in s._layout]
+        for k, p, _, _ in s._layout: p.data = views[k]
+
+    def switch(self, name):
+        g = self.groups[name]
+        if not self.on_card: g.activate()
+        g.decode(self.buf)
+        if not self.on_card: g.packed = None    # torch keeps the block until queued work on this stream is done
+
+    def exact(self, name):
+        if self.groups[name].errors(): return False
+        views = self.groups[name].views(self.buf)
+        return all(torch.equal(views[k].reshape(-1).view(torch.int16), self.c.refs[name][a:a + n].cuda())
+                   for k, _, a, n in self.c.store._layout)
+
+    def close(self):
+        for p, d in self.own: p.data = d
+        for g in self.groups.values(): g.release()
+
+
+class CmxHost(Cmx):
+    name, on_card = "cmx_pinned_host", False
+
+
 class _Cai:
     """Give nvCOMP a torch tensor through the CUDA array interface."""
 
@@ -311,8 +382,8 @@ def nvcomp_method(algo):
 
 
 MEMORY = [Resident, Upload, Prefetch, ResidentLRU, Versions, VersionsHost, VersionsHostPrefetch, VersionsCache,
-          Bitmap, XorFull, XorSparse] + [nvcomp_method(a) for a in ("ANS", "Bitcomp", "Cascaded", "LZ4", "GDeflate")]
-SERVING = [Resident, Upload, Prefetch, ResidentLRU, Versions, VersionsHost, VersionsHostPrefetch]
+          Bitmap, XorFull, XorSparse] + [nvcomp_method(a) for a in ("ANS", "Bitcomp", "Cascaded", "LZ4", "GDeflate")] + [Cmx, CmxHost]
+SERVING = [Resident, Upload, Prefetch, ResidentLRU, Versions, VersionsHost, VersionsHostPrefetch, Cmx, CmxHost]
 
 
 def walk(names, n, seed, last=None):
