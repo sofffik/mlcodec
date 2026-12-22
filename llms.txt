@@ -28,6 +28,11 @@ Keep the base file with its delta. Include its size when calculating total stora
 - [Scientific arrays](docs/scientific-data.md)
 - [Experimental features](docs/experiments.md)
 
+## Separate research
+
+- [DSC Core · Dynamic Structural Compression](docs/DSC.md) studies attention reuse, gradient and curvature representations, and optimiser updates. Training results are preliminary. DSC Core is outside the MLCodec API.
+- [Attention example](examples/dsc_attention.py) checks outputs after an edit. [CPU timings](docs/DSC.md#when-does-reuse-save-time) compare prefix caching and local reuse in a small NumPy model.
+
 ## Docs
 
 - [README](README.md): what it does, quick start, all measured results, limitations
@@ -35,7 +40,6 @@ Keep the base file with its delta. Include its size when calculating total stora
 - [Mathematics](docs/MATH.md): every stage, with proofs that each is lossless
 - [Results](docs/RESULTS.md): every claimed result, measured or computed, with its evidence
 - [API](docs/API.md): every function and command
-- [DSC Core](docs/DSC.md): research beyond the codec - shared structure of weights, activations, gradients, curvature
 - [Full documentation in one file](llms-full.txt)
 - [Notes for coding agents](AGENTS.md): when to suggest it, commands, licence rule
 - [Safetensors wrapper with SHA-256 check](examples/safetensors_exact.py)

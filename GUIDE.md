@@ -8,7 +8,7 @@ unless it says **computed** (worked out from the data without running a coder).
 
 ---
 
-**By task** · [Model storage](docs/model-storage.md) · [GGUF](docs/gguf.md) · [Robotics](docs/robotics.md) · [Scientific data](docs/scientific-data.md) · [Research](docs/experiments.md)
+**By task** · [Model storage](docs/model-storage.md) · [GGUF](docs/gguf.md) · [Robotics](docs/robotics.md) · [Scientific data](docs/scientific-data.md) · [Experiments](docs/experiments.md) · [DSC Core](docs/DSC.md)
 
 ## 1. What it is
 
@@ -247,7 +247,7 @@ no checksum of its own (the SHA-256 file catches it); the file format is not fro
 | [docs/API.md](docs/API.md) | every function and command |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | how the pieces fit together |
 | [docs/GLOSSARY.md](docs/GLOSSARY.md) | every term in one or two sentences |
-| [docs/DSC.md](docs/DSC.md) | DSC Core: the research beyond the codec (same principle, used while a network trains) |
+| [DSC Core](docs/DSC.md) | Run the attention example and see what the preliminary training experiments measured. |
 
 ## Licence
 

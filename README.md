@@ -10,7 +10,8 @@ Keep one reference and store the changes in related files. You can also compress
 | --- | --- |
 | Model storage | [Safetensors, fine-tunes and PyTorch checkpoints](docs/model-storage.md) · [GGUF repositories](docs/gguf.md) |
 | Robotics and scientific data | [LeRobot trajectories](docs/robotics.md) · [Measurements and integer arrays](docs/scientific-data.md) |
-| Training and serving experiments | [Optimizer replay, GPU versions and KV cache](docs/experiments.md) · [DSC Core research](docs/DSC.md) |
+| Training and serving experiments | [Optimizer replay, GPU versions and KV cache](docs/experiments.md) |
+| Neural network optimisation research | [DSC Core · Dynamic Structural Compression](docs/DSC.md) · [Run the attention example](docs/DSC.md#1-attention-after-one-edit) |
 
 By [Sofia Budman](https://github.com/sofffik). [PolyForm Noncommercial 1.0.0](LICENSE.md).
 Commercial use, including internal company use, requires a [written licence](COMMERCIAL.md).
@@ -122,6 +123,19 @@ or quantised GGUF blocks from original weights. It encodes enough information to
 original bits. For [measurements](docs/HIDDEN_WHOLE_NUMBERS.md) observed at fixed intervals
 it can recover integer levels and store exact corrections for floating-point rounding.
 See [architecture](docs/ARCHITECTURE.md) and [API](docs/API.md).
+
+## DSC Core research
+
+Imagine a code editor checking a long file after you change one function. An ordinary prefix
+cache keeps the work before the edit. With local attention, the model can also reuse work
+farther down the file once the nearby text matches again. If you only append text, keeping
+the prefix may already be enough.
+
+[DSC Core](docs/DSC.md) explores this idea in a small [NumPy model](examples/dsc_attention.py).
+In a [trained next-byte predictor](docs/DSC.md#trained-next-byte-predictor), rescoring 45 edits
+took 1.38 s with local reuse and 4.65 s with prefix caching on one CPU.
+See [when it saves time](docs/DSC.md#when-does-reuse-save-time) · [Простыми словами](docs/DSC.ru.md).
+DSC Core is separate from the MLCodec API. Its training experiments are preliminary.
 
 ## Measured results
 

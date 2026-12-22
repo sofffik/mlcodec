@@ -32,6 +32,8 @@ For a single extra version record the delta size and identify the exact referenc
 | Numeric fields | [Scientific data](../docs/scientific-data.md) and [results](../docs/HIDDEN_WHOLE_NUMBERS.md) | Compare each field at its original precision. Include any calibration needed at restore. |
 | Historical checkpoint tests | [Comparison records](https://github.com/sofffik/mlcodec/tree/v0.2.12/research/finish/results) | Include model, step interval and optimizer state. ULPack comparisons use a project reimplementation or numbers from the paper. |
 | GPU switching, replay, KV cache | [Experiment notes and raw logs](../docs/experiments.md) | Switching time, storage and end-to-end throughput answer separate questions. |
+| DSC Core research | [CPU timings by edit type](../docs/DSC.md#when-does-reuse-save-time) · [Run the benchmark](bench_dsc_attention.py) | Compare full recomputation, prefix caching and local reuse. Each run checks attention outputs. |
+| Trained byte predictor | [Method and results](../docs/DSC.md#trained-next-byte-predictor) · [Training and evaluation](bench_dsc_trained.py) · [Raw timings](dsc_trained.csv) | Measure rescoring a changed file with frozen weights. Compare predicted bytes and their losses with a full pass. |
 | Older measurements | [Evidence ledger](../docs/RESULTS.md) and [archived benchmarks](https://github.com/sofffik/mlcodec/tree/v0.2.12/benchmarks) | Some earlier runs have only a summary or derived estimates. Check the evidence column. |
 
 ## Record a new result

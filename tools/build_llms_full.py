@@ -33,6 +33,7 @@ PARTS = [  # (path, title)
     ("docs/ARCHITECTURE.md", "Architecture"),
     ("docs/GLOSSARY.md", "Glossary"),
     ("docs/DSC.md", "DSC Core: research beyond the codec"),
+    ("docs/DSC.ru.md", "DSC Core in plain Russian"),
     ("COMMERCIAL.md", "Commercial licence"),
     ("LICENSE.md", "Licence"),
     ("AUTHORS", "Authors"),
