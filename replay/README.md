@@ -787,7 +787,7 @@ state and periodic checkpoints. Earlier A100 and T4 measurements used sampled
 optimizer states. Measure storage for the entire history directory and
 end-to-end training throughput on your own workload.
 
-The [historical Colab benchmark](https://colab.research.google.com/github/sofffik/mlcodec/blob/033132eb7b8f2fc2f7dc560235389a85a1929e3f/replay/Replay_Colab.ipynb)
+The [historical Colab benchmark](https://colab.research.google.com/github/sofffik/mlcodec/blob/cf479b8a41e88a729b088654bda92960ccc8e040/replay/Replay_Colab.ipynb)
 compares Replay 0.4.0 and 0.3.0 with plain AdamW. See the
 [benchmark source](Replay_Colab.ipynb) and the
 [0.5.0 exploration notebook](Replay_Explore.ipynb) for those earlier experiments.
