@@ -1,33 +1,115 @@
 # Lossless compression of robot trajectories
 
-The [LeRobot example](../examples/lerobot_roundtrip.py) measures the bytes needed
-to store two float32 fields, `action` and `observation.state`. It verifies the
-shape, dtype and every bit of every decoded array. Use the per-episode result
-if training samples must be retrieved independently.
+How small do the numbers of a robot dataset get without losing a bit, and does it matter? `mlcodec.rules` was compared with
+the strongest free codecs on 12 public datasets. The sets, their revisions and the predictions were fixed before the runs
+([datasets.json](../benchmarks/robotics/datasets.json), [PREDICTIONS.md](../benchmarks/robotics/PREDICTIONS.md)); all 12 are
+reported. Every decode was compared with the source bit for bit.
 
-## ALOHA Coffee results
+**In short**
 
-The [pinned ALOHA Coffee dataset](https://huggingface.co/datasets/lerobot/aloha_static_coffee/tree/b144896feb1f37398a862927b22cd3abdf005a6b/data/chunk-000)
-has 55,000 steps across 50 episodes. Each step contains 14 action values and
-14 state values, for 6,160,000 raw bytes across the two fields.
+- **Archive, whole recording in one piece:** `mlcodec.rules` is the smallest on 8 of 12 sets. The lead is large where values
+  are sensor ticks in radians or degrees (ALOHA Coffee -31 %, SO-101 -40 % against the best rival) and 2-7 % on six others.
+- **Training, each episode readable alone:** `mlcodec.rules` is the smallest on none of the 12 sets. A short channel pays for its
+  own step, table and header every time. Use pcodec, trained OpenZL or ALP there, or decode once into memory.
+- **Clear losses:** GrandTour, whole recording: OpenZL at level 9 needs 5.7 MB, `mlcodec.rules` 10.5 MB.
+  robomimic in float64: +18 %. Small ones: G1 humanoid +3 %, Bridge +2 %.
+- **The numbers are a small part of most datasets.** In 46 public LeRobot sets with video they are 1.2 % of the bytes in
+  the median. A perfect codec would save under 3 % of the storage of such a set.
 
-| Layout | MLCodec bytes | Zstd level 19 bytes | Space saved vs Zstd |
-|---|---:|---:|---:|
-| One array per field for the full recording | 314,004 | 761,095 | 58.7% |
-| One combined array per episode | 814,879 | 1,205,469 | 32.4% |
+## Whole recording: one payload per field
 
-MLCodec produced a smaller payload than Zstd in all 50 independently encoded
-episodes. The whole-recording layout gave the smallest total size. An episode
-stored separately can be decoded without reading or restoring other episodes.
+| Dataset | Raw bytes | Parquet as shipped | mlcodec.rules | Best rival | Rival | Difference |
+|---|---:|---:|---:|---:|---|---:|
+| aloha_coffee | 6,160,000 | 1,984,999 | 314,004 | 453,907 | OpenZL level 9 | -30.8 % |
+| transfer_cube | 2,240,000 | 2,116,265 | 695,360 | 738,976 | pcodec 12 | -5.9 % |
+| pusht | 410,400 | 382,347 | 151,230 | 153,826 | pcodec 12 | -1.7 % |
+| so100 | 942,288 | 341,458 | 79,687 | 85,351 | OpenZL trained | -6.6 % |
+| so101 | 573,072 | 283,315 | 55,838 | 92,802 | OpenZL trained | -39.8 % |
+| droid | 20,566,016 | 20,528,609 | 10,556,282 | 10,863,962 | pcodec 12 | -2.8 % |
+| bridge | 2,161,620 | 2,550,406 | 1,381,882 | 1,359,685 | OpenZL default | +1.6 % |
+| berkeley_ur5 | 5,876,340 | 4,223,027 | 1,956,740 | 2,025,871 | pcodec 12 | -3.4 % |
+| g1_humanoid | 39,973,696 | 37,981,527 | 18,651,418 | 18,042,111 | pcodec 12 | +3.4 % |
+| reassemble | 33,845,232 | 35,639,140 | 18,282,801 | 18,738,623 | pcodec 12 | -2.4 % |
+| grandtour | 39,996,672 | 17,114,437 | 10,451,946 | 5,745,577 | OpenZL level 9 | +81.9 % |
+| robomimic_can | 20,979,128 | 20,979,128 | 13,277,317 | 11,230,411 | delta+split+zstd 19 | +18.2 % |
 
-Both codecs receive the same contiguous data in channel-major order for each
-payload. MLCodec uses `rules.encode_each` with a single thread, so each channel
-gets its own numerical model. Zstd uses one frame per payload at level 19.
-The comparison counts encoded payloads only. Video, effort, timestamps,
-episode IDs, indexes, other fields and the Parquet container are excluded.
-The script measures sizes in memory and leaves the input untouched.
+## Each episode alone: one payload per episode
 
-## Reproduce the measurement
+| Dataset | Raw bytes | Parquet as shipped | mlcodec.rules | Best rival | Rival | Difference |
+|---|---:|---:|---:|---:|---|---:|
+| aloha_coffee | 6,160,000 | 1,984,999 | 814,879 | 554,161 | OpenZL trained | +47.0 % |
+| transfer_cube | 2,240,000 | 2,116,265 | 1,057,117 | 859,490 | pcodec 12 | +23.0 % |
+| pusht | 410,400 | 382,347 | 292,033 | 193,760 | pcodec 12 | +50.7 % |
+| so100 | 942,288 | 341,458 | 247,404 | 140,524 | pcodec 8 | +76.1 % |
+| so101 | 573,072 | 283,315 | 223,842 | 178,083 | OpenZL trained | +25.7 % |
+| droid | 20,566,016 | 20,528,609 | 14,676,399 | 11,952,328 | OpenZL trained | +22.8 % |
+| bridge | 2,161,620 | 2,550,406 | 2,518,046 | 1,333,888 | ALP | +88.8 % |
+| berkeley_ur5 | 5,876,340 | 4,223,027 | 4,251,830 | 2,193,840 | ALP | +93.8 % |
+| g1_humanoid | 39,973,696 | 37,981,527 | 21,120,555 | 19,409,937 | OpenZL trained | +8.8 % |
+| reassemble | 33,845,232 | 35,639,140 | 18,681,749 | 17,788,545 | OpenZL level 9 | +5.0 % |
+| grandtour | 39,996,672 | 17,114,437 | 9,648,238 | 7,929,094 | pcodec 12 | +21.7 % |
+| robomimic_can | 20,979,128 | 20,979,128 | 19,714,589 | 11,335,488 | delta+split+zstd 19 | +73.9 % |
+
+"Best rival" is the smallest of pcodec 1.1.0 (levels 8 and 12), OpenZL (default, level 9, and trained on the same data), ALP,
+fpzip, Blosc2 (shuffle and bit-shuffle with zstd 9), zstd 3 and 19 (plain, byte-split, delta + byte-split) and Parquet written
+anew with dictionary or byte-split encoding and zstd 19. All sizes of all codecs are in
+[results](../benchmarks/robotics/results). "Parquet as shipped" is the compressed size of the same columns in the
+published files, mostly Snappy.
+
+Two layouts are shown because they answer different questions. The whole recording is a fair size for an archive, but
+reading one episode from it means decoding everything. GrandTour is one long recording; its "episodes" are blocks of
+fixed length.
+
+## Is the saving worth money?
+
+| 46 public LeRobot sets with video | |
+|---|---:|
+| Share of numbers in the bytes, median | 1.24 % |
+| Quartiles | 0.53 % and 2.97 % |
+| Largest | 14.0 % |
+| All sets together | 904 GB of 30,831 GB (2.9 %) |
+
+So storage cost is not a reason to change the codec of a dataset with video. The numbers matter where there is no video or
+little of it: high-rate telemetry, logs of a fleet, a link with little bandwidth, a dataset held in memory.
+
+## Limits of this study
+
+- **GPU not measured.** Scripts for nvCOMP and for a training loader are in the folder (`bench_gpu.py`, `bench_loader.py`),
+  but they have not been run. Nothing here says how `mlcodec.rules` compares with a GPU codec.
+- **Speed is not reported.** Only two sets were timed, on a machine with other work. There `mlcodec.rules` decoded
+  4-8 times slower than pcodec (level 8) on whole recordings and about 20 times slower on single episodes, and encoded
+  10-40 times slower.
+- The sets are samples: one file or up to 1,000 episodes of the large ones. Fields: actions and states, plus force, torque
+  and IMU where they exist. Timestamps and indexes are not counted.
+- OpenZL was trained for about one minute per set.
+
+## Prior art
+
+Finding the step of quantised floats is not new: pcodec has a multiplier mode for floats, ALP does it for decimal floats,
+and Chiasson (2020) and Sprintz (2018) treat sensor series. For robot data see VIREL (arXiv 2607.22433) and Robo-DM
+(arXiv 2505.15558). What `mlcodec.rules` adds is a search for a step that rebuilds every bit for arbitrary, not decimal, steps.
+
+## Reproduce
+
+Linux x86-64, a C++ compiler, about 3 GB of disk:
+
+```bash
+bash benchmarks/robotics/setup.sh
+for n in $(python -c "import json;print(*json.load(open('benchmarks/robotics/datasets.json'))['sets'])"); do python benchmarks/robotics/fetch.py $n data0; done
+bash benchmarks/robotics/run_cpu.sh sizes data0 work
+bash benchmarks/robotics/run_cpu.sh tools data0 work
+python benchmarks/robotics/tables.py          # the tables above, from the results in the repository
+```
+
+## ALOHA Coffee in detail
+
+The [LeRobot example](../examples/lerobot_roundtrip.py) measures `action` and `observation.state` of the
+[pinned dataset](https://huggingface.co/datasets/lerobot/aloha_static_coffee/tree/b144896feb1f37398a862927b22cd3abdf005a6b/data/chunk-000):
+55,000 steps, 50 episodes, 6,160,000 raw bytes. Against zstd level 19 it gives 314,004 to 761,095 bytes for the whole
+recording and 814,879 to 1,205,469 for separate episodes. Zstd is a weak rival for such data: trained OpenZL needs 554,161
+bytes for separate episodes. The example uses the published MLCodec 0.2.12.
+
+## ALOHA Coffee: reproduce the first measurement
 
 From the repository root, use a fresh Python 3.12 environment. The test used
 Linux x86-64, the published MLCodec 0.2.12 source distribution and the versions
@@ -51,7 +133,7 @@ episodes 6160000 814879 1205469
 MLCodec smaller in 50/50 episodes.
 ```
 
-## What accounts for the size reduction?
+## ALOHA Coffee: what accounts for the size reduction?
 
 Run the optional ablation on the same two whole-recording arrays. It holds
 the backend, thread count, channel order and payload boundaries fixed, varying
