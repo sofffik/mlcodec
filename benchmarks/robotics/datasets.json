@@ -1,0 +1,18 @@
+{
+ "rule": "Fixed on 2026-12-22 before any size was measured (only ALOHA Coffee, Transfer Cube and PushT had been quoted earlier). LeRobot sets: fields action and observation.state, first shard(s), complete episodes in stored order until 40 MB raw. Every set in this list is reported, whatever the result.",
+ "max_raw_bytes": 40000000,
+ "sets": {
+  "aloha_coffee":  {"origin": "real bimanual ALOHA, 50 Hz", "repo": "lerobot/aloha_static_coffee", "revision": "b144896f", "licence": "MIT", "kind": "lerobot", "files": ["data/chunk-000/file-000.parquet"]},
+  "transfer_cube": {"origin": "simulated ALOHA, human teleoperation, 50 Hz", "repo": "lerobot/aloha_sim_transfer_cube_human", "revision": "6a43d500", "licence": "MIT", "kind": "lerobot", "files": ["data/chunk-000/file-000.parquet", "data/chunk-000/file-001.parquet", "data/chunk-000/file-002.parquet"]},
+  "pusht":         {"origin": "simulated 2-D pushing, 10 Hz", "repo": "lerobot/pusht", "revision": "7628202a", "licence": "MIT", "kind": "lerobot", "files": ["data/chunk-000/file-000.parquet"]},
+  "so100":         {"origin": "real low-cost arm SO-100, 30 Hz", "repo": "lerobot/svla_so100_pickplace", "revision": "728583b5", "licence": "Apache-2.0", "kind": "lerobot", "files": ["data/chunk-000/file-000.parquet"]},
+  "so101":         {"origin": "real low-cost arm SO-101, 30 Hz", "repo": "lerobot/svla_so101_pickplace", "revision": "f641879e", "licence": "Apache-2.0", "kind": "lerobot", "files": ["data/chunk-000/file-000.parquet"]},
+  "droid":         {"origin": "real Franka, many labs, 15 Hz", "repo": "lerobot/droid_1.0.1", "revision": "71da9dcb", "licence": "Apache-2.0", "kind": "lerobot", "files": ["data/chunk-000/file-000.parquet"]},
+  "bridge":        {"origin": "real WidowX, BridgeData V2, 5 Hz", "repo": "IPEC-COMMUNITY/bridge_orig_lerobot", "revision": "0e9d76d0", "licence": "Apache-2.0", "kind": "lerobot", "files_range": ["data/chunk-000/episode_%06d.parquet", 1000]},
+  "berkeley_ur5":  {"origin": "real UR5, Open X-Embodiment, 5 Hz", "repo": "lerobot/berkeley_autolab_ur5", "revision": "c4e26a69", "licence": "CC-BY-4.0", "kind": "lerobot", "files": ["data/chunk-000/file-000.parquet"]},
+  "g1_humanoid":   {"origin": "real Unitree G1 humanoid with Dex3 hands, 30 Hz", "repo": "unitreerobotics/G1_Dex3_ToastedBread_Dataset", "revision": "02cb2916", "licence": "Apache-2.0", "kind": "lerobot", "files": ["data/chunk-000/file-000.parquet"]},
+  "reassemble":    {"origin": "real Franka contact-rich assembly with force/torque, resampled to 30 Hz", "repo": "robot-lev/reassemble", "revision": "37d242d3", "licence": "CC-BY-4.0", "kind": "lerobot", "files": ["data/chunk-000/file-000.parquet"], "extra_fields": ["observation.force", "observation.torque", "observation.force.base", "observation.torque.base"]},
+  "grandtour":     {"origin": "real ANYmal quadruped, four IMUs (200-500 Hz) and joint actuators", "repo": "leggedrobotics/grand_tour_dataset", "revision": "af6b6dd6", "licence": "MIT", "kind": "zarr_tar", "files": ["2024-10-01-11-29-55/data/adis_imu.tar", "2024-10-01-11-29-55/data/stim320_imu.tar", "2024-10-01-11-29-55/data/anymal_imu.tar", "2024-10-01-11-29-55/data/anymal_state_actuator.tar"]},
+  "robomimic_can": {"origin": "simulated Panda, MuJoCo, float64, 20 Hz", "repo": "robomimic/robomimic_datasets", "revision": "74fa0184", "licence": "MIT", "kind": "hdf5", "files": ["v1.5/can/ph/low_dim_v15.hdf5"], "extra_fields": ["actions", "states", "obs/robot0_joint_pos", "obs/robot0_joint_vel", "obs/robot0_eef_pos", "obs/robot0_eef_quat", "obs/object"]}
+ }
+}
