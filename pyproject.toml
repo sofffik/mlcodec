@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mlcodec"
-version = "0.2.12"
-description = "Lossless codec for machine-learning tensors: model weights, checkpoints, fine-tunes stored against their base"
+version = "0.2.12.post1"
+description = "Lossless compression for model weights, checkpoints, fine-tune deltas: safetensors, GGUF, bf16 tensors"
 readme = "README.md"
 requires-python = ">=3.8"
 dependencies = ["numpy"]
 authors = [{ name = "Sofia Budman" }]
 license = { text = "PolyForm-Noncommercial-1.0.0; commercial use needs a written licence (see LICENSE.md)" }
-keywords = ["compression", "lossless", "lossless-compression", "model-compression", "model-weights", "checkpoint", "gguf", "safetensors", "llm", "pytorch", "delta-compression", "entropy-coding", "codec", "floating-point"]
+keywords = ["lossless compression", "model compression", "model weights", "weight compression", "tensor compression", "checkpoint compression", "delta compression", "fine-tune", "fine-tuning", "llm", "llm compression", "gguf", "gguf compression", "llama.cpp", "safetensors", "safetensors compression", "pytorch", "hugging face", "bf16", "bfloat16", "fp16", "float32", "quantization", "optimizer state", "training checkpoints", "model storage", "entropy coding", "floating point", "codec"]
 classifiers = [
     "License :: Free for non-commercial use",
     "Development Status :: 4 - Beta",

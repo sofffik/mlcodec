@@ -22,7 +22,7 @@ Copyright (c) 2026 Sofia Budman. PolyForm Noncommercial 1.0.0; any commercial us
 import os, json, struct, ctypes, hashlib
 import numpy as np
 
-__version__ = "0.2.12"
+__version__ = "0.2.12.post1"
 FORMAT_VERSION = 1                 # frozen 2026-12-03 (SPEC.md, tag format-v1): a change of written bytes needs format version 2
 FORMAT_PARTS = {"fdl4": 1, "FDL4STRM": 1, "FDLS0001": 1, "FDLT0001": 1, "FDLT2CKP": 2, "MLRSTEP1": 1, "MLCVERS1": 1,
                 "FDLRULE1": 4, "FDLI": 3, "FDLGGUF1": 7}

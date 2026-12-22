@@ -8,6 +8,10 @@ SHA-256 as the original.
 By **Sofia Budman** ([sofffik](https://github.com/sofffik)). Free for personal, research and noncommercial use;
 commercial use needs a licence from the author ([details](#licence)). The file format is frozen as version 1.
 
+Works on `.safetensors` files, PyTorch checkpoints with optimizer state, GGUF repositories (llama.cpp quantisations) and
+plain tensors in float32, float16 (fp16) and bfloat16 (bf16). A fine-tune or a later checkpoint is stored as a lossless
+delta against its base.
+
 ## Why
 
 - **Training writes the same model again and again.** Each checkpoint is the model plus its optimizer state — about
@@ -43,7 +47,7 @@ original: lower is better.
 ## Quick start
 
 ```bash
-pip install mlcodec        # not on PyPI yet
+pip install mlcodec        # source distribution: pip compiles the C libraries (needs clang or gcc; on Windows the build fetches zig itself)
 ```
 
 ### Command line
