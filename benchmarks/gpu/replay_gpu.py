@@ -24,6 +24,11 @@ DEV = "cuda"
 def res(**k):
     print("RES " + json.dumps(k), flush=True)
 
+def has(module):
+    import importlib.util
+    try: return importlib.util.find_spec(module) is not None
+    except ImportError: return False
+
 def sync():
     torch.cuda.synchronize()
 
@@ -172,7 +177,7 @@ def size(a):
             if z: out["xor-zstd%d" % lv] = dict(bpp=z[0] / N, enc_s=z[1])
             z = zstd_size(gp, lv)
             if z: out["grad-zstd%d" % lv] = dict(bpp=z[0] / N, enc_s=z[1])
-        if step == a.warm + 1 and not a.tiny:
+        if step == a.warm + 1 and has("nvidia.nvcomp"):
             for alg in ("ANS", "Zstd", "GDeflate", "Bitcomp", "LZ4"):
                 for label, ch in (("grad", gp), ("xor", xp)):
                     try:

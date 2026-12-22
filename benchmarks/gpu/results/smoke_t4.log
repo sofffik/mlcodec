@@ -1,0 +1,103 @@
+DONEFLAG False
+Tesla T4, 580.82.07, 15360 MiB
+8
+Mem:              50           1          47           0           3          49
+Filesystem      Size  Used Avail Use% Mounted on
+overlay         236G   87M  236G   1% /
+shm              25G     0   25G   0% /dev/shm
+2.14.1+cu130 5.24.1 2.4.6
+build 0
+pip 0 R: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.
+libcudf-cu13 26.6.0 requires nvidia-libnvcomp-cu13==5.2.0.13, but you have nvidia-libnvcomp-cu13 6.1.0.15 which is incompatible.
+prep 0 tokens 2419745
+test
+RES {"stage": "size", "variant": "bf16", "step": 6, "loss": 5.516615867614746, "params": 1531200, "recipe": "adamw_fused32", "out": {"replay-balanced": {"bpp": 1.3133901515151516, "enc_s": 0.03350246399998014, "dec_s": 0.031015254000010373, "exact": true, "correction_bpp": 0.0037441222570532917, "bf16_share": 0.9021943573667711}, "replay-adaptive": {"bpp": 1.32125, "enc_s": 0.018457056999977794, "dec_s": 0.018096882000008918, "exact": true, "correction_bpp": 0.0006112852664576803, "bf16_share": 0.9021943573667711}, "mlcodec-delta": {"bpp": 7.69733934169279, "enc_s": 0.06975573199997598}, "xor-zstd1": {"bpp": 8.26759143155695, "enc_s": 0.037364695999997366}, "grad-zstd1": {"bpp": 1.3225058777429468, "enc_s": 0.010377951000009489}, "xor-zstd3": {"bpp": 8.294834117032392, "enc_s": 0.057769608999990396}, "grad-zstd3": {"bpp": 1.3627658045977011, "enc_s": 0.019281115000012505}}}
+RES {"stage": "size", "variant": "bf16", "step": 7, "loss": 5.527098655700684, "params": 1531200, "recipe": "adamw_fused32", "out": {"replay-balanced": {"bpp": 1.3156485109717868, "enc_s": 0.02825646499996992, "dec_s": 0.030912800000010066, "exact": true, "correction_bpp": 0.0037441222570532917, "bf16_share": 0.9021943573667711}, "replay-adaptive": {"bpp": 1.3234038662486938, "enc_s": 0.018750714000020707, "dec_s": 0.012319439999998849, "exact": true, "correction_bpp": 0.0006112852664576803, "bf16_share": 0.9021943573667711}, "mlcodec-delta": {"bpp": 7.58989354754441, "enc_s": 0.06860305999998673}, "xor-zstd1": {"bpp": 8.160615856844306, "enc_s": 0.033154006999950525}, "grad-zstd1": {"bpp": 1.3280074451410657, "enc_s": 0.009702165000021523}, "xor-zstd3": {"bpp": 8.19155629571578, "enc_s": 0.05549294100001134}, "grad-zstd3": {"bpp": 1.3683019853709508, "enc_s": 0.019346050000024206}}}
+JOB size --variant bf16 --steps 2 --work /content/w --tiny --steps 2 | rc 0 | 5 s | total 68 s
+RES {"stage": "size", "variant": "clip", "step": 6, "note": "clip", "norm": 2.4632885456085205, "coef": 0.10149030387401581, "raw_times_coef_exact": true}
+RES {"stage": "size", "variant": "clip", "step": 6, "loss": 5.516615867614746, "params": 1531200, "recipe": "adamw_fused32", "out": {"replay-balanced": {"bpp": 2.112523510971787, "enc_s": 0.03899871500004792, "dec_s": 0.037618399999985286, "exact": true, "correction_bpp": 0.0037441222570532917, "bf16_share": 0.0}, "replay-adaptive": {"bpp": 2.1210926071055383, "enc_s": 0.02935517699995671, "dec_s": 0.023418335999963347, "exact": true, "correction_bpp": 0.0006112852664576803, "bf16_share": 0.0}, "clip-separated": {"bpp": 1.3144056948798328}, "mlcodec-delta": {"bpp": 6.668566483803553, "enc_s": 0.06705575000000863}, "xor-zstd1": {"bpp": 7.2651397596656215, "enc_s": 0.03390943800002333}, "grad-zstd1": {"bpp": 2.873102142110763, "enc_s": 0.014980306999973436}, "xor-zstd3": {"bpp": 7.295474137931034, "enc_s": 0.053828803999977026}, "grad-zstd3": {"bpp": 2.913992946708464, "enc_s": 0.0227092459999767}}}
+RES {"stage": "size", "variant": "clip", "step": 7, "note": "clip", "norm": 2.1803970336914062, "coef": 0.11465796828269958, "raw_times_coef_exact": true}
+RES {"stage": "size", "variant": "clip", "step": 7, "loss": 5.535650253295898, "params": 1531200, "recipe": "adamw_fused32", "out": {"replay-balanced": {"bpp": 2.1133921107628004, "enc_s": 0.03667957399994748, "dec_s": 0.04102934400003733, "exact": true, "correction_bpp": 0.0037441222570532917, "bf16_share": 0.0}, "replay-adaptive": {"bpp": 2.1212891849529782, "enc_s": 0.027186130000018238, "dec_s": 0.017943994999995994, "exact": true, "correction_bpp": 0.0006112852664576803, "bf16_share": 0.0}, "clip-separated": {"bpp": 1.316534090909091}, "mlcodec-delta": {"bpp": 6.681633359456636, "enc_s": 0.06837917900003276}, "xor-zstd1": {"bpp": 7.2683992946708464, "enc_s": 0.03263947399995004}, "grad-zstd1": {"bpp": 2.895947622779519, "enc_s": 0.015379677999987962}, "xor-zstd3": {"bpp": 7.297885318704284, "enc_s": 0.05312455199998567}, "grad-zstd3": {"bpp": 2.941417842215256, "enc_s": 0.024868208999976105}}}
+JOB size --variant clip --steps 1 --work /content/w --tiny --steps 2 | rc 0 | 5 s | total 73 s
+RES {"stage": "size", "variant": "accum4", "step": 6, "loss": 5.525875091552734, "params": 1531200, "recipe": "adamw_fused32", "out": {"replay-balanced": {"bpp": 1.8823119122257053, "enc_s": 0.040187699000057364, "dec_s": 0.038132195000002866, "exact": true, "correction_bpp": 0.0037441222570532917, "bf16_share": 0.0}, "replay-adaptive": {"bpp": 1.8922139498432602, "enc_s": 0.031310286999996606, "dec_s": 0.024954095999987658, "exact": true, "correction_bpp": 0.0006112852664576803, "bf16_share": 0.0}, "mlcodec-delta": {"bpp": 7.628978578892372, "enc_s": 0.07045390200005386}, "xor-zstd1": {"bpp": 8.254335815047021, "enc_s": 0.0339262670000835}, "grad-zstd1": {"bpp": 1.8537833072100314, "enc_s": 0.013441166000006888}, "xor-zstd3": {"bpp": 8.280711859979101, "enc_s": 0.05668178700000226}, "grad-zstd3": {"bpp": 1.9259541536050158, "enc_s": 0.033128222999948775}}}
+RES {"stage": "size", "variant": "accum4", "step": 7, "loss": 5.47479248046875, "params": 1531200, "recipe": "adamw_fused32", "out": {"replay-balanced": {"bpp": 1.8783418234064786, "enc_s": 0.038265999000032025, "dec_s": 0.036386177999929714, "exact": true, "correction_bpp": 0.0037441222570532917, "bf16_share": 0.0}, "replay-adaptive": {"bpp": 1.887900339602926, "enc_s": 0.03056265500003974, "dec_s": 0.018290347000061047, "exact": true, "correction_bpp": 0.0006112852664576803, "bf16_share": 0.0}, "mlcodec-delta": {"bpp": 7.543144592476489, "enc_s": 0.06765473500001917}, "xor-zstd1": {"bpp": 8.168026384535006, "enc_s": 0.032406778999984454}, "grad-zstd1": {"bpp": 1.8497844827586207, "enc_s": 0.013107562000072903}, "xor-zstd3": {"bpp": 8.19393090386625, "enc_s": 0.054288315999997394}, "grad-zstd3": {"bpp": 1.9210919540229885, "enc_s": 0.032957251999960135}}}
+JOB size --variant accum4 --steps 1 --work /content/w --tiny --steps 2 | rc 0 | 5 s | total 79 s
+RES {"stage": "size", "variant": "fp32", "step": 6, "loss": 5.515505790710449, "params": 1531200, "recipe": "adamw_fused32", "out": {"replay-balanced": {"bpp": 3.1209208463949842, "enc_s": 0.031488844000023164, "dec_s": 0.030170577000035337, "exact": true, "correction_bpp": 0.0037441222570532917, "bf16_share": 0.0}, "replay-adaptive": {"bpp": 3.1273099529780564, "enc_s": 0.025179137000009177, "dec_s": 0.018427339000027132, "exact": true, "correction_bpp": 0.0006112852664576803, "bf16_share": 0.0}, "mlcodec-delta": {"bpp": 7.698025078369906, "enc_s": 0.06806471699997019}, "xor-zstd1": {"bpp": 8.268447622779519, "enc_s": 0.0332757579999452}, "grad-zstd1": {"bpp": 3.1271590909090907, "enc_s": 0.011301074000016342}, "xor-zstd3": {"bpp": 8.294274425287357, "enc_s": 0.05947093100007805}, "grad-zstd3": {"bpp": 3.1673530564263324, "enc_s": 0.02376760800007105}}}
+RES {"stage": "size", "variant": "fp32", "step": 7, "loss": 5.5260820388793945, "params": 1531200, "recipe": "adamw_fused32", "out": {"replay-balanced": {"bpp": 3.123322884012539, "enc_s": 0.028523133999897254, "dec_s": 0.029187908000039897, "exact": true, "correction_bpp": 0.0037441222570532917, "bf16_share": 0.0}, "replay-adaptive": {"bpp": 3.129514106583072, "enc_s": 0.02138594500002, "dec_s": 0.014212723000014194, "exact": true, "correction_bpp": 0.0006112852664576803, "bf16_share": 0.0}, "mlcodec-delta": {"bpp": 7.5903206635318705, "enc_s": 0.06699549699999352}, "xor-zstd1": {"bpp": 8.160721656217346, "enc_s": 0.03108189800002492}, "grad-zstd1": {"bpp": 3.1325692267502614, "enc_s": 0.010878388999913113}, "xor-zstd3": {"bpp": 8.191694096133752, "enc_s": 0.05259248999993815}, "grad-zstd3": {"bpp": 3.172864420062696, "enc_s": 0.02180055999997421}}}
+JOB size --variant fp32 --steps 1 --work /content/w --tiny --steps 2 | rc 0 | 5 s | total 83 s
+RES {"stage": "gradonly-replay-on-gpu", "exact": true, "opt_ms": 59.339543000078265}
+RES {"stage": "recompute", "new_process": false, "exact_steps": 2, "of": 2, "first_bad": null, "last_hash": "cc99fe186c0ad07f", "load_s": 0.04454843000007713, "step_s": 0.011917700500021056, "deterministic_flag": false}
+JOB recompute --steps 8 --work /content/w --tiny --steps 2 | rc 0 | 5 s | total 88 s
+RES {"stage": "recompute", "new_process": true, "exact_steps": 2, "of": 2, "first_bad": null, "last_hash": "cc99fe186c0ad07f", "load_s": 0.04550521199996638, "step_s": 0.1332680495000318, "deterministic_flag": false}
+JOB recompute --check --steps 8 --work /content/w --tiny --steps 2 | rc 0 | 4 s | total 92 s
+RES {"stage": "crash", "killed_in_step": 7, "accepted": 6, "committed": 6}
+JOB crash --steps 8 --work /content/w --tiny --steps 2 | rc 137 | 4 s | total 96 s
+RES {"stage": "crash-resume", "resumed_at": 6, "resume_s": 0.1716285909999442, "state_exact": true, "following_exact": [true], "branch": "main", "invalid_steps": 0}
+JOB crash --check --steps 8 --work /content/w --tiny --steps 2 | rc 0 | 5 s | total 101 s
+RES {"stage": "time", "mode": "plain", "variant": "bf16", "work": "/dev/shm/w", "vram_before_gb": 0.041580032, "params": 1531200, "steps": 2, "fwd_bwd_ms": 10.77436499997475, "step_call_ms": 0.5425219999892761, "step_call_min": 0.5219920000172351, "step_call_max": 0.563051999961317, "wall_ms_per_step": 11.32854249999582, "vram_peak_gb": 0.059117056, "ram_peak_gb": 1.156084, "disk_bytes": 0, "digest": "34844400f3c0a01997e971e60d44bcd84756fc7574bfbccfa16f2b82528bd967", "phases_ms": null}
+JOB time --mode plain --steps 20 --work /dev/shm/w --tiny --steps 2 | rc 0 | 4 s | total 105 s
+RES {"stage": "time", "mode": "sync-v1", "variant": "bf16", "work": "/dev/shm/w", "vram_before_gb": 0.041580032, "params": 1531200, "steps": 2, "fwd_bwd_ms": 14.315224000029048, "step_call_ms": 83.65177400003176, "step_call_min": 83.62654400002612, "step_call_max": 83.67700400003741, "wall_ms_per_step": 97.97955450000018, "vram_peak_gb": 0.059117056, "ram_peak_gb": 1.206964, "disk_bytes": 26499361, "digest": "34844400f3c0a01997e971e60d44bcd84756fc7574bfbccfa16f2b82528bd967", "phases_ms": {"encode": 29.007764500022404, "preflight": 0.513280500001656, "capture": 13.391559999945457, "verify": 3.801305499962382, "update_snapshot": 11.197846000072786, "prepare": 0.10773149995202402, "checksum_outside_encode": 23.500094499979696, "write": 1.5141750000680076, "commit": 0.2298949999612887, "total": 83.2636524999657}}
+JOB time --mode sync-v1 --steps 8 --work /dev/shm/w --tiny --steps 2 | rc 0 | 5 s | total 109 s
+RES {"stage": "time", "mode": "sync-v2", "variant": "bf16", "work": "/dev/shm/w", "vram_before_gb": 0.041580032, "params": 1531200, "steps": 2, "fwd_bwd_ms": 11.79772000000412, "step_call_ms": 79.69838100001425, "step_call_min": 75.35544600000321, "step_call_max": 84.04131600002529, "wall_ms_per_step": 91.50799249999864, "vram_peak_gb": 0.059117056, "ram_peak_gb": 1.207852, "disk_bytes": 26546978, "digest": "34844400f3c0a01997e971e60d44bcd84756fc7574bfbccfa16f2b82528bd967", "phases_ms": {"encode": 21.410699000000477, "preflight": 0.45399049997740804, "capture": 11.08325550006839, "verify": 3.0197659999657844, "update_snapshot": 9.11580999996886, "prepare": 0.10036150001724309, "checksum_outside_encode": 32.6923194999722, "write": 1.3726290000022345, "commit": 0.16128449999541772, "total": 79.41011549996801}}
+RES {"stage": "restore", "chain": 4, "tip_s": 0.14452099800007545, "first_delta_s": 0.0994451270000809, "per_step_s": 0.015025290333331517}
+RES {"stage": "copy", "bytes": 18374556, "pageable_s": 0.0070312010000179725, "pinned_s": 0.0017704470000126094}
+JOB time --mode sync-v2 --steps 8 --work /dev/shm/w --tiny --steps 2 | rc 0 | 5 s | total 114 s
+RES {"stage": "time", "mode": "async-v2", "variant": "bf16", "work": "/dev/shm/w", "vram_before_gb": 0.041580032, "params": 1531200, "steps": 2, "fwd_bwd_ms": 12.902483999994274, "step_call_ms": 29.86453950006762, "step_call_min": 24.388709000049857, "step_call_max": 35.340370000085386, "wall_ms_per_step": 70.70734449996507, "vram_peak_gb": 0.059117056, "ram_peak_gb": 1.229656, "disk_bytes": 26546978, "digest": "34844400f3c0a01997e971e60d44bcd84756fc7574bfbccfa16f2b82528bd967", "phases_ms": null}
+JOB time --mode async-v2 --steps 8 --work /dev/shm/w --tiny --steps 2 | rc 0 | 5 s | total 119 s
+RES {"stage": "time", "mode": "save", "variant": "bf16", "work": "/dev/shm/w", "vram_before_gb": 0.041580032, "params": 1531200, "steps": 2, "fwd_bwd_ms": 10.885233500005143, "step_call_ms": 29.344139999921026, "step_call_min": 28.940742999907343, "step_call_max": 29.74753699993471, "wall_ms_per_step": 40.24091500002669, "vram_peak_gb": 0.059117056, "ram_peak_gb": 1.156148, "disk_bytes": 18421575, "digest": "34844400f3c0a01997e971e60d44bcd84756fc7574bfbccfa16f2b82528bd967", "phases_ms": null}
+JOB time --mode save --steps 8 --work /dev/shm/w --tiny --steps 2 | rc 0 | 4 s | total 123 s
+RES {"stage": "time", "mode": "save-async", "variant": "bf16", "work": "/dev/shm/w", "vram_before_gb": 0.041580032, "params": 1531200, "steps": 2, "fwd_bwd_ms": 13.931523999985984, "step_call_ms": 4.301075499995477, "step_call_min": 2.631892000067637, "step_call_max": 5.970258999923317, "wall_ms_per_step": 27.590640499965957, "vram_peak_gb": 0.059117056, "ram_peak_gb": 1.183352, "disk_bytes": 18421255, "digest": "34844400f3c0a01997e971e60d44bcd84756fc7574bfbccfa16f2b82528bd967", "phases_ms": null}
+JOB time --mode save-async --steps 8 --work /dev/shm/w --tiny --steps 2 | rc 0 | 4 s | total 128 s
+RES {"stage": "time", "mode": "dcp-async", "variant": "bf16", "work": "/dev/shm/w", "vram_before_gb": 0.041580032, "params": 1531200, "steps": 2, "fwd_bwd_ms": 31.040054000072814, "step_call_ms": 45.63182749996031, "step_call_min": 27.897948999907385, "step_call_max": 63.36570600001323, "wall_ms_per_step": 111.66833700002599, "vram_peak_gb": 0.059117056, "ram_peak_gb": 1.18124, "disk_bytes": 37345654, "digest": "34844400f3c0a01997e971e60d44bcd84756fc7574bfbccfa16f2b82528bd967", "phases_ms": null}
+JOB time --mode dcp-async --steps 8 --work /dev/shm/w --tiny --steps 2 | rc 0 | 5 s | total 133 s
+RES {"stage": "time", "mode": "gradonly", "variant": "bf16", "work": "/dev/shm/w", "vram_before_gb": 0.041580032, "params": 1531200, "steps": 2, "fwd_bwd_ms": 11.090590500032249, "step_call_ms": 10.702999499983434, "step_call_min": 10.687209000025177, "step_call_max": 10.718789999941691, "wall_ms_per_step": 21.805226500021035, "vram_peak_gb": 0.059117056, "ram_peak_gb": 1.165216, "disk_bytes": 2012907, "digest": "34844400f3c0a01997e971e60d44bcd84756fc7574bfbccfa16f2b82528bd967", "phases_ms": null}
+JOB time --mode gradonly --steps 8 --work /dev/shm/w --tiny --steps 2 | rc 0 | 4 s | total 137 s
+JOB time --mode gpu --steps 20 --work /dev/shm/w --tiny --steps 2 | rc 1 | 4 s | total 141 s ERR Traceback (most recent call last):
+  File "/content/r/benchmarks/gpu/replay_gpu.py", line 354, in <module>
+    {"size": size, "time": timing, "recompute": recompute, "crash": crash}[a.stage](a)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/content/r/benchmarks/gpu/replay_gpu.py", line 245, in timing
+    rec = G.GpuRecorder(opt, job.names, work, step=a.warm); drain = rec.flush
+  File "/content/r/research/replay-gpu/recorder.py", line 30, in __init__
+    self.opt, self.names, self.path, self.k = opt, list(names), Path(path), Kernels()
+                                                                            ~~~~~~~^^
+  File "/content/r/research/replay-gpu/cuda_rt.py", line 31, in __init__
+    raise RuntimeError(b.value.decode())
+RuntimeError: nvrtc: error: invalid value for --gpu-architecture (-arch)
+JOB time --mode gpu --variant clip --steps 6 --work /dev/shm/w --tiny --steps 2 | rc 1 | 4 s | total 145 s ERR Traceback (most recent call last):
+  File "/content/r/benchmarks/gpu/replay_gpu.py", line 354, in <module>
+    {"size": size, "time": timing, "recompute": recompute, "crash": crash}[a.stage](a)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/content/r/benchmarks/gpu/replay_gpu.py", line 245, in timing
+    rec = G.GpuRecorder(opt, job.names, work, step=a.warm); drain = rec.flush
+  File "/content/r/research/replay-gpu/recorder.py", line 30, in __init__
+    self.opt, self.names, self.path, self.k = opt, list(names), Path(path), Kernels()
+                                                                            ~~~~~~~^^
+  File "/content/r/research/replay-gpu/cuda_rt.py", line 31, in __init__
+    raise RuntimeError(b.value.decode())
+RuntimeError: nvrtc: error: invalid value for --gpu-architecture (-arch)
+JOB time --mode gpu --variant accum4 --steps 6 --work /dev/shm/w --tiny --steps 2 | rc 1 | 4 s | total 149 s ERR Traceback (most recent call last):
+  File "/content/r/benchmarks/gpu/replay_gpu.py", line 354, in <module>
+    {"size": size, "time": timing, "recompute": recompute, "crash": crash}[a.stage](a)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/content/r/benchmarks/gpu/replay_gpu.py", line 245, in timing
+    rec = G.GpuRecorder(opt, job.names, work, step=a.warm); drain = rec.flush
+  File "/content/r/research/replay-gpu/recorder.py", line 30, in __init__
+    self.opt, self.names, self.path, self.k = opt, list(names), Path(path), Kernels()
+                                                                            ~~~~~~~^^
+  File "/content/r/research/replay-gpu/cuda_rt.py", line 31, in __init__
+    raise RuntimeError(b.value.decode())
+RuntimeError: nvrtc: error: invalid value for --gpu-architecture (-arch)
+JOB time --mode gpu --variant fp32 --steps 6 --work /dev/shm/w --tiny --steps 2 | rc 1 | 4 s | total 153 s ERR Traceback (most recent call last):
+  File "/content/r/benchmarks/gpu/replay_gpu.py", line 354, in <module>
+    {"size": size, "time": timing, "recompute": recompute, "crash": crash}[a.stage](a)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/content/r/benchmarks/gpu/replay_gpu.py", line 245, in timing
+    rec = G.GpuRecorder(opt, job.names, work, step=a.warm); drain = rec.flush
+  File "/content/r/research/replay-gpu/recorder.py", line 30, in __init__
+    self.opt, self.names, self.path, self.k = opt, list(names), Path(path), Kernels()
+                                                                            ~~~~~~~^^
+  File "/content/r/research/replay-gpu/cuda_rt.py", line 31, in __init__
+    raise RuntimeError(b.value.decode())
+RuntimeError: nvrtc: error: invalid value for --gpu-architecture (-arch)
+NOHUP

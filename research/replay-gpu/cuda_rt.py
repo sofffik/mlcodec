@@ -24,7 +24,7 @@ class Kernels:
         def ok(r, what):
             if r: raise RuntimeError("%s failed: %d" % (what, r))
         ok(rt.nvrtcCreateProgram(C.byref(prog), (HERE / source).read_bytes(), b"k.cu", 0, None, None), "nvrtcCreateProgram")
-        opts = [b"--gpu-architecture=compute_70", b"-fmad=false", b"--prec-div=true", b"--prec-sqrt=true", b"--ftz=false", b"-I" + str(HERE).encode()]
+        opts = [b"--gpu-architecture=compute_%d%d" % torch.cuda.get_device_capability(), b"-fmad=false", b"--prec-div=true", b"--prec-sqrt=true", b"--ftz=false", b"-I" + str(HERE).encode()]
         r = rt.nvrtcCompileProgram(prog, len(opts), (C.c_char_p * len(opts))(*opts))
         if r:
             n = C.c_size_t(); rt.nvrtcGetProgramLogSize(prog, C.byref(n)); b = C.create_string_buffer(n.value); rt.nvrtcGetProgramLog(prog, b)
