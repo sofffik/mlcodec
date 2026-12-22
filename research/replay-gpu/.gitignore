@@ -3,3 +3,4 @@ rgcpu.so
 rgcpu.pdb
 rgcpu.lib
 __pycache__/
+*.lib
