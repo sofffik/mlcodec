@@ -1,0 +1,190 @@
+{
+  "environment": {
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "transformers": "4.57.3",
+    "device": "cuda",
+    "cuda": "13.0",
+    "gpu": "Tesla T4",
+    "cpu_threads": 1,
+    "switch_backend": "triton"
+  },
+  "workload": {
+    "base": "/tmp/mlcodec-versions-a6qmal9l/base",
+    "a": "/tmp/mlcodec-versions-a6qmal9l/a",
+    "b": "/tmp/mlcodec-versions-a6qmal9l/b",
+    "synthetic_deltas": false,
+    "architecture": "LlamaForCausalLM",
+    "local_files_only": true,
+    "dtype": "float16",
+    "parameters": 361821120,
+    "weight_bytes": 723642240,
+    "rope_theta": 100000,
+    "prompt_length": 32,
+    "seed": 17,
+    "warmup_cycles": 3,
+    "measured_cycles": 25
+  },
+  "measurement": "Each cycle alternates A to B and B to A. Separate wall-clock runs for switch and switch through first greedy token on host. Input IDs already on device. CUDA synchronized. Peaks are total allocated CUDA bytes during warm runs. Upload uses one pinned CPU transfer on CUDA. Resident uses model selection.",
+  "results": {
+    "upload": {
+      "switch": {
+        "p50_ms": 58.9646045,
+        "p95_ms": 59.023132950000004,
+        "samples": 50,
+        "peak_allocated_bytes": 732163072
+      },
+      "ttft": {
+        "p50_ms": 68.6999375,
+        "p95_ms": 90.76872179999992,
+        "samples": 50,
+        "peak_allocated_bytes": 736680960
+      },
+      "verified": true,
+      "working_copies": 1,
+      "pinned_host": true
+    },
+    "via_base": {
+      "switch": {
+        "p50_ms": 18.168038,
+        "p95_ms": 20.031292349999998,
+        "samples": 50,
+        "peak_allocated_bytes": 1563461120
+      },
+      "ttft": {
+        "p50_ms": 36.566318,
+        "p95_ms": 40.747982199999996,
+        "samples": 50,
+        "peak_allocated_bytes": 1563461120
+      },
+      "verified": true,
+      "working_copies": 1,
+      "delta_bytes": {
+        "a": 236842741,
+        "b": 332053222
+      },
+      "cache": {
+        "hits": 0,
+        "misses": 0,
+        "evictions": 0,
+        "via_base": 0,
+        "pair_switches": 0,
+        "limit_bytes": null,
+        "resident_bytes": 568895963,
+        "packed_bytes": 568895963,
+        "resident_versions": [
+          "a",
+          "b"
+        ],
+        "resident_pairs": []
+      }
+    },
+    "fused": {
+      "switch": {
+        "p50_ms": 13.733206,
+        "p95_ms": 17.66574825,
+        "samples": 50,
+        "peak_allocated_bytes": 1660334592
+      },
+      "ttft": {
+        "p50_ms": 37.084827000000004,
+        "p95_ms": 43.4506408,
+        "samples": 50,
+        "peak_allocated_bytes": 1660334592
+      },
+      "verified": true,
+      "working_copies": 1,
+      "delta_bytes": {
+        "a": 236842741,
+        "b": 332053222
+      },
+      "cache": {
+        "hits": 0,
+        "misses": 0,
+        "evictions": 0,
+        "via_base": 0,
+        "pair_switches": 0,
+        "limit_bytes": null,
+        "resident_bytes": 568895963,
+        "packed_bytes": 568895963,
+        "resident_versions": [
+          "a",
+          "b"
+        ],
+        "resident_pairs": []
+      }
+    },
+    "resident": {
+      "switch": {
+        "p50_ms": 0.006378,
+        "p95_ms": 0.01672164999999999,
+        "samples": 50,
+        "peak_allocated_bytes": 1485149696
+      },
+      "ttft": {
+        "p50_ms": 37.194782000000004,
+        "p95_ms": 41.47274075,
+        "samples": 50,
+        "peak_allocated_bytes": 1489667584
+      },
+      "verified": true,
+      "working_copies": 2
+    },
+    "pair": {
+      "switch": {
+        "p50_ms": 9.657629,
+        "p95_ms": 10.885682899999999,
+        "samples": 50,
+        "peak_allocated_bytes": 1809334272
+      },
+      "ttft": {
+        "p50_ms": 46.1890955,
+        "p95_ms": 56.57823349999999,
+        "samples": 50,
+        "peak_allocated_bytes": 1809334272
+      },
+      "verified": true,
+      "working_copies": 1,
+      "delta_bytes": {
+        "a": 236842741,
+        "b": 332053222
+      },
+      "pair_bytes": 300269956,
+      "cache": {
+        "hits": 0,
+        "misses": 0,
+        "evictions": 0,
+        "via_base": 0,
+        "pair_switches": 114,
+        "limit_bytes": null,
+        "resident_bytes": 869165919,
+        "packed_bytes": 869165919,
+        "resident_versions": [
+          "a",
+          "b"
+        ],
+        "resident_pairs": [
+          [
+            "a",
+            "b"
+          ]
+        ]
+      }
+    }
+  },
+  "source_revision": "bf373cb88bc620040706ff02d278ff045fd81712",
+  "checkpoints": {
+    "base": [
+      "HuggingFaceTB/SmolLM2-360M",
+      "f8027fd0eaeea54caa13c31d31b9fdc459c38b49"
+    ],
+    "a": [
+      "trantam31/smollm2-360m-e2-pilot-lr1e-5",
+      "21508b0fe1cd367f5b233303264255f95a77163b"
+    ],
+    "b": [
+      "trantam31/smollm2-360m-e2-pilot-lr5e-5",
+      "160a3374df471ae9cff7e0d95757afa8c0a07ee3"
+    ]
+  }
+}

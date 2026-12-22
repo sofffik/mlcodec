@@ -1,0 +1,31 @@
+{
+  "metric": "switch plus first forward, FP16 synthetic MLP",
+  "device": "Tesla T4",
+  "torch": "2.14.1+cu130",
+  "layers": 8,
+  "width": 2048,
+  "batch": 256,
+  "results": {
+    "whole": {
+      "p50_ms": 2.6270769999996446,
+      "p95_ms": 2.6767253999651075,
+      "samples": 50,
+      "packed_bytes": 10861151,
+      "peak_allocated_bytes": 105446912
+    },
+    "serial": {
+      "p50_ms": 2.859780999983741,
+      "p95_ms": 2.9367445999810116,
+      "samples": 50,
+      "packed_bytes": 10861198,
+      "peak_allocated_bytes": 90734592
+    },
+    "overlap": {
+      "p50_ms": 3.5081254999909106,
+      "p95_ms": 4.960975049982606,
+      "samples": 50,
+      "packed_bytes": 10861198,
+      "peak_allocated_bytes": 90810368
+    }
+  }
+}
