@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Block mode 13 integrated; round 41 (2026-11-26, night)
 - **Mode 13 = compact DELTA with a wider symbol** (fork's prototype, Sofi said "ok" to the fork that the main session puts it into the format): one rANS symbol = (sign flipped, bit length of z, two bits below the leading one), z = zigzag of the MAGNITUDE difference, context = reference exponent class; 128 symbols (16-bit) / 256 (32-bit); tables as symbol list or bitmap + 11-bit (frequency - 1). Commit e4a98e4. Used by the compact profile for blocks >= 4096 values (below that mode 0 is smaller: 953 vs 986 bytes at 1000 values).

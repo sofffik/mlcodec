@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Sofi's CPU+GPU placement idea: first table from measured laptop constants (2026-11-26, `C:\\tmp\\ckpt-pub\\placement_table.py`)
 - Her idea ("umnaya kombinaciya na codec mezhdu resursami GPU and CPU") = a planner that puts each part of the model in the cheapest tier that still delivers it in time. It is NOT the fused GPU kernel the fork built and found published; see [[sofi-idea-is-not-the-tested-variant]]. Prior-art search on HER formulation launched (helper), result pending at the time of this note.

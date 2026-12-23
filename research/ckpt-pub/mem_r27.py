@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Zero / mixed-width wrappers + optimizer prediction (2026-11-25, rounds 27-28; unreleased, version still says 0.2.9)
 - **Where the code lives:** `C:\\tmp\\mlcodec-pkg` is now a git repo (was not under git before 2026-11-25). Pushed to Sofi's PRIVATE repo `sofffik/ffmpeg-dcx`, branch `mlcodec` (remote name `private`). She pointed at that repo herself ("i do have on git codec folder"). Server tooling `C:\\tmp\\ckpt-pub` is NOT in git; `key.txt` must never be committed.

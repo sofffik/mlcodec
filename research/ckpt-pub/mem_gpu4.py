@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## DFloat11 vs our GPU prototype, SAME card and weights (2026-11-26, laptop RTX 4050; `C:\\tmp\\ckpt-pub\\fork\\gpu_vs_df11.py`, gpu_vs_df11_result.txt)
 - Method: DFloat11 0.5.0's own encoder (`dfloat11_utils.encode_weights`) and kernel (`decode.ptx` via cupy, preallocated output) called directly on the same 24 real-bfloat16 matrices (width 2048 x 6 blocks, 0.60 GB) as ours; one token = every matrix once as matrix x vector (cache-free). Both restore weights bit for bit.

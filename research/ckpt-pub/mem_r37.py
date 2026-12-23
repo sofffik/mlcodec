@@ -2,7 +2,7 @@ import glob, os, shutil
 R = "C:/tmp/mlcodec-pkg/"
 os.makedirs(R + "benchmarks/results/server-0.2.12", exist_ok=True)
 for f in glob.glob("C:/tmp/ckpt-pub/results/r37_result-*.txt"): shutil.copy(f, R + "benchmarks/results/server-0.2.12/")
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Round 37 + after (2026-11-26): block mode 11 (unchanged values marked) and ref_cast verified; small steps as bytes
 - **Round 37 (EPYC 9V45 + Neoverse-N2), source with mode 11 + relaxed fast-profile rule + ref_cast:** ASAN/UBSAN 128 runs of 700 damaged inputs + 126 edge + 264 edge-against-reference runs, TSAN 36 runs, all clean on both; bytes identical on four systems (58 cases); 8 test files pass on four.

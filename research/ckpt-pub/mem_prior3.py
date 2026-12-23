@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## PRIOR ART CHECK 3: Sofi's CPU+GPU placement idea, on HER formulation (2026-11-26, helper with web search; many rows from abstracts only; patents only spot-checked)
 - **The full combination was not found.** Every ingredient exists separately.

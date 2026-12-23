@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Rounds 31-33 (2026-11-26): rules from the data on a real model; speed loss explained
 - **Round 32, real Pythia-70m AdamW checkpoints (Xeon 6975P-C), whole checkpoint % of raw, restored bit for bit, 7 test files pass on four systems:** plain / optimizer rules by name / + rules read off the data: 1 step 35.17 / 30.63 / **29.50**; 10 steps 42.70 / 37.86 / **35.61**; 100 steps 48.73 / 44.72 / **41.46**. The gain of the data rules is all in the WEIGHTS: 23.09 -> 19.68, 33.14 -> 26.40, 42.40 -> 32.63 (my prediction 21 / 28.5 / 34.5 was too cautious). Whole checkpoint alone: 67.59 -> 63.74% (dictionary kind).

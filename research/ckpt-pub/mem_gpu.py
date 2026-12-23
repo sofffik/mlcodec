@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Weights compressed in memory, decoded on the fly: first GPU measurement (2026-11-26, LAPTOP RTX 4050 6 GB + i5-12450HX, fork session)
 - Script `C:\\tmp\\ckpt-pub\\fork\\gpu_onfly.py`, output `gpu_onfly_result.txt` next to it. GPT-shaped model filled with real 16-bit weight values (tiled), half precision on the GPU; three ways: resident / streamed plain per block / streamed compressed (mlcodec 0.2.10 fast, CPU decode, then upload). Medians of 5. Laptop has only ~3 GB free RAM, so 0.25-0.4 B parameters; ratios, not absolute times, are the result.

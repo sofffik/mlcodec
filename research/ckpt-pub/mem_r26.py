@@ -1,5 +1,5 @@
 import shutil, os
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Size checks, round 26 (2026-11-25, Xeon 6975P-C, analysis only; report `C:\\tmp\\ckpt-pub\\results\\r26_result-ubuntu-latest.txt`)
 - **Low-rank prediction of fine-tune deltas: NO on real pairs.** SmolLM2-360M->Instruct: top 4/16/64 singular directions hold 9/21/45% of the difference's energy (median); Qwen2.5-0.5B->Instruct 2/5/16%. Size plain delta 44.00% -> rank-4 44.77%, rank-16 48.44% (worse). Mechanism works on a made-up rank-16 update (40.6% -> 9.35%); a real LoRA-merged model was not tested.

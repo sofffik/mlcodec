@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Rounds 42, 43, 45, 46 (2026-11-26, night): below ULPack on their whole table
 - **Round 43 (my independent run of ULPack's Table 2 with mode 13, decoder before the table change), compact vs ULPack:** BLOOM 10k (8 pairs) 0.5504 vs 0.5705; BLOOM 5k (8) 0.5126 vs 0.5267; BLOOM 1k (3) 0.3221 vs 0.3255; Amber 0.4095 vs 0.4167; MultiBERTs 0.7820 vs 0.7920; Pythia-70m 0.5994 vs 0.6012. **Smaller on all six rows, by 0.2-2.0 points.** Agrees with the fork's f7 per pair. My prediction was "5 of 6 by 0.1-0.3". One thread on the eight BLOOM 10k pairs: compact 257 / 339 MB/s encode / decode, fast 161 / 625; ULPack's paper 43.2 / 38.9 (their Xeon 8358, not our runner: not a same-machine comparison). ULPack has no public code.

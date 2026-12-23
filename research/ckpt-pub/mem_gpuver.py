@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Rounds 38-40 and the "many versions on one card" prototype (2026-11-26, late)
 - **Round 38 = independent cross-check of the ULPack table: identical to the fork's numbers on every row** (BLOOM 10k 0.5800 / 0.5861 compact / fast, 5k 0.5368 / 0.5457, 1k 0.3287 / 0.3341, Amber 0.4220 / 0.4351, MultiBERTs 0.7978 / 0.8003); Pythia-70m as float16, the paper's form: 0.6030 / 0.6080 vs ULPack 0.6012. ZipNN here equals the paper's on five rows = same data. One-thread speed on the eight BLOOM 10k pairs: decode 622 (fast) / 433 (compact) MB/s vs ULPack 38.9; encode 252 (compact) vs 43.2; my fast-encode figure (112) includes first-touch disk reads of memory-mapped files and is NOT usable.

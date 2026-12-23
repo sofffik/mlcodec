@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## GPU-side decode prototype WORKS (2026-11-26, laptop RTX 4050, fork session; scripts in `C:\\tmp\\ckpt-pub\\fork\\`: gpu_huff.py, gpu_e2e.py, results gpu_e2e_result.txt)
 - **How it runs with nothing installed:** CUDA C compiled by `nvrtc64_120_0.dll` that ships in torch\\lib, loaded with the driver API (`nvcuda.dll`: cuCtxGetCurrent after torch made the context, cuModuleLoadData, cuLaunchKernel) via ctypes; torch tensors' `data_ptr()` are the buffers. numba.cuda is NOT available here, cupy not installed.

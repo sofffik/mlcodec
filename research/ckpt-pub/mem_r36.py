@@ -3,7 +3,7 @@ R = "C:/tmp/mlcodec-pkg/"
 os.makedirs(R + "benchmarks/results/analysis-2026-11-26", exist_ok=True)
 shutil.copy("C:/tmp/ckpt-pub/results/r36_result-ubuntu-latest.txt", R + "benchmarks/results/analysis-2026-11-26/")
 shutil.copy("C:/tmp/ckpt-pub/payload/ft_density.py", R + "benchmarks/finetune_density.py")
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Round 36 (2026-11-26): what one more fine-tuned version costs next to its base (`benchmarks/finetune_density.py`, models downloaded ON THE SERVER - Sofi: "skachaj na server", nothing to the laptop)
 - Bases Qwen2.5-0.5B, SmolLM2-360M, Qwen2.5-1.5B; top "base_model:finetune" listings by downloads, 20 processed, all round trips exact. The script's headline "median 39.4% of 20" is NOT usable: the listing mixes three things.
