@@ -2,6 +2,12 @@
 
 All notable changes to `mlcodec` are recorded here. The folder `research/` and the notes named in older entries are on the `dev` branch.
 
+## 0.2.14 - 2026-12-24
+
+- **Fixed: the Windows package of 0.2.13 crashed on processors without AVX-512** (`Windows Error 0xc000001d`). It had been built for the
+  processor of the build machine. The build now uses plain x86-64, and each release is checked for such instructions. The other packages of
+  0.2.13 are not affected. The file format is unchanged.
+
 ## 0.2.13 - 2026-12-23
 
 - **Documentation of the GGUF module** in `docs/gguf/`: getting started, how-to guides, how it works, commands with exit codes, Python,

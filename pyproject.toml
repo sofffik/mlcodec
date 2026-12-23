@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mlcodec"
-version = "0.2.13"
+version = "0.2.14"
 description = "Lossless compression for model weights, checkpoints, fine-tune deltas: safetensors, GGUF, bf16 tensors"
 dynamic = ["readme"]                # setup.py: README.md with full addresses, so that links and pictures work on PyPI
 requires-python = ">=3.8"
