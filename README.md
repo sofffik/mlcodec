@@ -82,9 +82,7 @@ python -m pip install ".[safetensors]"
 ```
 
 This distribution branch puts the library at the repository root. It shares Git
-history with MLCodec. Keep changes to the full project in its
-[versions_lib directory](https://github.com/sofffik/mlcodec/tree/extract-mlcodec-versions/mlcodec/versions_lib).
-Do not merge this branch into the full project.
+history with MLCodec. Do not merge this branch into the full project.
 
 The standalone package uses PyTorch and NumPy. It runs independently of the main
 mlcodec package and its C libraries. During installation setuptools tries to build a
