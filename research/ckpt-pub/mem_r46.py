@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Round 40 regression, maxbits rule, fork's f7, memory fix (2026-11-26, evening)
 - **Round 40 (verification clean, 4 systems): whole-block mode 12 at up to 6 bits/value made the FAST profile 3-4 points BIGGER on four real fine-tunes** (20.2 -> 24.3%, 28.4 -> 31.9%). Cause: the byte code ignores the number's exponent; in real models the step count depends on the weight's size; the rule had been tuned on synthetic data where it does not. Fix (commit 0a9819f): `enc_small(..., maxbits)`: fast passes 2, compact passes 6 and keeps the smallest. LESSON: a rule tuned on synthetic data must be checked on the real fine-tunes BEFORE it is committed.

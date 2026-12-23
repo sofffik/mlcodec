@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Zeroed low mantissa bits: where they are still paid for (2026-11-26, measured by fork 2, `C:\\tmp\\ckpt-pub\\fork2\\trunc_sizes.py`, 12 M OLMo float32 weights rounded to k mantissa bits, build 32609ac)
 - Bits per value codec / entropy count: k=23 26.62/26.58; **k=16 23.63/19.58 (4 lost)**; k=14, 12, 10 within 0.1 (dictionary or IEEE-half narrowing); **k=8 13.68/11.58 (2 lost)**; k=7 10.62/10.58; **k=4 10.62/7.58 (3 lost)**; **k=0 10.63/3.57 (7 lost)**.

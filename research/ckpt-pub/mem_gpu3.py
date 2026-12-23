@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Fused decode + multiply on the GPU (2026-11-26, laptop RTX 4050, fork session; `C:\\tmp\\ckpt-pub\\fork\\`: gpu_fused.py, gpu_fused2.py, gpu_token.py + *_result.txt)
 - Sofi: "the idea exists but the solution can be new". Target = the weak spot of decode-then-multiply: ONE request at a time (matrix x vector), where DFloat11's README says ~2x slower.

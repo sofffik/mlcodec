@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## ESTIMATE: two context-coded bits below the leading one, folded into the DELTA symbol (2026-11-26, fork run 3, results\\f3_result-ubuntu-latest.txt; script C:\\tmp\\ckpt-pub\\fork\\payload_rf\\refine_est.py)
 - Sofi asked "can we add this?" after the ULPack-table result. NOT implemented; offline estimate only (ideal static-table entropy per 2^20 block + 12 bits per non-empty table cell).

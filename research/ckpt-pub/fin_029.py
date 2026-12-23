@@ -3,7 +3,7 @@ a = "- Coded bytes identical on Linux x86-64, Linux aarch64 and macOS arm64 (SSE
 assert s.count(a) == 1
 s = s.replace(a, "- Coded bytes identical on Linux x86-64, Linux aarch64, macOS arm64 and Windows x86-64 (SSE2 and NEON builds), and")
 open(p, "w", encoding="utf-8", newline="\n").write(s)
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Update 2026-11-25 (later): 16-bit work, package 0.2.9 (unpublished)
 - 16-bit values (float16, bfloat16, 16-bit values inside float32) at levels 0/2 now use a "planes" layout: one prefix-coded byte per value in 8 contiguous runs + raw plane; delta uses k per class (fitted to one shared table on a 1/32 sample), quotients >= 64 in a 17-bit side list. Decoder takes up to 4 symbols per lookup. SSE2 + NEON loops with scalar fallback. Compact profile (level 1) and 32-bit paths untouched. Backups of intermediate sources: `C:\\tmp\\mlcodec-pkg-backup-0.2.7`, `-0.2.8`, `-planes2`, `-planes3`.

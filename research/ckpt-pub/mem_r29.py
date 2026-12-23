@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Round 29 (2026-11-26, EPYC 9V74 + Neoverse-N2; read by the fork session, codec source stays with the main session)
 - Sanitizers clean on both, hashes identical on 4 systems and equal to rounds 27-28, 7 test files pass.

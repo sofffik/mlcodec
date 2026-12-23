@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Our codec on ULPack's Table 2 (fork run 2, 2026-11-26, results\\f2_result-*.txt; codec commit efbd7b9 = 0.2.11; Xeon 6975P-C and Neoverse-N2 runners, 1 thread, their protocol)
 - All pairs restored bit for bit. Ratio = compressed / target payload, mean over pairs. Ours compact / ours fast / ULPack / FM-Delta / ZipNN (published):

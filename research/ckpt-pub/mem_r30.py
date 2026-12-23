@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Dictionary of low halves + rules read off the data (2026-11-26, rounds 30-32; main session owns codec source, fork local_3e2db569 does not touch it)
 - **Mixed-width wrapper kind 4 (low halves from a dictionary of up to 255 values)**, commit 61b0db7. Round 30 (EPYC 9V45 + Neoverse-N2): ASAN/UBSAN 80 + 126 edge runs, TSAN 22 runs clean on both; bytes identical on four systems (34 cases); 7 test files pass on four. **Fine-tuned Pythia-70m weights alone: 82.15% -> 70.75%, ZipNN 72.84% (predicted 70.4).** Real-weight files: 43% decayed rows 67.1% vs ZipNN 74.7%; all decayed 44.8 vs 49.0; int8-times-scale 48.5 vs 54.2. Speed vs ZipNN on those: encode x1.9-2.2, decode x1.4-1.6 (1 thread, fast). int8 data has only 255 distinct values: a whole-value dictionary would do far better, not built.

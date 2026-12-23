@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## PRIOR ART CHECK: fused decode + multiply on the GPU is NOT new (2026-11-26, verified on the primary pages by a helper)
 - Sofi asked "check whether this was looked for". Answer: yes, several times in 2026, and their kernels are reported FASTER than mine.

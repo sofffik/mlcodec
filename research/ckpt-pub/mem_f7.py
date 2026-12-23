@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Wider DELTA symbol, REAL bytes on ULPack rows + clean speed (fork run 7, 2026-11-26, results\\f7_result-*.txt; integrated by the main session as block mode 13, commit e4a98e4)
 - Compact, 1 thread, old (be94bd3) vs prototype, both built with clang on the runner; all chunks bit-exact. old -> new | ULPack: Amber 0.4220 -> 0.4095 | 0.4167; MultiBERTs 0.7978 -> 0.7819 | 0.7920; BLOOM 90k->91k 0.3327 -> 0.3259 | 0.3294; 85k->90k 0.4200 -> 0.4100 | 0.4157; 80k->90k 0.4659 -> 0.4528 | 0.4605; 20k->30k 0.6533 -> 0.6051 | 0.6348; 10k->20k 0.6594 -> 0.6294 | 0.6682. **Smaller than ULPack on all 7 pairs, by 0.35-3.9 points** (7 of their 21 pairs; means of their rows not yet computed - main session's round 43 does that).

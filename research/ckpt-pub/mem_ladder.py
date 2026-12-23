@@ -1,7 +1,7 @@
 import shutil
 shutil.copy("C:/tmp/ckpt-pub/gpu_versions2.py", "C:/tmp/mlcodec-pkg/benchmarks/gpu_versions_ladder.py")
 shutil.copy("C:/tmp/ckpt-pub/payload/ft_density.py", "C:/tmp/mlcodec-pkg/benchmarks/finetune_density.py")
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Versions on one card, LADDER form (2026-11-26, night) - Sofi was right that I had missed something
 - I reported "about 1.75x more versions without a decoder, 4x needs a real decoder". Sofi: "ty chto-to propustil, dolzhno byt' v 4 raza men'she". She was right. What I had missed: (1) I stored a POSITION for every value that did not fit the short code (10 bytes each); positions are unnecessary, exceptions can be taken IN ORDER from the next stream (on the card: `masked_scatter_`, i.e. a running count); (2) I tried only two widths; a ladder 2 -> 4 -> 8 -> 16 bits fits each fine-tune.

@@ -1,4 +1,4 @@
-d = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/"
+d = "C:/Users/user/.claude/projects/C--Users-user/memory/"
 t = open(d + "MEMORY.md", encoding="utf-8").read()
 line = "- [Post-mortem every failed expectation](post-mortem-every-failed-expectation.md) — STANDING RULE: a wrong prediction or explanation gets its cause measured before moving on; check the check too"
 if "post-mortem-every-failed-expectation.md" not in t:

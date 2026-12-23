@@ -20,7 +20,7 @@ s = s.replace(b, '''- Predicted references are computed by the library (`fdl4_pr
 ''' + b)
 open(p, "w", encoding="utf-8", newline="\n").write(s)
 for f in glob.glob("C:/tmp/ckpt-pub/results/r35_result-*.txt"): shutil.copy(f, R + "benchmarks/results/server-0.2.11/")
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## 0.2.11 state (2026-11-26, rounds 33-35; HEAD on private/mlcodec after this note)
 - Version 0.2.11 documented (CHANGELOG, SPEC). Contains: dictionary of low halves (wrapper kind 4), prediction rules read off the data + floor, `predict=False`, narrowing speed fixes, prediction in C (`fdl4_predict`) with a thread pool.

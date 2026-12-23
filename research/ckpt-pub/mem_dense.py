@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Optimizer prediction gives NOTHING on dense large-scale pretraining (fork 1, round f12, 2026-11-26)
 - EleutherAI Deep Ignorance 6.9B, DeepSpeed bf16 ZeRO shards, gaps 1 / 9 / 1192 steps: prediction never chosen on any tensor; predicted = delta to the byte. 9 steps: whole shard alone 83.2%, delta 69.8% (fp32 master 53%, Adam v 73%, Adam m 83% = no gain over alone).

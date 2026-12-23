@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Memory for whoever trains; slow saves on the laptop; rounds 44 and 47 (2026-11-26, night)
 - Sofi: "ok" to the fork's "auto" profile (my reading: build it), and for the three open items "izuchi pochemu i najdi reshenie".

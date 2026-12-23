@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Profile auto, T4 card run, Colab capacity (2026-11-26, late night)
 - **Profile auto (commit c1ccf67):** `level="auto:<storage MB/s>[:<threads>]"`; C `fdl4_encode3(..., double kb)`, kb = threads*1e9/storage B/s; each block coded by both profiles, kept by smaller bytes*kb + dec_ns(form) (fixed per-form ns/value constants: stored 0.15, planes 0.8, prefix 2.0/1.2, mode 12 1.4, mode 13 5.0, rANS 6.0, mode 11 0.3+4*changed share, wrappers 3.0). Format/decoder unchanged; encode ~2x. Local test passes (tests/test_auto_profile.py). Round 48 (run 45869466427) measures whether it picks right at 25/100/400/1600 MB/s. Prediction: auto <= 1.02x best of two everywhere.

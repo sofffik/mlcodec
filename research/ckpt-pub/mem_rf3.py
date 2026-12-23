@@ -1,4 +1,4 @@
-m = "C:/Users/Sofi Budman/.claude/projects/C--Users-Sofi-Budman/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
+m = "C:/Users/user/.claude/projects/C--Users-user/memory/mlcodec-package-state.md"; t = open(m, encoding="utf-8").read()
 add = """
 ## Sign-flip symbol (variant D): estimate on ULPack rows + working prototype (2026-11-26, fork runs 6-7; results\\f6_result-ubuntu-latest.txt; prototype C:\\tmp\\ckpt-pub\\fork\\proto\\patch.py on a COPY of src_c at be94bd3)
 - ESTIMATE (ideal entropy + 12 bits per table cell), ours modelled -> D | ULPack published: MultiBERTs 0.7975 -> 0.7809 | 0.7920; Amber 0.4218 -> 0.4090 | 0.4167; BLOOM 90k->91k 0.3325 -> 0.3256 | 0.3294; 85k->90k 0.4198 -> 0.4096 | 0.4157; 80k->90k 0.4657 -> 0.4524 | 0.4605; 20k->30k 0.6558 -> 0.6044 | 0.6348; 10k->20k 0.6955 -> 0.6288 | 0.6682 (our measured today 0.6594). Below ULPack on all seven, by 0.4-3.9 points. Share of sign flips: 0.8% (1k spacing), 2-3% (5k-10k late), 15.6-20.4% (early 10k), 9.9% (MultiBERTs).
