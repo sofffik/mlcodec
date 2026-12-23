@@ -172,6 +172,7 @@ All tables, machines and competitors: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Related projects
 
+- [mlcodec-gguf](https://github.com/sofffik/mlcodec-gguf): the GGUF part as a package of its own, with the same containers
 - [mlcodec-replay](https://github.com/sofffik/mlcodec-replay): go back to any step of a PyTorch training run, bit for bit
 - [dsc-core](https://github.com/sofffik/dsc-core): GRPO and full fine-tuning of language models on small GPUs
 - [ffmpeg-dcx](https://github.com/sofffik/ffmpeg-dcx): lossless video, audio and float depth codecs for FFmpeg
