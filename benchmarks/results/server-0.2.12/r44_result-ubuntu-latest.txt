@@ -1,0 +1,120 @@
+system: Linux x86_64
+Successfully installed mlcodec-0.2.11
+machine: 4 threads
+
+######## base Qwen/Qwen2.5-0.5B (988 MB); 60 fine-tunes listed, taking up to 8 by downloads ########
+  Qwen/Qwen2.5-0.5B-Instruct
+      494 M values, stored as BF16 (988 MB); new or resized tensors 0.0%, identical to the base after casting 0.0%
+      as stored:  alone  66.61%   against the base  47.05%   of its own 988 MB  -> 465 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 2.1%, within 1 step 6.2%, within 7 28.5%, within 127 91.3% -> ladder 8-16 = 58.7% of a full copy
+      as served (BF16, 988 MB): alone  66.61%   against the base: fast  47.05% -> 465 MB, decoded in 0.51 s (1920 MB/s); compact  44.57%, decoded in 1.27 s (778 MB/s); 4 threads   | ZipNN alone  67.17%, against the base  54.89%
+  microsoft/VibeVoice-Realtime-0.5B
+      1018 M values, stored as BF16 (2035 MB); new or resized tensors 100.0%, identical to the base after casting 0.0%
+      as stored:  alone  66.69%   against the base  66.69%   of its own 2035 MB  -> 1357 MB
+      as served (BF16, 2035 MB): alone  66.69%   against the base: fast  66.69% -> 1357 MB, decoded in 0.34 s (5987 MB/s); compact  66.46%, decoded in 0.77 s (2659 MB/s); 4 threads   | ZipNN alone  67.29%, against the base  67.29%
+  Qwen/Qwen2.5-Coder-0.5B
+      494 M values, stored as BF16 (988 MB); new or resized tensors 0.0%, identical to the base after casting 0.0%
+      as stored:  alone  66.65%   against the base  66.65%   of its own 988 MB  -> 659 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 0.2%, within 1 step 0.5%, within 7 2.6%, within 127 36.6% -> ladder 16 = 100.0% of a full copy
+      as served (BF16, 988 MB): alone  66.65%   against the base: fast  66.65% -> 659 MB, decoded in 0.14 s (6991 MB/s); compact  66.17%, decoded in 0.85 s (1157 MB/s); 4 threads   | ZipNN alone  67.20%, against the base  68.57%
+  mlx-community/Qwen2.5-0.5B-Instruct-4bit: skipped (file is 278 MB)
+  unsloth/Qwen2.5-0.5B
+      494 M values, stored as BF16 (988 MB); new or resized tensors 0.0%, identical to the base after casting 100.0%
+      as stored:  alone  66.61%   against the base   0.00%   of its own 988 MB  -> 0 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 100.0%, within 1 step 100.0%, within 7 100.0%, within 127 100.0% -> ladder 2-4-8-16 = 12.5% of a full copy
+      as served (BF16, 988 MB): alone  66.61%   against the base: fast   0.00% -> 0 MB, decoded in 0.10 s (10358 MB/s); compact   0.00%, decoded in 0.10 s (10233 MB/s); 4 threads
+  reaperdoesntknow/Symbiotic-Beta: skipped (file is 14279 MB)
+  numind/NuExtract-1.5-tiny
+      494 M values, stored as BF16 (988 MB); new or resized tensors 0.0%, identical to the base after casting 0.0%
+      as stored:  alone  66.55%   against the base  11.63%   of its own 988 MB  -> 115 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 82.7%, within 1 step 84.6%, within 7 91.1%, within 127 97.7% -> ladder 2-4-8-16 = 23.1% of a full copy
+      as served (BF16, 988 MB): alone  66.55%   against the base: fast  11.63% -> 115 MB, decoded in 0.49 s (2013 MB/s); compact   7.86%, decoded in 1.25 s (793 MB/s); 4 threads
+  mlx-community/Qwen2.5-0.5B-Instruct-bf16
+      494 M values, stored as BF16 (988 MB); new or resized tensors 0.0%, identical to the base after casting 0.0%
+      as stored:  alone  66.61%   against the base  47.05%   of its own 988 MB  -> 465 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 2.1%, within 1 step 6.2%, within 7 28.5%, within 127 91.3% -> ladder 8-16 = 58.7% of a full copy
+      as served (BF16, 988 MB): alone  66.61%   against the base: fast  47.05% -> 465 MB, decoded in 0.46 s (2129 MB/s); compact  44.57%, decoded in 1.25 s (792 MB/s); 4 threads
+  sixsevensuka/Qwen2.5-0.5B-Instruct
+      494 M values, stored as BF16 (988 MB); new or resized tensors 0.0%, identical to the base after casting 0.0%
+      as stored:  alone  66.61%   against the base  47.05%   of its own 988 MB  -> 465 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 2.1%, within 1 step 6.2%, within 7 28.5%, within 127 91.3% -> ladder 8-16 = 58.7% of a full copy
+      as served (BF16, 988 MB): alone  66.61%   against the base: fast  47.05% -> 465 MB, decoded in 0.47 s (2106 MB/s); compact  44.57%, decoded in 1.25 s (793 MB/s); 4 threads
+  Hooshaai/qwen-2.5-0.5b-preconditioned-gdn-attention-wikitext2: skipped (no single model.safetensors)
+  Hooshaai/qwen-2.5-0.5b-primal-attention-wikitext2: skipped (no single model.safetensors)
+  sail/Sailor2-1B
+      988 M values, stored as BF16 (1976 MB); new or resized tensors 50.0%, identical to the base after casting 0.0%
+      as stored:  alone  66.63%   against the base  66.62%   of its own 1976 MB  -> 1316 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 0.1%, within 1 step 0.2%, within 7 1.0%, within 127 17.2% -> ladder 16 = 100.0% of a full copy
+      as served (BF16, 1976 MB): alone  66.63%   against the base: fast  66.62% -> 1316 MB, decoded in 0.30 s (6685 MB/s); compact  66.06%, decoded in 0.98 s (2026 MB/s); 4 threads
+  == Qwen/Qwen2.5-0.5B: 8 fine-tunes; cost of one more version as served, share of its 16-bit size: median 47.0%, best 0.0%, worst 66.7%; alone median 66.6%
+
+######## base HuggingFaceTB/SmolLM2-360M (724 MB); 60 fine-tunes listed, taking up to 8 by downloads ########
+  HuggingFaceTB/SmolLM2-360M-Instruct
+      362 M values, stored as BF16 (724 MB); new or resized tensors 0.0%, identical to the base after casting 0.0%
+      as stored:  alone  66.54%   against the base  46.05%   of its own 724 MB  -> 333 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 2.6%, within 1 step 7.7%, within 7 32.4%, within 127 91.8% -> ladder 8-16 = 58.2% of a full copy
+      as served (BF16, 724 MB): alone  66.54%   against the base: fast  46.05% -> 333 MB, decoded in 0.40 s (1804 MB/s); compact  43.74%, decoded in 1.02 s (709 MB/s); 4 threads   | ZipNN alone  67.19%, against the base  54.38%
+  saheedniyi/YarnGPT2
+      366 M values, stored as BF16 (732 MB); new or resized tensors 14.0%, identical to the base after casting 0.0%
+      as stored:  alone  65.30%   against the base  44.03%   of its own 732 MB  -> 322 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 40.6%, within 1 step 44.2%, within 7 50.4%, within 127 74.7% -> ladder 4-8-16 = 78.6% of a full copy
+      as served (BF16, 732 MB): alone  65.30%   against the base: fast  44.03% -> 322 MB, decoded in 0.79 s (929 MB/s); compact  39.54%, decoded in 0.93 s (783 MB/s); 4 threads   | ZipNN alone  66.28%, against the base  48.77%
+  ShadyAdham0/smol-sft-test
+      362 M values, stored as F16 (724 MB); new or resized tensors 0.0%, identical to the base after casting 0.0%; 100.0% coded against a base tensor of another 16-bit type
+      as stored:  alone  84.85%   against the base  37.42%   of its own 724 MB  -> 271 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 34.7%, within 1 step 65.6%, within 7 91.8%, within 127 99.5% -> ladder 2-4-8-16 = 25.7% of a full copy
+      as served (BF16, 724 MB): alone  66.54%   against the base: fast  23.19% -> 168 MB, decoded in 0.40 s (1805 MB/s); compact  18.27%, decoded in 1.01 s (714 MB/s); 4 threads   | ZipNN alone  67.20%, against the base  31.64%
+  unsloth/SmolLM2-360M
+      362 M values, stored as BF16 (724 MB); new or resized tensors 13.0%, identical to the base after casting 87.0%
+      as stored:  alone  66.54%   against the base   8.66%   of its own 724 MB  -> 63 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 100.0%, within 1 step 100.0%, within 7 100.0%, within 127 100.0% -> ladder 2-4-8-16 = 23.9% of a full copy
+      as served (BF16, 724 MB): alone  66.54%   against the base: fast   8.66% -> 63 MB, decoded in 0.09 s (8160 MB/s); compact   8.63%, decoded in 0.13 s (5699 MB/s); 4 threads
+  adiitya0929/SmolLM2-360M-WikiSQL-baseline
+      362 M values, stored as F32 (1447 MB); float32 values that are exact BF16 numbers: 0.0%; new or resized tensors 0.0%, identical to the base after casting 0.0%
+      as stored:  alone  83.28%   against the base  67.44%   of its own 1447 MB  -> 976 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 6.9%, within 1 step 19.8%, within 7 61.9%, within 127 97.1% -> ladder 4-8-16 = 47.0% of a full copy
+      as served (BF16, 724 MB): alone  66.54%   against the base: fast  35.06% -> 254 MB, decoded in 0.37 s (1963 MB/s); compact  33.70%, decoded in 1.04 s (696 MB/s); 4 threads
+  trantam31/smollm2-360m-e2-pilot-lr1e-5
+      362 M values, stored as F32 (1447 MB); float32 values that are exact BF16 numbers: 0.0%; new or resized tensors 0.0%, identical to the base after casting 0.0%
+      as stored:  alone  83.27%   against the base  52.23%   of its own 1447 MB  -> 756 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 76.1%, within 1 step 91.6%, within 7 98.3%, within 127 99.9% -> ladder 2-4-8-16 = 15.6% of a full copy
+      as served (BF16, 724 MB): alone  66.54%   against the base: fast   9.97% -> 72 MB, decoded in 0.37 s (1944 MB/s); compact   6.26%, decoded in 1.00 s (720 MB/s); 4 threads
+  trantam31/smollm2-360m-e2-pilot-lr1e-4
+      362 M values, stored as F32 (1447 MB); float32 values that are exact BF16 numbers: 0.0%; new or resized tensors 0.0%, identical to the base after casting 0.0%
+      as stored:  alone  83.27%   against the base  59.89%   of its own 1447 MB  -> 867 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 30.0%, within 1 step 61.5%, within 7 90.7%, within 127 99.4% -> ladder 2-4-8-16 = 27.4% of a full copy
+      as served (BF16, 724 MB): alone  66.54%   against the base: fast  24.34% -> 176 MB, decoded in 0.39 s (1869 MB/s); compact  19.13%, decoded in 1.01 s (718 MB/s); 4 threads
+  trantam31/smollm2-360m-e2-pilot-lr5e-5
+      362 M values, stored as F32 (1447 MB); float32 values that are exact BF16 numbers: 0.0%; new or resized tensors 0.0%, identical to the base after casting 0.0%
+      as stored:  alone  83.27%   against the base  57.36%   of its own 1447 MB  -> 830 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 45.3%, within 1 step 75.3%, within 7 94.6%, within 127 99.7% -> ladder 2-4-8-16 = 21.7% of a full copy
+      as served (BF16, 724 MB): alone  66.54%   against the base: fast  19.43% -> 141 MB, decoded in 0.40 s (1830 MB/s); compact  14.39%, decoded in 1.01 s (714 MB/s); 4 threads
+  == HuggingFaceTB/SmolLM2-360M: 8 fine-tunes; cost of one more version as served, share of its 16-bit size: median 23.8%, best 8.7%, worst 46.0%; alone median 66.5%
+
+######## base Qwen/Qwen2.5-1.5B (3087 MB); 60 fine-tunes listed, taking up to 4 by downloads ########
+  Qwen/Qwen2.5-1.5B-Instruct
+      1544 M values, stored as BF16 (3087 MB); new or resized tensors 0.0%, identical to the base after casting 0.0%
+      as stored:  alone  66.50%   against the base  31.86%   of its own 3087 MB  -> 984 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 13.3%, within 1 step 35.3%, within 7 78.4%, within 127 98.5% -> ladder 4-8-16 = 37.3% of a full copy
+      as served (BF16, 3087 MB): alone  66.50%   against the base: fast  31.86% -> 984 MB, decoded in 1.61 s (1918 MB/s); compact  27.35%, decoded in 4.11 s (752 MB/s); 4 threads   | ZipNN alone  67.36%, against the base  40.64%
+  Qwen/Qwen2.5-Coder-1.5B
+      1544 M values, stored as BF16 (3087 MB); new or resized tensors 0.0%, identical to the base after casting 0.0%
+      as stored:  alone  66.53%   against the base  66.53%   of its own 3087 MB  -> 2054 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 0.1%, within 1 step 0.4%, within 7 2.1%, within 127 30.7% -> ladder 16 = 100.0% of a full copy
+      as served (BF16, 3087 MB): alone  66.53%   against the base: fast  66.53% -> 2054 MB, decoded in 0.57 s (5407 MB/s); compact  66.27%, decoded in 1.41 s (2185 MB/s); 4 threads   | ZipNN alone  67.20%, against the base  69.00%
+  Qwen/Qwen2.5-Math-1.5B
+      1544 M values, stored as BF16 (3087 MB); new or resized tensors 0.0%, identical to the base after casting 0.0%
+      as stored:  alone  66.48%   against the base  66.48%   of its own 3087 MB  -> 2052 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 0.1%, within 1 step 0.3%, within 7 1.5%, within 127 23.4% -> ladder 16 = 100.0% of a full copy
+      as served (BF16, 3087 MB): alone  66.48%   against the base: fast  66.48% -> 2052 MB, decoded in 0.56 s (5555 MB/s); compact  66.23%, decoded in 1.27 s (2423 MB/s); 4 threads   | ZipNN alone  67.28%, against the base  69.51%
+  mlx-community/Qwen2.5-1.5B-Instruct-4bit: skipped (file is 869 MB)
+  unsloth/Qwen2.5-1.5B
+      1544 M values, stored as BF16 (3087 MB); new or resized tensors 0.0%, identical to the base after casting 100.0%
+      as stored:  alone  66.50%   against the base   0.00%   of its own 3087 MB  -> 0 MB
+      on a card without a decoder, ladder of fixed-width streams, exceptions taken in order: unchanged 100.0%, within 1 step 100.0%, within 7 100.0%, within 127 100.0% -> ladder 2-4-8-16 = 12.5% of a full copy
+      as served (BF16, 3087 MB): alone  66.50%   against the base: fast   0.00% -> 0 MB, decoded in 0.29 s (10762 MB/s); compact   0.00%, decoded in 0.29 s (10677 MB/s); 4 threads
+  == Qwen/Qwen2.5-1.5B: 4 fine-tunes; cost of one more version as served, share of its 16-bit size: median 49.2%, best 0.0%, worst 66.5%; alone median 66.5%
+
+ALL 20 fine-tunes: one more version against its base, as served: median 39.5% of the 16-bit size (quartiles 19.4% .. 66.5%); stored alone it is 66.5% (median)
+for scale: a GPU decompressor that codes each model alone keeps it at about 65-70% of the 16-bit size
+ALL DONE

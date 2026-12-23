@@ -1,75 +1,92 @@
 # mlcodec
 
-**Lossless compression for machine-learning models: checkpoints, fine-tunes, quantised repositories.**
-A model hub keeps ten quantisations of the same weights; a training run saves almost the same checkpoint hundreds of
-times. mlcodec notices, stores the difference, and gives back every bit — a restored `.safetensors` file has the same
-SHA-256 as the original.
+**Lossless compression for model weights, checkpoints, fine-tunes and GGUF repositories.**
 
-By **Sofia Budman** ([sofffik](https://github.com/sofffik)). Free for personal, research and noncommercial use;
-commercial use needs a licence from the author ([details](#licence)). The file format is frozen as version 1.
+[![PyPI](https://img.shields.io/pypi/v/mlcodec.svg)](https://pypi.org/project/mlcodec/)
+[![Licence: PolyForm Noncommercial](https://img.shields.io/badge/licence-PolyForm%20Noncommercial-blue.svg)](LICENSE.md)
+![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-blue.svg)
 
-## Why
+mlcodec stores a model as its difference from one you already have: the previous checkpoint, the base model or the original
+float weights. Every file comes back bit for bit, with the same SHA-256.
 
-- **Training writes the same model again and again.** Each checkpoint is the model plus its optimizer state — about
-  3x the model for Adam — and a run saves hundreds of them.
-- **Fine-tunes are mostly their base.** Most of their numbers moved only slightly, yet each one is stored in full.
-- **A GGUF repository is one set of weights in ten disguises.** Q4_K_M, Q6_K and Q8_0 are all computed from the same
-  float tensors.
-- **zip, zstd and xz see bytes, not numbers.** They cannot tell that two floats are neighbours.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/size-dark.svg">
+  <img src="docs/size-light.svg" width="880" alt="Size after lossless compression. GGUF repositories: mlcodec 14.6 %, Hugging Face Xet 81.3 %. Fine-tune: mlcodec 27.4 %, ZipNN 40.6 %, one model; the median of 20 is 39 %. Checkpoint: mlcodec 55.0 %, ULPack 57.1 %, ZipNN 62.0 %.">
+</picture>
+
+The fine-tune bar is one model, Qwen2.5-1.5B-Instruct; the median of 20 public fine-tunes is 39 %. The GGUF bar needs the original weights,
+which are not counted.
 
 ## How it works
 
-mlcodec reads tensors as numbers and codes each one against the closest thing it already has: the previous
-checkpoint, the base model, the original float weights. The exponent and top bits of a float carry structure and go
-to an entropy coder; the low mantissa bits are close to random and travel cheaply. For GGUF files it goes further: it
-re-runs llama.cpp's quantiser — reproducing even which multiply-adds the uploader's compiler fused — and stores only
-the bytes that come out different. And when floats turn out to be whole numbers times a hidden step, it finds the
-step and stores the whole numbers.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/how-it-works-dark.svg">
+  <img src="docs/how-it-works-light.svg" width="880" alt="A model is compared with its reference number by number, and the small differences go to an entropy coder. For GGUF, the quantisation of llama.cpp is repeated and only what differs is stored. The same reference and the small file give the original file back.">
+</picture>
 
-## Where it stands
+The nearly random low bits of each number are stored cheaply. A damaged block or a wrong base raises an error instead of
+returning wrong numbers. The mathematics: [docs/MATH.md](docs/MATH.md).
 
-Measured on GitHub-hosted servers unless noted; every round trip checked bit for bit. Sizes are a share of the
-original: lower is better.
+The file format is [specified](SPEC.md), frozen as version 1, and gives the same bytes on Linux, macOS and Windows, on x86-64 and
+ARM64.
 
-| case | mlcodec | best other, same data |
-|---|---|---|
-| a checkpoint against the previous one: the six rows of ULPack's own benchmark | smaller than the published ULPack on 6 of 6 | ULPack re-implemented here and run on the same machine: smaller than mlcodec on 1 of 6 rows; mlcodec decodes 2.6-3.1x faster |
-| a fine-tune against its base, bfloat16 | 44.9-45.8 % (true fine-tunes 6-47 %, median about 24 %) | ZipNN 54.4-54.9 % |
-| one model on its own, bfloat16 | 65.1-66.4 % | ZipNN 65.5-66.6 % (a tie); Hugging Face Xet 84.5-86.8 % |
-| 11 public GGUF repositories, 109 GB | **14.6 %** | Xet 81.3 % |
-| GGUF repositories when the original weights and the importance matrix are available | **0.03-0.15 %** | ggufpacker, which keeps the float file inside: 9.5-11.3 % |
-| an exact checkpoint after every optimizer step | about 1.1 bytes per parameter | 6.4-7.1 for a plain difference |
+## When to use it, and when not to
 
-## Where the code is
+| Use it | Do not use it |
+|---|---|
+| You keep many checkpoints of one training run | You have one file and nothing related to it: every lossless tool ends near the same size |
+| You keep fine-tunes and their base model | You cannot keep the base, the previous checkpoint or the original weights: they are needed to unpack |
+| You keep or publish many GGUF quants and have the original weights | You want a smaller or faster model in memory: use quantisation |
+| You want to check that a GGUF file comes from the published weights | The file must open at once: rebuilding a GGUF file takes seconds to minutes |
 
-This branch (`main`) is the front page. **The library, the C sources and the tests live on the
-[`dev`](https://github.com/sofffik/mlcodec/tree/dev) branch** — start there to read or build it.
+## Install
+
+```bash
+pip install mlcodec
+```
+
+There are ready packages for Linux (x86-64 and ARM64, glibc 2.17 or newer), macOS (Intel and Apple silicon) and Windows (x86-64). On other
+systems, such as Alpine Linux, pip compiles the C libraries and needs Clang or GCC.
 
 ## Quick start
 
-```bash
-pip install mlcodec        # source distribution: pip compiles the C libraries (needs clang or gcc; on Windows the build fetches zig itself)
-python -c "import mlcodec; print(mlcodec.__version__)"
-```
-
-### Command line
+Store a fine-tune against its base, and get the identical file back:
 
 ```bash
-# a fine-tune stored against its base model
 mlcodec compress fine.safetensors -b base.safetensors -o fine.fdlt
-mlcodec decompress fine.fdlt -b base.safetensors -o fine.safetensors     # the identical file back
-
-# a model on its own
-mlcodec compress model.safetensors -o model.fdlt
-
-# try it first: compress, decompress, compare, print size and speed; writes nothing
-mlcodec check fine.safetensors -b base.safetensors
-
-# profiles: default = fast to load; --compact = smallest; --storage 100 = whatever loads fastest at 100 MB/s
-mlcodec compress fine.safetensors -b base.safetensors --storage 100
+mlcodec decompress fine.fdlt -b base.safetensors -o restored.safetensors
 ```
 
-### Training checkpoints (PyTorch)
+Store many GGUF quantisations of one model in one container, against the original float weights:
+
+```bash
+pip install "mlcodec[gguf]"
+mlcodec gguf-pack repo.fdlg *.gguf --external original.safetensors       # add --imatrix imatrix.dat if you have it
+mlcodec gguf-unpack repo.fdlg out/ --external original.safetensors
+```
+
+Check that a downloaded GGUF file was really made from the published weights:
+
+```bash
+mlcodec gguf-verify model-Q4_K_M.gguf --weights original.safetensors --imatrix imatrix.dat
+```
+
+| With GGUF files you can | Guide |
+|---|---|
+| Keep many quants of one model in little space | [a](docs/gguf/how-to.md#a-keep-many-quants-of-one-model) |
+| Check a downloaded file | [b](docs/gguf/how-to.md#b-check-a-downloaded-file) |
+| Publish a small recipe folder instead of large files | [c](docs/gguf/how-to.md#c-publish-a-recipe-folder-on-hugging-face) |
+| Build a quant on a server when somebody asks for it | [d](docs/gguf/how-to.md#d-build-a-quant-on-demand-on-a-server) |
+| Repeat an old experiment on exactly the same file | [e](docs/gguf/how-to.md#e-repeat-an-old-experiment-exactly) |
+
+See what a fine-tune saves on your own files, without writing anything:
+
+```bash
+mlcodec check fine.safetensors -b base.safetensors
+```
+
+<details>
+<summary><b>PyTorch checkpoints with optimizer state</b></summary>
 
 ```python
 import mlcodec
@@ -88,10 +105,12 @@ second = mlcodec.torch_load("ckpt_1000.fdlt", prev=first, map_location="cpu")
 model.load_state_dict(second["model"])
 ```
 
-PyTorch Lightning and Hugging Face Trainer callbacks: `mlcodec.hooks` (`LightningMLCodecCallback`,
-`HuggingFaceMLCodecCallback`).
+Callbacks for PyTorch Lightning and Hugging Face Trainer are in `mlcodec.hooks`.
 
-### Tensors
+</details>
+
+<details>
+<summary><b>NumPy arrays and PyTorch tensors</b></summary>
 
 ```python
 import numpy as np, mlcodec
@@ -104,154 +123,64 @@ back = mlcodec.decompress(blob, new.dtype, new.shape, ref=old)
 assert back.tobytes() == new.tobytes()
 ```
 
-### Check it on your own files
+</details>
 
-```bash
-python bench.py model.safetensors                            # mlcodec fast and compact, zstd -19, ZipNN if installed
-python bench.py fine.safetensors --base base.safetensors     # a fine-tune against its base
-```
+## What to expect
 
-`bench.py` checks every round trip bit for bit and the restored file by SHA-256.
-
----
-
-## Measured results
-
-### 1. Checkpoint against the previous checkpoint
-
-The pairs of Table 2 of **ULPack** (arXiv 2610.14184), the strongest published lossless checkpoint coder found. ULPack
-has no public code, so it was re-implemented from the paper and run on the same runner; the re-implementation lands
-0.0016-0.0027 under the paper's own sizes. FM-Delta and ZipNN were run too.
-
-| pairs | mlcodec compact | ULPack (paper) | ULPack (re-implemented, same machine) | FM-Delta | ZipNN |
-|---|---|---|---|---|---|
-| BLOOM-176B, 10k steps apart (8) | **0.5504** | 0.5705 | 0.5683 | 0.6129 | 0.6197 |
-| BLOOM-176B, 5k steps apart (8) | **0.5126** | 0.5267 | 0.5245 | 0.5679 | 0.5880 |
-| BLOOM-176B, 1k steps apart (3) | **0.3221** | 0.3255 | 0.3236 | 0.3677 | 0.4483 |
-| Amber (LLM360) | **0.4095** | 0.4167 | 0.4147 | 0.4660 | 0.5152 |
-| MultiBERTs, 80k → 100k | **0.7820** | 0.7920 | 0.7904 | 0.8116 | 0.8099 |
-| Pythia-70m, 100k → 101k | 0.5994 | 0.6012 | **0.5985** | 0.6412 | 0.6756 |
-
-One thread, same runner: mlcodec compact decodes 2.6-3.1x faster than the ULPack re-implementation (126-258 MB/s) and
-5-11x faster than FM-Delta (42-66 MB/s).
-
-### 2. Full training checkpoints, optimizer state included
-
-Pythia-70m with AdamW, each checkpoint against the one before: **29.5 %** (1 step apart), 35.6 % (10), 41.5 % (100).
-On a click-through model with large embedding tables (Criteo logs), the optimizer rules cut an Adam / AdamW checkpoint
-difference by 60-74 % at 1-10 steps and 31-40 % at 100. On dense large-scale pre-training (a 6.9B model) every value
-moves every step and the rules find nothing: the optimizer state compresses like a plain difference.
-
-### 3. Fine-tunes against their base
-
-Public fine-tunes as served in bfloat16, stored against their base; share of the fine-tune's own size.
-
-| fine-tune (base) | mlcodec fast | mlcodec compact | ZipNN, also against the base |
-|---|---|---|---|
-| trantam31 smollm2-360m lr 1e-5 (SmolLM2-360M) | 9.4 % | **6.3 %** | – |
-| NuExtract-1.5-tiny (Qwen2.5-0.5B) | 11.6 % | **7.9 %** | – |
-| smol-sft-test (SmolLM2-360M) | 19.3 % | **18.3 %** | 31.6 % |
-| Qwen2.5-1.5B-Instruct | 28.4 % | **27.4 %** | 40.6 % |
-| Qwen2.5-7B-Instruct (Colab) | 31.2 % | **30.1 %** | – |
-| SmolLM2-360M-Instruct | 46.1 % | **43.7 %** | 54.4 % |
-| Qwen2.5-0.5B-Instruct | 47.1 % | **44.6 %** | 54.9 % |
-| models re-trained almost entirely (Qwen2.5-Coder / Math, Sailor2) | 66.5-66.7 % | 66.1-66.4 % | 68.6-69.5 % |
-
-A model listed as a fine-tune but re-trained from scratch has nothing to share with its base; mlcodec then codes it on
-its own, with no loss.
-
-### 4. Against ZipNN, every case on one machine
-
-128 cases on one machine: in 88 mlcodec is smaller and ZipNN faster; in 7 ZipNN is smaller — all on one bfloat16 file
-on its own, by 0.008-0.012 points (77 KB of 988 MB, less than mlcodec's own code tables). On differences between files
-mlcodec is 1-9.5 points smaller. **Decode speed against ZipNN is not settled**: ZipNN's own speed moved 1.6x between
-two runs on the same machine type, and in one run it decoded 1.3-2.2x faster than mlcodec's fast profile.
-
-### 5. GGUF repositories
-
-A published quantisation is a deterministic function of the float tensor, the importance matrix and the quantiser
-binary. mlcodec re-runs that function and stores what differs. Every file below was rebuilt SHA-256-identical.
-
-| what | result |
-|---|---|
-| 11 public Hub repositories, 109 GB, the original float weights named as the reference | 14.6 % of raw; Hugging Face Xet (its own tool) 81.3 % |
-| seven importance-matrix repositories of three uploaders, 6.5-25.3 GB, original weights and matrix named | 0.03-0.15 % of raw; 882 files byte-identical |
-| ggufpacker's own showcase repository (bartowski/Llama-3.2-1B-Instruct-GGUF) and a second one (Qwen2.5-1.5B) | float file kept inside: ggufpacker 11.26 / 9.51 %, mlcodec 12.21 / 10.36 % — **ggufpacker is about 1 point smaller**. Original weights named outside: mlcodec 0.03 %. Rebuild 1.4-1.7x faster than ggufpacker |
-
-What it had to copy to get there: which products the uploader's compiler fused (a 64-bit mask per tensor, found by
-search; masks belong to a build, not a compiler), that llama.cpp keeps some levels in unsigned bytes, that the
-quantiser read an F16 file, the quantiser's unrounded scale, and the stable tie order of one sort. The idea of storing
-a recipe instead of each quantised file was published first by **ggufpacker** (2026-07) and arXiv 2610.19498; what
-differs here is that no uploader binary or recorded build is needed, and the float source can stay outside the
-archive.
-
-### 6. Hidden whole numbers
-
-Many float tables are really whole numbers times an exact step. `mlcodec.rules` finds the step from the values alone
-and rebuilds every float bit for bit.
-
-| data | mlcodec | best other, same data |
+| Your data | Size with mlcodec | Best alternative measured |
 |---|---|---|
-| Silesia `sao`, the star catalogue OpenZL uses as its showcase | 2,085,613 bytes | OpenZL trained on this very file: 2,210,422; mlcodec decodes 3-15 % faster on 4 of 4 x86 servers, level on ARM |
-| ERA5 weather reanalysis, 720 fields | 5.6-5.8 bits a value | the best pcodec setting per field: 8.7-9.5 |
-| SDSS survey images, 11 frames | 4.64 bits a pixel | the archive 8.92; pcodec 10.45 |
+| 11 GGUF repositories together, original float weights available | **14.6 %**: eight at 0.02-3.8 %, three at 34, 56 and 79 % | Hugging Face Xet: 81.3 % |
+| The same, importance matrix also available | **0.03-0.15 %** | not compared: ggufpacker keeps the float file inside |
+| GGUF repository, float file kept inside, two repositories | **8.3-9.7 %** | ggufpacker: 9.5-11.3 % |
+| Fine-tune against its base, bfloat16 | median **39 %** of 20 public models, from 0 to 67 % | ZipNN: 10-13 points larger on the four models compared with `--compact` |
+| Checkpoint against the previous one | **32-78 %** | ULPack: slightly larger on 6 of 6 rows as published, on 5 of 6 re-implemented here |
+| One model on its own, bfloat16 | 65.1-66.4 % | ZipNN: 65.5-66.6 %, a tie |
 
-Where floats hide no whole numbers it is level with pcodec and OpenZL, and pcodec decodes 3-4x faster. The same effect
-in pcodec was reported to its maintainer ([pcodec#435](https://github.com/pcodec/pcodec/issues/435)); a fix is in
-preparation. Write-up: [docs/HIDDEN_WHOLE_NUMBERS.md](docs/HIDDEN_WHOLE_NUMBERS.md).
-
-### 7. Exact checkpoints after every step (experimental, `mlcodec.replay`)
-
-The optimizer step is replayed in C — matching the arithmetic of PyTorch's fused AdamW kernel — and only the
-correction against the GPU's real result is stored, with the step's gradient: about 1.1 bytes per parameter per step,
-against 6.4-7.1 for a plain difference. Replay bits are identical on Linux x86-64, Linux ARM64, macOS and Windows.
-
-### 8. Many fine-tunes of one base on one GPU (experimental, `mlcodec.versions`)
-
-The base stays on the card; each other version is a compact difference a Triton kernel turns back into the exact
-weights. Switching a SmolLM2-360M version takes 7.9-9.7 ms against 58.7 ms to upload a full copy (L4); a light
-fine-tune costs 12.6 % of a full copy, an instruction-tuned one 58.4 %. Serving throughput rises only 1.07-1.25x: the
-gain is memory, not speed.
-
-### 9. Reliability
-
-- The same bytes on Linux x86-64, Linux ARM64, macOS ARM64 and Windows, for any thread count.
-- Every block carries a checksum of its decoded values: damaged data, or loading against the wrong base, raises an
-  error instead of returning numbers.
-- Address, undefined-behaviour and thread sanitizers on damaged inputs every release; a frozen-format test checks that
-  today's code reads version-1 files byte for byte.
-
----
+Checkpoint and single-model sizes use `--compact`; without it files are a little larger and load faster.
+All tables, machines and competitors: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Limitations
 
 - Lossless only. For a smaller model at a quality cost, use quantisation.
 - A file coded against a previous checkpoint or a base needs that same reference to decode.
 - One file on its own is a tie with ZipNN, and ZipNN often decodes faster.
-- With the float file kept inside, ggufpacker is about 1 point smaller on its own repositories.
 - On dense large-scale pre-training the optimizer state gains little beyond a plain difference.
+- GGUF: without the original weights there is little to gain, and the same weights are needed again to unpack.
+- `gguf-verify` does not check the chat template or the tokenizer ([limits](docs/gguf/limits.md)).
 - GGUF: one uploader's codebook files leave 1-2 % of blocks to a patch list (near-ties in the quantiser's search; cause
-  not pinned down). Exact re-quantisation of codebook types runs at 3-10 MB/s.
+  not pinned down). The IQ1-IQ3 types are the slow part: 1.7-5.2 MB of file a second on one thread of an EPYC 9V74.
 - The Safetensors header (names, shapes, metadata) has no checksum of its own; `examples/safetensors_exact.py` stores
   the file's SHA-256 next to it.
 - Framework hooks for FSDP, DeepSpeed and torch DCP are tested on CPU only.
 - Not a serving engine: GPU-side decoders that keep weights compressed while a model runs (DFloat11 and others) solve a
   different problem.
 
-## For coding agents
+## Documentation
 
-[AGENTS.md](AGENTS.md) tells coding agents when mlcodec fits a task, the exact commands and the licence rule;
-[llms.txt](llms.txt) gives the same in the llms.txt format. Type stubs: [`typing/mlcodec/`](typing/mlcodec).
+| Read | For |
+|---|---|
+| [Guide](GUIDE.md) | Use cases in plain words |
+| [GGUF module](docs/gguf/README.md) | First steps, how-to guides, commands, limits, questions |
+| [API](docs/API.md) | Every function and option |
+| [Benchmarks](docs/BENCHMARKS.md) | Measured results against other tools |
+| [Architecture](docs/ARCHITECTURE.md), [mathematics](docs/MATH.md) | How each stage works |
+| [Prior art](docs/PRIOR_ART.md) | What was published before |
+| [Contributing](CONTRIBUTING.md), [security](SECURITY.md) | Reporting problems, files from strangers |
+| [AGENTS.md](AGENTS.md), [llms.txt](llms.txt) | Coding agents |
+
+`main` holds the latest release, [`dev`](https://github.com/sofffik/mlcodec/tree/dev) the work in progress.
+
+## Related projects
+
+- [mlcodec-replay](https://github.com/sofffik/mlcodec-replay): go back to any step of a PyTorch training run, bit for bit
+- [dsc-core](https://github.com/sofffik/dsc-core): GRPO and full fine-tuning of language models on small GPUs
+- [ffmpeg-dcx](https://github.com/sofffik/ffmpeg-dcx): lossless video, audio and float depth codecs for FFmpeg
 
 ## Licence
 
-Copyright (c) 2026 Sofia Budman.
+Free for personal use, study, research and noncommercial organisations under
+[PolyForm Noncommercial 1.0.0](LICENSE.md). Companies can evaluate it free for 60 days, without production use. Other
+commercial use needs a paid licence: see [COMMERCIAL.md](COMMERCIAL.md).
 
-- **Free** for personal use, study, research, and noncommercial organisations, under the
-  [PolyForm Noncommercial License 1.0.0](LICENSE.md).
-- **Commercial use needs a paid licence from the author**, including internal use inside a company and hosted
-  services: see [COMMERCIAL.md](COMMERCIAL.md), or reach the author through GitHub ([sofffik](https://github.com/sofffik)).
-- One table in the C sources comes from ggml (MIT); its notice is in [LICENSE.md](LICENSE.md).
-
-If you use mlcodec in published work, please cite it ([CITATION.cff](CITATION.cff)).
-Code written with AI coding assistants under the author's direction.
+Copyright © 2026 Sofia Budman. To cite mlcodec, use [CITATION.cff](CITATION.cff). Tables and quantisation routines in `src_c/ggufq*` come from or follow ggml (MIT).
+Built with AI coding agents under my direction. Design, research questions and validation are mine.

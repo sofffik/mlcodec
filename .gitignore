@@ -1,4 +1,15 @@
 __pycache__/
 *.pyc
-build/
 *.egg-info/
+build/
+dist/
+mlcodec/_lib/*.dll
+mlcodec/_lib/*.so
+mlcodec/_lib/*.dylib
+mlcodec/_lib/ggufq_gpu.cu
+*.ckp
+research/finish/ulpack/*.dll
+research/finish/ulpack/*.so
+research/finish/ulpack/*.pdb
+research/finish/ulpack/*.lib
+research/finish/payload_extra/

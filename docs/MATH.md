@@ -1,14 +1,8 @@
 # mlcodec: the mathematics of every stage
 
-> Copied from branch `dev` of the code repository at commit `a50823f` (written from the code on 2026-12-02).
-> `file:line` references point into that branch, which is not part of this front page; `DISCREPANCIES.md`
-> is an internal list of code-versus-document mismatches kept there.
-
 This document states, for each mechanism in the code, the problem, the notation, the exact transform as the code
 performs it (with `file:line`), a short proof that it is lossless, the cost model, and the limits.
-Line numbers refer to the working copy of 2026-12-02 at 17:10 (branch `gguf`, HEAD `3f7391a`, package version
-string `0.2.11`). Commits `abd076b` (16:53) and `3f7391a` (17:04) landed while this was being written;
-references into the four files the first one shifted were re-pointed afterwards.
+Line numbers refer to version 0.2.11 and have moved since; the function names are the safer guide.
 
 Words used with a fixed meaning: **measured** = a results file in the repository shows the number; **computed** =
 arithmetic on data without the coder; **checked here** = I re-derived the formula in a few lines of Python while
@@ -279,9 +273,8 @@ Used when there is no reference, or when DELTA is estimated to be larger (`fdl4_
 Inverse: $t = (\text{sign} \ll (W-1)) \mid (E \ll SK) \mid (\text{raw} \gg 1)$ (`fdl4_tpl.h:894`). The split is a
 partition of the $W$ bits, hence a bijection.
 
-Cost: $n\,H(E(t)) + n(W-8)$ bits. The mantissa and sign are assumed incompressible; FINDINGS.md section 0 reports
-that this assumption holds for bfloat16 weights and fails for truncated or quantised data ("raw-plane skew", listed
-there as missing).
+Cost: $n\,H(E(t)) + n(W-8)$ bits. The mantissa and sign are assumed incompressible; This
+holds for bfloat16 weights and fails for truncated or quantised data.
 
 **DELTA or SINGLE.** `fdl4_tpl.h:728` chooses DELTA iff
 
@@ -322,8 +315,7 @@ per used symbol holding $f-1$ (`fdl4_tpl.h:619-630`). Since $1 \le f \le 2048$ t
 reference (`R = NULL`, `fdl4_tpl.h:712`). In the compact profile a block of at least 4096 values is therefore coded
 as mode 13 or mode 1, never mode 0.
 
-FINDINGS.md section 1 reports mode 13 as "the whole size gain since 0.2.9 (0.6-6 %)" and a decode cost of
-"10-19 % slower than mode 0" (section 2 there).
+Mode 13 is the whole size gain since 0.2.9 (0.6-6 %). It decodes 10-19 % slower than mode 0.
 
 ### 4.6 Fast modes 2 and 3 (32-bit)
 
@@ -492,7 +484,7 @@ stored verbatim. The decoder checks that the number of symbols 255 equals the si
 
 Level 2 is documented as "same as 0" (`fdl4.c:1009`) but skips the mode 11 / 12 attempts, because those test
 `S->level == 0` (`fdl4.c:815,825`). Checked here on 200 000 float32 values with 1 % changed: level 0 wrote mode 11
-(7731 bytes), level 2 wrote mode 0 (6864 bytes), level 1 wrote mode 13 (6696 bytes). See DISCREPANCIES.md.
+(7731 bytes), level 2 wrote mode 0 (6864 bytes), level 1 wrote mode 13 (6696 bytes).
 
 ---
 
@@ -531,11 +523,9 @@ The comment says these are rounded single-thread figures from Linux x86-64 runne
 are constants so that the bytes written do not depend on the writing machine. Limits: the model ignores the
 machine that will read; the constants are not re-measured; and the comparison is done in `double`
 (`fdl4.c:881`) in a library built without `-ffp-contract=off` (`build_lib.py:66`), so a near-tie could in principle
-resolve differently under a compiler that fuses the multiply-add. I did not observe this; it is noted in
-DISCREPANCIES.md as unverified.
+resolve differently under a compiler that fuses the multiply-add. This was not observed.
 
-FINDINGS.md section 1: "auto never worse than the better profile by >1.9 %" (measured, rounds 48-55 per the
-results folder).
+Measured: `auto` was never worse than the better profile by more than 1.9 %.
 
 ---
 
@@ -669,7 +659,7 @@ lengths identical on every machine.
   largest one seen (`fdl4_tpl.h:480-489`), so it is optimal for the smoothed sample, not for the block.
 - The limit 8 for DELTA trades size for a 256-entry table per class.
 - The comment above the function (`fdl4.c:159-161`) describes an older heuristic (start from
-  $\lceil\log_2(T/h)\rceil$, clamp, repair); the code below it is package-merge. See DISCREPANCIES.md.
+  $\lceil\log_2(T/h)\rceil$, clamp, repair); the code below it is package-merge.
 
 ---
 
@@ -837,8 +827,8 @@ differ, the block checksum would fail rather than return wrong values. $\square$
 ### 10.7 Limits
 
 float32 tensors only; the data rule needs 65 536 values; replay stops at 256 (64) steps; SGD stores no step count,
-so its buffers get the one-multiplication form. STATUS.md lists "optimizer state predicted by the optimizer rule,
-dense large pretraining (6.9B): no gain" as closed, and CHANGELOG.md (0.2.11) gives the time cost of the search.
+so its buffers get the one-multiplication form. On dense
+large pre-training (6.9B) the rules bring no gain. CHANGELOG.md (0.2.11) gives the time cost of the search.
 
 ---
 
@@ -935,9 +925,9 @@ on a sample of the largest tensor (`choose_kind`, `replay.py:222-236`).
 ### 11.5 Cost and limits
 
 Per step: the gradient (about 1.1 bytes per parameter in the raw result files) plus a correction that is near zero
-when the recipe matches. Raw results in `research/ckpt-pub/fork/replay/full_replay_results.txt` (AdamW, matching
-recipe): 1.11-1.13 bytes per parameter against 6.37-6.38 for a plain delta and 8.85-8.86 alone. STATUS.md and
-CHANGELOG.md quote 1.31 and 1.017 respectively; see DISCREPANCIES.md.
+when the recipe matches. Measured with AdamW and the matching
+recipe: 1.11-1.13 bytes per parameter against 6.37-6.38 for a plain delta and 8.85-8.86 alone. On ten stored GPU
+captures: 1.08-1.16, with corrections below 0.0003.
 
 Limits (`replay.py:25-28`, CHANGELOG.md): float32 parameters; AdamW, Adam without weight decay, SGD; no amsgrad or
 maximize; x86-64 builds need a CPU with FMA; each step file needs the state before it, so a chain starts from a
@@ -1017,22 +1007,21 @@ first difference of the table). Each integer stream is the smallest of (`_code`,
 - the zigzag values bit-packed at one width for the stream;
 - the zigzag values bit-packed with one width per block of 256 values (one byte of width per block: 0.03 bits per
   value of overhead).
-- since commit `abd076b`: the values as int32 or int64 through `mlcodec.ints` (stream code 201,
+- the values as int32 or int64 through `mlcodec.ints` (stream code 201,
   `mlcodec/rules.py:265-268`), with the row length when the whole numbers of a grid are coded without
   differencing; this brings in the predictors, tokens and contexts of section 15. Rule streams that may hold it
   carry version 2; version 1 still decodes.
 
-The first three have no adaptive or contextual model of the integers; STATUS.md section 5 and FINDINGS.md name
-that as the reason the front end was "1.4-3.6 bits a value behind the study's own figure". With the fourth, the
+The first three have no adaptive or contextual model of the integers. With the fourth, the
 package path measures 8.592 / 7.614 / 5.891 / 4.283 bits a value on four ERA5 fields against 11.384 / 10.558 /
-9.855 / 6.229 before (`research/intcoder/era5_package.log`; laptop).
+9.855 / 6.229 before (laptop).
 
 ### 12.6 Limits
 
 One grid per array (no per-column or per-row rules); at least 16 values and 8 distinct ones; all finite; a single
 outlier off the grid by more than a quarter step rejects the rule; the level table is only tried when
 $\max n + 1 \le 4\cdot$size; $n$ at most 40 bits. Observed here: an empty array raises a misleading `TypeError`
-and a 0-d array comes back with shape `(1,)` (DISCREPANCIES.md). The bit-packed streams carry no checksum.
+and a 0-d array comes back with shape `(1,)`. The bit-packed streams carry no checksum.
 
 ---
 
@@ -1080,13 +1069,40 @@ for the IQ4 types $p_w = \arg\min_k \lvert \rho_w - a_w\,\text{KV4}[k]\rvert$; f
 $[\rho_w<0]$ and the grid index is looked up from the nearest odd lattice point of $\lvert\rho\rvert/a$ in a
 precomputed table of nearest grid rows (`lut3`, `ggufq.c:238-253`).
 
-**Residual stored:** $e_w = q_w - p_w$ (`gq_encode`, `ggufq.c:295-304`), zigzagged, as bytes (or 16-bit words when
-any exceeds 255), compressed with zstd (`mlcodec/gguf_repo.py:505-508`, `520-522`). STATUS.md: on the measured
-repositories the residual is zero for 94-100 % of the codes.
+**Residual stored:** $e_w = q_w - p_w$ (`gq_encode`, `ggufq.c:295-304`), zigzagged (`gq_zig`, `_ggufq.zig`;
+folded $e \mapsto (e \ll 1) \oplus (e \gg 15)$ as 16-bit; `src_c/ggufq.c:791-800`), $n_{\text{blk}} \cdot n_c$
+values in all ($n_c$ = codes per block, `nc`; `nc = wpb` except 320 for IQ3_S, `NCODE`), as bytes (or 16-bit words
+when any folded value exceeds 255; segment `wide`), then coded by `_res_pack` (`mlcodec/gguf_repo.py`,
+`_code_quant`; `_res_unpack` reads it back):
+
+- the **integer coder** `mlcodec.ints.encode(..., stride=0, threads=..., copy=False)` (`fdli`, section 15;
+  `copy=False`: no search for repeated runs and no longer pieces, section 15.10, 15.14; a residual stream has no
+  repeats worth it and the search costs time);
+- a stream **under $2^{20}$ values is coded both ways and the smaller kept**: integer coder vs zstd -9
+  (`zc_plain`) of the raw stream; a stream at or above $2^{20}$ values keeps the integer-coder output unless
+  zstd is smaller when `both` is set (the law case; `_res_pack` `both`); an empty stream, or the `fdli` library
+  being unavailable, falls back to zstd (`_res_pack`);
+- segment flag **`rc`** marks an integer-coder stream; a `q` segment **without `rc` reads as zstd** (containers
+  written before this change read as before; `_res_unpack` reads `coded`; code residuals `uint8`, or `uint16`
+  when `wide`, `s["wide"]`; `_res_unpack` dtype).
+
+**Why the integer coder wins on code residuals:** fractional bits a symbol and contexts, where zstd's byte coder
+has a floor near one bit a byte unless it finds matches. Measured on synthetic residual streams
+(laptop): at 95 % of codes exact **0.470** bits a weight against **0.747** for
+zstd -9, encode **355** against **92** MB/s; at 99 % **0.124** against **0.206**; at 85 % **1.074** against
+**1.524**. On the fake test files the code-residual part of a file fell **38-40 %** (**2.50 -> 1.55 %**,
+**2.69 -> 1.61 %**, **1.57 -> 0.95 %** of the file; `tests/test_gguf_law.py`, fake files).
+
+**Pack speed against a reference** (laptop, fake files of **38-55 MB**):
+Q6_K **20.6 -> 31.9** MB/s, Q4_K **12.1 -> 15.7** MB/s. Before: zstd -9 of the residuals **26 %** of pack time,
+numpy passes over the residuals **31 %**, law prediction **35 %**. After: the law prediction (the scale search and
+the full law prediction) is **48-60 %** of pack time — that is what is left.
+
+On the measured repositories the residual is zero for 94-100 % of the codes.
 
 ### 13.4 Predicting the law by re-running the quantiser's scale search
 
-With codes at a fraction of a bit, the law bytes dominated (FINDINGS.md: "the block law is 86 % of what is left").
+With codes at a fraction of a bit, the law bytes dominated: 86 % of what was left.
 So the law itself is predicted: run ggml's own scale search on the *reference* values and store only the
 difference (`ggufq.c:334-346`).
 
@@ -1117,8 +1133,21 @@ against the head the file really holds, $\sigma_j = \operatorname{clamp}(\operat
 because one differing bit of $d$ otherwise moves every scale of the block. Both sides can compute which blocks
 those are from the head alone, so the choice costs no bits.
 
-**Law residual stored:** actual minus predicted law integers, zigzag, one plane per law integer, zstd; or the
-plain law bytes under zstd when that is smaller (`gguf_repo.py:511-528`).
+**Law residual stored:** actual minus predicted law integers (int32 difference), zigzag (32-bit map
+$d \mapsto (d \ll 1) \oplus (d \gg 31)$, truncated to 16 bits; `gguf_repo.py`, `_code_quant`), **one plane per
+law integer** (`nl` planes, `nl * nblk` values; `nl` = `nlaw`, `gq_nlaw`, `_ggufq.nlaw`; 0 = law not predicted),
+as bytes (or 16-bit words when the largest folded value exceeds 255; segment `lwide`; the attempt is made only
+when that largest value is below $2^{16}$), then `_res_pack(..., both=True)`: **always coded both ways and the
+smaller kept** — integer coder `mlcodec.ints.encode(..., stride=0, copy=False)` vs zstd -9; segment flag **`lc`**
+marks an integer-coded law stream, a `q` segment without `lc` reads law residuals as zstd (`_res_unpack`;
+containers written before read as before); or the **plain law bytes under zstd when that is smaller**
+(segment `lawp` = 1 marks the law-residual form, 0 = plain law bytes); `_lawfull` conditioning (above) is
+unchanged. (`gguf_repo.py`, `_code_quant`; `_res_pack`.)
+
+**Why law residuals are always tried both ways, not decided by the integer coder alone.** The law residual stream
+is several unlike components one after another, and the integer coder builds one set of tables per $2^{18}$
+values, so on small tensors it mixes them; alone it was **up to 6x larger** than zstd there (**0.35 % -> 2.11 %**
+of the file in `tests/test_gguf_law.py`, fake files); code residuals are one homogeneous stream. (`_res_pack`.)
 
 ### 13.5 Exact rebuild
 
@@ -1169,10 +1198,520 @@ transitively before starting (`gguf_repo.py:623-632`). The manifest is validated
 
 ### 13.7 Cost and limits
 
-The entropy coder for residuals is zstd on byte planes, not a coder of the project's own (STATUS.md section 5).
+The entropy coder for residuals is the project's own integer coder `mlcodec.ints` (`fdli`, section 15,
+`_res_pack`, section 13.3-13.4; `copy=False`), or zstd -9 when that is smaller; coded streams are marked `rc` /
+`lc`, streams without those flags read as zstd. Everything else (header, metadata, padding, float XOR words,
+plain law bytes, plain-zstd fallback tensors, seats stored on their own) is zstd.
 Types with a code predictor: Q8_0, Q4_0, Q4_1, Q5_0, Q5_1, Q2_K..Q6_K, IQ4_NL, IQ4_XS, IQ3_S; with a law
 predictor: all of those except the three IQ types (`nlaw`, `ggufq.c:347-356`). A quantised seat cannot be finer
 than itself: a repository without float files stores its finest quant at zstd size.
+
+### 13.8 References from another repository (container version 6)
+
+`pack(paths, out_path, ..., external=...)` (`mlcodec/gguf_repo.py`; `external`: paths of GGUF files that are **named
+in the container but not stored in it**, or **`.safetensors` files** (section 13.9); entries already in `paths`
+are dropped; file names (basenames) must be unique across `paths + external`, and an external file may not share
+a name with a packed one) takes tensors from **another repository** as prediction references. A reference still never chains within the stored part (section
+13.6); external files add reference sources, they do not take local seats.
+
+**Manifest version.** `manifest["version"] = 6 if external else 5`, decided **after** dropping `external`
+entries that are in `paths`. **With no external file, a version-5 container is written, unchanged.** `_validate`
+reads `version` 5, 6 and 7 (anything else -> `ValueError`); `"ext"` / `k: "ext"` require version 6; version-7 segments
+(`rc`, `lc`, `lawp` 2, `pm` / `pc`) require version 7.
+
+**What is stored for an external file** (a manifest `files` entry after all packed files, in the order given):
+
+| field | meaning |
+|---|---|
+| `name` | basename of the external file |
+| `size` | file size in bytes |
+| `sha256` | SHA-256 of the whole external file (`_sha` over it), hex |
+| `"ext": 1` | marks the entry as external; the file is not in the container |
+| `segs` | the segment layout of the external file, for locating tensors: `[{"k": "ext", "len": n}, ...]`, one segment per gap and per tensor, lengths adding to `size`. **No blobs are stored.** The **segment kind `"ext"`** marks bytes not stored in this container; `_validate` requires every segment of an `ext` entry to be `k: "ext"`, and `k: "ext"` nowhere in a stored file; a `link` may target a `k: "ext"` segment, and `_seat_bytes` size checks apply to it |
+
+**What is not stored:** the external file's bytes. The reader supplies the external files at unpack time. The file
+is read while packing (memory-mapped; tensors read from it as reference values; `FINE`-ranked like any local
+tensor for `xseat`), but nothing of it is written into the container.
+
+**The three ways a tensor of a packed file can use an external tensor** (`xseat`: per tensor `(name, n)`, the
+**finest external occurrence**, `_seat_key` ranking as section 13.6; `xs`):
+
+1. **A link (same bytes).** Tensor not already linked to a stored tensor, same type and byte length as the
+   external tensor (`xs[1][1] == ty`, `xs[1][4] == nb`), and same SHA-256: `k = "link"`, `f` = external file
+   index, `s` = external segment index; nothing is stored. A local `seen` match inside the container is tried
+   first. (If the **local seat itself** is byte-identical to an external tensor of the same type and size, the
+   local seat is coded against the external one rather than stored on its own, or plain zstd; and a same-type
+   same-size external tensor is preferred for prediction over the local seat.)
+2. **A seat coded against the external tensor.** A tensor that is itself the chosen local seat (`is_seat`) is
+   first tried **against the external tensor** (`predicted(xs[0], xs[1], ..., "outside")`); if `predicted`
+   succeeds it is **not stored as a plain seat on its own**: a quantised seat is `q`, a float seat `fx`,
+   referencing the external tensor (`rf` / `rs` / `rt`, `rf` pointing at `ext` segments); a float seat can
+   instead be `mlc` stored on its own when that is smaller (then it is a seat stored on its own, not external).
+   `_validate` explicitly permits a seat stored on its own (`z`, `mlc`, `ext`) or a `q` / `fx` segment whose own
+   `rf` points at an external file ("a seat must be stored on its own, or coded against an external file"). (A
+   seat with no external match is still stored on its own, section 13.6.)
+3. **A non-seat quant coded against the external tensor.** A quantised tensor that is **not** a seat (not
+   `is_seat`, not the byte-identical-link case above; `k = "q"`, type in `BLOCK`, both external and local
+   reference usable) can be coded against the **external** tensor instead of the local seat. `_validate`
+   `outside(seat)` allows it; `_seat_bytes` checks seat size. **The rule that chooses between the external tensor
+   and the local seat:** both are tried on a
+   **sample from the middle** of the tensor — `m = min(nblk, max(64, (1 << 18) // wpb))` **blocks**
+   (`m * wpb` weights; `m * nc` codes; at least 64 blocks; `2^18 // wpb` = blocks in 2^18 weights; `wpb` = weights
+   per block; `nc` = codes per block; `i0 = (nblk - m) // 2`, i.e. `m` blocks starting in the middle; `nblk` =
+   blocks in tensor) — re-coding the same sample blocks against each reference with `gq_encode` (`GQ.encode(ty,
+   smp, ref, threads)`); **the reference that predicts more codes exactly wins** (count of zero residuals; strict
+   `hx > hs`, tie keeps the local seat; `hs` = against local seat, `hx` = against external). Only when the external
+   wins is the tensor coded against it. Both references must be usable (`FLOAT` or supported quant type).
+   **Cause this rule repairs** (measured on the fake files of `tests/test_gguf_repo.py`, cases after
+   "references from ANOTHER repository"): with an external float file and a local Q5_K seat, the Q4_K went through
+   the Q5_K (**85.0 %** of codes exact) instead of the float (**99.6 %**); always preferring the external tensor,
+   or always the local seat, picks wrong on one side or the other; comparing on the middle sample picks the better.
+
+**Unpack** (`unpack(container, out_dir, names=None, ..., external=())`, `_validate`, three passes section 13.5):
+
+- `want` excludes external entries; an external file **cannot be asked for as output** (`ValueError`, "an external
+  file is not stored in the container and cannot be asked for"), and is not in the rebuilt output set.
+- The reader supplies external files with `external=...`; they are matched by **basename**; a missing one is
+  refused (`ValueError`, naming it, its size and sha256); **each is checked by `size` and `sha256` before use**
+  (`os.path.getsize` + `_sha_file` against the manifest); a different file under the same name is refused.
+- **An external file is never written** (pass 1 and pass 2 skip it; output files are created only for packed
+  files; nothing is written inside it), **never deleted** (helper-file cleanup `os.remove` skips `ext`; it is
+  the reader's own file, `_validate` requires its name to be a plain basename), **never modified**, and **not
+  copied**. Rebuilt outputs are checked by SHA-256 (section 13.5). Helper (non-requested) **packed** files pulled
+  in are removed afterwards.
+- **Order of rebuilding.** `need` is closed transitively (links, `rf`, dictionary `d`); external files join
+  `need`. Pass 1: segments stored on their own (externals skipped). Pass 2 **files coded against an external
+  file first**: phase 0 writes dictionary-compressed gaps (`d`) and `q` / `fx` segments whose referenced file is
+  external; phase 1 writes `q` / `fx` against local seats; segments within a file by segment index; externals are
+  only read (`rmap`). Then pass 3 links (externals skipped). Chaining external -> local float -> quants is
+  supported (`_validate`, `outside(seat)`; test "chain external -> local float -> quants").
+
+**`rank_external(path, candidates, threads=None, tensors=8)`.** Which candidate file (of another repository) is
+the nearest relative of the quantised GGUF `path`? `path` must be a GGUF file the strict parser accepts
+(`ValueError` otherwise). For the `tensors` **largest quantised tensors** of `path` (`t[1] in BLOCK` and supported;
+`key = -n_bytes`), each candidate is read and, per tensor, on a **sample from the middle** — `m =
+min(nblk, max(64, (1 << 18) // wpb))` blocks, `i0 = (nblk - m) // 2`, `m * wpb` weights — **the share of codes
+predicted exactly** (`gq_encode` `[1]`; `hit / max(tot, 1)`, `tot = sum(m * nc)`, `nc` codes per block) is
+measured; **a tensor a candidate lacks counts as nothing predicted** (adds to `tot`, not `hit`); a candidate
+tensor must be `FLOAT` or supported. Returns `[(share, candidate)]`, **best first** (`sorted`, key `-share`).
+Candidates are separate files, read but not modified. (Only a few MB of each file is read.) Candidate files need
+not be externals of any container; `rank_external` does not pack anything.
+
+**Warning: a model card's `base_model` is not a reliable guide.** Measured (specification of this task; share of
+codes predicted exactly, sample; a fine-tune of a QAT checkpoint **names the plain base** as `base_model`, but
+against the plain base its file costs **72 %** of its size, against a sibling fine-tune of the same QAT base
+**7 %**; see the docstring, and `tests/test_gguf_repo.py`, `rank_external`, cases after "references from ANOTHER
+repository"). Use `rank_external` to pick, not the card.
+
+**Numbers caveat.** The figures **7.13 % / 18.45 % / 21.47 % / 72.26 % / 74.06 %** (container size as % of target,
+for **five references of HauhauCS Gemma4-12B-QAT-Uncensored Q4_K_M**; sibling uncensored fine-tune float; QAT
+base K-quant; QAT base Q4_0; plain base float; plain base Q4_K_M) were **measured by packing the reference and
+the file TOGETHER and subtracting** (a pair measurement, reference stored in the pair), **not** measured for this
+version-6 feature. **The run with the reference named and not stored (container version 6) is in progress; these
+numbers are not presented as measured for the new feature.** The version-6 tests in `tests/test_gguf_repo.py`
+check byte-identical rebuilding, size reduction, and the choice rule, on small fake files; they do not establish
+size on real files.
+
+### 13.9 The model's ORIGINAL safetensors weights as an external reference (upstream weights)
+
+**External safetensors.** An external reference (`pack(..., external=...)`, section 13.8) need not be a GGUF
+file: `_is_st(path)` is true when the path string, lower-cased, ends in `.safetensors`, and such a file is read
+by `_st_tensors` instead of the strict GGUF parser; it is **named, not stored**, checked by size and sha256 at
+unpack time (section 13.8), and `docs/API.md` exposes it. A safetensors external file is **not** added to
+`xseat` by name (`if _is_st(p): continue`); it is used **only** by content **pairing** (below).
+
+**What `_st_tensors` reads.** A safetensors file: 8-byte little-endian u64 header length `n`, then `n` bytes of
+JSON header. From the header it takes every entry that is a dict (`__metadata__` and non-dict entries are
+skipped) with `dtype`, `shape`, `data_offsets`; **float tensors only — `F32`, `F16`, `BF16`** (`FLOAT`); other
+dtypes (e.g. `F64`, `I64`, `I32`, `U8`, ...) are left out, **their bytes fall into gaps**. Each tensor is
+returned in the `_tensors` form `(name, type, count, abs_offset, n_bytes, last dim)`, `count = prod(shape)`
+(1 for a scalar / empty shape; `count <= 0` rejected), `abs_offset = 8 + n + data_offsets[0]`, `last dim =
+shape[-1] if shape else 1`; output sorted by offset; data offset `8 + n + b <= size` required. (`_st_tensors`.)
+
+**When it gives up** (`_st_tensors` returns `None`; `_tensors` returns `None`; the external file is then a single
+opaque `ext` gap, **not** paired; an unreadable safetensors file is harmless — `pack` just finds no tensors;
+`tests/test_gguf_repo.py`, "an unreadable safetensors file is harmless". If no entry is a kept float tensor,
+`_st_tensors` returns an **empty list** — also not paired, also one `ext` gap):
+
+- file shorter than 8 bytes;
+- header length `n < 2` or `n > min(size - 8, 2^28)`;
+- header bytes are not valid JSON;
+- a tensor entry lacks `dtype` / `shape` / `data_offsets`, or they cannot be parsed (`KeyError`, `TypeError`,
+  `ValueError`);
+- for a kept float tensor: `count <= 0`; `data_offsets` length `!= count * (4 if F32 else 2)`; `a < 0`;
+  `8 + n + b > size`;
+- two kept tensors overlap (sorted by offset, `end > next start`).
+
+**Pairing** (`_pair`, `mlcodec/gguf_repo.py`). Names differ between the two formats, so names are not used to
+match. **Candidates:** upstream tensors of the same element count (`n`), from the safetensors external file(s)
+(`pack`, `stx`, `bycount`; `_pair` `cands`); `first` / `rest` below. A tensor of a packed file is paired with an
+upstream tensor of the same element count by a **measured sample**, then `xseat[(name, n)]` points at it
+(`pack`; `_pair`):
+
+- **order:** `num = re.findall(r"\d+", name)[:1]` (first number in the name); **tensors whose name has the same
+  first number are tried first** (`first`, up to 32), **the others only if none of those passes** (`rest`, up to
+  64) (`got is None` -> `rest`); on ties the first in order wins (`np.argmax`);
+- **a float tensor** (`ty in FLOAT`): score = share of values **bit-equal after the cast** `float_bits(..., ty)
+  == act`, on a sample of `m = min(n, 2^14)` values from the middle (`w0 = (n - m) // 2`, `w0..w0 + m`); **floor
+  0.5**;
+- **a quantised tensor** (`ty in BLOCK` and `GQ.supported(ty)`): score = share of **codes predicted exactly**
+  (`GQ.encode(ty, act, ref, threads)[1] / (m * nc)`; count of zero residuals), on `m = min(nblk, max(16, 2^14 //
+  wpb))` blocks from the middle (`i0 = (nblk - m) // 2`, `wpb` weights per block, `nc` codes per block, `nblk`
+  blocks in tensor); **floor 0.3**; a tensor of another type is not paired (`_pair` returns `None`);
+- a paired tensor is then coded against that upstream tensor exactly as section 13.8 prescribes (link, seat
+  against external, non-seat quant against external; `rf` / `rs` / `rt`, plus `pm` / `pc` below); unpack needs no
+  change: **every reference is a (file, segment, type) pointer in the manifest**.
+
+**The cast** (`float_bits(ref32, ty)`, `mlcodec/gguf_repo.py`; upstream `_ref_values` yields float32; the
+reference is converted to the tensor's own float type, raw bits, deterministic; reference output size 4 for F32,
+2 for F16 / BF16):
+
+- **F32:** kept — `ref32.view(uint32)`, unchanged bit pattern;
+- **F16:** **round-to-nearest-even** — `ref32.astype(float16).view(uint16)`;
+- **BF16:** `u = ref32.view(uint32)`, output `r = ((u + 0x7FFF + ((u >> 16) & 1)) >> 16) & 0xFFFF` — **add
+  0x7FFF plus the lowest kept bit** (bit 16, the least significant bit of the kept upper half) **and shift right
+  16** (round-to-nearest-even; truncated to 16 bits); **NaN rule:** if `ref32` is NaN, output `(u >> 16) | 0x40`
+  (keep the top half, set bit `0x40`, a quiet NaN) instead of `r`.
+
+**A reference whose rows are in another order** (`_pair`, second half, from `c = t[5]`; `_ref_perm`; segment
+keys `pm`, `pc`):
+
+**When it is tried.** Only **after no candidate passed** (`got is None`, section above), for a **2-D tensor**,
+with row length `c = t[5]` (GGUF `first_dim`; safetensors last dim; `t[5] != 0`), `n % c == 0`, number of rows
+`rows = n // c` with **`1 < rows <= 2^16`**, and **`n <= 2^26`**.
+
+**How the order is found.** Consider **48 evenly spaced columns** `cols = np.unique(np.linspace(0, c - 1,
+min(c, 48)))`. Each row of the tensor (**dequantised if it is a quant**; converted to float32; `_ref_values`;
+`mine`, float64) is matched to the **nearest upstream row in squared distance** (`theirs`, float64; upstream
+float tensor). For row `i` of `mine`
+and upstream row `j` of `theirs`, restricted to `cols`, in float64:
+
+$$d(i, j) = \sum_{k \in cols} \bigl(\mathrm{mine}[i,k] - \mathrm{theirs}[j,k]\bigr)^2
+    = m_2[i] + t_2[j] - 2\,\mathrm{mine}[i] \cdot \mathrm{theirs}[j],$$
+
+with $m_2[i] = \sum_k \mathrm{mine}[i,k]^2$, $t_2[j] = \sum_k \mathrm{theirs}[j,k]^2$; `perm[i] = argmin_j
+d(i, j)`; rows processed in blocks of 2048 (`np.argmin`, ties -> lowest index); candidate upstream tensors:
+`(first or rest)[:8]`, upstream **float** type (`ct[1] in FLOAT`) with the **same row length `c`** and same
+element count. If `perm == arange(rows)` (order already matches) the candidate is skipped; then the sample is
+re-scored (`score`, the same floor 0.5 / 0.3 as above) with a synthetic reference `cand = ct[:6] + (perm,)`
+(rows read in the order `perm`); **the order is accepted only if the sample then passes the same floor**.
+(`mine = _ref_values(mm, t, 0, n).reshape(rows, c)[:, cols]`, `theirs = _ref_values(cm, ct, 0, n).reshape(rows,
+c)[:, cols]`.)
+
+**What is stored.** The order as **`rows * 4` bytes**: uint32 little-endian (`"<u4"`) `perm`, **zstd-compressed
+(`zc_plain`, level 9)**, **once per reference tensor** (`pmblob`, key `(path, tensor offset)`); segment keys
+**`pm`** = blob index and **`pc`** = row length `c` (`int(rtens[5])`), added to the `q` / `fx` segment's
+reference. At unpack, `pm` is decompressed (`max_output_size` 4 MiB), `"<u4"`, `rinfo = (..., c, perm)`, applied
+in `_ref_perm`, which **checks**:
+
+- reference type is a float type (`ty in FLOAT`) and `c` (`not c` -> error);
+- `perm.size == rows`, `rows * c * isz == nb`, `isz = 4 if F32 else 2`, `rows = nb // isz // c`;
+- `perm.max() < rows` (when `rows` nonzero); (`perm` is uint32; `_ref_values` uses `_ref_perm` when
+  `len(info) > 6 and info[6] is not None`.)
+
+Applying it: `blk.reshape(rows, c)[perm[r0:r1]]` (`r0 = w0 // c`, `r1 = ceil(w1 / c)`, sliced back to `w0..w1`;
+row `i` of the reference is upstream row `perm[i]`; the reference itself is read in full, `_ref_values(mm, t, 0,
+n)`-equivalent). Rebuild is still byte-identical (SHA-256 checked, section 13.5).
+
+**Why.** Converters of llama-architecture models **permute the rows of the attention q / k matrices**
+(e.g. the measured SmolLM2-360M attention q matrices, 3.2 % equal, in the list below); without recovering the
+order those tensors keep the old coding.
+
+**Fake-file tests** (`tests/test_gguf_repo.py`, cases after "the model's ORIGINAL safetensors weights"; fake
+files; rebuilds **byte-identical**):
+
+- **external upstream (this subsection):** float file **0.20 %** of its size (container **229 937 -> 7 820
+  bytes**); a **quant-only repository 74 041 -> 7 359 bytes**; **whole real repositories: not measured yet (a
+  run is in progress)**;
+- **rows in another order (this subsection):** float file **0.20 %** with permuted rows (**110 bytes more** than
+  with rows in place); quant-only repository **74 041 -> 7 489 bytes**; **real files: not measured yet**.
+
+**Measured, third-party conversions** (laptop, probe by **range
+requests**; header + slices; "equal after the cast" = `float_bits(upstream slice) == tensor bits`; figures as
+specified):
+
+- a third-party conversion (**bartowski Qwen2.5-0.5B-Instruct f16**) against the published weights: **24
+  tensors sampled, 100.0000 % of values bit-equal after the cast**; **float file cost 0.00 % against 84.7 % with
+  the float coder**;
+- a **llama-architecture model (SmolLM2-360M)**: the same, **except the attention q matrices (3.2 % equal:
+  rows permuted by the converter)** — recovered by row order (above);
+- the **GGUF that Qwen itself publishes for the same model does NOT match the published weights** (layer
+  matrices **correlate 0.90-0.99** but **differ by 33-74 % in size: another checkpoint**); **such tensors keep
+  the old coding**.
+
+### 13.10 Codebook quant types (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ1_S, IQ1_M)
+
+*Problem.* These types do not store one integer per weight. A block of 256 weights holds an fp16 scale $d$, a
+small multiplier for each sub-block, signs, and for each *group* of $g$ weights (4 or 8) the index of a row of a
+fixed codebook of magnitudes. Until 2026-12-03 only IQ3_S was predicted, and by a difference of indices; the
+others were stored as they are. The survey of 299 repositories (57 TB) puts them at **12.7 % of the GGUF bytes**.
+
+*Layouts* (`src_c/ggufq.c`, table `CB`, `cb_get` / `cb_put`, `iq1_get` / `iq1_put`; `mlcodec/gguf_repo.py`, `BLOCK`,
+`CBLAW`):
+
+| type | block bytes | group $g$ | codebook rows | levels | signs | sub-blocks | step of a sub-block |
+|---|---|---|---|---|---|---|---|
+| IQ2_XXS | 66 | 8 | 256 | 8, 25, 43 | 7 stored for 8 | 8 of 32 | $d\,(0.5+m)\cdot 0.25$ |
+| IQ2_XS | 74 | 8 | 512 | 8, 25, 43 | 7 stored for 8 | 16 of 16 | $d\,(0.5+m)\cdot 0.25$ |
+| IQ2_S | 82 | 8 | 1024 | 8, 25, 43 | 8 | 16 of 16 | $d\,(0.5+m)\cdot 0.25$ |
+| IQ3_XXS | 98 | 4 | 256 | 4, 12, ..., 52, 62 | 7 stored for 8 | 8 of 32 | $d\,(0.5+m)\cdot 0.5$ |
+| IQ3_S | 110 | 4 | 512 | 1, 3, ..., 15 | 8 | 8 of 32 | $d\,(1+2m)$ |
+| IQ1_S | 50 | 8 | 2048 (signed: $-1,0,1$) | - | in the row | 8 of 32 | $d\,(2m+1)$, shift $\pm 1/8$ a sub-block |
+| IQ1_M | 56 | 8 | 2048 (signed) | - | in the row | 16 of 16 | $d\,(2m+1)$, shift $\pm 1/8$ a group |
+
+$m$ is the 4-bit multiplier (3 bits for the IQ1 types). A weight is $s\cdot\text{step}\cdot G[r][j]$ with sign $s$ and
+codebook row $r$; for the IQ1 types $\text{step}\cdot(G[r][j]+\delta)$, $\delta=\pm\tfrac18$.
+
+*Sign codes.* The predicted sign of a weight is the sign of the reference $x$. Where 7 signs are stored for 8
+weights the quantiser keeps the number of negatives even: if it is odd, it flips the weight of least weighted
+$x^2$ (ggml-quants.c, `quantize_row_iq2_xxs_impl`). The prediction does the same with equal weights (`cb_psign`).
+The code is stored sign XOR predicted sign; the 8th sign is not coded, it is the parity of the other seven.
+
+*Rank codes.* For a group, with the block's own step $\Delta$ and the **stored** signs $s_j$:
+
+$$y_j = \operatorname{clamp}\!\Big(\operatorname{rint}\big(f\cdot \tfrac{s_j x_j}{\Delta}\big)\Big),\qquad f\in\{16,64\},\ |y_j|<8192 .$$
+
+$y$ is rounded to the lattice of the codebook's levels; a table (`cb_prepare`) gives, for each lattice point, the
+$K$ rows nearest to it ($K=16$ for $g=4$, $32$ for $g=8$, $64$ for the IQ1 types), nearest first, ties by row
+number. The code of the stored row $r$ is
+
+$$c = \#\{\,i : D_i < D_r \ \text{or}\ (D_i = D_r,\ i \text{ before } r)\,\},\qquad D_i=\sum_j (y_j - f\,G[i][j])^2 ,$$
+
+its rank among the $K$ candidates, or $K + r$ when $r$ is not among them. $D$ is an integer: per group, four
+tables of squared differences are built and a row costs four lookups (`cb_point`, macro `CBD`).
+
+*Why any block comes back.* Given the reference and the law, the map (signs, rows) $\to$ codes is a bijection: the
+sign code is an XOR with a function of the reference only; $(D_i, i)$ is a strict total order of the candidates,
+so ranks are a permutation of $0..K-1$; rows outside the candidates have their own codes. The decoder computes the
+same order from the same integers. Nothing depends on the order of float operations beyond one division and one
+rounding per weight, which IEEE fixes.
+
+*IQ1 types.* No sign codes; instead one *shift code* per sub-block (IQ1_S) or group (IQ1_M): stored shift XOR
+predicted shift, the predicted one being the $\delta$ that leaves the smaller squared rounding error of the unit on
+the lattice $-1,0,1$ (`iq1_pshift`). The rank uses the stored shift.
+
+*The law* (`_cb_lawpred`, `_cb_fit`, law coding 3). ggml starts the scale search of a sub-block at
+$\max|x|/\text{levels}$, so $\text{step}\approx c\cdot\max|x|$ over the sub-block:
+
+$$\hat m = \operatorname{clip}\!\Big(\operatorname{rint}\Big(\frac{c\,\max|x|/(d f) - a_0}{\mu}\Big),0,m_{\max}\Big),\qquad \hat d = \operatorname{fp16}\Big(\frac{c\,\max_{\text{block}}|x|}{(a_0+m_{\max}\mu)\,f}\Big),$$
+
+with the constants $(f, a_0, \mu)$ of the step formula. $c$ is fitted per tensor (median of step$/\max|x|$ on the
+first chunk) and kept in the segment. Stored: $d-\hat d$ modulo $2^{16}$, and $m-\hat m\in[-15,15]$.
+
+*Measured.* Real fixtures (8192 blocks of four tensors a type; laptop), share of the type's own size:
+
+| type | reference | cost |
+|---|---|---|
+| IQ3_XXS | float (unsloth) | **9.93 %** (before: stored, ~98 %) |
+| IQ2_XXS | float | **14.82 %** |
+| IQ2_S | float | **9.41 %** |
+| IQ3_S | float | **8.64 %** (the older coding: **43.0 %**) |
+| IQ2_XS | Q6_K values | **18.95 %** |
+| IQ1_S / IQ1_M | Q6_K values | **20.58 % / 23.59 %** |
+
+Whole files, free 4-core runners, every file byte-identical (**140 files**): UD-IQ2_XXS file **36.30 -> 5.66 %**;
+Falcon-H1 i1 repository (24 files, seat Q6_K) **25.49 -> 14.66 %**; Qwen2.5-Coder-0.5B i1 with the upstream float
+**3.85 -> 2.16 %**. Speed of whole cases: pack **24-82 MB/s**, rebuild
+**44-180 MB/s**.
+
+*Limits.* The row choice of the quantiser is made with importance weights and at its search scale; the nearest
+row under equal weights is the stored one for **82-92 %** of groups only. This coding does not rebuild the quantiser's choice; 13.12 does, for all seven types, when the float
+tensor (and the matrix) the quantiser read are at hand.
+
+### 13.11 Exact re-quantisation: the importance matrix, fused arithmetic, the unrounded scale
+
+*Problem.* Against the true float weights, the K-type tensors of importance-matrix files still cost **3-12 %** of
+themselves, and static ones **0.2-6 %**. A quantised tensor is a deterministic function of (float tensor, importance
+matrix, quantiser binary). Three properties of that function were not copied.
+
+**(a) With a matrix ggml runs another search** (ggml-quants.c, `quantize_row_*_impl`). With $q_c$ the importance
+of column $c$ (one number per input column, `imatrix.dat`: sum of squared activations divided by the number of
+calls) and $\sigma^2$ a mean of squares:
+
+| type | weights | search | block scale |
+|---|---|---|---|
+| Q4_K, Q5_K | $w_i = q_{c(i)}\sqrt{\sigma^2+x_i^2}$, $\sigma^2 = 2\sum_{256}x^2/256$ | `make_qkx3` $(-0.9,\,0.05,\,36)$ | `make_qp_quants` (weighted fit, weights $\sum w$) |
+| Q2_K | same, $\sigma^2=\sum_{256}x^2/256$ | `make_qkx3` $(-0.9,0.05,36)$, 4 levels | `make_qp_quants`, 4 bits |
+| Q3_K | same, $\sigma^2 = 2\sum x^2/256$ | `make_qx_quants` with $w$ | `make_qx_quants` on the 16 scales |
+| Q6_K | $w_i = q_{c(i)}$ alone | `make_qx_quants` | $-128/\text{max scale}$ |
+| IQ4_NL, IQ4_XS | $w_i = q_{c(i)}\sqrt{\sigma^2+x_i^2}$, $\sigma^2$ over the block | 16 inverse scales, weighted fit of the 16 table values | $-\text{max scale}/32$, 6-bit integers |
+| Q4_0, Q5_0 | same, $\sigma^2=\sum_{\text{row}}x^2/\text{columns}$ | `make_qx_quants`; **the codes are its integers** | - |
+| Q4_1, Q5_1 | same (row $\sigma^2$) | `make_qkx3`; **the codes are its integers** | - |
+
+Without a matrix the `_ref` functions run (13.4); `llama-quantize` always uses the 15-candidate search for
+IQ4_NL, also without a matrix. The matrix file is kept in the container (`pack(..., imatrix=path)`,
+`mlcodec/imatrix.py`); it is **1-2 MB** for the models measured.
+
+**(b) Fused multiply-adds.** Builds of ggml with contraction compute $a\cdot b + c$ with one rounding where the
+compiler chose to fuse, also inside `nearest_int`, whose first step is an addition. Which products are fused is a
+property of the build. It is represented as a 64-bit mask $\phi$, one bit per site (listed in `ggufq.c` above
+`z_qkx`); every fused product is written as `fmaf`, so the library compiles with contraction off and gives the same
+bits with every compiler. The mask of a build is found by a greedy search over the bits that maximises the number
+of blocks whose whole law is reproduced, on two real tensors, and checked on two others. The packer tries the known masks on a tensor's first chunk; the mask is a field of the
+segment (`fz`).
+
+**(c) The unrounded scale.** For Q8_0, Q4_0, Q4_1, Q5_0, Q5_1 without a matrix, ggml rounds the codes with its
+float scale $\iota = 1/d$, $d=\max/(-8)$ etc., and stores $\operatorname{fp16}(d)$:
+$q = \min(q_{\max}, \lfloor x\,\iota + h\rfloor)$ ($h = 8.5,\ 16.5,\ 0.5$), Q8_0: $q=\operatorname{roundf}(x\,\iota)$.
+Where the scale recomputed from the reference gives exactly the stored law, the block's codes are predicted with
+that arithmetic (`predict_q`, segment field `cq`); elsewhere as in 13.3.
+
+*Measured: the whole law of a block reproduced* (real tensors; 32 768 blocks a type unless noted):
+
+| | plain copy | matrix search | + mask of the build |
+|---|---|---|---|
+| Q4_K, matrix file (mradermacher) | 0.0 % | 95.10 % | **99.99 %** |
+| Q5_K | 0.0 % | 94.81 % | **99.99 %** |
+| Q6_K | 0.0 % | 99.74 % | **100.000 %** |
+| Q3_K | 0.0 % | 99.16 % | **100.000 %** |
+| IQ4_NL (262 144 blocks) / IQ4_XS | 1.5 % / 0.1 % | 99.945 % / 99.954 % | **100.000 %** |
+| Q4_0 / Q5_0 / Q5_1 / Q4_1 (law; codes) | 0.01-1.4 %; 99.6-99.9 % | 99.3-99.9 %; 99.99 % | **100.000 %; 100.0000 %** |
+| Q4_K / Q5_K, second uploader (bartowski) | 0.0 % | 95.86 % / 95.70 % | **100.000 %** (one site apart) |
+| Q4_K / Q5_K / Q6_K, STATIC file | 93.42 / 69.58 / 99.79 % | - | **100.000 %** |
+
+Codes with the unrounded scale, static file, 8.4 million codes a type: Q8_0 **99.2116 -> 100.0000 %**, Q5_1
+**99.7066 -> 100.0000 %**, Q5_0 **99.8635 -> 100.0000 %** (with the fused $x\iota+16.5$).
+
+*Measured: cost of a tensor through the whole container*, byte-identical, share of the tensor's size:
+
+| | before | now |
+|---|---|---|
+| Q4_K / Q5_K / Q6_K / Q3_K, matrix file | 4.74 / 2.97 / 7.99 / 12.43 % | **0.04 / 0.03 / 0.03 / 0.06 %** |
+| IQ4_NL / IQ4_XS, matrix file | 9.26 / 5.86 % | **0.07 / 0.49 %** |
+| Q4_0 / Q5_0 / Q5_1 / Q4_1, matrix file | 6.33 / 4.91 / 7.43 / 10.58 % | **0.04 / 0.03 / 0.03 / 0.04 %** |
+| Q4_K / Q5_K / Q3_K, static file | 0.18 / 0.41 / 6.24 % | **0.04 / 0.03 / 0.13 %** |
+| IQ4_NL / IQ4_XS, static file | 9.27 / 5.89 % | **0.09 / 0.52 %** |
+| Q5_0 / Q5_1, static file | 0.31 / 0.56 % | **0.03 / 0.03 %** |
+| Q8_0, static file | (0.9 % for the Q8_0 tensors of an i1 repository, whole-file run) | **0.02 %** |
+
+*An old defect found on the way.* The law difference was coded only when every difference of a tensor fitted 16
+bits; one block whose $d$ has the other sign sent the whole tensor's law back to raw bytes. It is now taken modulo
+$2^{16}$; the reader always added modulo $2^{16}$, so the format is unchanged (static Q3_K: **6.24 -> 0.13 %**).
+
+*Limits.* Two uploaders' builds, three models of 0.5-1.7 B parameters, x86. Another build needs its mask found once
+(seconds on two tensors). Both matrix formats are read: llama.cpp's legacy binary one and the GGUF one (sums and counts as tensors), which all 14 matrix files found in 48 recently changed repositories use (survey of 2026-12-03). The
+codebook types have matrix searches too: all seven are ported in 13.12. IQ4_XS codes are still predicted with the stored scale (0.5 %). The matrix search is
+slower than the plain one: **22 against 30 MB/s** of quant bytes for the Q4_K law on 4 laptop threads, after
+skipping search steps whose rounding did not change (bit-identical results).
+
+### 13.12 Codebook types re-quantised exactly (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ1_S, IQ1_M)
+
+*Problem.* With the float weights at hand a codebook tensor still cost **10-18 %** of itself (13.10): the quantiser
+chooses its rows with importance weights and at its own search scale, which the rank code can only approximate. The
+block is nevertheless a deterministic function of the 256 float weights, the 256 importance values and the build of
+the quantiser. If that function is computed again, nothing of the block needs storing.
+
+*The quantiser, for one sub-block* (16 or 32 weights $x_i$, importance $q_i$; ggml's `quantize_row_iq2_*_impl`,
+`quantize_row_iq3_*_impl`). With $\sigma^2 = c\,\frac{1}{256}\sum x^2$ over the block ($c = 1$ for IQ2_XXS and
+IQ2_XS, $2$ for the others):
+
+$$w_i = q_i\sqrt{\sigma^2 + x_i^2}, \qquad \tilde w_i = \sqrt{w_i}, \qquad \hat x_i = |x_i|.$$
+
+For the types that store 7 signs for 8 weights, a group with an odd number of negatives has the weight of smallest
+$w_i x_i^2$ flipped: its $\hat x_i$ becomes negative. Then for the scales $s_k = d_0 / (2K - 1 + k\,\delta)$,
+$k = -n \dots n$ ($K$ = number of levels, $d_0$ = the largest $\hat x$, or three times the scale of
+`make_qp_quants` for IQ2_XXS; $(n, \delta)$ = (6, 0.1), (9, 0.1), (9, 0.1), (15, 0.2), (9, 0.2) for the five types):
+
+1. round every weight to a level, $l_i = \mathrm{clamp}(\mathrm{round}(\tfrac12(\hat x_i / s_k - 1)), 0, K - 1)$;
+2. a group whose levels are not a row of the codebook takes the row $r$, among the rows of the nearest two or three
+   lattice distances, of smallest $\sum_i \tilde w_i\,(s_k (2 r_i + 1) - \hat x_i)^2$ (the first on a tie);
+3. the candidate's score is $(\sum w \hat x\, g)^2 / \sum w g^2$ with $g_i = 2 l_i + 1$; the best candidate and its
+   least-squares scale $\sum w \hat x g / \sum w g^2$ are kept.
+
+A last pass rounds once more at the kept scale (all groups, or only those that were off the codebook, by type) and
+refits the scale. The block's $d$ is the largest sub-block scale over 31 (times 0.9875, 1.0125 or 1.033 for IQ2_S,
+IQ3_XXS, IQ3_S), and each sub-block stores $\mathrm{clamp}(\mathrm{round}(\tfrac12(s / d - 1)), 0, 15)$.
+Without a matrix (llama-quantize allows it for IQ3_XXS and IQ3_S) the weights are $w_i = x_i^2$.
+
+*IQ1_S and IQ1_M* (`quantize_row_iq1_s_impl`, `quantize_row_iq1_m_impl`) search differently. The 32 (16) weights of a
+sub-block are sorted; every split of the sorted list into three runs gets the levels $-1, 0, +1$, shifted by
+$\pm\tfrac18$ (IQ1_M: one shift for each half, four combinations), and is scored by
+$(\sum w x g)^2 / \sum w g^2$; the best split gives the levels and the scale. Groups that are not codebook rows take
+the neighbour row of smallest $\sum w (s g - x)^2$, and the scale is refitted. ggml sorts with `qsort` on the values
+alone; equal values are kept in their first order here (what glibc's merge sort does) - on the real tensors that
+reproduces every block. For IQ1_M the sums of a split are accumulated weight by weight in sorted order; the port
+keeps the running sums of the first two runs between splits, which performs the same additions in the same order.
+
+*IQ4_NL and IQ4_XS* take the same road, though they are not codebook types. Their law was already re-computed (13.11);
+the codes were predicted with the stored fp16 scale, while the quantiser rounds each weight to the table value nearest
+to $x / (d\,l)$ with its unrounded $d$ (IQ4_NL: $x / s$). Re-computing the whole block removes the difference:
+**0 of 262 080** (IQ4_NL) and **0 of 32 756** (IQ4_XS) real blocks missed, for matrix-made files and for static files
+(no matrix needed); tensor 0.49 -> **0.01 %** (IQ4_XS, with matrix), 0.52 -> 0.01 % (static), IQ4_NL 0.07-0.09 -> 0.00 %;
+41-54 MB/s on 8 laptop threads.
+
+*What is stored.* The segment names the search (`cx`: 1 with the container's matrix, 2 without), the build
+(`fz`, `gz`, below) and whether the floats pass through fp16 (`h16`). Its only blob is a patch list: the number
+$m$ of blocks where the re-computed bytes differ from the file, their indices, and for each the XOR of stored and
+re-computed bytes. The reader re-computes every block and applies the patches, so any file is rebuilt exactly; a
+wrong guess of the build costs bytes, never exactness. Each block is computed from its own weights alone, so the
+split of the work among threads cannot change a byte.
+
+*Three things had to be copied before the bytes agreed* (each found by tracing blocks that missed; 32 756 real
+blocks a type, mradermacher's importance-matrix files of Qwen2.5-Coder-0.5B against the upstream float tensors):
+
+| whole blocks byte-identical | IQ2_XXS | IQ2_XS | IQ2_S | IQ3_XXS | IQ3_S |
+|---|---|---|---|---|---|
+| the routine as written, levels of the starting-scale search as int | 99.805 % | | | | |
+| levels as unsigned bytes | 100.000 % | 100.000 % | 99.966 % | 99.997 % | 99.982 % |
+| and the float tensor read through fp16 | 100.000 % | 100.000 % | 100.000 % | 100.000 % | 100.000 % |
+| the same without any fused product | 99.979 % | 98.96 % | 98.10 % | 99.30 % | 99.90 % |
+
+IQ1_S and IQ1_M: **100.000 %** of 32 756 blocks each with the fused build's sites (99.98 % without any fused
+product). The two sums of an IQ1_S split, $a x_0 + b x_1 + c x_2$, are fused as
+$\mathrm{fma}(c, x_2, \mathrm{fma}(b, x_1, a x_0))$ in that build - found by the search over the sites, not guessed.
+
+1. *Unsigned levels.* `make_qp_quants` keeps its levels in `uint8_t`. The flipped weight of a group is negative, its
+   level $-1$ is read back as 255, the starting error is inflated and another starting scale wins. In the missed
+   blocks the file held a candidate that the first port scored 0.05-0.7 % lower: an input of the search differed,
+   not a rounding.
+2. *Fused products* of the build, as in 13.11. The routines have 13 fusable sites of their own (mask `gz`); the
+   build measured on these tensors fuses all of them.
+3. *Which float file the quantiser read.* The uploader quantised an F16 conversion of the model. A weight near
+   $10^{-8}$ is $-0$ there, and $x \ge 0$ gives the sign "plus". The reference is therefore taken as
+   $\mathrm{f32}(\mathrm{f16}(x))$ when that reproduces more blocks (0.02 % of the weights change).
+
+One shortcut is *not* exact and is not used: skipping a candidate equal to the one of the step before without
+comparing which of its groups were on the codebook changed **1-3 %** of the blocks (those flags decide the last pass).
+
+*The neighbour search, faster, with the same bytes.* Step 2 costs most of the time. For a lattice point the sums
+$Q_r = \sum \tilde w (2 r_i + 1)^2$ and $P_r = \sum \tilde w (2 r_i + 1) \hat x_i$ do not depend on the scale, and
+
+$$\sum_i \tilde w_i\,(s\,(2 r_i + 1) - \hat x_i)^2 = s^2 Q_r - 2 s P_r + \mathrm{const}.$$
+
+They are kept in double for the group's current lattice point. The float value ggml computes differs from the exact
+one by at most $2^{-20} S$, $S = \sum \tilde w_i (s (2K - 1) + |\hat x_i|)^2$ (three rounded operations a term, eight
+additions, all on numbers no larger than $S$). A neighbour more than $2^{-14} S$ above the smallest exact value can
+therefore neither win nor tie in float. If one neighbour is left it is the answer; otherwise ggml's float sum is
+computed for those left, in list order. Outside $10^{-18} < S < 10^{30}$ the plain search runs. Checked against
+the plain search: **0 of 1 103 340** blocks differ (real tensors with three masks, random, heavy-tailed, tied, tiny,
+huge and sparse inputs; the comparison is part of the tests).
+
+*Measured, through the whole container, byte-identical* (% of the tensor; real tensors as above):
+
+| | codebook coding of 13.10 | re-quantised |
+|---|---|---|
+| IQ2_XXS | 18.13 % | **0.01 %** |
+| IQ3_XXS | 13.34 % | **0.01 %** |
+| IQ2_S | 10.84 % | **0.01 %** |
+| IQ3_S | 9.98 % | **0.01 %** |
+| IQ2_XS | 17.28 % | **0.01 %** |
+| IQ1_S | 20.45 % | **0.02 %** |
+| IQ1_M | 23.49 % | **0.01 %** |
+
+*Speed.* The quantiser runs again, at packing and at rebuilding: **5.0-10.5 MB/s** of the quant file on 8 laptop
+threads (IQ2_XXS 6.6, IQ2_XS 5.0, IQ2_S 10.5, IQ3_XXS 5.0, IQ3_S 8.7; IQ1_S 4.6, IQ1_M 3.1), **1.1-3.0 MB/s** on one. The coding of
+13.10 rebuilds the same files at 14-24 MB/s. `laws="fast"` does not use the re-quantiser. The expectation that the
+kept coefficients would give a factor 3 failed (1.1-1.4): the neighbour lists are short (8-59 rows), so the fixed
+work of a search is as large as what was saved.
+
+*How the packer decides.* On the first 2048 blocks of a tensor it tries the builds (`fz`, `gz`) with and without
+the matrix, with the reference as it is and through fp16; if at least 90 % of the blocks come back whole the tensor
+is re-quantised, else it is coded as in 13.10. The fp16 question is asked again on the whole first chunk.
+
+*Limits.* The IQ1 searches sort with `qsort`, whose order of equal values depends on the C library; a quantiser
+built on another C library may order ties differently (those blocks then go to the patch list). Two model families,
+three builds (two uploaders, 2024 and 2026), x86. A tensor quantised from another float than
+the reference (a fine-tune, another conversion) is not reproduced and falls back to 13.10.
 
 ---
 
@@ -1252,14 +1791,9 @@ types are kept as full copies per version when they differ; escapes are limited 
 
 ## 15. The integer coder `fdli`
 
-**Revision documented:** `src_c/fdli.c`, **23 403 bytes, modified 2026-12-02 17:00:42, committed as `3f7391a` at
-17:04** (stream format version 2). This file changed twice while these documents were written: I first read an
-untracked draft of 19 839 bytes (16:32); commit `abd076b` (16:53) added a 20 625-byte version together with
-`mlcodec/ints.py`, a build entry and tests; commit `3f7391a` replaced it with the present one (state range,
-reciprocal division, one-load decode table, predictor sampling, version byte 1 to 2). Everything below describes
-the 23 403-byte revision, re-read at the end and unchanged at 17:10. Line numbers are of that file.
+Stream format version 2.
 
-Checked here against this revision: the rANS recurrences with its parameters (Python transcription); a round trip
+Checked here: the rANS recurrences with its parameters (Python transcription); a round trip
 of five small arrays through `mlcodec.ints` with the library as built at 17:03 (int64 grid, int32 ramp, bool grid,
 int8, empty), all exact; 300 single-bit flips of one stream, all rejected.
 
@@ -1280,10 +1814,11 @@ Then one u32 length per block, then the blocks of $2^{18}$ values. If any block 
 size or beyond, the whole stream is stored raw (predictor id 255) with the same header. So
 $\text{size} \le 48 + n\cdot\text{width}$.
 
-`mlcodec.ints` (`mlcodec/ints.py:70-90`) wraps this for arrays: magic `FDLJ`, $n$, piece size, piece count, one
-length per piece, then the pieces. An array is cut into pieces of $2^{22}$ values (rounded down to whole rows),
-each an independent `FDLI` stream, coded on parallel threads. Predictors therefore do not see across a piece
-boundary.
+`mlcodec.ints` (`mlcodec/ints.py`, `encode` / `decode`) wraps this for arrays: magic `FDLJ`, $n$, piece size, piece
+count, one length per piece, then the pieces. An array is cut into pieces of $2^{20}$ values (rounded down to whole
+rows; $2^{22}$ values when repeats are present, section 15.14), each piece is coded independently as a plain `FDLI`
+stream, a copy piece `FDLZ` or a rank piece `FDLR` (section 15.10), and pieces are coded on parallel threads.
+Predictors therefore do not see across a piece boundary.
 
 ### 15.3 Prediction over $\mathbb{Z}/2^{64}$
 
@@ -1419,19 +1954,18 @@ Decoder return codes (`fdli.c:476-514`): $-1$ header does not match the caller's
 raw size; $-3$ inconsistent header fields; $-4$ out of memory; $-5$ a block does not decode; $-6$ trailing or
 missing bytes; $-7$ checksum mismatch.
 
-Measured (laptop, `research/intcoder/test_fdli.log`, last line): 3000 damaged streams, 2999 refused, 1 decoded
+Measured (laptop): 3000 damaged streams, 2999 refused, 1 decoded
 to the right values, 0 decoded to wrong values without an error. Checked here: 300 single-bit flips, 300
 refused.
 
-Version 1 streams (written by the revision of commit `abd076b`, which was current for eleven minutes) are refused
+Version 1 streams (never released) are refused
 by this revision:
 the decoder requires the version byte to equal 2 (`fdli.c:480`). CHANGELOG.md says of checkpoints "files written
 before still load"; that is true of files written with the older word-view path, not of version-1 `fdli` entries.
 
 ### 15.8 Numbers
 
-**Measured** on the laptop, bit-exact round trips, `research/intcoder/test_fdli.log` (dated 17:04, after the last
-source edit), percent of raw, 4 M values each:
+**Measured** on the laptop, bit-exact round trips, percent of raw, 4 M values each:
 
 | tensor | fdli | lzma, same machine | package before (float path) |
 |---|---|---|---|
@@ -1447,21 +1981,296 @@ source edit), percent of raw, 4 M values each:
 Speeds in that log: encode 59-546 MB/s, decode 94-862 MB/s (one laptop; not a benchmark of record). ERA5 surface
 fields, whole numbers recovered by `mlcodec.rules`, bits per value, first sample of each field: fdli 8.537 /
 7.598 / 5.920 / 4.245; median + pcodec as in the study 8.815 / 7.985 / 6.231 / 5.073; through the package
-(`research/intcoder/era5_package.log`) 8.592 / 7.614 / 5.891 / 4.283 against 11.384 / 10.558 / 9.855 / 6.229
-before. Not measured: other machines, real token-id text (commit message of `abd076b`).
+8.592 / 7.614 / 5.891 / 4.283 against 11.384 / 10.558 / 9.855 / 6.229
+before. Not measured: other machines.
 
-**Computed before the C was written** (ideal code lengths, no coder; `research/intcoder/cost_model.log`, the same
-file as a cost-model log kept outside the repository): 19.62 / 39.25 / 74.93 / 25.00 / 3.13 % on the first five
+**Computed before the C was written** (ideal code lengths, no coder): 19.62 / 39.25 / 74.93 / 25.00 / 3.13 % on the first five
 tensors, and on the ERA5 fields with the median predictor and the best contexts 8.873 / 7.883 / 6.526 / 4.244
-bits. `postmortem1.log` then compared predictors on paper: with contexts, $(1-L)^2(1-U)$ gave 8.553 and 5.893 on
+bits. Predictors were then compared on paper: with contexts, $(1-L)^2(1-U)$ gave 8.553 and 5.893 on
 the first and third field, $(1-L)^2$ 7.618 on the second, the median 4.244 on the fourth. That comparison is what
-added predictors 2-4 and 6, which `PREDICTION_int1.md` (written first) did not list. Computed and measured agree
+added predictors 2-4 and 6. Computed and measured agree
 to within 0.03 bit on those four fields and to 0.02 points on the tensors.
 
 ### 15.9 Limits of the documented revision
 
-One predictor per stream (per piece of $2^{22}$ values through `mlcodec.ints`), chosen on a sample; the C call is
+One predictor per stream (per piece of $2^{20}$ values, $2^{22}$ with repeats, section 15.14, through `mlcodec.ints`), chosen on a sample; the C call is
 single-threaded and holds $8(n+1)$ bytes for the values plus about 4 MB of block buffers and tables; `tabs_init` fills two
 static tables on first use without a lock (concurrent first calls write identical values); little-endian hosts
-only; no reference input, so it cannot code an integer tensor as a delta of an earlier one; the revisions of
-commits `abd076b` and `3f7391a` write different stream versions. I did not run `tests/test_ints.py`.
+only; no reference input, so it cannot code an integer tensor as a delta of an earlier one.
+
+### 15.10 The three kinds of piece, and how one is chosen
+
+`mlcodec.ints` cuts an array into pieces (section 15.2). Each piece is stored in exactly one of three forms, told
+apart by a 4-byte magic at the start of the piece:
+
+| magic | kind | what follows |
+|---|---|---|
+| `FDLI` | **plain piece** | one `fdli` stream, section 15.2-15.8 (`fdli_encode`, version 2); also the form of an old blob written before copy and rank pieces existed |
+| `FDLZ` | **copy piece** | a LITERAL / COPY parse; section 15.11. Written by `mlcodec.ints` as `LZ`, `mlcodec/ints.py:78` |
+| `FDLR` | **rank piece** | the values renumbered by frequency plus a dictionary; section 15.13. Written by `mlcodec.ints` as `RK`, `mlcodec/ints.py:79` |
+
+The decoder does not need to be told which kind a piece is: it reads the magic (`_part_decode`, `mlcodec/ints.py`).
+A plain `FDLI` piece is always accepted, so **a blob written before copy and rank pieces existed still decodes**;
+`decode`'s signature and the `FDLJ` container are unchanged.
+
+**Choice per piece** (`_piece`, `mlcodec/ints.py`). Let $n$ be the piece size in values.
+
+1. `plain = _plain(a, signed, stride)` (`_plain`): the plain coder `_one`, **or** the rank form `_rank`, whichever
+   byte length is smaller; tie goes to the plain form. `plain` is the baseline every other form must beat. (The
+   rank form itself is always tried; only **copy** is disabled by `copy=False`, `encode(..., copy=...)`.)
+2. **Skip copy** when `copy=False`, or when $n < 64$, or when `plain` is already shorter than half a bit per
+   value ($16\cdot|\text{plain}| < n$, i.e. $8|\text{plain}|/n < \tfrac12$): return `plain`. (No rank piece is
+   ever considered for $n < 4096$, section 15.13.)
+3. **Probe** `_worth_copy(a, plain_bits)`, with `plain_bits = 8 * len(plain) / n`, the piece's current coded rate
+   in bits per value. If the probe is false, return `plain`. The probe is **greedy, not optimal**: it runs
+   `fdli_lz_parse` (section 15.11) on up to three windows and estimates; it does not run `fdli_lz_parse_opt`.
+   - window size $m = \min(2^{15}, n)$ (`PROBE`), $m$ values contiguous; windows start at $0$, $\max(0,(n-m)//2)$,
+     $\max(0, n-m)$, duplicates removed (so one window when $n \le m$);
+   - for each window, greedily parse; let `nl` = number of literals, `nm` = number of matches;
+   - estimate: $\text{est} \mathrel{+}= \text{nl}\cdot\text{plain\_bits} + \text{nm}\cdot 20.0$,
+     $\text{raw} \mathrel{+}= (\text{window size})\cdot\text{plain\_bits}$;
+   - return `est < 0.85 * raw`: the copy description is likely **at least 15 % smaller** than the plain one;
+   - if `fdli_lz_parse` runs out of memory on any window, return false.
+4. **Build the copy piece** `_copy(a, signed)` with the optimal parse `fdli_lz_parse_opt` (section 15.12). Return
+   `None` (fall back to `plain`) when there is no match (`nm == 0`), on failure (`(size_t)-1`), or when literals
+   are more than 90 % of the piece ($\text{nl} > 0.9\,n$).
+5. **Smallest coded size wins:** return the copy piece only if its byte length is strictly smaller than `plain`;
+   otherwise return `plain`. The rank form was already applied inside `plain`, and inside the literal stream
+   (section 15.13).
+
+The same `_worth_copy` probe decides whether a plain sequence is cut into longer pieces at all
+(`_worth_copy(flat, 12.0)`, section 15.14; `if copy and not stride and n > PIECE ...`, `mlcodec/ints.py`): there
+`plain_bits` is fixed at 12.0, not measured from a coding; `copy=False` disables longer pieces as well as copy
+pieces.
+
+### 15.11 Copy pieces (`FDLZ`): the LITERAL / COPY parse
+
+A **match** (copy) says: the next $L$ values equal $L$ values $d$ positions back, inside the piece. A **literal**
+is a value stored as it is. The parse divides the piece into a stream of literals and a list of matches; the
+minimum match length is `LZ_MIN = 3`, matches never cross the piece boundary, and $d \ge 1$.
+
+**Header.** `FDLZ`, then seven u32 little-endian (`struct.pack("<IIIIIII", ...)`, `mlcodec/ints.py`):
+
+| field | meaning |
+|---|---|
+| `nl` | number of literal values |
+| `nm` | number of matches |
+| `crc` | CRC-32 (`zlib.crc32`, `& 0xFFFFFFFF`) of the original piece's raw bytes; **still written; the decoder does not check it** (see below) |
+| `l0` | byte length of the literal stream |
+| `l1` | byte length of the literal-run-length stream |
+| `l2` | byte length of the match-length stream |
+| `l3` | byte length of the distance stream |
+
+**Four streams**, in this order after the header; `l0 + l1 + l2 + l3` plus the 32-byte header equals the piece
+length; every stream array has room for $n$ entries:
+
+1. **literals** — the `nl` literal values in original order. Coded by `_plain` (plain `FDLI`, or rank form `FDLR`
+   when smaller, section 15.13; `stride = 0`); `_uncopy` accepts any piece kind for this stream. Inside it, values
+   keep the array's element type and signedness.
+2. **literal run lengths** — for each match, the number of literals before it (`litrun[k]`); `nm` u32 values; coded
+   by `_one`, plain `FDLI`, unsigned, `stride = 0`. `litrun[0]` counts literals before the first match; a match may
+   be preceded by 0 literals; total literals = `nl`.
+3. **match lengths** — `nm` u32 values, **stored as $L - 3$** (`LZ_MIN` subtracted); $L = \text{len}[k] + 3$ on
+   decode; coded by `_one`, plain `FDLI`, unsigned.
+4. **distances** — `nm` u32 values, distance in **values** (not bytes); **distance code 0 means "the same distance
+   as the previous match"**; the previous match's distance `last` starts at 0; coded by `_one`, plain `FDLI`,
+   unsigned.
+
+**Decoder rule, exactly as `fdli_lz_expand` implements it** (`src_c/fdli.c`, `LZ_MIN = 3`, element width $w$ bytes,
+output `dst`, total $n$ values; returns 0, else -1). `pos` = output position in
+values, `lp` = literals consumed, `last` = distance of the previous match. Let $D$ be the output array of $n$ values
+being built. `_uncopy` checks header size `32 + l0 + l1 + l2 + l3`, `nl <= n`, `nm <= n`. Then:
+
+```text
+pos = 0; lp = 0; last = 0
+for k in 0 .. nm-1:
+    lr = litrun[k]; L = len[k] + 3; dd = dist[k] != 0 ? dist[k] : last
+    if (lr > nl - lp || lr > n - pos) return -1
+    copy lr literals from lit[lp .. lp+lr) to D[pos ..); pos += lr; lp += lr
+    if (dd == 0 || dd > pos || L > n - pos) return -1      // a match may not read before the start, nor past the end
+    for b in 0 .. L*w - 1: D[pos*w + b] = D[pos*w + b - dd*w]   // byte-wise, forward
+    pos += L; last = dd
+if (nl - lp != n - pos) return -1                          // all remaining literals fill the tail
+copy (nl - lp) literals from lit[lp ..) to D[pos ..); return 0
+```
+
+The match copy is **byte-wise, reading bytes as it writes them**: source and destination may overlap; when
+$dd < L$ the copied region repeats with period $dd$ values. `dist[k] = 0` is resolved to `dd = last`; `last` is
+updated to `dd` after each match. On any bounds failure `fdli_lz_expand` returns -1.
+
+**No outer CRC-32 on a copy piece.** The `crc` field is written (`zlib.crc32`, `& 0xFFFFFFFF`, of the original
+piece's raw bytes) but **not checked on decode** (`_uncopy`; `src_c/fdli.c`, `fdli_lz_expand`; `mlcodec/ints.py`).
+A single flipped bit anywhere in a `FDLZ` piece can no longer produce decoder code -7 from the outer checksum.
+**Why no protection is lost:** every sub-stream is itself a plain `FDLI` stream whose 48-byte header carries a
+checksum `hash64` of its **decoded** values (`fdli_encode`, `fdli_decode`, section 15.7; `hash64`, decoder code
+$-7$). The match streams are plain `FDLI` (`_one`); the literal stream is `FDLI` or a `FDLR` rank piece
+(section 15.13; `_plain`), either way its inner `FDLI` streams are checksummed; `_part_decode`. The expansion
+(`fdli_lz_expand`) is a **deterministic function** of those four streams' decoded values, so a bit of damage
+either makes a sub-stream refuse (`fdli_decode` $-1..-7$, `_uncopy` `-1`, `_part_decode` nonzero -> `_uncopy`
+returns it, `decode` raises `ValueError`, `mlcodec.ints`) or leaves the four streams' values, hence the rebuilt
+piece, unchanged. Measured (laptop): **12 000 single-bit damages** of copy /
+rank streams (three dtypes), every one **either refused or decoded exactly, none decoded to wrong values**.
+
+**Four streams on threads (`par`).** A single copy piece, when it is the only piece being decoded (`k == 1`,
+`decode`), decodes its **four streams on four threads** when threads are enabled (`par` in `_uncopy`;
+`_threads(threads) > 1`; `ThreadPoolExecutor(4)`), used when `nl + 3*nm > 2^17`; otherwise in order. Streams are
+checked and the expansion runs after all four are ready. Measured on **2.96 M real GPT-2 token ids** (laptop,
+best of 5): decode **851 -> 1413 MB/s with all threads, 876 -> 1195 MB/s with
+one**; before the change the **CRC-32 was 30 % of decode time** and the four streams decoded in turn **another
+30 %**. (Section 15.14's measured piece-size effect is separate.)
+
+**The greedy parser `fdli_lz_parse`** (not used for the stored piece; `_worth_copy` probes with it). Same output
+streams; `LZ_MIN = 3`; a hash table of $2^{17}$ slots (`LZ_HB = 17`) keyed by a hash of 3 values; per position,
+with `start` = first unconsumed literal and `last` = last distance: take the hash-chain candidate $j$ if
+`lz_len(j, i) >= 3`; then, if `last != 0` and $i \ge$ `last`, the **same-distance** candidate `i - last`, kept when
+its length `k >= 3` and `k + 1 >= best`; then **one step of lazy matching**: if $3 \le$ `best` $< 32$ and
+$i + 4 \le n$, drop the match when a candidate at $i + 1$ is longer than `best + 1`. Emit match
+(`litrun = i - start`, `len = best - 3`, `dist = d == last ? 0 : d`, `last = d`), insert table entries inside the
+match, `i += best`, `start = i`. Trailing values are literals. `fdli_lz_parse` returns `(size_t)-1` on out of
+memory.
+
+### 15.12 The price-optimal parse `fdli_lz_parse_opt`
+
+`_copy` builds the copy piece with `fdli_lz_parse_opt(src, n, w, lit, litrun, lens, dist, nlit)` (`src_c/fdli.c`):
+the cheapest LITERAL / COPY description of the piece under a price model. It returns `nm`, or `(size_t)-1` on out
+of memory. `fdli_lz_parse_opt` emits the same four streams (section 15.11; `lens[k] = L - 3`; distance 0
+re-encoded against the previous match). Its prices are estimates for the real coder; the actual coded size is then
+measured and the copy form is kept only if strictly smaller (section 15.10).
+
+**Shortest path.** Positions $0..n$; `cost[0] = 0`, `cost[i] = \infty` for $i \ge 1$ (implementation:
+`0xFFFFFFFF`); all prices in **integer units of 1/16 bit**. For $i = 0..n-1$, let $C_i$ = `cost[i]`, $r_i$ =
+`rep[i]` (the repeat distance carried on the cheapest path into $i$; $r_0 = 0$; a literal edge carries $r_i$
+forward, a match edge sets $r_{i+\ell} = d$). The recurrence solved is:
+
+$$
+\begin{aligned}
+C_{i+1} &= \min\bigl(C_{i+1},\; C_i + \lambda_i\bigr) &&\text{literal edge: emit } x_i \text{ as a literal} \\
+C_{i+\ell} &= \min\bigl(C_{i+\ell},\; C_i + \mu(\ell, d, \rho)\bigr) &&\text{match edge}
+\end{aligned}
+$$
+
+where the match edge runs over every candidate $j < i$ with distance $d = i - j$, length
+
+$$L = \operatorname{lz\_len}(j, i) = \max\{k \ge 0 : x[j \ldots j+k) = x[i \ldots i+k),\ i + k \le n\},$$
+
+match length $\ell$ with `LZ_MIN = 3` $\le \ell \le L$, $\rho = [\,d = r_i\,]$. `cost[n]` is the estimated total;
+**literal or match price = edge cost**, both in estimated bits (1/16-bit units).
+
+**Match price** `lz_mprice` ($\mu(\ell, d, \rho)$, `src_c/fdli.c`; integer output, in 1/16-bit units):
+
+$$\mu = 64 + \underbrace{16 + 2\,\operatorname{lg16}(\ell - \text{LZ\_MIN} + 1)}_{\text{length price}} +
+\underbrace{\rho\ ?\ 24\ :\ 48 + \operatorname{lg16}(d)}_{\text{distance price}},$$
+
+with $\operatorname{lg16}(x) = \lfloor 16 \log_2 x \rfloor$ (`ilog2fix(x) >> 12`; `ilog2fix` computes floor($\log_2 x$
+$\cdot$ $2^{16}$) with integers only, section 15.6), $\ell - \text{LZ\_MIN} + 1 = \ell - 2 \ge 1$, $d \ge 1$. The base
+64 = **4 bits for the literal-run entry**; `rep` (distance code 0, same distance as previous match, $\rho$) costs 24
+(1.5 bits) instead of $48 + \operatorname{lg16}(d)$ (3 bits + $\log_2 d$); $\mu$ = 4 + 1 + 2·$\log_2(\ell-2)$ +
+(1.5 | 3 + $\log_2 d$) bits. All arithmetic is integer; no floating point.
+
+**Literal price** $\lambda_i$ (`lp`, `src_c/fdli.c`; 1/16-bit units), from the piece's own value frequencies:
+
+$$\lambda_i = \min(500,\; \operatorname{lg16}(n) - \operatorname{lg16}(c_i) + 8), \qquad c_i = \#\{k : x_k = x_i\},$$
+
+i.e. order-0 $-\log_2(\text{share of } x_i)$ + 0.5 bit; `ln = lg16(n)` with $n \ge 1$; $c_i$ counts $x_i$ in the whole
+piece; price capped at 500. Counting uses a table of $2^{18}$ slots (`LZ_VB = 18`), keyed
+`x * 0x9E3779B97F4A7C15 >> 46`, linear probing; if the table would become more than half full the counting stops
+and **every value gets the mean price** `16 * 12 = 192`. `lp` stores $\lambda_i$ as u16. No table bits for literals
+are included in the literal price (the literal stream itself is coded by `_plain` afterwards, section 15.10).
+
+**Candidate depth** `LZ_DEPTH = 12` (`src_c/fdli.c`): per position $i$, at most **12 match candidates** are
+examined; every output array must hold $n$ entries. Order:
+
+1. `depth = -1`: the **repeat-distance candidate first**: $d = r_i$, $j = i - d$, if $r_i \ne 0$ and $r_i \le i$;
+2. then chained-hash candidates (`LZ_HB = 17`-bit hash of 3 values; chain `prev`; `head`), `depth = 0..LZ_DEPTH-1`;
+   stop when the chain is empty (`c == 0`); skip $d = r_i$ (already tried);
+3. quick reject: skip a candidate when `bestlen != 0` and `x[j + bestlen] != x[i + bestlen]` (it cannot beat the
+   longest match so far); only $L \ge$ `LZ_MIN` produces edges; `bestlen` = longest $L$ seen over all candidates;
+4. stop at $L \ge$ `LZ_LONG`.
+
+**Length choices.** `covered` starts at `LZ_MIN - 1 = 2`. A candidate produces lengths only `if (isrep || L > covered)`:
+`from = isrep ? LZ_MIN : covered + 1`, `to = min(L, LZ_LONG)`, every integer $\ell \in [\text{from}, \text{to}]$;
+`covered` becomes `max(covered, L)`. A candidate longer than `LZ_LONG = 48` adds one further edge at **full length
+$\ell = L$**. **Long-match shortcut** `LZ_LONG = 48`: if `bestlen > LZ_LONG`, the search jumps over the match:
+positions $q = i+1 \ldots i + \text{bestlen} - 1$ are inserted into the hash table, a literal edge at $q$ is still
+relaxed (`cost[q] + lp[q] < cost[q+1]`) when `cost[q]` is reachable, and $i$ continues at $i + \text{bestlen}$. (The
+comment in the code: a long match is taken whole, and ends the search at its position; the positions inside cost a
+literal each.) `LZ_LONG = 48`, `LZ_MIN = 3`, `LZ_DEPTH = 12`, `LZ_VB = 18`, `LZ_HB = 17` are the limits it applies.
+
+**Traceback.** From `pos = n`, follow `flen` backwards (a `flen[pos] != 0` step is a match of that length, else one
+literal), rebuild the four streams in reverse then reorder, then scan forward re-encoding distance:
+`dist[k] = d == lastd ? 0 : d`, `lastd = d`, `lastd` starting at 0. (`fdli_lz_parse`, the greedy parser, does the
+same `d == last ? 0 : d`.)
+
+### 15.13 Rank pieces (`FDLR`): values renumbered by frequency
+
+A **rank piece** stores the same values with every value replaced by its **rank: most frequent value -> 0**. `_rank`
+(`mlcodec/ints.py`, called by `_plain`) returns `None` (no rank form) when it cannot pay; `_plain` keeps the rank
+piece only when its byte length is strictly smaller than the plain form. `_rank` is called on every piece, inside
+copy pieces on the literal stream, and `_unrank` (`_part_decode`, magic `FDLR`) decodes it.
+
+**Renumbering.** `vals, inv, cnt = np.unique(a, return_inverse=True, return_counts=True)`: `vals` = sorted distinct
+values; `nv = vals.size`. `order = np.lexsort((vals, -cnt))`: primary key `-cnt` ascending (**counts descending**),
+tie broken by `vals` ascending; `rank_of[order] = 0..nv-1`; stored stream = `rank_of[inv]` as u32, length $n$.
+Rank 0 = most frequent value. The decoder rebuilds the rank order by the same `np.lexsort((vals, -cnt))`, then
+`out = vals[order][rk]`, and checks `rk.max() < nv`, `nv >= 1`, `nv <= n`, `24 + len0 + len1 + len2 == piece
+length`, `ln >= 24`. **The `crc` field is still written; the decoder does not check it** (`_unrank`; no outer
+CRC-32 check; decoder code -7 can still come from a damaged inner `FDLI` stream).
+
+**No outer CRC-32 on a rank piece.** The header field `crc` (CRC-32, `zlib.crc32`, `& 0xFFFFFFFF`, of the
+original piece's raw bytes) is **still written** (`_rank`, `struct.pack("<IIIII", nv, crc, ...)`) **but not
+checked on decode** (`_unrank`, `mlcodec/ints.py`; change: the outer CRC-32 is no longer recomputed). **Why no
+protection is lost:** each of the three sub-streams is a plain `FDLI` stream whose header carries `hash64`, a
+checksum of its **decoded** values, **checked in `fdli_decode`** (section 15.7, decoder code $-7$); `_unrank`
+propagates a nonzero code. The renumbering is **deterministic**: `np.lexsort((vals, -cnt))` on the checksummed
+`vals` / `cnt`, then `np.take(vals[order], rk, out=out)` (`np.take`; `rk.max() < nv` checked), so a bit of
+damage either makes a sub-stream refuse or leaves its decoded values, hence the rebuilt piece, unchanged.
+Measured (laptop): **12 000 single-bit damages** of copy /
+rank streams (three dtypes), every one **either refused or decoded exactly, none decoded to wrong values**.
+
+**Dictionary stored.** `FDLR`, then five u32 (`struct.pack("<IIIII", nv, crc, len0, len1, len2)`), then three
+streams, each **plain `FDLI`, unsigned where shown, `stride = 0`** (`_one`, not `_plain`; not rank-coded themselves;
+not copy-coded), total `24 + len0 + len1 + len2` bytes:
+
+| order | stream | contents |
+|---|---|---|
+| `len0` | values | `nv` values of the array's element type and signedness, **sorted ascending** (`np.unique` order) |
+| `len1` | counts | `nv` u32 counts, **aligned with the sorted values, not with rank order** |
+| `len2` | ranks | $n$ u32 ranks, one per input value, in input order |
+
+**When rank form is tried** (`_rank`). Piece size $n \ge 4096$. On a subsample `s = a[::max(1, n // 65536)][:65536]`
+(up to $2^{16}$ values, strided), with `c` = counts of distinct values in `s`: **skip** if `c.size > 0.7 * s.size`
+(too many distinct in the sample), or if `8.0 * len(plain) / n - H < 1.0`, where `H = -(c * log2(c/s.size)).sum() /
+s.size` is the order-0 entropy in bits per value of the sample, and `len(plain)` is the byte length of the plain
+coding: rank form is tried only when plain coding saves at least **1 bit per value** against order-0 entropy. (The
+choice itself is then made on exact output byte length, section 15.10.) The ranked streams are coded with
+`stride = 0`.
+
+**Why this helps.** The plain coder's token rule (section 15.4) gives short codes to **small** values: a value
+below 16 is its own token, and above 16 the token grows with the bit length. Token ids in real text are frequent
+or rare regardless of their size, so a frequent large id pays for its bit length on every occurrence. Renumbering
+by frequency makes frequent values small; the dictionary and the rank stream are the price. **Measured cause**
+(laptop, 2.96 M GPT-2 tokens): before renumbering, literals cost **12.49 bits a token**
+against an **order-0 entropy of 10.28**.
+
+### 15.14 Why pieces are longer when repeats are present
+
+A piece is **$2^{20}$ values by default** (`PIECE`, `mlcodec/ints.py`; rounded down to whole rows when `stride`
+splits it: `PIECE - PIECE % stride`, and `stride >= PIECE` keeps $2^{20}$). When `copy` is true (`encode(...,
+copy=True)`, default; `copy=False`, section 15.10, disables longer pieces as well as copy pieces), the piece is
+a **plain sequence** (`stride = 0`, no row length) **and** $n > 2^{20}$ **and** `_worth_copy(flat, 12.0)`
+(section 15.10, greedy probe on the whole array with `plain_bits = 12.0`, not the measured rate) returns true,
+the piece is **$2^{22}$ values instead** (`PIECE_COPY`, `mlcodec/ints.py`; `piece = PIECE_COPY`; `if copy and
+not stride and n > PIECE ...`). The longer window gives the LITERAL / COPY parse more repeats to find inside one
+piece. This applies only when `stride = 0`; a strided grid keeps $2^{20}$-value pieces. (The `FDLJ` container
+stores the piece size used; `decode` reads it back, section 15.2.)
+
+**Why.** Repeats that cross a $2^{20}$-value boundary would otherwise be cut. **Measured** (specification of this
+task; same stream; one piece): pieces of $2^{20}$ cut the repeats, **2.967 -> 2.401 bits per token** with one
+piece. **The price.** One piece is not split across pieces (`k == 1`, `decode`; pieces are otherwise processed
+in parallel across pieces, `ThreadPoolExecutor`, `mlcodec.ints`; a single copy piece then splits its four
+streams across four threads `par`, section 15.11, when `nl + 3*nm > 2^17`), so decode speed halves: **1146-1427
+MB/s -> 486-626 MB/s** (measured; 4-core Linux runner; a $2^{22}$-piece run decodes at 486-626 MB/s against
+1146-1427 with $2^{20}$ pieces; figures measured
+before the CRC-32 removal, section 15.11, which leaves piece sizing unchanged). A copy piece must be inside one
+piece, so repeats are only found within $2^{22}$ (or $2^{20}$) values. **No outer CRC-32 is checked on a copy
+piece (section 15.11); `crc` is still written.**

@@ -1,11 +1,6 @@
 # API reference
 
-> Copied from branch `dev` of the code repository at commit `a50823f` (written from the code on 2026-12-02).
-> `file:line` references point into that branch, which is not part of this front page; `DISCREPANCIES.md`
-> is an internal list of code-versus-document mismatches kept there.
-
-Derived from the code of the working copy on 2026-12-02 at commit `3f7391a` (`__version__ = "0.2.11"`), not from the README. Every
-signature below is the one in the source; `file:line` points to the definition.
+Every signature below is the one in the source. `file:line` points to the definition as of version 0.2.11; the lines have moved since.
 
 Conventions used throughout the package:
 
@@ -13,7 +8,7 @@ Conventions used throughout the package:
 - Float types coded by the codec: `float32`, `float16`, `bfloat16`. numpy has no bfloat16; the package holds it as
   an int16 array of class `Bf16Array`, or as a torch tensor.
 - `threads=None` means `mlcodec.THREADS` (`os.cpu_count()`).
-- `level`: `0` default profile, `1` compact, `2` accepted (see DISCREPANCIES.md 2.7), or a string `"auto"`,
+- `level`: `0` default profile, `1` compact, `2` accepted, almost the same as `0`, or a string `"auto"`,
   `"auto:<storage MB/s>"`, `"auto:<storage MB/s>:<decode threads>"` (`mlcodec/__init__.py:129-140`).
 - `DecodeError` is a `ValueError`.
 
@@ -118,7 +113,7 @@ tensors or other values, as `FDLT2CKP` version 2.
 | `allow_pickle` | store non-tensor values with pickle instead of JSON. Only for files you trust |
 | `predict` | with `prev`, try predicted references for float32 tensors (MATH.md section 10); `False` codes against the earlier values only |
 
-Behaviour worth knowing: integer and boolean tensors go through the integer coder (`kind: "fdli"`, since commit `abd076b`; when the
+Behaviour worth knowing: integer and boolean tensors go through the integer coder (`kind: "fdli"`; when the
 `fdli` library is missing, those of 2, 4 or 8 bytes per value are coded as words by `fdl4` and one-byte types are
 stored raw); a tensor
 that shares memory with an earlier tensor of the same file is stored as a name (`kind: "same"`).
@@ -323,20 +318,29 @@ new_state = R.load_step("step01001.mlrs", prev_state)
 
 ## 9. `mlcodec.rules`
 
-Float data that is whole numbers times a step (MATH.md section 12). Not re-exported.
+Float data that was computed from whole numbers (MATH.md section 12). Not re-exported. The searches and rebuilds
+run in C (`src_c/fdlr.c`, library `fdlr`, wrappers in `mlcodec/_fdlr.py`) when the library is built and in numpy
+otherwise; `tests/test_rules_c.py` holds the two to the same whole numbers. Stream formats: `SPEC.md`.
 
-| function (`rules.py` line) | meaning |
+| function | meaning |
 |---|---|
-| `detect(a, noise=1e-9, max_bits=40) -> dict or None` (60) | the rule `{ref, step, n, corr, levels}`, verified by rebuilding `a` bit for bit; `None` if `a` is not float32/float64, has fewer than 16 values or 8 distinct ones, has a non-finite value, or no grid fits |
-| `encode(a, level=1, threads=None, noise=1e-9) -> bytes` (297) | the rule and its streams, or the values coded as ordered integers when there is no rule. `TypeError` for another dtype (and, wrongly, for an empty array: DISCREPANCIES.md 3.1) |
-| `decode(blob, threads=None) -> ndarray` (326) | the original array. `ValueError` for a wrong magic, version, dtype, flags, or short packed data; `DecodeError` from inner fdl4 streams |
-| `explain(a, noise=1e-9) -> str` (360) | one line: the rule found, or that there is none |
+| `encode(a, level=1, threads=None, noise=None, effort=1, forms=("grid", "rule", "ranks")) -> bytes` | one float32 / float64 array. Tries the decimal grid, the step rule (offset and plain form) and ranks, keeps the shortest; the values as ordered integers when nothing fits. `effort` 0: one pass, the form picked before coding; 1: the whole numbers coded as they are and as differences, the shorter kept; 2: also a search for repeated runs. `TypeError` for another dtype |
+| `decode(blob, threads=None) -> ndarray` | the original array, from `encode` or `encode_each`. `ValueError` for a damaged stream (magic, version, lengths, CRC-32 of the rebuilt bytes) |
+| `encode_each(a, ...) -> bytes` | every slice `a[i]` with its own rule, on a thread pool (a weather archive: one reference and step per hour and level) |
+| `encode_table(a, level=1, threads=None, effort=1, explain=None) -> bytes`, `decode_table(blob, threads=None)` | a float64 table (rows, columns) of monitoring metrics: per column a constant, a decimal grid, a counter rate `n * 1000 / T` over the row's shared scrape window, a float-counter rate, or the column's own rule; rows that fit nothing are kept as they are (up to 3 % of a column). Needs the `fdlr` library |
+| `encode_records(data, dtype, offset=0, level=1, threads=None, effort=1, explain=None) -> bytes`, `decode_records(blob, threads=None) -> bytes` | a file of fixed-size records laid out as the numpy structured `dtype` after `offset` header bytes: float fields through `encode`, whole-number fields divided by their common divisor, short byte fields as dictionary numbers. Needs the `fdlr` library |
+| `encode_calibrated(img, gain, back=None, form="sdss", level=1, threads=None, effort=1, explain=None) -> bytes or None`, `decode_calibrated(blob, gain, back=None, threads=None) -> ndarray` | a calibrated float32 image as the whole detector counts it was computed from (`form` "sdss": `(n - back) * gain` with low mantissa bits dropped; "ratio": `n / gain`, e.g. GALEX intensity = counts / exposure). The calibration is not stored: give the same `gain` (one a column or one a pixel) and `back` to decode; a different one raises `ValueError`. None when under 97 % of the pixels are reproduced. `sky_image(grid, yinterp, xinterp)` builds an SDSS frame's sky from its ALLSKY grid |
+| `detect(a, noise=None, max_bits=40) -> dict or None` | the step rule `{ref, step, form, nmin, n, corr, levels}`: `form` 0 is `T(ref + n*step)`, 1 is `T(n*step)`; `corr` in float steps, one per value or (`levels`) a table indexed by `n - nmin`. Verified by rebuilding `a` bit for bit. `None` for fewer than 16 values or 8 distinct ones, a non-finite value, or no grid. `noise` defaults to 1e-12 of the largest value for float64 and 1e-9 for float32. `detect_py` is the numpy reference |
+| `grid(a) -> (m, M, g, base) or None` | the decimal grid `a == T((base + m*g) / M)`, M in 1 .. 1e9 times 1, 2 or 4; for float32 only while the whole numbers stay under 2^22 |
+| `ranks(a, maxdict=None) -> (r, d) or None` | `a.ravel() == d[r]`, `d` the distinct values in the order of their bit patterns; `None` above `maxdict` (default a quarter of the values) |
+| `median_residual(n2) / median_restore(r2)` | the 2-D median predictor (LOCO-I) on whole numbers and its inverse, for use with a coder that has no 2-D prediction of its own |
+| `explain(a, noise=None) -> str` | one line: what was found, or that there is nothing |
 
 ```python
 import numpy as np, mlcodec.rules as rules
 a = (250.0 + (np.arange(4000) % 977) * 0.0017).astype(np.float32)
 print(rules.explain(a))       # value = 249.99... + n * 0.0017..., n in 0..976 (10 bits of 32 stored); ...
-blob = rules.encode(a)        # 243 bytes for 16000 (checked while writing this document)
+blob = rules.encode(a)
 assert rules.decode(blob).tobytes() == a.tobytes()
 ```
 
@@ -344,14 +348,14 @@ assert rules.decode(blob).tobytes() == a.tobytes()
 
 ## 9a. `mlcodec.ints`
 
-Integer and boolean arrays (MATH.md section 15). Added by commit `abd076b`; needs the `fdli` library. Not
+Integer and boolean arrays (MATH.md section 15). Needs the `fdli` library. Not
 re-exported from `mlcodec`.
 
 | function (`ints.py` line) | meaning |
 |---|---|
-| `available() -> bool` (51) | whether the `fdli` library can be loaded |
-| `encode(a, stride=None, threads=None) -> bytes` (70) | `a`: an array of 8/16/32/64-bit integers or bools. `stride`: the row length of a grid; default the last dimension of an array with two or more dimensions, 0 for a plain sequence. Arrays above $2^{22}$ values are cut into pieces (whole rows) coded on `threads` threads. `TypeError` for another dtype; `MemoryError` if the C encoder returns 0 |
-| `decode(blob, dtype, shape, threads=None) -> ndarray` (93) | the array, bit for bit. `TypeError` for an unsupported dtype; `ValueError` for a wrong magic, a value count or piece layout that does not match `shape`, truncated or trailing bytes, a damaged piece, a checksum mismatch, or a bool array holding a value above 1 |
+| `available() -> bool` (59) | whether the `fdli` library can be loaded |
+| `encode(a, stride=None, threads=None, copy=True) -> bytes` (198) | `a`: an array of 8/16/32/64-bit integers or bools. `stride`: the row length of a grid; default the last dimension of an array with two or more dimensions, 0 for a plain sequence. Arrays above the piece size are cut into pieces (whole rows; $2^{20}$ values, $2^{22}$ when repeats are present, MATH.md 15.14) coded on `threads` threads. **`copy`** (new keyword, default `True`): `copy=False` **skips both the search for repeated runs and the longer pieces** (no `FDLZ` copy pieces, no `2^22` piece lengthening; rank `FDLR` pieces are still considered; MATH.md 15.10, 15.14); used with `copy=False` for `_res_pack` in `mlcodec/gguf_repo.py` — prediction residuals have no repeats worth it and the search costs time (MATH.md 13.3-13.4). `TypeError` for another dtype; `MemoryError` if the C encoder returns 0 |
+| `decode(blob, dtype, shape, threads=None) -> ndarray` (224) | the array, bit for bit. `TypeError` for an unsupported dtype; `ValueError` for a wrong magic, a value count or piece layout that does not match `shape`, truncated or trailing bytes, a damaged piece, a checksum mismatch, or a bool array holding a value above 1. A checksum mismatch is decoder code -7 from a sub-stream (`fdli_decode` `hash64`, MATH.md 15.7); the outer CRC-32 fields of `FDLZ` / `FDLR` pieces are written but not checked (MATH.md 15.11, 15.13) |
 
 ```python
 import numpy as np, mlcodec.ints as ints
@@ -359,6 +363,17 @@ ids = np.random.default_rng(0).integers(0, 50000, (300, 700))
 blob = ints.encode(ids)                       # 411504 bytes for 1680000 (checked while writing this document)
 assert ints.decode(blob, ids.dtype, ids.shape).tobytes() == ids.tobytes()
 ```
+
+**Decode signature unchanged; `encode` gains `copy`.** `decode(blob, dtype, shape, threads=None) -> ndarray`
+is the same as before; `encode(a, stride=None, threads=None, copy=True) -> bytes` adds the `copy` keyword (old
+calls `encode(a, stride, threads)` are unaffected). The blob may contain, per piece, **copy pieces** (magic
+`FDLZ`, a LITERAL / COPY parse) and **rank pieces** (magic `FDLR`, values renumbered by frequency with a stored
+dictionary) in addition to plain `FDLI` pieces; the piece kind is read from the piece, not passed by the caller
+(MATH.md section 15.10-15.14). **Old blobs still decode:** a `FDLJ` container holding only plain `FDLI` pieces
+written before copy and rank pieces existed is read by the same `decode`; `_part_decode` falls back to
+`fdli_decode` when a piece has no `FDLZ` / `FDLR` magic, and no container field changed. (This is checked in the
+code: `_part_decode`, `_uncopy`, `_unrank`, `_piece`, `_plain`, `_copy`, `_rank`, `mlcodec/ints.py`.)
+`copy=False` only restricts what `encode` writes; `decode` reads any piece kind regardless.
 
 ---
 
@@ -393,17 +408,81 @@ store.use("instruct"); out = model.generate(...); store.use(None)
 
 ## 11. GGUF repo mode
 
+User guide with examples: [gguf/README.md](gguf/README.md). `gguf_verify.verify`, `gguf_hub.recipe` and `gguf_hub.pull`:
+[gguf/python.md](gguf/python.md).
+
 Module `mlcodec.gguf_repo`. Needs `zstandard` and the `ggufq` library. Not re-exported.
 
-### `pack(paths, out_path, threads=None, level=1, log=print) -> dict`
-`mlcodec/gguf_repo.py:372`. Packs the GGUF files of one repository into one `FDLGGUF1` container. `log` receives
+### `pack(paths, out_path, threads=None, level=1, log=print, external=(), laws="predict", imatrix=None, hints=False, format2=False) -> dict`
+`mlcodec/gguf_repo.py:390`. Packs the GGUF files of one repository into one `FDLGGUF1` container. `log` receives
 one line per file. Returns `{"files": [per-file stats], "total_in", "total_out"}`. A file the strict parser
 rejects is stored whole.
 
-### `unpack(container, out_dir, names=None, threads=None, log=print) -> list[str]`
-`mlcodec/gguf_repo.py:609`. Rebuilds all files, or those in `names` (plus, temporarily, the files they depend
-on). Returns the paths written. Raises `ValueError` for a container that is not `FDLGGUF1` version 5, any
-inconsistent manifest entry, a stream of the wrong length, or a rebuilt file whose SHA-256 does not match.
+**`laws=` (`"predict"` default, or `"fast"`).** `predict` re-runs llama.cpp's own block-law search on the reference
+and keeps the difference (`gq_lawpred2` + `gq_lawcond2`, scale search once a block); `fast` predicts a K-type block's
+law from the search's starting point (`gq_lawcheap2`, one pass a sub-block; segment flag `lawp` 2; container version
+7). `unpack` needs no flag.
+
+**`external=` (container version 6; MATH.md 13.8, 13.9).** `external` is a list of paths of GGUF files of
+**another repository**: they are **named, not stored**, and used as prediction references. **An external file
+may be a `.safetensors` file** (`_is_st`: path string lower-cased ends in `.safetensors`; `_st_tensors`; float
+tensors `F32` / `F16` / `BF16` only, others fall into gaps; paired with packed tensors by measured content,
+MATH.md 13.9) — e.g. the model's **original safetensors weights** (**upstream weights**). An `external` entry
+that is also in `paths` is dropped; **basenames** must be unique across `paths + external` (`ValueError`). The container
+`version` is **6 when `external` is non-empty after that, else 5**; with no external file a **version-5 container
+is written, unchanged**. (Container version 7 adds integer-coded residuals `rc` / `lc`, `lawp` 2, and `pm` / `pc`; see
+MATH.md and SPEC.md.) For an external file a manifest `files` entry is added: `name`, `size`, `sha256`,
+**`"ext": 1`**, and `segs` = `[{"k": "ext", "len": n}, ...]`, the segment layout (gaps and tensors) of the
+external file, lengths adding to `size`; **no bytes are stored**. A tensor of a packed file may then use an
+external tensor three ways: as a **link** (`k: "link"`, same bytes); as a **seat coded against the external
+tensor**; or, for a **non-seat quant**, coded against the external tensor **instead of the local seat** — for the
+last, both are tried on a middle sample (`m = min(nblk, max(64, (1 << 18) // wpb))` blocks; `i0 = (nblk - m) //
+2`; `wpb` weights per block; `nc` codes per block) and **the one that predicts more codes exactly wins** (strict
+`hx > hs`; `gq_encode`; tie keeps the local seat). The **segment kind `"ext"`** marks those bytes. External files
+are read while packing; nothing of them is written into the container.
+
+`imatrix`: path of the importance-matrix file the quants were made with (llama.cpp's GGUF format, `<model>-imatrix.gguf` or
+`<model>.imatrix.gguf`, or its older binary format, `imatrix.dat` or `<model>.imatrix`). It is kept inside the container. With it, tensors made
+by ggml's importance-matrix search (Q4_K, Q5_K, Q6_K, Q3_K, Q2_K, IQ4_NL, IQ4_XS, Q4_0, Q5_0, Q4_1, Q5_1 and the
+repacked Q4_0 types) have their law, and for the 32-weight types their codes, predicted by that search
+(docs/MATH.md 13.11). A file that is not such a matrix raises `ValueError`; a matrix that does not fit a tensor is
+simply not used for it. `unpack` needs no argument for it.
+
+Codebook tensors (IQ1_S, IQ1_M, IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S) and IQ4_NL / IQ4_XS tensors whose float source is at hand are re-quantised exactly
+(docs/MATH.md 13.12): with the matrix for importance-matrix files, without one for IQ3_XXS / IQ3_S / IQ4_NL / IQ4_XS
+of static files. Nearly nothing of such a tensor is stored, but packing and rebuilding run ggml's search again (speeds by type:
+docs/GGUF_REPO_TECHNICAL.md, "Codebook types on the CPU"). `laws="fast"` keeps the faster, larger codebook coding.
+
+Quant types predicted: Q8_0, Q4_0, Q4_1, Q5_0, Q5_1, Q2_K, Q3_K, Q4_K, Q5_K, Q6_K, IQ4_NL, IQ4_XS, IQ3_S, IQ3_XXS,
+IQ2_S, IQ2_XS, IQ2_XXS, IQ1_M, IQ1_S, and the repacked Q4_0 / IQ4_NL types. Other types are stored with zstd.
+
+### `unpack(container, out_dir, names=None, threads=None, log=print, external=(), check_external="after", gpu=False) -> list[str]`
+`mlcodec/gguf_repo.py:702`. Rebuilds all files, or those in `names` (plus, temporarily, the files they depend
+on). Returns the paths written. Raises `ValueError` for a container that is not `FDLGGUF1` **version 5, 6, 7 or 8**,
+any inconsistent manifest entry, a stream of the wrong length, or a rebuilt file whose SHA-256 does not match.
+
+**`check_external="first"`** checks every external file by size and SHA-256 before any work (default: as each is
+used). **`gpu=True`** runs the K-quant law searches and the decode of ten types on an NVIDIA GPU through CuPy,
+with the same bytes; without CuPy or a device it logs that and uses the CPU (docs/GGUF_REPO_TECHNICAL.md
+section 5).
+
+**`external=` (MATH.md 13.8).** For a version-6 container, the reader supplies the external files (matched by
+**basename**); a missing one is refused; **each is checked by `size` and `sha256` before use**; a different file
+under the same name is refused. **An external file is never written, never deleted, and cannot be asked for as
+an output** (`names`, `ValueError`); it is only read. Rebuilding order: segments stored on their own; then
+**files coded against an external file first** (and dictionary-compressed gaps), then segments predicted from a
+local seat; then links. Helper packed files pulled in are removed; externals are not.
+
+### `rank_external(path, candidates, threads=None, tensors=8) -> list[tuple[float, str]]`
+`mlcodec/gguf_repo.py:540`. **Which candidate file (of another repository) is the nearest relative** of the
+quantised GGUF `path`? `path` must be a GGUF file the strict parser accepts (`ValueError` otherwise). For the
+`tensors` largest quantised tensors of `path`, per candidate, on a sample from the middle (`m =
+min(nblk, max(64, (1 << 18) // wpb))` blocks, `m * wpb` weights), **the share of codes predicted exactly** (count
+of zero residuals / total; `gq_encode`) is measured; a tensor a candidate lacks counts as nothing predicted.
+Returns `[(share, candidate)]`, **best first**. Candidates are read but not modified; nothing is packed.
+**Warning: a model card's `base_model` is not a reliable guide** (measured: a fine-tune of a QAT checkpoint names
+the plain base; against the plain base its file costs 72 % of its size, against a sibling fine-tune of the same
+QAT base 7 %); pick a reference with `rank_external`. (MATH.md 13.8.)
 
 Other public names in the module, used by the tests and by the pack path: `codes_of(cb, ty)`, `code_bytes(q, ty)`
 (codes to and from code bytes), `predict(law_blocks, ref, ty)` (a numpy predictor that needs the optional `gguf`
@@ -437,6 +516,8 @@ Installed as `mlcodec` (`pyproject.toml:21-22`), or `python -m mlcodec` (`mlcode
 | `tensor FILE --path P` | | decodes one tensor and prints its dtype, shape and a BLAKE2b hash |
 | `stream-compress FILE [OUT]` | `--dtype`, `--shape 4096x4096`, `--ref`, `--block-values`, `--compact` | raw file to `FDL4STRM`; `--storage` is rejected |
 | `stream-decompress FILE [OUT]` | `--ref` | back to a raw file |
+
+The nine `gguf-*` commands: [gguf/commands.md](gguf/commands.md).
 
 `python -m mlcodec.gguf_repo pack OUT.fdlg FILE.gguf [FILE.gguf ...]` and
 `python -m mlcodec.gguf_repo unpack OUT.fdlg DIR [NAME ...]` (`mlcodec/gguf_repo.py:758-765`).
@@ -506,8 +587,11 @@ weight. Every function returns -1 for an unsupported type.
 | `int gq_lawput(int t, uint8_t *blocks, int64_t nblk, const uint16_t *in)` (761) | the inverse |
 | `int gq_lawpred(int t, const float *ref, int64_t nblk, uint16_t *out)` (768) | the law the quantiser's search gives for the reference values |
 | `int gq_lawcond(int t, const float *ref, int64_t nblk, uint16_t *v)` (776) | fills the scale integers of `v` given the head integers already in `v` |
+| `int gq_lawpred2(int t, const float *ref, int64_t nblk, uint16_t *out, float *sm)` | as `gq_lawpred`, and also the sub-block scales/mins the search found in `sm` (32 floats a block); `gq_lawcond2` then needs no second search; bit for bit the same law; `lawp` 1 |
+| `int gq_lawcheap2(int t, const float *ref, int64_t nblk, uint16_t *out, float *sm)` | the cheap prediction (`law_cheap_sm`): law from the search's starting point, one pass a sub-block; `lawp` 2 (`laws="fast"`) |
+| `int gq_lawcond2(int t, const float *sm, int64_t nblk, uint16_t *v)` | `gq_lawcond` from the stored search results `sm` instead of re-reading the reference |
 
-### 13.4 `fdli` (`src_c/fdli.c` as of commit `3f7391a`, stream version 2)
+### 13.4 `fdli` (`src_c/fdli.c`, stream version 2)
 
 | function | meaning |
 |---|---|

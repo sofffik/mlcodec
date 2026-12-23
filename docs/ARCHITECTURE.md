@@ -1,9 +1,5 @@
 # Architecture
 
-> Copied from branch `dev` of the code repository at commit `a50823f` (written from the code on 2026-12-02).
-> `file:line` references point into that branch, which is not part of this front page; `DISCREPANCIES.md`
-> is an internal list of code-versus-document mismatches kept there.
-
 How the pieces fit: what turns a tensor, a file or a repository into bytes and back, which container holds what
 and where it is specified, how threads and memory are used, and how the libraries are built. The mathematics of
 each stage is in [MATH.md](MATH.md); signatures are in [API.md](API.md).
@@ -29,7 +25,7 @@ each stage is in [MATH.md](MATH.md); signatures are in [API.md](API.md).
                                                                            +-------------------------+
 ```
 
-`mlcodec/ints.py` (added by commit `abd076b`, not in the diagram) is the ctypes wrapper of `fdli`;
+`mlcodec/ints.py` (not in the diagram) is the ctypes wrapper of `fdli`;
 `torch_ckpt.py` calls it for integer and boolean tensors and `rules.py` for the whole numbers.
 
 The Python layer reaches C through `ctypes` only (`mlcodec/__init__.py:27-39`, `mlcodec/replay.py:42-59`,
@@ -107,13 +103,61 @@ pack(paths)                                          unpack(container, out_dir, 
      identical tensor        -> link                   sha256 of every requested file
      seat                    -> fdl4 (float) / zstd    remove helper files that were not requested
      float vs seat           -> XOR + zstd, or fdl4
-     quant vs seat           -> ggufq: codes residual, law residual -> zstd
+     quant vs seat           -> ggufq: codes residual, law residual -> integer coder or zstd (rc / lc)
+                                (codebook types: sign / shift codes + rank codes; with a matrix: ggml's matrix search)
      anything else           -> zstd
   manifest (JSON) + blob table at the end
 ```
 
-`mlcodec/gguf_repo.py:372-481` and `609-746`. Files are memory-mapped; quantised tensors are processed in chunks
+`mlcodec/gguf_repo.py`, `pack` / `unpack`. Files are memory-mapped; quantised tensors are processed in chunks
 of 2^15 blocks (`CHUNK`, `gguf_repo.py:23`).
+
+**Residual coding** (`_code_quant`, `_res_pack`, `_res_unpack`; MATH.md 13.3-13.4): code residuals and law
+residuals are zigzag streams (`gq_zig`; 32-bit zigzag for law), `uint8` or `uint16` (`wide` / `lwide`), coded
+with `mlcodec.ints` `copy=False`, or zstd -9 when that is smaller; code residuals under 2^20 values and law
+residuals are tried both ways, smaller kept. **`q`-segment flags `rc` and `lc`**: `rc` = 1 marks an integer-coded
+code-residual stream (`res`), `lc` = 1 marks an integer-coded law-residual stream (`law`, with `lawp` = 1);
+**a `q` segment without `rc` / `lc` reads as zstd, so containers without them read as before**
+(`s.get("rc")` / `s.get("lc")`, `_res_unpack`; the flags are not required by `_validate`).
+
+**External references** (`pack(..., external=...)`, MATH.md 13.8-13.9; `unpack(..., external=...)`): external
+files are named, not stored; `_tensors` reads GGUF (strict) **or `.safetensors`** (`_is_st`, `_st_tensors`,
+float `F32` / `F16` / `BF16` only); a safetensors external file is paired with packed tensors by measured
+content (`_pair`, `pm` / `pc`, MATH.md 13.9); `fx` / `q` segments referencing an external file carry
+**`rf` / `rs` / `rt`** into the external manifest entry; a reference whose rows are in another order adds
+**`pm`** (zstd'd uint32 row order blob index) and **`pc`** (row length); externals are re-supplied by the reader
+and checked by size + sha256.
+
+#### Segment fields of a predicted quant (`k: "q"`), container version 7
+
+Every quant segment names its seat (`rf`, `rs`, `rt`) and holds the blobs `law` and `res`. The other fields say how
+the two were coded; a reader that does not know a value refuses the container (`_validate`).
+
+| field | meaning |
+|---|---|
+| `lawp` | how the law is coded: 0 raw law bytes (zstd); 1 difference against the plain search; 2 against the search's starting point (`laws="fast"`); 3 codebook law against `c * max\|x\|` (with `ld`, `lk`); 4 against ggml's importance-matrix search (needs the container's `imatrix`); 5 against the plain search of a build with fused products |
+| `fz` | hex mask of the fused products of the quantiser's build (with `lawp` 4 or 5; absent = none) |
+| `lc`, `lwide` | the law differences are an integer-coder stream / 16-bit wide |
+| `rc`, `wide` | the same for the code residuals |
+| `cq` | hex: the codes of Q8_0 / Q4_0 / Q4_1 / Q5_0 / Q5_1 are predicted with the quantiser's unrounded scale (bit 63), with the fused `x * id + c` (bit 62) |
+| `cw` | the codes of a matrix-made Q4_0 / Q5_0 / Q4_1 / Q5_1 tensor are predicted as the integers of ggml's matrix search (with `lawp` 4) |
+| `cb` | codebook coding (IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ1_S, IQ1_M): `sg` = sign (or shift) codes, `res` = rank codes; `sc` marks `sg` as an integer-coder stream. An IQ3_S segment without `cb` is the older residual coding and is still read |
+| `cx` | the tensor is re-quantised exactly (all seven codebook types, IQ4_NL, IQ4_XS; MATH 13.12): 1 = ggml's matrix search with the container's `imatrix`, 2 = its search without a matrix (IQ3_XXS, IQ3_S, IQ4_NL, IQ4_XS). The segment has no `law`; `res` is the patch list: uint32 count, uint32 block indices (increasing), then for each listed block stored XOR re-computed bytes; zstd |
+| `gz` | hex mask of the fused products inside the codebook quantiser routines (with `cx`; `fz` holds the shared ones) |
+| `h16` | the reference floats pass through fp16 before the quantiser runs (the uploader quantised an F16 file) |
+| `ld`, `ldc`, `lk` | codebook law (`lawp` 3): the stream of `d` differences, its coder flag, the fitted constant |
+| `ilv` | repacked type (Q4_0_4_4 ...): rows per group, interleave size, XOR |
+| `pm`, `pc` | row order against an upstream tensor |
+| `ne0` | row length of the tensor (the matrix is one value per column) |
+
+The manifest may hold `imatrix`: `{name, size, sha256, b}`, the importance-matrix file as given to `pack`, zstd in
+blob `b`. `unpack` checks its size and sha256 before any segment that needs it. The packer decides per tensor, on
+the first chunk of 2^15 blocks, which search, which build mask and which code arithmetic reproduce the stored
+blocks best; later chunks use that choice. A wrong choice costs bytes, never exactness: the reader runs what the
+segment names.
+
+When decoding stops early on a code no encoder writes and outside files were given, `unpack` checks them and
+reports the wrong one (`_external_mismatch`); partly written outputs are removed.
 
 ### 2.6 Versions on a GPU
 
@@ -128,14 +172,16 @@ of packed streams on the same device; a switch is a few kernel launches over the
 | `FDL4` | `fdl4_encode3` | one tensor: header, block index with checksums, blocks | `SPEC.md` "fdl4 bitstream"; MATH.md sections 3-8 |
 | `FDLS0001` | `save_state` | flat dict of tensors; JSON footer | `SPEC.md` |
 | `FDLT0001` | `compress_file` | a safetensors file: its header verbatim, coded tensors, JSON footer | `SPEC.md` |
-| `FDLT2CKP` v2 | `torch_save` | nested object: metadata blob (JSON or pickle), tensors, JSON footer with schema | `SPEC.md` (without `kind: "same"`, `code_dtype`, `code_shape`; see DISCREPANCIES.md 2.3) |
+| `FDLT2CKP` v2 | `torch_save` | nested object: metadata blob (JSON or pickle), tensors, JSON footer with schema | `SPEC.md` (without `kind: "same"`, `code_dtype`, `code_shape`) |
 | `FDL4STRM` v1 | `stream_compress` | one tensor, block by block, 48-byte header and 48-byte index entries with BLAKE2b digests | `SPEC.md` |
-| `MLRSTEP1` | `mlcodec.replay` | one optimizer step: JSON header + BLAKE2b-64, then per tensor a gradient stream and correction streams | **not in SPEC.md**; `mlcodec/replay.py:118-147`, MATH.md 11.2 |
-| `MLCVERS1` | `VersionStore.save` | versions of one base: JSON header + BLAKE2b-64, then per version its streams with a BLAKE2b-128 digest | **not in SPEC.md**; `mlcodec/versions.py:366-387` |
-| `FDLRULE1` | `rules.encode` | one float array as rule + integer streams | **not in SPEC.md**; `mlcodec/rules.py:304-331` |
-| `FDLGGUF1` v5 | `gguf_repo.pack` | a repository: magic, blobs, JSON manifest, its length (u64), magic again | **not in SPEC.md**; `mlcodec/gguf_repo.py:408-477`, `551-606` |
-| `FDLI` v2 | `fdli_encode` | one integer array: 48-byte header with a checksum, block lengths, blocks | **not in SPEC.md**; `src_c/fdli.c:44`, `224`, `432-475`, MATH.md 15.2 |
-| `FDLJ` | `mlcodec.ints.encode` | an integer array as pieces of 2^22 values, each an `FDLI` stream | **not in SPEC.md**; `mlcodec/ints.py:70-90` |
+| `MLRSTEP1` | `mlcodec.replay` | one optimizer step: JSON header + BLAKE2b-64, then per tensor a gradient stream and correction streams | `SPEC.md`; `mlcodec/replay.py`, MATH.md 11.2 |
+| `MLCVERS1` | `VersionStore.save` | versions of one base: JSON header + BLAKE2b-64, then per version its streams with a BLAKE2b-128 digest | `SPEC.md`; `mlcodec/versions.py` |
+| `FDLRULE1` | `rules.encode` | one float array as rule + integer streams + CRC-32 (version 3; 1, 2 read) | `SPEC.md`; `mlcodec/rules.py` |
+| `FDLGGUF1` v5 | `gguf_repo.pack` | a repository: magic, blobs, JSON manifest, its length (u64), magic again | `SPEC.md`; `mlcodec/gguf_repo.py`, `_manifest`, `_validate`. Version 5 written when no external file is given |
+| `FDLGGUF1` v6 | `gguf_repo.pack(..., external=...)` | version 5 plus **references from another repository** (MATH.md 13.8-13.9): a manifest `files` entry `{"name", "size", "sha256", "ext": 1, "segs": [{"k": "ext", "len": n}, ...]}` per external file (named, not stored; lengths add to `size`; an external file may be a **`.safetensors`** file, `_st_tensors`, float `F32` / `F16` / `BF16` only); segments of stored files may use **segment kind `"ext"`** (a tensor coded against / linked to an external tensor); version-5 containers are unchanged and still read | `SPEC.md`; `mlcodec/gguf_repo.py`, `pack`, `_validate`, `unpack(..., external=...)` |
+| `FDLGGUF1` v7 | `gguf_repo.pack` | version 5/6 plus integer-coder residuals and law forms: `q` segments may carry **`rc` / `lc`** (integer-coded residuals; absent = zstd), **`lawp` 2** (K-type law from the search starting point, `laws="fast"`), **`pm` / `pc`** (stored row order of a permuted reference); rejected in older containers; `_validate` reads 5, 6, 7 | `SPEC.md`; `mlcodec/gguf_repo.py`, `_res_pack`, `_lawfull`, `_validate` |
+| `FDLI` v2 | `fdli_encode` | one integer array: 48-byte header with a checksum, block lengths, blocks | `SPEC.md`; `src_c/fdli.c`, MATH.md 15.2 |
+| `FDLJ` | `mlcodec.ints.encode` | an integer array as pieces of 2^20 values (2^22 when repeats are present, MATH.md 15.14), each an `FDLI` stream, a copy piece `FDLZ`, or a rank piece `FDLR` | `SPEC.md`; `mlcodec/ints.py`, `encode` / `decode`; MATH.md 15.2, 15.10-15.14 |
 | `manifest.json` | `compress_checkpoint_dir` | a directory of files, each compressed or copied, with SHA-256 | `mlcodec/integrations.py:303-361` |
 
 Common convention of the three footer formats: the file ends with the UTF-8 JSON footer followed by its length as
@@ -160,8 +206,8 @@ in a short-lived `ThreadPoolExecutor` (`mlcodec/_ggufq.py:55-72`). zstd uses its
 (`gguf_repo.py:406`).
 
 **Not threaded:** `FDL4STRM`, `mlreplay` (one thread per call; the caller may call it per tensor), `mlcodec.rules` (numpy),
-a single `fdli` call. `mlcodec.ints` runs one `fdli` call per piece of $2^{22}$ values on a short-lived thread pool
-(`mlcodec/ints.py:88`, `119`).
+a single `fdli` call. `mlcodec.ints` runs one `fdli` call per piece of $2^{20}$ values ($2^{22}$ when repeats are
+present, MATH.md 15.14) on a short-lived thread pool (`mlcodec/ints.py`, `encode` / `decode`).
 
 **Re-entrancy.** `fdl4` has no global state apart from the pool of working memory, guarded by a spin lock
 (`fdl4.c:912-918`), and the cached CPU-feature flag (`fdl4.c:36-52`, atomic). Calls from different threads are
@@ -191,17 +237,19 @@ the raw tensor; the Python layer keeps one such buffer per thread (grown, never 
 The streaming path avoids it by working one block at a time.
 
 **Between saves.** A writer holds its reference: a full copy (default), nothing but page cache (`ref_dir`), or the
-coded size (`ref_coded`); STATUS.md gives 1.18x to 0.02x of a checkpoint for `ref_dir` (measured, round 47).
+coded size (`ref_coded`); with `ref_dir` the memory held fell from 1.18x to 0.02x of a checkpoint (measured).
 
 **GGUF.** Input files are memory-mapped; per quantised tensor the residual and law streams are accumulated in
-memory before zstd (`gguf_repo.py:499-528`), i.e. a few bytes per weight of the tensor being coded.
+memory before coding (integer coder `mlcodec.ints`, or zstd; `gguf_repo.py`, `_code_quant`, `_res_pack`), i.e. a
+few bytes per weight of the tensor being coded.
 
 **Versions.** Host packing needs the int16 difference of the whole model ($2n$ bytes) plus chunk temporaries; the
 device holds the flat base buffer ($2n$ bytes) plus each version's streams.
 
 **`fdli`.** Encoder and decoder each hold one array of $8(n+1)$ bytes plus about 4 MB of block buffers and
-tables (`fdli.c:391-399`, `439`, `492`). `mlcodec.ints` codes pieces of $2^{22}$ values, so about 38 MB per
-thread plus that piece's output buffer.
+tables (`fdli.c:391-399`, `439`, `492`). `mlcodec.ints` codes pieces of $2^{20}$ values ($2^{22}$ when repeats
+are present, MATH.md 15.14), so at most $2^{22}\cdot 8$ bytes of values per thread plus that piece's output
+buffer; copy mode (`_copy`, `fdli_lz_parse_opt`) allocates further piece-sized scratch arrays.
 
 ## 6. Build
 
@@ -213,7 +261,7 @@ folder. `setup.py` runs it from `build_py` and tags the wheel `py3-none-<platfor
 | `fdl4` | `src_c/fdl4.c` (includes `fdl4_tpl.h`) | `-O3` |
 | `mlreplay` | `src_c/replay.c` | `-O2 -ffp-contract=off -fno-fast-math`, plus `-mfma` on x86-64 |
 | `ggufq` | `src_c/ggufq.c` (includes `ggufq_tables.h`) | `-O2 -ffp-contract=off -fno-fast-math` |
-| `fdli` | `src_c/fdli.c` | `-O3` (added by commit `abd076b`) |
+| `fdli` | `src_c/fdli.c` | `-O3` |
 
 Common: `-shared -fvisibility=hidden`, and `-fPIC -pthread` outside Windows (`build_lib.py:49-53`).
 
@@ -227,7 +275,7 @@ code uses GCC / Clang builtins (`__builtin_clz`, `__uint128_t`, `__atomic_*`, `_
 - `fdl4` is meant to be whole-number arithmetic only, so that any compiler writes and reads the same bytes
   (`fdl4.c:13`). The encoder's cost estimates use a fixed-point $\log_2$ (MATH.md 4.3) for that reason. Two places
   use floating point: `fdl4_predict` (written so that fusing cannot change the result, MATH.md 10.3) and the
-  `auto` comparison (DISCREPANCIES.md 3.2).
+  `auto` comparison.
 - `mlreplay` and `ggufq` compute in floating point and must give the same bits on every CPU: `-ffp-contract=off`
   forbids the compiler from merging `a*b+c` into a fused multiply-add the source did not ask for;
   `-fno-fast-math` forbids reordering and reciprocal tricks. In `mlreplay` the fused operations that the GPU
@@ -242,9 +290,7 @@ are compiled in unconditionally where available (`fdl4.c:54-60`).
 **Self-test program.** `cc -O3 -pthread -DFDL4_MAIN -o fdl4 src_c/fdl4.c` builds a command-line tool that encodes,
 decodes, compares, and optionally runs a damaged-input test (`fdl4.c:1084-1144`).
 
-## 7. Tests and research layout
+## 7. Tests and benchmarks
 
-`tests/` holds 19 direct-run test files (`python tests/test_x.py`); `benchmarks/` holds benchmark scripts and
-`benchmarks/results/` their outputs per release; `research/` holds, per benchmark round, the scripts, the
-predictions written before each run and the raw outputs (`research/ckpt-pub/results/rN_result-<runner>.txt`,
-`research/ckpt-pub/fork*/`, `research/gguf/`). I ran none of them for this documentation.
+`tests/` runs with `python -m pytest tests -q`, most files also directly (`python tests/test_x.py`); `benchmarks/` holds benchmark scripts and
+`benchmarks/results/` their outputs per release.

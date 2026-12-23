@@ -92,7 +92,7 @@ calibration (which the archive ships next to each frame). AMD EPYC 9V45:
 - **SDSS documents** that its frames' calibration and sky subtraction "can be backed out". Using that for bit-exact
   lossless storage of the float frames was not found (thin search: 2 queries).
 - **Ranks** are what image coding calls histogram packing: not new.
-- Searched on 2026-12-03 (web, pcodec source read); no patent search.
+- Searched on 2026-12-03 (web, pcodec source read).
 
 ## Limits
 
@@ -103,11 +103,6 @@ calibration (which the archive ships next to each frame). AMD EPYC 9V45:
 - SDSS needs the calibration at decode time (shipped by the archive, not stored by us).
 
 ## Reproduce
-
-Runner jobs in `research/rules_c/runner/` (`launch.sh '[ids]'`, `fetch.sh <run> <dir>`): 16 = sao against OpenZL
-trained on one machine; 1 = sao against pcodec, zstd, xz; 4 and 5 = ERA5 other years and levels; 10 = SDSS. Every
-prediction made before a run and its outcome: `research/rules_c/PREDICTIONS.md`; raw outputs:
-`research/rules_c/results/`. Locally:
 
 ```python
 import numpy as np, mlcodec.rules as rules

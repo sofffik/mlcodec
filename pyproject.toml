@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=61", "wheel", "ziglang; sys_platform == 'win32'"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mlcodec"
+version = "0.2.13"
+description = "Lossless compression for model weights, checkpoints, fine-tune deltas: safetensors, GGUF, bf16 tensors"
+dynamic = ["readme"]                # setup.py: README.md with full addresses, so that links and pictures work on PyPI
+requires-python = ">=3.8"
+dependencies = ["numpy"]
+authors = [{ name = "Sofia Budman" }]
+license = { text = "PolyForm-Noncommercial-1.0.0; commercial use needs a written licence (see LICENSE.md)" }
+keywords = ["lossless compression", "model compression", "model weights", "weight compression", "tensor compression", "checkpoint compression", "delta compression", "fine-tune", "fine-tuning", "llm", "llm compression", "gguf", "gguf compression", "llama.cpp", "safetensors", "safetensors compression", "pytorch", "hugging face", "bf16", "bfloat16", "fp16", "float32", "quantization", "optimizer state", "training checkpoints", "model storage", "entropy coding", "floating point", "codec"]
+classifiers = [
+    "License :: Free for non-commercial use",
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "Topic :: System :: Archiving :: Compression",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: C",
+]
+
+[project.urls]
+Homepage = "https://github.com/sofffik/mlcodec"
+Source = "https://github.com/sofffik/mlcodec"
+Documentation = "https://github.com/sofffik/mlcodec/blob/main/GUIDE.md"
+Issues = "https://github.com/sofffik/mlcodec/issues"
+
+[project.optional-dependencies]
+torch = ["torch"]
+safetensors = ["safetensors", "torch"]
+lightning = ["pytorch-lightning", "torch"]
+bench = ["zstandard"]
+gguf = ["zstandard"]
+gpu = ["zstandard", "cupy-cuda12x[ctk]"]
+hub = ["zstandard", "huggingface_hub"]
+all = ["torch", "safetensors", "pytorch-lightning", "zstandard"]
+
+[project.scripts]
+mlcodec = "mlcodec.__main__:main"
+
+[tool.setuptools]
+packages = ["mlcodec"]
+
+[tool.setuptools.package-data]
+mlcodec = ["_lib/*"]

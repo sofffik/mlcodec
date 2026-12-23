@@ -1,89 +1,60 @@
-# Prior art and what the project claims as new
+# Prior art
 
-> Copied from branch `dev` of the code repository at commit `a50823f` (written from the code on 2026-12-02).
-> `file:line` references point into that branch, which is not part of this front page; `DISCREPANCIES.md`
-> is an internal list of code-versus-document mismatches kept there.
+What others published before, method by method, and how mlcodec differs. Written from a literature search in 2026-12; if something is
+missing or wrong, please [open an issue](https://github.com/sofffik/mlcodec/issues).
 
-For each mechanism: what is known elsewhere, and what the repository's own documents claim as new.
+## Weights, fine-tunes and checkpoints
 
-**How to read this file.**
+| Method in mlcodec ([MATH.md](MATH.md) section) | Published before | What differs here |
+| --- | --- | --- |
+| Floats read as ordered integers (2) | fpzip; FM-Delta (NeurIPS 2024); ULPack (arXiv 2610.14184) | Nothing: a standard step |
+| Difference coded by its bit length, in the context of the reference's exponent, with rANS (4.1-4.3, 7) | ULPack; FM-Delta codes the sign and the leading position | The base coder is the same construction as ULPack's |
+| Sign change and size of the change in one symbol (4.5) | ULPack studies coding the sign change separately and does not adopt it | One joint symbol, used in the coder |
+| Exponent coded, sign and mantissa stored raw, for one file alone (4.4) | ZipNN (arXiv 2411.05239); DFloat11 (arXiv 2504.11651); ZipServ (arXiv 2603.17435); ENEC (arXiv 2604.03298) | Nothing. All end near the same size |
+| 16-bit values held in float32 (2.4) | pcodec (arXiv 2502.06112); ZipNN | Nothing |
+| Bitmap of zeros, passes for unchanged values (5) | BitSnap (arXiv 2511.12376) stores a bitmask of changed entries. LMC (arXiv 2505.09810) groups bytes and uses Huffman codes | Other block forms, chosen per block |
+| Dictionary for repeated low halves of numbers (5.3) | pcodec finds quantised low bits and dictionaries | Built from the changes that weight decay makes |
+| Profile chosen per block by estimated load time (6) | Choosing a codec by size or by data statistics is common | The choice uses a model of the load time. We found no other coder that does |
+| rANS (7) | J. Duda (arXiv 0902.0271); interleaved states are common practice | Nothing |
+| Length-limited prefix codes (8) | Package-merge, Larmore and Hirschberg | Nothing |
+| Block checksum (9) | The mixing step comes from wyhash (public domain), three constants from its earlier versions, five constants from xxHash64 | Eight lanes; only a check for damage |
+| Optimizer state (10) | nvCOMP compresses it without a prediction; ExCP is lossy | Predicted from the previous checkpoint |
+| Optimizer rules read from the data (10) | pcodec and ALP (SIGMOD 2024) find common multipliers; Brevis (arXiv 2608.02162) searches a small program per tensor | The rule is the training step's own multiplication, repeated in floating point |
+| Replay of an optimizer step (11) | TierCheck (arXiv 2605.17821) replays stored updates after a failure; its authors state that the result is not strictly bit-exact | The arithmetic of the GPU kernel is repeated on the CPU and a correction makes the result exact |
+| Tied tensors stored once | ZipLLM / BitX (arXiv 2505.06252) across a whole hub | Within one file |
 
-- I did not search the literature for this document. Statements about other systems are taken from the
-  repository's documents and are attributed to them (`STATUS.md`, `FINDINGS.md`, `paper/mlcodec.tex`, source
-  comments). Statements about textbook algorithms (rANS, package-merge, LOCO-I, FLAC-style predictors, zigzag) are
-  general knowledge and marked "(general)".
-- A novelty claim appears here only if a repository document makes it. Each is marked **claimed in <document>,
-  not verified here**. Absence of a claim in the last column means the repository's documents make none.
-- The paper draft's bibliography still has `\todo{author list}` for most entries; identifiers below are as the
-  draft gives them and were not checked.
+## Numbers and tables
 
-## 1. Summary table
+| Method | Published before | What differs here |
+| --- | --- | --- |
+| Whole numbers hidden in floats: reference + n x step (12) | pcodec finds multiples of a common base; ALP finds the decimal origin of doubles; MPEG-4 ALS uses a common multiplier; GRIB and CF pack weather data this way | Any step together with an offset, both found from the values; every float comes back exactly. See [HIDDEN_WHOLE_NUMBERS.md](HIDDEN_WHOLE_NUMBERS.md) |
+| Whole numbers coded by bit length and a few leading bits, the rest raw (15) | A common scheme, used by ULPack and others | The choice of contexts |
+| Median predictor, polynomial predictors (12, 15) | LOCO-I / JPEG-LS; Shorten and FLAC | Nothing |
 
-| Mechanism (MATH.md section) | Known elsewhere | Claimed as new by the repository |
-|---|---|---|
-| Ordered-integer view of floats (2) | Standard in float compression (general): fpzip maps floats to integers and predicts; FM-Delta "maps floats to same-width integers, subtracts the base"; ULPack "codes rank distances (ordered-integer residuals)" (`paper/mlcodec.tex:48-49`) | Nothing. `FINDINGS.md:43`: mode 0 "= ULPack's base coder (independently arrived at)" |
-| Zigzag (2, 15) | Folding signed to unsigned integers is standard (general; e.g. in Protocol Buffers varints, JPEG-LS error mapping) | Nothing |
-| Bit-length symbol, exponent context, raw low bits (4.1-4.3) | ULPack: "a symbol of bit length and two further bits, in contexts from the reference exponent, with static interleaved rANS" (`paper/mlcodec.tex:49`). FM-Delta: range-codes "the sign of the difference and the position of its leading one with an adaptive model; the remaining bits are raw" (`paper/mlcodec.tex:48`) | Nothing for the base coder (`paper/mlcodec.tex:33`: "Our base coder follows the construction of ULPack") |
-| Sign flag + magnitude difference + two bits (mode 13; 4.5) | ULPack Appendix G "evaluates differencing magnitudes and coding the sign transition separately, estimates a 0.13-1.41 % reduction, and does not adopt it" (`paper/mlcodec.tex:49`) | The joint symbol measured in a full coder: "the whole size gain since 0.2.9 (0.6-6 %)"; "our joint symbol pays far more on far pairs". **Claimed in FINDINGS.md:44 and paper/mlcodec.tex:35, not verified here** |
-| Exponent coded, sign and mantissa raw (SINGLE; 4.4) | ZipNN "groups exponent bytes and entropy-codes them"; DFloat11, ZipServ, ENEC "entropy-code exponents ... at about 70 % of the bfloat16 size" (`paper/mlcodec.tex:50,54`) | Nothing. `STATUS.md` section 4: "Every good coder lands near 65 % of raw" |
-| Narrowing float32 that holds 16-bit values (2.4) | "known elsewhere: pcodec FloatQuant, ZipNN" (`FINDINGS.md:31`); "detecting 16-bit values carried in float32 is known ... and is included only for completeness" (`paper/mlcodec.tex:39`) | Nothing |
-| Zero bitmap (5.1) | "zero bitmask known (BitSnap)" (`FINDINGS.md:45`); BitSnap "stores a packed bitmask of changed entries plus the changed values" (`paper/mlcodec.tex:50`) | Nothing |
-| Mixed-width wrapper (5.2) | Not discussed in the documents | Nothing |
-| Low halves from a dictionary (5.3) and the weight-decay explanation | pcodec "finds ... quantised low bits and dictionaries" (`paper/mlcodec.tex:107`) | "not found published" (`FINDINGS.md:46`); "small, not found published" (`STATUS.md:57`); "None of them replays floating-point multiplications of a training rule" (`paper/mlcodec.tex:107`). **Claimed in STATUS.md and FINDINGS.md, not verified here** |
-| "Same" / "changed" / "small" passes (5.4-5.5) | BitSnap's changed-entry bitmask (as above); LMC "byte-groups snapshot differences with block Huffman coding and run-length coding" (`paper/mlcodec.tex:50`) | Listed as contributed block forms (`paper/mlcodec.tex:36`). The documents also say they give no size gain: "They buy decode speed in fast, not size" (`FINDINGS.md:61`) |
-| Per-block profile choice by a load-time model (6) | "These systems choose a codec by data statistics or by stored size; none models load time" (`paper/mlcodec.tex:51`) | The per-block choice by a model of load time (`paper/mlcodec.tex:38`). **Claimed in paper/mlcodec.tex, not verified here** |
-| rANS (7) | Asymmetric numeral systems: J. Duda (`paper/mlcodec.tex:244` cites arXiv:0902.0271). Word-wise renormalisation, a reciprocal instead of a division, and interleaving several states over one stream are established implementation techniques for rANS (general) | Nothing |
-| Length-limited prefix codes (8) | Package-merge: Larmore and Hirschberg (`src_c/fdl4.c:168`). Multi-symbol decode tables and several interleaved bit streams are standard in fast Huffman decoders (general; `PERFORMANCE.md:43-44` names zstd's 4X1 / 4X2 decoders) | Nothing |
-| Block checksum (9) | Multiply-and-fold of 64x64 to 128 bits is the primitive of published non-cryptographic hashes; the constants in `src_c/fdl4.c:249-250` coincide with the published primes of xxHash64 (first five) and constants of wyhash (last three). This is my observation; the repository's documents do not discuss the hash's origin | Nothing |
-| Reference of another float type (2.5) | Not discussed as prior art | Listed as a contribution (`paper/mlcodec.tex:40`). **Claimed in paper/mlcodec.tex, not verified here** |
-| Optimizer-state prediction (10) | nvCOMP reaches "about 1.06-1.11x on Adam moments"; ExCP and other checkpoint compressors that treat moments are lossy (`paper/mlcodec.tex:57`) | "We found no lossless method that predicts moments from the previous checkpoint" (`paper/mlcodec.tex:57`). **Claimed in paper/mlcodec.tex, not verified here** |
-| Rules read off the data: "changed values were multiplied by one number" (10.4) | pcodec "finds multiples of a common base (without an additive offset)"; ALP "recovers decimal origins of doubles"; MPEG-4 ALS "codes float audio with an approximate common multiplier"; Brevis "searches, per checkpoint tensor, for a small program ... that rebuilds it" (`paper/mlcodec.tex:107`); Brevis is "closest published philosophy ... 0.72 % better than ZipNN" (`FINDINGS.md:224-225`) | "None of them replays floating-point multiplications of a training rule" (`paper/mlcodec.tex:107`). **Claimed in paper/mlcodec.tex, not verified here** |
-| Exact replay of the optimizer step (11) | Deterministic replay / "re-execute and correct" is a general idea. `STATUS.md:52` names TierCheck as a published replay that "states theirs is not" bit-exact | "replay not found published as bit-exact" (`STATUS.md:52`). **Claimed in STATUS.md, not verified here** |
-| Whole-number rules: float = reference + n x step (12) | pcodec (multiples of a common base, no offset), ALP, MPEG-4 ALS as above; OpenZL (trained) and pcodec are the baselines of the study (`mlcodec/rules.py:8-14`, `FINDINGS.md:22-25`) | No sentence claims the method as new. The documents claim results against those baselines ("-40 %" on `sao`, etc.), whose evidence is outside this repository (RESULTS.md rows 58-61) |
-| LOCO-I median predictor (12.5 note, 15.3) | LOCO-I / JPEG-LS median edge detector (general; named in `src_c/fdli.c:10` and `mlcodec/rules.py:290`) | Nothing |
-| GGUF repo mode (13) | Hugging Face Xet "deduplicates identical chunks only" (`STATUS.md:108-110`); ZipLLM / BitX "combines tensor-level deduplication across a hub with XOR deltas and zstd"; TensorDex "adds similarity sketches to pick a base per tensor" (`paper/mlcodec.tex:50`). The scale searches are transcriptions of ggml's own (`src_c/ggufq.c:469,520,550`) | No sentence says "new" or "not found published" for the repo mode. The documents claim measured sizes against a Xet emulation and zstd (RESULTS.md rows 47-52) |
-| Versions ladder on a GPU (14) | "ZipServ and ENEC use fixed-width codes with in-order fallback or overflow buffers, the closest relatives of the on-GPU version format" (`paper/mlcodec.tex:54`) | "a format for keeping many fine-tunes of one base on one GPU without a decoder, rebuilt bit-exactly with plain tensor arithmetic" is listed as a contribution (`paper/mlcodec.tex:41`). **Claimed in paper/mlcodec.tex, not verified here** |
-| Integer coder (15): $(1-L)^{k}$ predictors, tokens, contexts | Fixed polynomial predictors of orders 0-4 are the "fixed" predictors of lossless audio coders such as Shorten and FLAC (general). "Bit length plus a few bits below the leading one, rest raw" is the bucketed-integer scheme used by several modern coders (general), and of ULPack's symbol (`paper/mlcodec.tex:49`). pcodec is the baseline in `cost_model.log` | Nothing. Built in commit `abd076b`; `STATUS.md:116-119` still lists it as open work |
-| Tied tensors stored once | ZipLLM / BitX tensor-level deduplication (`paper/mlcodec.tex:50`) is the hub-scale relative | Nothing |
-| Speed against ULPack | ULPack "at 39-43 MB/s per thread" (`paper/mlcodec.tex:49`), no public code | "9-16x faster per thread than the figures reported for ULPack (measured on different machines)" (`paper/mlcodec.tex:42`); "~6-10x" (`STATUS.md:50`). **Claimed, not verified here; the two documents disagree (DISCREPANCIES.md 1.5)** |
+## GGUF files
 
-## 2. Directions the documents themselves mark as not new
+Developed independently by Sofia Budman. Two works came before:
 
-| Direction | What the documents say |
-|---|---|
-| Single-file lossless weight coding | "nearly exhausted ... the best ones differ by 1-2 %" (`STATUS.md:104-106`) |
-| Compact-state training (bf16 weights with stochastic rounding, low-bit Adam) | "8/4-bit Adam already shipped (torchao, Unsloth)"; "works; neighbouring products exist" (`STATUS.md:56`) |
-| Fused decode + matmul on a GPU | "not new: NWC, MINE, Glyd are faster" (`STATUS.md:95`) |
-| Activations, lossless | "= LCT-style exponent coding" (`STATUS.md:88`) |
-| KV cache | lossy 4-bit KV (KIVI) "gives 4x and is accepted" (`STATUS.md:90`) |
-| Tokenised training data | "only an LLM in the loop wins (ts_zip / LLMZip)" (`STATUS.md:91`) |
-| Generic back ends | lzma / xz and zstd are used as baselines throughout and as the back end of the GGUF container (`mlcodec/gguf_repo.py:89-91,406`) |
+- **ggufpacker** (llama.cpp discussion 25354, 2026-07) published the idea of storing a recipe instead of the quantised file.
+- **"What You Sign Is Not What You Run"** (arXiv 2610.19498, 2026-10) is about checking where a file comes from. It derives quant files again
+  bit for bit once the floating-point contraction setting and the recipe per tensor are known. It is the closest work to `gguf-verify`.
 
-## 3. Claims marked "not found published" that are not in the package
+mlcodec needs no uploader binary and no recorded build, can keep the float source outside the container, and restores on a GPU with
+the same bytes. The search itself follows ggml's quantiser (MIT).
 
-| Item | Document |
-|---|---|
-| Tier-D placement (raw byte resident, only the coded exponent uploaded) | `FINDINGS.md:83,194`: "not found published". **Claimed in FINDINGS.md, not verified here.** Not part of the package |
+| Related work | What it does |
+| --- | --- |
+| Hugging Face Xet | Stores identical chunks once |
+| ZipLLM / BitX (arXiv 2505.06252), TensorDex (SOSP 2026) | Tensor deduplication across a hub, differences between similar tensors |
+| WeightLab/gguf-compression (GitHub, 2026-12) | Codes one GGUF file on its own |
+| QStore (arXiv 2505.04081) | Stores the full-precision model given its quantised one |
 
-## 4. Related systems named in the paper draft
+More: [credit and prior art of the GGUF module](GGUF_REPO.md#credit-and-prior-art).
 
-For orientation only; descriptions are the draft's (`paper/mlcodec.tex:45-64`, bibliography `:226-249`).
+## Many versions on one GPU
 
-- Lossless against a reference: FM-Delta (NeurIPS 2024), ULPack (arXiv:2610.14184), ZipNN (arXiv:2411.05239),
-  ZipLLM / BitX (arXiv:2505.06252), TensorDex (SOSP 2026), LMC (arXiv:2505.09810), BitSnap (arXiv:2511.12376).
-- Lossless single model, GPU / NPU decode: DFloat11 (arXiv:2504.11651), ZipServ (arXiv:2603.17435), ENEC
-  (arXiv:2604.03298).
-- Lossy checkpoint and delta compression: ExCP, Check-N-Run, DeltaZip, D2-MoE, DeRS.
-- Scientific floats and numeric columns: fpzip, pcodec (arXiv:2502.06112), ALP (SIGMOD 2024), MPEG-4 ALS.
-- Rule synthesis per tensor: Brevis (arXiv:2608.02162).
-- Entropy coding: rANS (Duda, arXiv:0902.0271).
+ZipServ and ENEC use fixed-width codes with overflow buffers, the closest relatives of the format in `mlcodec.versions` (14).
 
-## 5. What a reviewer should check before any novelty statement is published
+## Lossy methods
 
-1. The four "not found published" / "we found no" statements (dictionary of low halves with the weight-decay
-   explanation; lossless prediction of moments; bit-exact replay; the load-time model) rest on searches whose
-   queries and dates are not recorded in the repository.
-2. `FINDINGS.md:43` and `paper/mlcodec.tex:33,49` describe ULPack's symbol differently (DISCREPANCIES.md 2.9);
-   whether mode 0 equals ULPack's base coder depends on which is right.
-3. `STATUS.md:7` and `FINDINGS.md:237` say the patent question is open and advise talking to a patent attorney
-   before publication. This document gives no opinion on that.
+ExCP, Check-N-Run and DeltaZip make checkpoints and fine-tunes smaller by changing values. mlcodec never does.

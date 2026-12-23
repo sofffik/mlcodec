@@ -1,0 +1,153 @@
+system: Linux x86_64; Python 3.12.16
+######## self-test: coded-bytes hash per case (must be the same on every system), 200 damaged inputs each ########
+  level 0 32 g32t.bin g32r.bin: 50.68% 4f7239c6cabaedd1 BIT-EXACT | 197 rejected (codes 1..5: 4 11 36 3 143), 3 harmless, 0 SILENTLY WRONG [exit 0]
+  level 0 16 g16t.bin g16r.bin: 20.33% 300439f675fa98c3 BIT-EXACT | 200 rejected (codes 1..5: 4 11 35 56 94), 0 harmless, 0 SILENTLY WRONG [exit 0]
+  level 0 16 g16t.bin -: 84.33% 72604aa829fcfd39 BIT-EXACT | 200 rejected (codes 1..5: 4 11 37 3 145), 0 harmless, 0 SILENTLY WRONG [exit 0]
+  level 0 32 grnd.bin -: 100.00% 1161f0d9c11eef78 BIT-EXACT | 200 rejected (codes 1..5: 4 11 36 3 146), 0 harmless, 0 SILENTLY WRONG [exit 0]
+  level 0 32 gm_z32.bin -: 57.40% da3d8075d7f8e6c3 BIT-EXACT | 186 rejected (codes 1..5: 4 11 36 14 121), 14 harmless, 0 SILENTLY WRONG [exit 0]
+  level 0 32 gm_h32.bin -: 67.69% 0668427de7478a34 BIT-EXACT | 189 rejected (codes 1..5: 4 11 36 16 122), 11 harmless, 0 SILENTLY WRONG [exit 0]
+  level 0 32 gm_zh32.bin -: 54.74% a5422efbac3f33e0 BIT-EXACT | 186 rejected (codes 1..5: 4 11 36 14 121), 14 harmless, 0 SILENTLY WRONG [exit 0]
+  level 0 32 gm_s32.bin -: 44.73% 79aefd6365cb0c6c BIT-EXACT | 200 rejected (codes 1..5: 4 11 36 42 107), 0 harmless, 0 SILENTLY WRONG [exit 0]
+  level 0 16 gm_z16.bin -: 48.70% c87befeace495e0a BIT-EXACT | 186 rejected (codes 1..5: 4 11 36 12 123), 14 harmless, 0 SILENTLY WRONG [exit 0]
+  level 0 32 gm_zh32.bin gm_r32.bin: 4.64% 62e7f3176d707211 BIT-EXACT | 200 rejected (codes 1..5: 4 11 36 59 90), 0 harmless, 0 SILENTLY WRONG [exit 0]
+  level 0 16 gm_z16.bin gm_r16.bin: 7.55% 75feee6d91af5fa8 BIT-EXACT | 200 rejected (codes 1..5: 4 11 36 61 88), 0 harmless, 0 SILENTLY WRONG [exit 0]
+  level 1 32 g32t.bin g32r.bin: 50.43% f5f3440b0aa30485 BIT-EXACT | 200 rejected (codes 1..5: 4 11 35 44 106), 0 harmless, 0 SILENTLY WRONG [exit 0]
+  level 1 16 g16t.bin g16r.bin: 20.41% 41e6f8be3f1ddeef BIT-EXACT | 200 rejected (codes 1..5: 4 11 36 108 41), 0 harmless, 0 SILENTLY WRONG [exit 0]
+  level 1 16 g16t.bin -: 84.18% 16ca5c398535a465 BIT-EXACT | 200 rejected (codes 1..5: 4 11 35 92 58), 0 harmless, 0 SILENTLY WRONG [exit 0]
+  level 1 32 grnd.bin -: 100.00% 1161f0d9c11eef78 BIT-EXACT | 200 rejected (codes 1..5: 4 11 36 3 146), 0 harmless, 0 SILENTLY WRONG [exit 0]
+  level 1 32 gm_z32.bin -: 57.30% 39c1f5e9c5f42e17 BIT-EXACT | 186 rejected (codes 1..5: 4 11 36 25 110), 14 harmless, 0 SILENTLY WRONG [exit 0]
+  level 1 32 gm_h32.bin -: 67.58% d1ae269135f1cbdc BIT-EXACT | 189 rejected (codes 1..5: 4 11 36 40 98), 11 harmless, 0 SILENTLY WRONG [exit 0]
+  level 1 32 gm_zh32.bin -: 54.65% edce20bf3af2c9a4 BIT-EXACT | 186 rejected (codes 1..5: 4 11 36 44 91), 14 harmless, 0 SILENTLY WRONG [exit 0]
+  level 1 32 gm_s32.bin -: 44.65% 5678dab5b07236f8 BIT-EXACT | 200 rejected (codes 1..5: 4 11 36 49 100), 0 harmless, 0 SILENTLY WRONG [exit 0]
+  level 1 16 gm_z16.bin -: 48.49% d48fbe39cb78ec98 BIT-EXACT | 186 rejected (codes 1..5: 4 11 36 52 83), 14 harmless, 0 SILENTLY WRONG [exit 0]
+  level 1 32 gm_zh32.bin gm_r32.bin: 4.64% 62e7f3176d707211 BIT-EXACT | 200 rejected (codes 1..5: 4 11 36 59 90), 0 harmless, 0 SILENTLY WRONG [exit 0]
+  level 1 16 gm_z16.bin gm_r16.bin: 7.55% 75feee6d91af5fa8 BIT-EXACT | 200 rejected (codes 1..5: 4 11 37 60 88), 0 harmless, 0 SILENTLY WRONG [exit 0]
+machine: 4 threads; Intel(R) Xeon(R) 6975P-C; Ubuntu clang version 21.1.8 (6ubuntu1)
+compiler warnings for the new source: 0
+mixed inputs written: rm_ 30000003 values each
+address/undefined sanitizer: 56 runs of 700 damaged inputs, 0 with a report, 0 without a clean 'silently wrong = 0' line
+edge sizes (1 .. 70001 values; all zeros, one non-zero, minus zeros, mixed): 70 sanitizer runs, 0 failed
+thread sanitizer: 14 runs (4 threads, 5 blocks, encode + decode + 150 damaged inputs), 0 with a report
+######## speed and size: 0.2.9 against the new source ########
+/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+
+--- 1 thread(s) --- columns: size % of raw, encode / decode MB/s
+true float32 (OLMo-2 7B), 400 MB, single   | ZipNN  83.17%   490 /  1983
+      fast     0.2.9  83.16%  1048 /  2360    new  83.16%  1121 /  2406    new/0.2.9: encode x1.07 decode x1.02   new/ZipNN: size -0.0 pts, encode x2.29, decode x1.21
+      compact  0.2.9  83.02%  1014 /  2095    new  83.02%  1090 /  2107    new/0.2.9: encode x1.07 decode x1.01   new/ZipNN: size -0.1 pts, encode x2.23, decode x1.06
+16-bit-valued float32 (Pythia-70m), single   | ZipNN  42.17%   510 /  1493
+      fast     0.2.9  41.92%  1213 /  2006    new  41.92%  1056 /  2010    new/0.2.9: encode x0.87 decode x1.00   new/ZipNN: size -0.2 pts, encode x2.07, decode x1.35
+      compact  0.2.9  41.85%   822 /  1551    new  41.85%   727 /  1567    new/0.2.9: encode x0.88 decode x1.01   new/ZipNN: size -0.3 pts, encode x1.42, decode x1.05
+float32, 31% zero rows, 120 MB   | ZipNN  68.68%   434 /   810
+      fast     0.2.9  83.48%  1049 /  2373    new  57.71%   935 /  2351    new/0.2.9: encode x0.89 decode x0.99   new/ZipNN: size -11.0 pts, encode x2.15, decode x2.90
+      compact  0.2.9  83.31%  1017 /  2011    new  57.61%   911 /  1863    new/0.2.9: encode x0.90 decode x0.93   new/ZipNN: size -11.1 pts, encode x2.10, decode x2.30
+float32, 37% of rows 16-bit-valued   | ZipNN  74.68%   469 /   994
+      fast     0.2.9  83.91%  1041 /  2324    new  68.19%   831 /  2035    new/0.2.9: encode x0.80 decode x0.88   new/ZipNN: size -6.5 pts, encode x1.77, decode x2.05
+      compact  0.2.9  83.79%  1004 /  2071    new  68.07%   727 /  1539    new/0.2.9: encode x0.72 decode x0.74   new/ZipNN: size -6.6 pts, encode x1.55, decode x1.55
+float32, both   | ZipNN  66.68%   432 /   838
+      fast     0.2.9  84.46%  1039 /  2353    new  55.07%   703 /  1945    new/0.2.9: encode x0.68 decode x0.83   new/ZipNN: size -11.6 pts, encode x1.63, decode x2.32
+      compact  0.2.9  84.30%  1005 /  2079    new  54.97%   644 /  1541    new/0.2.9: encode x0.64 decode x0.74   new/ZipNN: size -11.7 pts, encode x1.49, decode x1.84
+float32, half of the values zero at random   | ZipNN  53.91%   461 /  1014
+      fast     0.2.9  82.21%  1039 /  2348    new  44.70%  1051 /  1791    new/0.2.9: encode x1.01 decode x0.76   new/ZipNN: size -9.2 pts, encode x2.28, decode x1.77
+      compact  0.2.9  82.14%  1006 /  2087    new  44.63%  1039 /  1561    new/0.2.9: encode x1.03 decode x0.75   new/ZipNN: size -9.3 pts, encode x2.25, decode x1.54
+bfloat16, 30% zero rows   | ZipNN  56.14%   612 /   954
+      fast     0.2.9  65.53%  1345 /  3713    new  45.78%  1002 /  2958    new/0.2.9: encode x0.74 decode x0.80   new/ZipNN: size -10.4 pts, encode x1.64, decode x3.10
+      compact  0.2.9  65.26%   713 /  1404    new  45.66%   662 /  1540    new/0.2.9: encode x0.93 decode x1.10   new/ZipNN: size -10.5 pts, encode x1.08, decode x1.61
+float32 both, against an earlier version   | ZipNN   9.48%   415 /   722
+      fast     0.2.9   4.64%   560 /   751    new   4.64%   557 /   763    new/0.2.9: encode x0.99 decode x1.02   new/ZipNN: size -4.8 pts, encode x1.34, decode x1.06
+      compact  0.2.9   4.64%   559 /   755    new   4.64%   559 /   752    new/0.2.9: encode x1.00 decode x1.00   new/ZipNN: size -4.8 pts, encode x1.35, decode x1.04
+float16 (Pythia-70m), single   | ZipNN  83.78%   705 /  1648
+      fast     0.2.9  83.84%  1588 /  2396    new  83.84%  1613 /  2377    new/0.2.9: encode x1.02 decode x0.99   new/ZipNN: size +0.1 pts, encode x2.29, decode x1.44
+      compact  0.2.9  83.70%   706 /  1385    new  83.70%   684 /  1421    new/0.2.9: encode x0.97 decode x1.03   new/ZipNN: size -0.1 pts, encode x0.97, decode x0.86
+float16, against 1000 steps earlier   | ZipNN  67.92%   452 /   801
+      fast     0.2.9  60.81%   646 /  1038    new  60.81%   821 /  1026    new/0.2.9: encode x1.27 decode x0.99   new/ZipNN: size -7.1 pts, encode x1.82, decode x1.28
+      compact  0.2.9  60.32%   320 /   417    new  60.32%   318 /   421    new/0.2.9: encode x0.99 decode x1.01   new/ZipNN: size -7.6 pts, encode x0.70, decode x0.53
+bfloat16, against 1000 steps earlier   | ZipNN  52.72%   419 /   664
+      fast     0.2.9  43.14%   482 /   792    new  43.15%   567 /   795    new/0.2.9: encode x1.18 decode x1.00   new/ZipNN: size -9.6 pts, encode x1.35, decode x1.20
+      compact  0.2.9  42.24%   345 /   433    new  42.24%   342 /   419    new/0.2.9: encode x0.99 decode x0.97   new/ZipNN: size -10.5 pts, encode x0.82, decode x0.63
+
+--- 4 thread(s) --- columns: size % of raw, encode / decode MB/s
+true float32 (OLMo-2 7B), 400 MB, single   | ZipNN  83.17%   875 /  5087
+      fast     0.2.9  83.16%  2040 /  5040    new  83.16%  2198 /  5035    new/0.2.9: encode x1.08 decode x1.00   new/ZipNN: size -0.0 pts, encode x2.51, decode x0.99
+      compact  0.2.9  83.02%  2081 /  4403    new  83.02%  2203 /  4472    new/0.2.9: encode x1.06 decode x1.02   new/ZipNN: size -0.1 pts, encode x2.52, decode x0.88
+16-bit-valued float32 (Pythia-70m), single   | ZipNN  42.17%   864 /  4325
+      fast     0.2.9  41.92%  2453 /  4484    new  41.92%  2055 /  4504    new/0.2.9: encode x0.84 decode x1.00   new/ZipNN: size -0.2 pts, encode x2.38, decode x1.04
+      compact  0.2.9  41.85%  1720 /  3274    new  41.85%  1504 /  3246    new/0.2.9: encode x0.87 decode x0.99   new/ZipNN: size -0.3 pts, encode x1.74, decode x0.75
+float32, 31% zero rows, 120 MB   | ZipNN  68.68%   817 /  2376
+      fast     0.2.9  83.48%  2029 /  4899    new  57.71%  1809 /  5111    new/0.2.9: encode x0.89 decode x1.04   new/ZipNN: size -11.0 pts, encode x2.21, decode x2.15
+      compact  0.2.9  83.31%  2014 /  4364    new  57.61%  1819 /  4633    new/0.2.9: encode x0.90 decode x1.06   new/ZipNN: size -11.1 pts, encode x2.23, decode x1.95
+float32, 37% of rows 16-bit-valued   | ZipNN  74.68%   875 /  3132
+      fast     0.2.9  83.91%  2086 /  4886    new  68.19%  1663 /  4614    new/0.2.9: encode x0.80 decode x0.94   new/ZipNN: size -6.5 pts, encode x1.90, decode x1.47
+      compact  0.2.9  83.79%  2053 /  4394    new  68.07%  1479 /  3753    new/0.2.9: encode x0.72 decode x0.85   new/ZipNN: size -6.6 pts, encode x1.69, decode x1.20
+float32, both   | ZipNN  66.68%   813 /  2656
+      fast     0.2.9  84.46%  2081 /  4883    new  55.07%  1449 /  4402    new/0.2.9: encode x0.70 decode x0.90   new/ZipNN: size -11.6 pts, encode x1.78, decode x1.66
+      compact  0.2.9  84.30%  2091 /  4357    new  54.97%  1388 /  3747    new/0.2.9: encode x0.66 decode x0.86   new/ZipNN: size -11.7 pts, encode x1.71, decode x1.41
+float32, half of the values zero at random   | ZipNN  53.91%   846 /  3084
+      fast     0.2.9  82.21%  2067 /  4886    new  44.70%  2093 /  4376    new/0.2.9: encode x1.01 decode x0.90   new/ZipNN: size -9.2 pts, encode x2.47, decode x1.42
+      compact  0.2.9  82.14%  2028 /  4350    new  44.63%  2088 /  4097    new/0.2.9: encode x1.03 decode x0.94   new/ZipNN: size -9.3 pts, encode x2.47, decode x1.33
+bfloat16, 30% zero rows   | ZipNN  56.14%  1007 /  3004
+      fast     0.2.9  65.53%  2887 /  9086    new  45.78%  2253 /  7451    new/0.2.9: encode x0.78 decode x0.82   new/ZipNN: size -10.4 pts, encode x2.24, decode x2.48
+      compact  0.2.9  65.26%  1407 /  3019    new  45.66%  1361 /  3347    new/0.2.9: encode x0.97 decode x1.11   new/ZipNN: size -10.5 pts, encode x1.35, decode x1.11
+float32 both, against an earlier version   | ZipNN   9.48%   595 /  1100
+      fast     0.2.9   4.64%  1132 /  1707    new   4.64%  1184 /  1768    new/0.2.9: encode x1.05 decode x1.04   new/ZipNN: size -4.8 pts, encode x1.99, decode x1.61
+      compact  0.2.9   4.64%  1147 /  1713    new   4.64%  1185 /  1727    new/0.2.9: encode x1.03 decode x1.01   new/ZipNN: size -4.8 pts, encode x1.99, decode x1.57
+float16 (Pythia-70m), single   | ZipNN  83.78%  1083 /  4797
+      fast     0.2.9  83.84%  3127 /  5976    new  83.84%  2985 /  6028    new/0.2.9: encode x0.95 decode x1.01   new/ZipNN: size +0.1 pts, encode x2.76, decode x1.26
+      compact  0.2.9  83.70%  1465 /  3042    new  83.70%  1379 /  2971    new/0.2.9: encode x0.94 decode x0.98   new/ZipNN: size -0.1 pts, encode x1.27, decode x0.62
+float16, against 1000 steps earlier   | ZipNN  67.92%   614 /  1144
+      fast     0.2.9  60.81%  1351 /  2696    new  60.81%  1746 /  2702    new/0.2.9: encode x1.29 decode x1.00   new/ZipNN: size -7.1 pts, encode x2.84, decode x2.36
+      compact  0.2.9  60.32%   637 /   896    new  60.32%   628 /   850    new/0.2.9: encode x0.99 decode x0.95   new/ZipNN: size -7.6 pts, encode x1.02, decode x0.74
+bfloat16, against 1000 steps earlier   | ZipNN  52.72%   573 /  1062
+      fast     0.2.9  43.14%   992 /  1945    new  43.15%  1162 /  1943    new/0.2.9: encode x1.17 decode x1.00   new/ZipNN: size -9.6 pts, encode x2.03, decode x1.83
+      compact  0.2.9  42.24%   686 /   936    new  42.24%   687 /   929    new/0.2.9: encode x1.00 decode x0.99   new/ZipNN: size -10.5 pts, encode x1.20, decode x0.88
+######## package ########
+Successfully installed mlcodec-0.2.9
+  test_roundtrip: exit 0; all tests passed
+  test_robustness: exit 0; PASS: 129   BUG/FAIL: 0   WARN: 0
+  test_streaming: exit 0; streaming tests passed: 30 checks
+  test_torch_ckpt: exit 0; torch checkpoint tests passed
+  test_integrations: exit 0; integrations tests passed
+  test_hooks: exit 0; hook tests passed
+  test_checkpoint_parts: exit 0; checkpoint-part tests passed
+######## real Adam checkpoints ########
+Loading weights:   0%|          | 0/76 [00:00<?, ?it/s]Loading weights: 100%|██████████| 76/76 [00:00<00:00, 12808.06it/s]
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  loss = model(x, labels=x).loss; loss.backward(); opt.step(); opt.zero_grad(set_to_none=True); return float(loss)
+0.34 s per step; checkpoints at steps 1000, 1001, 1010, 1100
+trained 1100 steps in 376 s
+A. each array alone, % of raw (smaller is better)
+   share of exact zeros: weights 0.0%, m 31.2%, v 31.2%; share of weights that are exactly 16-bit numbers: 0.0%
+   weights            mlcodec fast  82.15%  compact  82.07%   ZipNN  72.84%
+   first moments m    mlcodec fast  60.23%  compact  60.17%   ZipNN  64.05%
+   second moments v   mlcodec fast  60.77%  compact  60.71%   ZipNN  62.61%
+   (round 26, before the change: mlcodec 82.1 / 83.8 / 84.5%, ZipNN 72.8 / 64.1 / 62.6%)
+B. whole checkpoint through mlcodec's checkpoint writer, % of raw tensor bytes; times in seconds
+   fast     alone:                          67.59%  save  0.57  load  0.52  exact: True
+   fast     against   1 step(s) earlier:    plain  35.17% (save  0.87 load  0.56, exact True)   with prediction  30.63% (save  1.05 load  0.69, exact True)
+            plain:           m 50.29%   v 32.11%   weights 23.09%
+            with prediction: m 46.82% [fma on 37% of bytes]   v 21.96% [mul32 on 37% of bytes, pow on 63% of bytes]   weights 23.09%
+   fast     against  10 step(s) earlier:    plain  42.70% (save  0.83 load  0.59, exact True)   with prediction  37.86% (save  1.23 load  0.84, exact True)
+            plain:           m 54.31%   v 40.60%   weights 33.14%
+            with prediction: m 50.70% [fma on 37% of bytes]   v 29.68% [mul32 on 37% of bytes, pow on 37% of bytes]   weights 33.14%
+   fast     against 100 step(s) earlier:    plain  48.73% (save  0.87 load  0.59, exact True)   with prediction  44.72% (save  1.24 load  0.87, exact True)
+            plain:           m 56.12%   v 47.61%   weights 42.40%
+            with prediction: m 53.84% [pow on 37% of bytes]   v 37.87% [mul32 on 37% of bytes, pow on 37% of bytes]   weights 42.40%
+   compact  alone:                          67.52%  save  0.55  load  0.43  exact: True
+   compact  against   1 step(s) earlier:    plain  35.05% (save  0.88 load  0.63, exact True)   with prediction  30.50% (save  1.07 load  0.80, exact True)
+            plain:           m 50.13%   v 32.04%   weights 22.94%
+            with prediction: m 46.66% [fma on 37% of bytes]   v 21.86% [mul32 on 37% of bytes, pow on 63% of bytes]   weights 22.94%
+   compact  against  10 step(s) earlier:    plain  42.44% (save  0.86 load  0.64, exact True)   with prediction  37.71% (save  1.23 load  0.95, exact True)
+            plain:           m 54.18%   v 40.12%   weights 32.97%
+            with prediction: m 50.57% [fma on 37% of bytes]   v 29.56% [mul32 on 37% of bytes, pow on 37% of bytes]   weights 32.97%
+   compact  against 100 step(s) earlier:    plain  48.44% (save  0.88 load  0.68, exact True)   with prediction  44.52% (save  1.27 load  0.94, exact True)
+            plain:           m 55.99%   v 47.15%   weights 42.13%
+            with prediction: m 53.71% [pow on 37% of bytes]   v 37.69% [mul32 on 37% of bytes, pow on 37% of bytes]   weights 42.13%
+C. byte planes of the arrays taken alone (entropy in bits of 8; 8.00 = nothing to gain)
+   weights, all                        70.4 M values: now  82.15%; high half through the 16-bit coder  64.30% of its 16 bits; middle byte 7.45 bits (7.45 knowing 4 bits above it), low byte 6.66 bits -> estimate  76.26%
+   weights, never touched by training  22.0 M values: now  83.25%; high half through the 16-bit coder  66.50% of its 16 bits; middle byte 3.98 bits (3.98 knowing 4 bits above it), low byte 0.99 bits -> estimate  48.78%
+   weights, touched                    48.4 M values: now  81.61%; high half through the 16-bit coder  63.21% of its 16 bits; middle byte 8.00 bits (8.00 knowing 4 bits above it), low byte 8.00 bits -> estimate  81.60%
+   first moments, non-zero             48.4 M values: now  87.12%; high half through the 16-bit coder  74.08% of its 16 bits; middle byte 7.99 bits (7.98 knowing 4 bits above it), low byte 8.00 bits -> estimate  87.01%
+   second moments, non-zero            48.4 M values: now  87.84%; high half through the 16-bit coder  75.68% of its 16 bits; middle byte 8.00 bits (8.00 knowing 4 bits above it), low byte 8.00 bits -> estimate  87.84%
+   never-touched weights: undoing 1100 steps of weight decay lands within 1e-6 (relative) of a 16-bit number for 2.6% of them
+ALL DONE

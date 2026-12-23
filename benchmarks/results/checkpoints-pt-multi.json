@@ -1,0 +1,742 @@
+{
+  "schema": "mlcodec-checkpoint-benchmark/1",
+  "timestamp": "2026-11-24T14:08:00.137079+00:00",
+  "environment": {
+    "python": "3.11.18 (main, Nov 24 2026, 05:00:19) [GCC 14.2.0]",
+    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.41",
+    "machine": "x86_64",
+    "processor": "",
+    "mlcodec": "0.2.4",
+    "numpy": "2.4.6"
+  },
+  "configuration": {
+    "pair": [],
+    "pt_pair": [
+      "/sm_wm/train_v20c/wm_v19_ep01.pt=/sm_wm/train_v20c/wm_v19_ep00.pt",
+      "/sm_wm/train_v20c/wm_v19_ep08.pt=/sm_wm/train_v20c/wm_v19_ep00.pt",
+      "/sm_wm/train_v22_B/wm_v19_ep01.pt=/sm_wm/train_v22_B/wm_v19_ep00.pt",
+      "/sm_wm/train_v22_B/wm_v19_ep05.pt=/sm_wm/train_v22_B/wm_v19_ep00.pt"
+    ],
+    "discover": null,
+    "output": "/results/checkpoints-pt-multi.json",
+    "reps": 3,
+    "threads": 4,
+    "level": 0,
+    "max_mb": 32.0,
+    "max_tensors": 4,
+    "steps": 1,
+    "seed": 20261124,
+    "no_optimizer": false,
+    "warmup": 1
+  },
+  "cases": [
+    {
+      "name": "wm_v19_ep01.pt",
+      "target": "/sm_wm/train_v20c/wm_v19_ep01.pt",
+      "base": "/sm_wm/train_v20c/wm_v19_ep00.pt",
+      "notes": [
+        "torch checkpoint, weights_only=True; spacing=1 epochs",
+        "byte codecs use .pt file bytes; mlcodec uses 49793952 tensor bytes"
+      ],
+      "codecs": [
+        {
+          "codec": "mlcodec",
+          "status": "ok",
+          "raw_bytes": 49793952,
+          "compressed_bytes": 37664811,
+          "size_ratio": 0.7564133692380954,
+          "encode_mb_per_s": {
+            "median": 41.62927160652101,
+            "best": 93.68295634059216
+          },
+          "decode_mb_per_s": {
+            "median": 241.04990623852783,
+            "best": 267.5839857664718
+          },
+          "seconds": {
+            "encode": {
+              "median": 1.1961283509990608,
+              "best": 0.5315155920034158
+            },
+            "decode": {
+              "median": 0.20657113199922605,
+              "best": 0.18608718999894336
+            }
+          },
+          "exact": true,
+          "version": "0.1.0",
+          "notes": [
+            "level=0 threads=4",
+            "base=yes",
+            "rate is over tensor bytes, not .pt file bytes",
+            "1 untimed warmup"
+          ]
+        },
+        {
+          "codec": "zstandard",
+          "status": "ok",
+          "raw_bytes": 49944450,
+          "compressed_bytes": 45912959,
+          "size_ratio": 0.9192805006362068,
+          "encode_mb_per_s": {
+            "median": 336.89611389549026,
+            "best": 352.64627634932793
+          },
+          "decode_mb_per_s": {
+            "median": 607.2258938505265,
+            "best": 773.8946417460663
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.14824881599997752,
+              "best": 0.14162761199986562
+            },
+            "decode": {
+              "median": 0.08225019800011069,
+              "best": 0.06453649800096173
+            }
+          },
+          "exact": true,
+          "version": "0.25.0",
+          "notes": [
+            "level=3",
+            "single-file baseline; delta reference not used",
+            "1 untimed warmup"
+          ]
+        },
+        {
+          "codec": "zipnn",
+          "status": "ok",
+          "raw_bytes": 49944450,
+          "compressed_bytes": 41348852,
+          "size_ratio": 0.8278968333818872,
+          "encode_mb_per_s": {
+            "median": 859.0237643295641,
+            "best": 1067.1510226093496
+          },
+          "decode_mb_per_s": {
+            "median": 4480.251468218811,
+            "best": 5251.027533960415
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.05814094100060174,
+              "best": 0.04680166999969515
+            },
+            "decode": {
+              "median": 0.011147688997880323,
+              "best": 0.00951136699950439
+            }
+          },
+          "exact": true,
+          "version": "0.5.4",
+          "notes": [
+            "single-file byte mode, bytearray_dtype=float32, method=AUTO",
+            "input buffers isolated from ZipNN mutation; any internal copy is timed",
+            "1 untimed warmup"
+          ]
+        }
+      ],
+      "optimizer_state": {
+        "status": "ok",
+        "source": "generated from torch state",
+        "tensors": 12,
+        "raw_bytes": 61056,
+        "single": {
+          "codec": "mlcodec_single",
+          "status": "ok",
+          "raw_bytes": 61056,
+          "compressed_bytes": 57170,
+          "size_ratio": 0.9363535115303984,
+          "encode_mb_per_s": {
+            "median": 5.209095408081403,
+            "best": 77.07086293417458
+          },
+          "decode_mb_per_s": {
+            "median": 199.75266303280043,
+            "best": 202.41212997581857
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.011721036997187184,
+              "best": 0.0007922059994598385
+            },
+            "decode": {
+              "median": 0.0003056580026168376,
+              "best": 0.000301642001431901
+            }
+          },
+          "exact": true,
+          "version": null,
+          "notes": [
+            "level=0 threads=4"
+          ]
+        },
+        "delta": {
+          "codec": "mlcodec_delta",
+          "status": "ok",
+          "raw_bytes": 61056,
+          "compressed_bytes": 43751,
+          "size_ratio": 0.7165716719077568,
+          "encode_mb_per_s": {
+            "median": 49.76245957127375,
+            "best": 65.0426598429056
+          },
+          "decode_mb_per_s": {
+            "median": 87.31341385341955,
+            "best": 91.70514256970951
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.0012269489998288918,
+              "best": 0.0009387069985677954
+            },
+            "decode": {
+              "median": 0.0006992739981797058,
+              "best": 0.000665785999444779
+            }
+          },
+          "exact": true,
+          "version": null,
+          "notes": [
+            "prev kept in memory; simulated spacing=1 steps"
+          ]
+        },
+        "notes": [
+          "Optimizer state is generated, not from the real training run."
+        ]
+      }
+    },
+    {
+      "name": "wm_v19_ep08.pt",
+      "target": "/sm_wm/train_v20c/wm_v19_ep08.pt",
+      "base": "/sm_wm/train_v20c/wm_v19_ep00.pt",
+      "notes": [
+        "torch checkpoint, weights_only=True; spacing=1 epochs",
+        "byte codecs use .pt file bytes; mlcodec uses 49793952 tensor bytes"
+      ],
+      "codecs": [
+        {
+          "codec": "mlcodec",
+          "status": "ok",
+          "raw_bytes": 49793952,
+          "compressed_bytes": 41090814,
+          "size_ratio": 0.8252169661086551,
+          "encode_mb_per_s": {
+            "median": 10.937317885889863,
+            "best": 112.6345561134641
+          },
+          "decode_mb_per_s": {
+            "median": 197.48972995151607,
+            "best": 310.13291226728717
+          },
+          "seconds": {
+            "encode": {
+              "median": 4.55266570099775,
+              "best": 0.44208414999957313
+            },
+            "decode": {
+              "median": 0.25213438699938706,
+              "best": 0.16055681299985736
+            }
+          },
+          "exact": true,
+          "version": "0.1.0",
+          "notes": [
+            "level=0 threads=4",
+            "base=yes",
+            "rate is over tensor bytes, not .pt file bytes",
+            "1 untimed warmup"
+          ]
+        },
+        {
+          "codec": "zstandard",
+          "status": "ok",
+          "raw_bytes": 49944450,
+          "compressed_bytes": 46136944,
+          "size_ratio": 0.9237651831184446,
+          "encode_mb_per_s": {
+            "median": 278.772418427551,
+            "best": 294.76353786823466
+          },
+          "decode_mb_per_s": {
+            "median": 623.5074341530939,
+            "best": 703.7790370388592
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.17915850600184058,
+              "best": 0.16943903700303053
+            },
+            "decode": {
+              "median": 0.08010241300144116,
+              "best": 0.070966094997857
+            }
+          },
+          "exact": true,
+          "version": "0.25.0",
+          "notes": [
+            "level=3",
+            "single-file baseline; delta reference not used",
+            "1 untimed warmup"
+          ]
+        },
+        {
+          "codec": "zipnn",
+          "status": "ok",
+          "raw_bytes": 49944450,
+          "compressed_bytes": 41541269,
+          "size_ratio": 0.8317494536429973,
+          "encode_mb_per_s": {
+            "median": 1026.8950781581107,
+            "best": 1176.414182201462
+          },
+          "decode_mb_per_s": {
+            "median": 5865.194056266997,
+            "best": 6039.327830858181
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.04863637100061169,
+              "best": 0.042454818001715466
+            },
+            "decode": {
+              "median": 0.008515395998983877,
+              "best": 0.008269868998468155
+            }
+          },
+          "exact": true,
+          "version": "0.5.4",
+          "notes": [
+            "single-file byte mode, bytearray_dtype=float32, method=AUTO",
+            "input buffers isolated from ZipNN mutation; any internal copy is timed",
+            "1 untimed warmup"
+          ]
+        }
+      ],
+      "optimizer_state": {
+        "status": "ok",
+        "source": "generated from torch state",
+        "tensors": 12,
+        "raw_bytes": 61056,
+        "single": {
+          "codec": "mlcodec_single",
+          "status": "ok",
+          "raw_bytes": 61056,
+          "compressed_bytes": 57433,
+          "size_ratio": 0.940661032494759,
+          "encode_mb_per_s": {
+            "median": 0.16478127374711718,
+            "best": 84.04997097941774
+          },
+          "decode_mb_per_s": {
+            "median": 88.71259510911419,
+            "best": 152.24871977373084
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.370527540002513,
+              "best": 0.0007264249979925808
+            },
+            "decode": {
+              "median": 0.00068824499976472,
+              "best": 0.00040102800267050043
+            }
+          },
+          "exact": true,
+          "version": null,
+          "notes": [
+            "level=0 threads=4"
+          ]
+        },
+        "delta": {
+          "codec": "mlcodec_delta",
+          "status": "ok",
+          "raw_bytes": 61056,
+          "compressed_bytes": 43688,
+          "size_ratio": 0.7155398322851153,
+          "encode_mb_per_s": {
+            "median": 0.4545337463237477,
+            "best": 51.82995666705343
+          },
+          "decode_mb_per_s": {
+            "median": 47.70965368385124,
+            "best": 55.785854478803174
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.13432665999789606,
+              "best": 0.0011780060012824833
+            },
+            "decode": {
+              "median": 0.0012797410017810762,
+              "best": 0.0010944710011244752
+            }
+          },
+          "exact": true,
+          "version": null,
+          "notes": [
+            "prev kept in memory; simulated spacing=1 steps"
+          ]
+        },
+        "notes": [
+          "Optimizer state is generated, not from the real training run."
+        ]
+      }
+    },
+    {
+      "name": "wm_v19_ep01.pt",
+      "target": "/sm_wm/train_v22_B/wm_v19_ep01.pt",
+      "base": "/sm_wm/train_v22_B/wm_v19_ep00.pt",
+      "notes": [
+        "torch checkpoint, weights_only=True; spacing=1 epochs",
+        "byte codecs use .pt file bytes; mlcodec uses 79497760 tensor bytes"
+      ],
+      "codecs": [
+        {
+          "codec": "mlcodec",
+          "status": "ok",
+          "raw_bytes": 79497760,
+          "compressed_bytes": 64396435,
+          "size_ratio": 0.8100408741076478,
+          "encode_mb_per_s": {
+            "median": 11.67302857723418,
+            "best": 142.99766405562625
+          },
+          "decode_mb_per_s": {
+            "median": 223.87539664468534,
+            "best": 250.2191722050886
+          },
+          "seconds": {
+            "encode": {
+              "median": 6.810379969003407,
+              "best": 0.5559374730000854
+            },
+            "decode": {
+              "median": 0.35509824300243054,
+              "best": 0.3177125049987808
+            }
+          },
+          "exact": true,
+          "version": "0.1.0",
+          "notes": [
+            "level=0 threads=4",
+            "base=yes",
+            "rate is over tensor bytes, not .pt file bytes",
+            "1 untimed warmup"
+          ]
+        },
+        {
+          "codec": "zstandard",
+          "status": "ok",
+          "raw_bytes": 79703274,
+          "compressed_bytes": 73577952,
+          "size_ratio": 0.9231484267509513,
+          "encode_mb_per_s": {
+            "median": 299.7851373620645,
+            "best": 396.8700300842808
+          },
+          "decode_mb_per_s": {
+            "median": 867.7553097179585,
+            "best": 896.9850790094133
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.26586799699725816,
+              "best": 0.20082966200061492
+            },
+            "decode": {
+              "median": 0.09184994099996402,
+              "best": 0.08885685600034776
+            }
+          },
+          "exact": true,
+          "version": "0.25.0",
+          "notes": [
+            "level=3",
+            "single-file baseline; delta reference not used",
+            "1 untimed warmup"
+          ]
+        },
+        {
+          "codec": "zipnn",
+          "status": "ok",
+          "raw_bytes": 79703274,
+          "compressed_bytes": 66261137,
+          "size_ratio": 0.8313477436322126,
+          "encode_mb_per_s": {
+            "median": 1188.0211781325247,
+            "best": 1254.4696356933343
+          },
+          "decode_mb_per_s": {
+            "median": 5592.016892469894,
+            "best": 6776.614547827832
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.06708910200177343,
+              "best": 0.06353543500154046
+            },
+            "decode": {
+              "median": 0.014253045999794267,
+              "best": 0.011761518002458615
+            }
+          },
+          "exact": true,
+          "version": "0.5.4",
+          "notes": [
+            "single-file byte mode, bytearray_dtype=float32, method=AUTO",
+            "input buffers isolated from ZipNN mutation; any internal copy is timed",
+            "1 untimed warmup"
+          ]
+        }
+      ],
+      "optimizer_state": {
+        "status": "ok",
+        "source": "generated from torch state",
+        "tensors": 12,
+        "raw_bytes": 61056,
+        "single": {
+          "codec": "mlcodec_single",
+          "status": "ok",
+          "raw_bytes": 61056,
+          "compressed_bytes": 57442,
+          "size_ratio": 0.9408084381551363,
+          "encode_mb_per_s": {
+            "median": 0.38146948498773964,
+            "best": 63.58224994204485
+          },
+          "decode_mb_per_s": {
+            "median": 82.13163445352589,
+            "best": 138.5900835320553
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.16005474199846503,
+              "best": 0.0009602680001989938
+            },
+            "decode": {
+              "median": 0.0007433920000039507,
+              "best": 0.000440551000792766
+            }
+          },
+          "exact": true,
+          "version": null,
+          "notes": [
+            "level=0 threads=4"
+          ]
+        },
+        "delta": {
+          "codec": "mlcodec_delta",
+          "status": "ok",
+          "raw_bytes": 61056,
+          "compressed_bytes": 43834,
+          "size_ratio": 0.7179310796645703,
+          "encode_mb_per_s": {
+            "median": 20.438618869821696,
+            "best": 24.148364346635418
+          },
+          "decode_mb_per_s": {
+            "median": 40.250139460058236,
+            "best": 54.85955813155545
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.002987285999552114,
+              "best": 0.0025283700015279464
+            },
+            "decode": {
+              "median": 0.0015169139987847302,
+              "best": 0.0011129509985039476
+            }
+          },
+          "exact": true,
+          "version": null,
+          "notes": [
+            "prev kept in memory; simulated spacing=1 steps"
+          ]
+        },
+        "notes": [
+          "Optimizer state is generated, not from the real training run."
+        ]
+      }
+    },
+    {
+      "name": "wm_v19_ep05.pt",
+      "target": "/sm_wm/train_v22_B/wm_v19_ep05.pt",
+      "base": "/sm_wm/train_v22_B/wm_v19_ep00.pt",
+      "notes": [
+        "torch checkpoint, weights_only=True; spacing=1 epochs",
+        "byte codecs use .pt file bytes; mlcodec uses 79497760 tensor bytes"
+      ],
+      "codecs": [
+        {
+          "codec": "mlcodec",
+          "status": "ok",
+          "raw_bytes": 79497760,
+          "compressed_bytes": 66412821,
+          "size_ratio": 0.8354049346799205,
+          "encode_mb_per_s": {
+            "median": 14.385808476568506,
+            "best": 128.63239145612667
+          },
+          "decode_mb_per_s": {
+            "median": 235.754755820895,
+            "best": 254.26933521414634
+          },
+          "seconds": {
+            "encode": {
+              "median": 5.526123896997888,
+              "best": 0.6180228720004379
+            },
+            "decode": {
+              "median": 0.337205329000426,
+              "best": 0.31265177900058916
+            }
+          },
+          "exact": true,
+          "version": "0.1.0",
+          "notes": [
+            "level=0 threads=4",
+            "base=yes",
+            "rate is over tensor bytes, not .pt file bytes",
+            "1 untimed warmup"
+          ]
+        },
+        {
+          "codec": "zstandard",
+          "status": "ok",
+          "raw_bytes": 79703274,
+          "compressed_bytes": 73789240,
+          "size_ratio": 0.9257993592584415,
+          "encode_mb_per_s": {
+            "median": 361.5935450742135,
+            "best": 363.8583658085257
+          },
+          "decode_mb_per_s": {
+            "median": 712.6002113288623,
+            "best": 717.400282734558
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.22042228099962813,
+              "best": 0.2190502720004588
+            },
+            "decode": {
+              "median": 0.11184851299913134,
+              "best": 0.11110014299993054
+            }
+          },
+          "exact": true,
+          "version": "0.25.0",
+          "notes": [
+            "level=3",
+            "single-file baseline; delta reference not used",
+            "1 untimed warmup"
+          ]
+        },
+        {
+          "codec": "zipnn",
+          "status": "ok",
+          "raw_bytes": 79703274,
+          "compressed_bytes": 66441937,
+          "size_ratio": 0.8336161573488186,
+          "encode_mb_per_s": {
+            "median": 1095.539294326245,
+            "best": 1156.1927258430599
+          },
+          "decode_mb_per_s": {
+            "median": 5031.621145585673,
+            "best": 5391.745569903662
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.07275254699925426,
+              "best": 0.06893597599992063
+            },
+            "decode": {
+              "median": 0.01584047600044869,
+              "best": 0.014782461999857333
+            }
+          },
+          "exact": true,
+          "version": "0.5.4",
+          "notes": [
+            "single-file byte mode, bytearray_dtype=float32, method=AUTO",
+            "input buffers isolated from ZipNN mutation; any internal copy is timed",
+            "1 untimed warmup"
+          ]
+        }
+      ],
+      "optimizer_state": {
+        "status": "ok",
+        "source": "generated from torch state",
+        "tensors": 12,
+        "raw_bytes": 61056,
+        "single": {
+          "codec": "mlcodec_single",
+          "status": "ok",
+          "raw_bytes": 61056,
+          "compressed_bytes": 57230,
+          "size_ratio": 0.937336215932914,
+          "encode_mb_per_s": {
+            "median": 96.83681617177696,
+            "best": 103.1161489708161
+          },
+          "decode_mb_per_s": {
+            "median": 158.00301806583798,
+            "best": 167.6349463591187
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.0006305040005827323,
+              "best": 0.0005921090014453512
+            },
+            "decode": {
+              "median": 0.0003864229984174017,
+              "best": 0.00036421999902813695
+            }
+          },
+          "exact": true,
+          "version": null,
+          "notes": [
+            "level=0 threads=4"
+          ]
+        },
+        "delta": {
+          "codec": "mlcodec_delta",
+          "status": "ok",
+          "raw_bytes": 61056,
+          "compressed_bytes": 43754,
+          "size_ratio": 0.7166208071278826,
+          "encode_mb_per_s": {
+            "median": 36.44947181881758,
+            "best": 44.537165440221536
+          },
+          "decode_mb_per_s": {
+            "median": 68.20428671520799,
+            "best": 78.20914177745898
+          },
+          "seconds": {
+            "encode": {
+              "median": 0.0016750860013416968,
+              "best": 0.0013708999977097847
+            },
+            "decode": {
+              "median": 0.0008951929994509555,
+              "best": 0.0007806760004314128
+            }
+          },
+          "exact": true,
+          "version": null,
+          "notes": [
+            "prev kept in memory; simulated spacing=1 steps"
+          ]
+        },
+        "notes": [
+          "Optimizer state is generated, not from the real training run."
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+system: Linux x86_64
+/dev/root       145G   44G  102G  30% /
+Successfully installed mlcodec-0.2.11
+machine: 4 threads; free disk 109 GB
+base Qwen/Qwen2.5-7B (BF16), 15.2 GB, 339 tensors, 52 s
+  (skipped mlx-community/Qwen2.5-7B-Instruct-4bit: weight files 4.3 GB)
+  (skipped inclusionAI/ASearcher-Local-7B: weight files 0.0 GB)
+  Qwen/Qwen2.5-7B-Instruct-1M (BF16): identical tensors 0.0% of the values, new or resized 0 M | steps: unchanged 1.7%, within 1 4.9%, within 7 22.9%, within 127 88.9% | mlcodec fast 49.5%, compact 46.9% | card ladder 8-16 61.1%   [360 s]
+  Qwen/Qwen2.5-Math-7B (BF16): identical tensors 0.0% of the values, new or resized 0 M | steps: unchanged 0.2%, within 1 0.5%, within 7 1.9%, within 127 27.7% | mlcodec fast 66.6%, compact 66.3% | card ladder 16 100.0%   [341 s]
+  dragontamer131313/apikeys (BF16): identical tensors 0.0% of the values, new or resized 0 M | steps: unchanged 10.2%, within 1 27.7%, within 7 72.0%, within 127 98.1% | mlcodec fast 31.2%, compact 30.1% | card ladder 4-8-16 40.9%   [366 s]
+  unsloth/Qwen2.5-7B (BF16): identical tensors 100.0% of the values, new or resized 0 M | steps: unchanged 100.0%, within 1 100.0%, within 7 100.0%, within 127 100.0% | mlcodec fast 0.0%, compact 0.0% | card ladder 1-16 6.2%   [125 s]
+  MiniMaxAI/SynLogic-7B (BF16): identical tensors 0.0% of the values, new or resized 0 M | steps: unchanged 73.2%, within 1 90.2%, within 7 97.9%, within 127 99.8% | mlcodec fast 10.4%, compact 7.4% | card ladder 1-2-4-8-16 13.3%   [422 s]
+  internlm/OREAL-7B-SFT (BF16): identical tensors 0.0% of the values, new or resized 0 M | steps: unchanged 3.3%, within 1 11.7%, within 7 41.5%, within 127 94.3% | mlcodec fast 42.2%, compact 40.1% | card ladder 8-16 55.7%   [355 s]
+== 6 fine-tunes of Qwen/Qwen2.5-7B: compact median 35.1%, card ladder median 48.3%
+ALL DONE (2021 s)
+ALL DONE

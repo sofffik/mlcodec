@@ -1,0 +1,74 @@
+system: Linux x86_64
+machine: 4 threads; AMD EPYC 9V45 96-Core Processor; Ubuntu clang version 21.1.8 (6ubuntu1)
+inputs: 70426624 values each
+variants: a = 0.2.9; b = + run-time AVX2/BMI2 choice, sampled delta table; c = + zero / mixed wrappers (count over every block); d = + sample before counting;
+          e = current (+ cheap check first, dictionary kind); f = e with the narrowed block sent straight to the 16-bit block coder; g = e with the 0.2.9 test placed before the wrapper code
+
+--- fast profile, 1 thread; encode MB/s best / median of 7, decode MB/s best; size % ---
+16-bit-valued float32 (IEEE halves in float32), single
+    a_029                 1689 /  1644   (x1.00 of a_029)   decode  2744   41.92%
+    b_cpu_dispatch        1687 /  1647   (x1.00 of a_029)   decode  2724   41.92%
+    c_first_wrappers      1440 /  1415   (x0.85 of a_029)   decode  2627   41.92%
+    d_sample_scan         1460 /  1432   (x0.86 of a_029)   decode  2632   41.92%
+    e_current             1469 /  1445   (x0.87 of a_029)   decode  2617   41.92%
+    f_direct_block16      1488 /  1468   (x0.88 of a_029)   decode  2554   41.92%
+    g_old_test_first      1384 /  1358   (x0.82 of a_029)   decode  2613   41.92%
+bfloat16 kept in float32, single
+    a_029                 3802 /  3719   (x1.00 of a_029)   decode  8371   32.83%
+    b_cpu_dispatch        3859 /  3669   (x1.01 of a_029)   decode  8262   32.83%
+    c_first_wrappers      2264 /  2221   (x0.60 of a_029)   decode  8134   32.83%
+    d_sample_scan         2443 /  2319   (x0.64 of a_029)   decode  8125   32.83%
+    e_current             3581 /  3441   (x0.94 of a_029)   decode  8055   32.83%
+    f_direct_block16      3512 /  3455   (x0.92 of a_029)   decode  8283   32.83%
+    g_old_test_first      3788 /  3672   (x1.00 of a_029)   decode  7891   32.83%
+float16 directly, single
+    a_029                 2420 /  2401   (x1.00 of a_029)   decode  3569   83.84%
+    b_cpu_dispatch        2393 /  2349   (x0.99 of a_029)   decode  3512   83.84%
+    c_first_wrappers      2066 /  2001   (x0.85 of a_029)   decode  3498   83.84%
+    d_sample_scan         2310 /  2286   (x0.95 of a_029)   decode  3620   83.84%
+    e_current             2310 /  2292   (x0.95 of a_029)   decode  3506   83.84%
+    f_direct_block16      2297 /  2275   (x0.95 of a_029)   decode  3511   83.84%
+    g_old_test_first      2314 /  2290   (x0.96 of a_029)   decode  3508   83.84%
+true float32, single
+    a_029                 1402 /  1387   (x1.00 of a_029)   decode  3135   83.12%
+    b_cpu_dispatch        1396 /  1385   (x1.00 of a_029)   decode  3239   83.12%
+    c_first_wrappers      1232 /  1214   (x0.88 of a_029)   decode  3050   83.12%
+    d_sample_scan         1499 /  1494   (x1.07 of a_029)   decode  3043   83.12%
+    e_current             1492 /  1469   (x1.06 of a_029)   decode  3232   83.12%
+    f_direct_block16      1552 /  1488   (x1.11 of a_029)   decode  3223   83.12%
+    g_old_test_first      1372 /  1362   (x0.98 of a_029)   decode  3216   83.12%
+
+--- compact profile, 1 thread; encode MB/s best / median of 7, decode MB/s best; size % ---
+16-bit-valued float32 (IEEE halves in float32), single
+    a_029                 1116 /  1090   (x1.00 of a_029)   decode  2080   41.85%
+    b_cpu_dispatch        1109 /  1089   (x0.99 of a_029)   decode  2086   41.85%
+    c_first_wrappers      1017 /   993   (x0.91 of a_029)   decode  2034   41.85%
+    d_sample_scan         1005 /   997   (x0.90 of a_029)   decode  2024   41.85%
+    e_current             1044 /   999   (x0.94 of a_029)   decode  2058   41.85%
+    f_direct_block16      1059 /  1023   (x0.95 of a_029)   decode  1990   41.85%
+    g_old_test_first      1000 /   960   (x0.90 of a_029)   decode  2093   41.85%
+bfloat16 kept in float32, single
+    a_029                 1720 /  1692   (x1.00 of a_029)   decode  3402   32.71%
+    b_cpu_dispatch        1722 /  1682   (x1.00 of a_029)   decode  3407   32.71%
+    c_first_wrappers      1368 /  1313   (x0.80 of a_029)   decode  3376   32.71%
+    d_sample_scan         1368 /  1345   (x0.80 of a_029)   decode  3386   32.71%
+    e_current             1678 /  1657   (x0.98 of a_029)   decode  3466   32.71%
+    f_direct_block16      1703 /  1682   (x0.99 of a_029)   decode  3368   32.71%
+    g_old_test_first      1728 /  1698   (x1.00 of a_029)   decode  3399   32.71%
+float16 directly, single
+    a_029                  985 /   955   (x1.00 of a_029)   decode  1997   83.70%
+    b_cpu_dispatch         984 /   951   (x1.00 of a_029)   decode  2005   83.70%
+    c_first_wrappers       924 /   896   (x0.94 of a_029)   decode  2001   83.70%
+    d_sample_scan          986 /   965   (x1.00 of a_029)   decode  1998   83.70%
+    e_current              978 /   941   (x0.99 of a_029)   decode  2009   83.70%
+    f_direct_block16       981 /   974   (x1.00 of a_029)   decode  2002   83.70%
+    g_old_test_first       973 /   949   (x0.99 of a_029)   decode  1993   83.70%
+true float32, single
+    a_029                 1570 /  1535   (x1.00 of a_029)   decode  2746   82.97%
+    b_cpu_dispatch        1553 /  1539   (x0.99 of a_029)   decode  2763   82.97%
+    c_first_wrappers      1329 /  1316   (x0.85 of a_029)   decode  2756   82.97%
+    d_sample_scan         1655 /  1590   (x1.05 of a_029)   decode  2767   82.97%
+    e_current             1649 /  1609   (x1.05 of a_029)   decode  2785   82.97%
+    f_direct_block16      1624 /  1597   (x1.03 of a_029)   decode  2754   82.97%
+    g_old_test_first      1484 /  1463   (x0.95 of a_029)   decode  2753   82.97%
+ALL DONE
